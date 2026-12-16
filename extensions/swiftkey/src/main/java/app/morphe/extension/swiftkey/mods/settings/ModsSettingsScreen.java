@@ -18,8 +18,18 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Button;
+import android.widget.Toast;
 import android.widget.Toolbar;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
 /**
@@ -121,6 +131,15 @@ public final class ModsSettingsScreen {
         header("Отладка");
         toggle("Журнал отладки", null,
                 ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
+
+        Button exportLogsButton = new Button(activity);
+        exportLogsButton.setText("Экспорт логов");
+        exportLogsButton.setOnClickListener(v -> exportLogs());
+        LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        int exportMargin = dp(16);
+        exportParams.setMargins(exportMargin, dp(8), exportMargin, dp(16));
+        list.addView(exportLogsButton, exportParams);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setClipToPadding(false);
@@ -242,6 +261,32 @@ public final class ModsSettingsScreen {
         });
         row.addView(bar);
         return row;
+    }
+
+    private void exportLogs() {
+        Toast.makeText(activity, "Сбор логов…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                File dir = activity.getExternalFilesDir(null);
+                if (dir == null) dir = activity.getCacheDir();
+                File logs = new File(dir, "swiftkey-logs");
+                logs.mkdirs();
+                String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+                File out = new File(logs, "swiftkey-log-" + stamp + ".txt");
+                Process process = new ProcessBuilder("logcat", "-d", "-t", "3000", "-v", "threadtime").start();
+                try (BufferedReader input = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+                     BufferedWriter writer = new BufferedWriter(new FileWriter(out))) {
+                    String line;
+                    while ((line = input.readLine()) != null) writer.write(line + '\n');
+                }
+                process.waitFor();
+                String message = "Лог сохранён: " + out.getAbsolutePath();
+                activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        "Не удалось собрать лог: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private static String formatValue(String format, int stored, float divisor) {

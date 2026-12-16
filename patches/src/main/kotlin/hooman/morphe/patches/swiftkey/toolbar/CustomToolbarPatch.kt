@@ -54,14 +54,33 @@ private val customToolbarResources = resourcePatch {
         """.trimIndent())
         document("res/values/strings.xml").use { doc ->
             val root = doc.documentElement
-            for ((name, value) in mapOf("clean_toolbar_title" to "Personalizar toolbar",
-                "clean_toolbar_summary" to "Escolha os atalhos, a quantidade e a ordem da barra")) {
+            for ((name, value) in mapOf("clean_toolbar_title" to "Настройка панели инструментов",
+                "clean_toolbar_summary" to "Выбирайте элементы, количество и порядок на панели")) {
                 if ((0 until root.childNodes.length).any {
                     (root.childNodes.item(it) as? Element)?.getAttribute("name") == name
                 }) throw PatchException("Toolbar already patched: $name")
                 root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
             }
         }
+        get("res").listFiles { file -> file.isDirectory && file.name.startsWith("values") && file.name != "values" }
+            ?.forEach { dir ->
+                if (java.io.File(dir, "strings.xml").exists()) {
+                    document("res/${dir.name}/strings.xml").use { doc ->
+                        val root = doc.documentElement
+                        for ((name, value) in mapOf("clean_toolbar_title" to "Настройка панели инструментов",
+                            "clean_toolbar_summary" to "Выбирайте элементы, количество и порядок на панели")) {
+                            val existing = (0 until root.childNodes.length).asSequence()
+                                .mapNotNull { root.childNodes.item(it) as? Element }
+                                .firstOrNull { it.getAttribute("name") == name }
+                            if (existing != null) {
+                                existing.textContent = value
+                            } else {
+                                root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
+                            }
+                        }
+                    }
+                }
+            }
         document("AndroidManifest.xml").use { doc ->
             val apps = doc.getElementsByTagName("application")
             if (apps.length != 1) throw PatchException("Expected one SwiftKey application")
