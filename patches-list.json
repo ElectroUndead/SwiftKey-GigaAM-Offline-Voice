@@ -165,6 +165,33 @@
       "options": []
     },
     {
+      "name": "Дополнительные символы на раскладках",
+      "description": "Добавляет дополнительные символы по долгому нажатию на стандартных раскладках, чтобы не приходилось переключаться на цифро-символьную панель. Русская: С — «», П — — –, Б — /, Ю — …, М — апостроф и ударение, К — © ®, Г и Ш — стрелки, Р — ±, Й — °, О — ≈ ≠, А — • ✓. Английская (US): C — «», G — — –, V — апостроф и ударение, R — © ®, U и I — стрелки, H — ±, Q — °, J — ≈ ≠, F — • ✓.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Дополнительные темы клавиатуры",
       "description": "Добавляет полные пакеты тем SwiftKey (66 дополнительных тем) и обновляет список тем.",
       "default": true,
