@@ -192,6 +192,33 @@
       "options": []
     },
     {
+      "name": "Key press ripple",
+      "description": "Sends a thin rainbow ring outwards from the edge of every key you press.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Mac clipboard sync",
       "description": "Sends text you copy to a paired Mac running SyncClipboard, and puts text copied on the Mac on the phone's clipboard while the keyboard is open. Uses HTTPS with a pinned certificate key over Wi-Fi or Tailscale. Pair once in SwiftKey settings. Skips clips Android marks as sensitive.",
       "default": false,

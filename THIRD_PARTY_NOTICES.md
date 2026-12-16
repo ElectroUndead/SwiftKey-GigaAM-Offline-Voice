@@ -54,7 +54,7 @@ assets remain in the input APK and are not copied into the patch bundle.
 ## SwiftKey Mods
 
 The Capital I toggle, shared toolbar icon/factory code, shared ModSettings,
-and the rainbow swipe trail are adapted from
+the rainbow swipe trail, and the key press ripple (with its key draw hook) are adapted from
 [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods),
 commit `a450ef8bbd2b0038edb1014fc9c01bb101c6619e`, under GPL-3.0.
 The original authors retain authorship. Morphe integration and compatibility
