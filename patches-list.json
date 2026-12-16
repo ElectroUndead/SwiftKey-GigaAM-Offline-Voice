@@ -219,6 +219,52 @@
       "options": []
     },
     {
+      "name": "Install alongside original",
+      "description": "Changes the package name and app name so the patched app installs next to the Play Store version.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "packageName",
+          "title": "Package name",
+          "description": "Package name for the patched app. Must differ from the original to install both.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "com.touchtype.swiftkey.modded",
+          "values": null
+        },
+        {
+          "key": "appName",
+          "title": "App name",
+          "description": "Name shown in the launcher and the switch keyboard menu.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "SwiftKey (modded)",
+          "values": null
+        }
+      ]
+    },
+    {
       "name": "Keep clipboard history forever",
       "description": "Keeps local clipboard entries beyond one hour until you delete them. Preserves pinning and manual deletion, and fixes sorting of entries weeks apart. No artificial local history count limit is added; storage and memory remain finite. Does not extend cloud clipboard history or recover already expired entries.",
       "default": true,
