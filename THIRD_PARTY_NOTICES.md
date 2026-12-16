@@ -1,5 +1,19 @@
 # Attribution
 
+## SwiftKey GigaAM fork
+
+This fork is maintained by ElectroUndead and is based on
+[M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/swiftkey-clipboard-patches).
+The inherited authorship and GPL notices below remain in effect.
+
+GigaAM voice input uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx),
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) and
+[transcribe.cpp](https://github.com/anomalyco/transcribe.cpp).
+Model weights download separately from their authors' repositories;
+see [model sources](docs/MODELS.md). Upstream licenses apply separately to these components.
+
+## Inherited patches and tools
+
 The SwiftKey privacy and cloud sign-in patches are adapted from
 [arandomhooman/hoomans-morphe-patches](https://github.com/arandomhooman/hoomans-morphe-patches),
 commit `018277825a611ad61f3a16a70e562291c06f4081` (GPL-3.0).

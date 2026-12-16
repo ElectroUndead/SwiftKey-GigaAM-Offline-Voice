@@ -1,5 +1,7 @@
 # SwiftKey Clean Patches
 
+> Архивная инструкция исходного проекта. Для установки SwiftKey с GigaAM используй [текущую инструкцию](INSTALL.md); ссылки ниже сохранены для истории.
+
 Patches incrementais para **Microsoft SwiftKey 9.13.19.3** (`com.touchtype.swiftkey`,
 version code `1236467760`). Projeto independente, sem vínculo com Microsoft ou Morphe.
 

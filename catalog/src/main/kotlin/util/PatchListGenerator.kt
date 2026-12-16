@@ -29,7 +29,13 @@ fun main(args: Array<String>) {
     // Match the Manager's ReleaseAsset LocalDateTime serializer, not Instant.
     LocalDateTime.parse(metadata.get("created_at").asString)
     require(metadata.get("version").asString == version) { "Bundle/source version mismatch" }
-    require(metadata.get("download_url").asString.endsWith("/v$version/${bundle.name}")) {
+    val releasePage = metadata.get("page_url").asString
+    val releaseTag = releasePage.substringAfterLast('/')
+    require(releaseTag == "v$version" || releaseTag.startsWith("v$version-")) {
+        "Release tag does not match the bundle version"
+    }
+    require(metadata.get("download_url").asString ==
+            releasePage.replace("/releases/tag/", "/releases/download/") + "/${bundle.name}") {
         "Source URL does not point to the versioned bundle"
     }
     require(loadedPatches.count { it.name != null } > 0) { "No selectable patches in bundle" }
