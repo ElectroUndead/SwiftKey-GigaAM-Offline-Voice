@@ -3,6 +3,33 @@
   "version": "0.5.0",
   "patches": [
     {
+      "name": "Capital I toggle",
+      "description": "Adds an optional i / I button to control English pronoun capitalization.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Customise toolbar",
       "description": "Adds a local toolbar editor to SwiftKey settings. Choose and reorder shortcuts; the native Reorder items button opens it too. Choose fewer or more shortcuts; native layout distributes visible icons and More options remains available.",
       "default": true,
@@ -84,6 +111,60 @@
       "options": []
     },
     {
+      "name": "Disable tracking",
+      "description": "Disables Adjust attribution tracking and Firebase Crashlytics reporting. Complements Disable telemetry: the Adjust and Crashlytics entry points themselves return immediately, so no call path can start them.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Enable backups",
+      "description": "Lets Android back up settings and learned words (Google backup, device transfer). Language packs and the GigaAM models are excluded and download again after a restore.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "GigaAM v4 offline voice input",
       "description": "Adds offline GigaAM v4 (sherpa-onnx) voice input to SwiftKey with a toggle between GigaAM and stock system voice input.",
       "default": true,
@@ -109,6 +190,79 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "Hide space bar branding",
+      "description": "Removes the \"Microsoft SwiftKey\" wordmark drawn on the space bar when fewer than two languages are installed (the normal case). The space bar is left blank; the language name shown instead when two or more languages are installed is untouched.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Install alongside original",
+      "description": "Changes the package name and app name so the patched app installs next to the Play Store version.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "packageName",
+          "title": "Package name",
+          "description": "Package name for the patched app. Must differ from the original to install both.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "com.touchtype.swiftkey.modded",
+          "values": null
+        },
+        {
+          "key": "appName",
+          "title": "App name",
+          "description": "Name shown in the launcher and the switch keyboard menu.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "SwiftKey (modded)",
+          "values": null
+        }
+      ]
     },
     {
       "name": "Keep clipboard history forever",
@@ -165,8 +319,89 @@
       "options": []
     },
     {
+      "name": "Key press ripple",
+      "description": "Sends a thin rainbow ring outwards from the edge of every key you press.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Mac clipboard sync",
       "description": "Sends text you copy to a paired Mac running SyncClipboard, and puts text copied on the Mac on the phone's clipboard while the keyboard is open. Uses HTTPS with a pinned certificate key over Wi-Fi or Tailscale. Pair once in SwiftKey settings. Skips clips Android marks as sensitive.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Mods settings screen",
+      "description": "Adds a Mods screen to SwiftKey's settings with toggles for the rainbow trail, key ripple, watermark hints, Capital I and two-finger swipe.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Rainbow swipe trail",
+      "description": "Makes the Flow (swipe typing) trail cycle through the rainbow along its length, regardless of the theme.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -195,6 +430,60 @@
       "name": "Restore Arabic 123 legacy layout",
       "description": "Restores the Arabic 123 legacy arrangement with و as the third bottom-row letter and no separate ؤ key. Keeps the current layouts and default selection. Select the restored layout in SwiftKey Languages.",
       "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Two-finger swipe",
+      "description": "Two-finger mode: Nintype's typing (a port of its decoder) on SwiftKey's letter keys, taps and swipes with either thumb, on and off from a toolbar button or Settings > Mods. Off is stock SwiftKey.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Watermark key hints",
+      "description": "Draws each key's long-press symbol as a large, faint watermark behind its letter, cropped to the key, instead of the small corner hint. Works with any theme and replaces the \"Long-press symbols\" setting.",
+      "default": false,
       "category": null,
       "compatiblePackages": [
         {
