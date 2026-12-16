@@ -1,0 +1,92 @@
+package hooman.morphe.patches.swiftkey.privacy
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.AccessFlags
+import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
+
+// Adapted from gusruben/swiftkey-mods, GPL-3.0; Morphe integration by ElectroUndead.
+// This is the extra layer on top of Disable telemetry: that patch clears the manifest flags,
+// disables Adjust's lifecycle provider component, and removes the single Adjust.initSdk call
+// site. Here the SDK entry points themselves return immediately, so no other call path (a
+// later initSdk call, the provider being loaded some other way, Crashlytics asking its
+// collection arbiter after a setEnabled) can start tracking or reporting either.
+
+// Adjust ships unobfuscated, so its public entry point is a stable match.
+private object AdjustInitSdkFingerprint : Fingerprint(
+    definingClass = "Lcom/adjust/sdk/Adjust;",
+    name = "initSdk",
+    returnType = "V",
+    parameters = listOf("Lcom/adjust/sdk/AdjustConfig;"),
+)
+
+// The provider auto-starts Adjust's lifecycle tracking before any app code runs.
+private object AdjustProviderOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/adjust/sdk/SystemLifecycleContentProvider;",
+    name = "onCreate",
+    returnType = "Z",
+    parameters = emptyList(),
+)
+
+// Crashlytics' data collection arbiter: every report and upload asks it whether collection is
+// on. Its debug log names the manifest flag, which survives obfuscation.
+private object CrashlyticsCollectionEnabledFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = emptyList(),
+    strings = listOf("firebase_crashlytics_collection_enabled manifest flag"),
+)
+
+// Registers taken by a parameter list, plus p0 for `this` on instance methods. Long and double
+// take two registers each.
+private fun parameterRegisterCount(isStatic: Boolean, parameters: List<String>) =
+    (if (isStatic) 0 else 1) + parameters.sumOf { if (it == "J" || it == "D") 2 else 1 }
+
+@Suppress("unused")
+val disableTrackingPatch = bytecodePatch(
+    name = "Disable tracking",
+    description = "Disables Adjust attribution tracking and Firebase Crashlytics reporting. " +
+        "Complements Disable telemetry: the Adjust and Crashlytics entry points themselves " +
+        "return immediately, so no call path can start them.",
+    default = false,
+) {
+    compatibleWith(swiftKeyCompatibility)
+
+    execute {
+        fun falseReturnRegister(method: MutableMethod): String {
+            val implementation = method.implementation
+                ?: throw PatchException("SwiftKey: ${method.definingClass}->${method.name} has no implementation to stub.")
+            val parameters = method.parameterTypes.map(CharSequence::toString)
+            val parameterRegisters = parameterRegisterCount(
+                AccessFlags.STATIC.isSet(method.accessFlags),
+                parameters,
+            )
+            // Prefer a scratch local; fall back to the last parameter register when the method
+            // has no locals (same trick Disable telemetry uses for its upload stubs).
+            return if (implementation.registerCount > parameterRegisters) "v0" else "p${parameterRegisters - 1}"
+        }
+
+        fun returnFalse(method: MutableMethod) {
+            val register = falseReturnRegister(method)
+            method.addInstructions(
+                0,
+                """
+                    const/4 $register, 0x0
+                    return $register
+                """,
+            )
+        }
+
+        // Adjust.initSdk is the only way the app starts Adjust; without it no events are sent.
+        AdjustInitSdkFingerprint.method.addInstructions(0, "return-void")
+
+        // The provider still loads, but no longer registers Adjust's lifecycle callbacks.
+        returnFalse(AdjustProviderOnCreateFingerprint.method)
+
+        // Microsoft already opts out of Firebase Analytics in the manifest, but not Crashlytics;
+        // the manifest flag alone is not the whole story, so the arbiter itself says no.
+        returnFalse(CrashlyticsCollectionEnabledFingerprint.method)
+    }
+}

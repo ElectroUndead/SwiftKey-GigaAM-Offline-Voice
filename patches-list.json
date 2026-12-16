@@ -111,6 +111,33 @@
       "options": []
     },
     {
+      "name": "Disable tracking",
+      "description": "Disables Adjust attribution tracking and Firebase Crashlytics reporting. Complements Disable telemetry: the Adjust and Crashlytics entry points themselves return immediately, so no call path can start them.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "GigaAM v4 offline voice input",
       "description": "Adds offline GigaAM v4 (sherpa-onnx) voice input to SwiftKey with a toggle between GigaAM and stock system voice input.",
       "default": true,
