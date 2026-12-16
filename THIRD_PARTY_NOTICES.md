@@ -66,3 +66,12 @@ settings screen are adapted from
 commit `a450ef8bbd2b0038edb1014fc9c01bb101c6619e`, under GPL-3.0.
 The original authors retain authorship. Morphe integration and compatibility
 changes in this repository are by ElectroUndead.
+
+## Extra symbols on layouts (2026-12-16)
+
+The optional extra-symbols patch embeds layout files (RU and EN-US long-press
+symbols) taken from the trial mod build by M@D--->M@X published on 4PDA
+(built on the M1zir v0.5.0 clipboard-patches APK). The layout files are
+Microsoft SwiftKey's own layout assets as modified in that build; this
+repository redistributes them only inside the patch bundle as data files.
+Patch integration is by ElectroUndead.
