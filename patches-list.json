@@ -111,6 +111,33 @@
       "options": []
     },
     {
+      "name": "Вход в Microsoft без проверки браузера",
+      "description": "Пропускает собственную проверку SwiftKey на браузер из белого списка MSAL, из-за которой вход в аккаунт Microsoft обрывался до обращения к Microsoft. Дальше решает уже сервер Microsoft.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Голосовой ввод GigaAM v4 без сети",
       "description": "Добавляет офлайн-голосовой ввод GigaAM v4 (sherpa-onnx) в SwiftKey с переключателем между GigaAM и штатным системным голосовым вводом.",
       "default": true,
