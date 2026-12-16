@@ -138,6 +138,33 @@
       "options": []
     },
     {
+      "name": "Hide space bar branding",
+      "description": "Removes the \"Microsoft SwiftKey\" wordmark drawn on the space bar when fewer than two languages are installed (the normal case). The space bar is left blank; the language name shown instead when two or more languages are installed is untouched.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Keep clipboard history forever",
       "description": "Keeps local clipboard entries beyond one hour until you delete them. Preserves pinning and manual deletion, and fixes sorting of entries weeks apart. No artificial local history count limit is added; storage and memory remain finite. Does not extend cloud clipboard history or recover already expired entries.",
       "default": true,
