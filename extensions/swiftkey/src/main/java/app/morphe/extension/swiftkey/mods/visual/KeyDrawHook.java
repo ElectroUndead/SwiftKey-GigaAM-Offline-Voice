@@ -116,7 +116,7 @@ public final class KeyDrawHook {
                     state.backgroundDrawable = background;
                     if (background != null) state.background.set(background.getBounds());
 
-                    // The watermark hint layer is ported in a later stage (KeyHintWatermark).
+                    if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
                 }
             }
         } catch (Throwable t) {
