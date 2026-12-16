@@ -43,7 +43,7 @@ public final class ToolbarHooks {
         }
         SharedPreferences preferences = prefs(toolbar.getContext());
         remember(preferences, available, dynamic);
-        if (!preferences.getBoolean("enabled", false)) return original;
+        if (!preferences.getBoolean("enabled", false)) return moveMicToRight(dynamic, fixed);
         int width = toolbar.getWidth();
         if (width <= 0) width = toolbar.getResources().getDisplayMetrics().widthPixels;
         float density = toolbar.getResources().getDisplayMetrics().density;
@@ -88,6 +88,25 @@ public final class ToolbarHooks {
         } catch (org.json.JSONException ignored) {
             preferences.edit().remove("catalog").apply();
         }
+    }
+
+    private static ArrayList<Object> moveMicToRight(List<?> dynamic, List<?> fixed) {
+        ArrayList<Object> reordered = new ArrayList<>(dynamic.size() + fixed.size());
+        Object micItem = null;
+        for (Object item : dynamic) {
+            String cap = ToolbarBridge.caption(item);
+            if (micItem == null && cap != null) {
+                String lower = cap.toLowerCase();
+                if (lower.contains("голос") || lower.contains("voice") || lower.contains("mic") || lower.contains("микрофон")) {
+                    micItem = item;
+                    continue;
+                }
+            }
+            reordered.add(item);
+        }
+        if (micItem != null) reordered.add(micItem);
+        reordered.addAll(fixed);
+        return reordered;
     }
 
     static void refresh() {

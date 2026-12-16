@@ -1,0 +1,122 @@
+package hooman.morphe.patches.swiftkey.voice
+
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.util.smali.ExternalLabel
+import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
+import java.io.File
+
+private const val HOOK_CLASS = "Lhooman/morphe/extension/swiftkey/gigaam/GigaAmVoiceHook;"
+private const val SERVICE_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmRecognitionService"
+private const val SETTINGS_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity"
+
+private val gigaAmVoiceResourcesPatch = resourcePatch(
+    description = "Registers GigaAmRecognitionService, GigaAmSettingsActivity and bundles arm64-v8a sherpa-onnx libraries.",
+) {
+    compatibleWith(swiftKeyCompatibility)
+
+    execute {
+        document("AndroidManifest.xml").use { doc ->
+            val app = doc.getElementsByTagName("application").item(0)
+                ?: error("Missing <application> in AndroidManifest.xml")
+
+            val service = doc.createElement("service")
+            service.setAttribute("android:name", SERVICE_CLASS)
+            service.setAttribute("android:exported", "false")
+            val intentFilter = doc.createElement("intent-filter")
+            val action = doc.createElement("action")
+            action.setAttribute("android:name", "android.speech.RecognitionService")
+            intentFilter.appendChild(action)
+            service.appendChild(intentFilter)
+            app.appendChild(service)
+
+            val activity = doc.createElement("activity")
+            activity.setAttribute("android:name", SETTINGS_CLASS)
+            activity.setAttribute("android:exported", "true")
+            activity.setAttribute("android:label", "GigaAM Voice")
+            app.appendChild(activity)
+        }
+
+        document("res/xml/prefsx_home_screen.xml").use { doc ->
+            val screen = doc.documentElement
+            val pref = doc.createElement("Preference")
+            pref.setAttribute("android:key", "gigaam_voice_settings")
+            pref.setAttribute("android:title", "GigaAM Voice (ONNX / GGUF)")
+            pref.setAttribute("android:summary", "Офлайн-диктовка, модели и режим работы")
+            val intent = doc.createElement("intent")
+            intent.setAttribute("android:targetPackage", "com.touchtype.swiftkey")
+            intent.setAttribute("android:targetClass", SETTINGS_CLASS)
+            pref.appendChild(intent)
+            val firstChild = screen.firstChild
+            if (firstChild != null) {
+                screen.insertBefore(pref, firstChild)
+            } else {
+                screen.appendChild(pref)
+            }
+        }
+
+        val libs = listOf(
+            "libonnxruntime.so",
+            "libsherpa-onnx-c-api.so",
+            "libsherpa-onnx-cxx-api.so",
+            "libsherpa-onnx-jni.so",
+            "libc++_shared.so",
+            "libggml-base.so",
+            "libggml-cpu.so",
+            "libggml.so",
+            "libtranscribe.so",
+            "libtranscribe_jni.so",
+        )
+        val cl = object {}.javaClass.classLoader
+        for (lib in libs) {
+            val stream = cl.getResourceAsStream("gigaam/lib/arm64-v8a/$lib")
+                ?: error("Missing bundled native library: gigaam/lib/arm64-v8a/$lib")
+            val outFile: File = get("lib/arm64-v8a/$lib", copy = false)
+            outFile.parentFile?.mkdirs()
+            stream.use { input -> outFile.outputStream().use { output -> input.copyTo(output) } }
+        }
+    }
+}
+
+@Suppress("unused")
+val gigaAmVoiceInputPatch = bytecodePatch(
+    name = "GigaAM v4 offline voice input",
+    description = "Adds offline GigaAM v4 (sherpa-onnx) voice input to SwiftKey with a toggle between GigaAM and stock system voice input.",
+    default = true,
+) {
+    compatibleWith(swiftKeyCompatibility)
+    dependsOn(gigaAmVoiceResourcesPatch)
+    extendWith("extensions/swiftkey.mpe")
+
+    execute {
+        val resolverClass = mutableClassDefBy("Lw50/p0;")
+        val method = resolverClass.methods.firstOrNull {
+            it.name == "a" &&
+                it.returnType == "Landroid/content/ComponentName;" &&
+                it.parameterTypes == listOf("Landroid/content/pm/PackageManager;")
+        } ?: error("Missing Lw50/p0;->a(PackageManager)ComponentName in SwiftKey")
+
+        val firstInsn = requireNotNull(method.implementation).instructions.first()
+        method.addInstructionsWithLabels(
+            0,
+            """
+                invoke-static {p1}, $HOOK_CLASS->resolveRecognitionService(Landroid/content/pm/PackageManager;)Landroid/content/ComponentName;
+                move-result-object v0
+                if-eqz v0, :stock_voice_resolver
+                return-object v0
+            """.trimIndent(),
+            ExternalLabel("stock_voice_resolver", firstInsn),
+        )
+        val kbClass = mutableClassDefBy("Lcom/touchtype/KeyboardService;")
+        val imsMethod = kbClass.methods.firstOrNull { it.name == "onStartInputView" }
+            ?: kbClass.methods.firstOrNull { it.name == "onCreate" }
+            ?: error("Missing onStartInputView/onCreate in com.touchtype.KeyboardService")
+        imsMethod.addInstructionsWithLabels(
+            0,
+            """
+                invoke-static {p0}, $HOOK_CLASS->setInputMethodService(Landroid/inputmethodservice/InputMethodService;)V
+            """.trimIndent(),
+        )
+    }
+}
