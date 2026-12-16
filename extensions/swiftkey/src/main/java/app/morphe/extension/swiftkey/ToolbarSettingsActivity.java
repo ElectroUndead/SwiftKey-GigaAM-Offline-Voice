@@ -151,7 +151,7 @@ public final class ToolbarSettingsActivity extends Activity {
         check.setContentDescription((position >= 0 ? "Ocultar " : "Mostrar ") + item.label);
         row.addView(check, new LinearLayout.LayoutParams(dp(48), dp(56)));
         ImageView icon = new ImageView(this);
-        try { if (item.icon != 0) icon.setImageResource(item.icon); }
+        try { if (item.icon != 0) app.morphe.extension.swiftkey.mods.toolbar.ToolbarIcons.setImageResource(icon, item.icon); }
         catch (android.content.res.Resources.NotFoundException ignored) { /* Old descriptor after an app update. */ }
         icon.setColorFilter(textColor); icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));

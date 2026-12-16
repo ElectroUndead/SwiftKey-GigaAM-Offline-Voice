@@ -3,6 +3,33 @@
   "version": "0.5.0",
   "patches": [
     {
+      "name": "Capital I toggle",
+      "description": "Adds an optional i / I button to control English pronoun capitalization.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Customise toolbar",
       "description": "Adds a local toolbar editor to SwiftKey settings. Choose and reorder shortcuts; the native Reorder items button opens it too. Choose fewer or more shortcuts; native layout distributes visible icons and More options remains available.",
       "default": true,

@@ -40,6 +40,7 @@ private object ToolbarEditorEntryFingerprint : Fingerprint(
 private val customToolbarResources = resourcePatch {
     compatibleWith(swiftKeyCompatibility)
     execute {
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
         // The native home icons are white and are tinted only for known keys.
         // Give the new preference its own icon that resolves the current theme.
         get("res/drawable/clean_toolbar_icon.xml").apply { parentFile.mkdirs() }.writeText("""
@@ -80,7 +81,7 @@ private val customToolbarResources = resourcePatch {
                 setAttribute("android:icon", "@drawable/clean_toolbar_icon")
                 setAttribute("android:persistent", "false")
                 appendChild(doc.createElement("intent").apply {
-                    setAttribute("android:targetPackage", "com.touchtype.swiftkey")
+                    setAttribute("android:targetPackage", packageName)
                     setAttribute("android:targetClass", ACTIVITY)
                 })
             }

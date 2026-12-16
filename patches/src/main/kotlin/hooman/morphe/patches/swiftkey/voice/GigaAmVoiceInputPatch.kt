@@ -17,6 +17,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
     compatibleWith(swiftKeyCompatibility)
 
     execute {
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
@@ -45,7 +46,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             pref.setAttribute("android:title", "GigaAM Voice (ONNX / GGUF)")
             pref.setAttribute("android:summary", "Офлайн-диктовка, модели и режим работы")
             val intent = doc.createElement("intent")
-            intent.setAttribute("android:targetPackage", "com.touchtype.swiftkey")
+            intent.setAttribute("android:targetPackage", packageName)
             intent.setAttribute("android:targetClass", SETTINGS_CLASS)
             pref.appendChild(intent)
             val firstChild = screen.firstChild

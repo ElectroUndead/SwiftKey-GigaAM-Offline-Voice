@@ -19,6 +19,7 @@ private fun keyboardServiceMethod(name: String) = Fingerprint(
 private val macClipboardSyncResources = resourcePatch {
     compatibleWith(swiftKeyCompatibility)
     execute {
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
         // Material "content paste" outline, tinted with the theme's text colour like the toolbar entry.
         get("res/drawable/mac_clipboard_sync_icon.xml").apply { parentFile.mkdirs() }.writeText("""
             <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -59,7 +60,7 @@ private val macClipboardSyncResources = resourcePatch {
                 setAttribute("android:icon", "@drawable/mac_clipboard_sync_icon")
                 setAttribute("android:persistent", "false")
                 appendChild(doc.createElement("intent").apply {
-                    setAttribute("android:targetPackage", "com.touchtype.swiftkey")
+                    setAttribute("android:targetPackage", packageName)
                     setAttribute("android:targetClass", SETTINGS_ACTIVITY)
                 })
             }

@@ -50,3 +50,11 @@ All upstream attribution and the GPL-3.0 license are preserved. This is not an u
 Added an optional patch exposing SwiftKey’s existing Arabic 123 legacy layout,
 with emitted-DEX verification and documentation. Microsoft’s original layout
 assets remain in the input APK and are not copied into the patch bundle.
+
+## SwiftKey Mods
+
+The Capital I toggle and shared toolbar icon/factory code are adapted from
+[gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods),
+commit `a450ef8bbd2b0038edb1014fc9c01bb101c6619e`, under GPL-3.0.
+The original authors retain authorship. Morphe integration and compatibility
+changes in this repository are by ElectroUndead.
