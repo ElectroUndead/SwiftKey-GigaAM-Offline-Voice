@@ -61,8 +61,8 @@ private fun Instruction.invokeMnemonic() =
 
 @Suppress("unused")
 val keyPressRipplePatch = bytecodePatch(
-    name = "Key press ripple",
-    description = "Sends a thin rainbow ring outwards from the edge of every key you press.",
+    name = "Рябь при нажатии клавиш",
+    description = "Отправляет тонкое радужное кольцо наружу от края каждой нажатой клавиши.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

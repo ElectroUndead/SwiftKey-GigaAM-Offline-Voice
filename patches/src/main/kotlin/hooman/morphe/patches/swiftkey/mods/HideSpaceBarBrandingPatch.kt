@@ -29,10 +29,8 @@ private fun List<String>.parameterRegisterCount() = 1 + sumOf { if (it == "J" ||
 
 @Suppress("unused")
 val hideSpaceBarBrandingPatch = bytecodePatch(
-    name = "Hide space bar branding",
-    description = "Removes the \"Microsoft SwiftKey\" wordmark drawn on the space bar when fewer than " +
-        "two languages are installed (the normal case). The space bar is left blank; the language " +
-        "name shown instead when two or more languages are installed is untouched.",
+    name = "Скрыть логотип на пробеле",
+    description = "Убирает вордмарк «Microsoft SwiftKey» на пробеле, когда установлено меньше двух языков (обычный случай). Пробел остаётся пустым; название языка на пробеле при двух и более языках не трогается.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

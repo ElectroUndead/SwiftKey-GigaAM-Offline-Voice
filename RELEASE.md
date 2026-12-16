@@ -14,7 +14,7 @@
 
 ## Установка
 
-Скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.5.0-gigaam/swiftkey-clipboard-patches-0.5.0.mpp) и импортируй его в Morphe Manager. Примени к оригинальному SwiftKey 9.13.19.3, установи получившийся APK, затем открой **Параметры SwiftKey → GigaAM Voice (ONNX / GGUF)** и скачай модель.
+Скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.6.0-gigaam-mods/swiftkey-clipboard-patches-0.6.0.mpp) и импортируй его в Morphe Manager. Примени к оригинальному SwiftKey 9.13.19.3, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)** и скачай модель.
 
 Полная инструкция: [docs/INSTALL.md](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/blob/main/docs/INSTALL.md).
 

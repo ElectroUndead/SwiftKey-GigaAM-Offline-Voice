@@ -20,8 +20,8 @@ private const val KEYBOARD_SERVICE = "com.touchtype.KeyboardService"
 private val packageNameOption = stringOption(
     key = "packageName",
     default = "$ORIGINAL_PACKAGE.modded",
-    title = "Package name",
-    description = "Package name for the patched app. Must differ from the original to install both.",
+    title = "Имя пакета",
+    description = "Имя пакета для пропатченной версии. Должно отличаться от оригинала, чтобы обе версии стояли рядом.",
     required = true,
 ) { value ->
     value != null && value.matches(Regex("^[a-z]\\w*(\\.[a-z]\\w*)+$")) && value != ORIGINAL_PACKAGE
@@ -29,9 +29,9 @@ private val packageNameOption = stringOption(
 
 private val appNameOption = stringOption(
     key = "appName",
-    default = "SwiftKey (modded)",
-    title = "App name",
-    description = "Name shown in the launcher and the switch keyboard menu.",
+    default = "SwiftKey (мод)",
+    title = "Название приложения",
+    description = "Название в лаунчере и меню выбора клавиатуры.",
     required = true,
 )
 
@@ -119,8 +119,8 @@ private val installAlongsideManifestPatch = resourcePatch {
 
 @Suppress("unused")
 val installAlongsidePatch = bytecodePatch(
-    name = "Install alongside original",
-    description = "Changes the package name and app name so the patched app installs next to the Play Store version.",
+    name = "Установка рядом с оригиналом",
+    description = "Меняет имя пакета и название приложения, чтобы пропатченная версия ставилась рядом с версией из Play Store.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

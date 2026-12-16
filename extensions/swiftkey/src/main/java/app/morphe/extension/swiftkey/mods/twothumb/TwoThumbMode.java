@@ -152,7 +152,7 @@ public final class TwoThumbMode {
         period.clear();
         ModSettings.preferences(context).edit().putBoolean(ModSettings.TWO_THUMB_MODE, on).apply();
         if (ModSettings.debug()) Log.i(TAG, "two-thumb: mode " + (on ? "on" : "off"));
-        Toast.makeText(context, on ? "Two-finger swipe mode on" : "Two-finger swipe mode off", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, on ? "Ввод двумя пальцами: вкл" : "Ввод двумя пальцами: выкл", Toast.LENGTH_SHORT).show();
     }
 
     private static Context context() {
@@ -167,8 +167,8 @@ public final class TwoThumbMode {
     /** Called by ToolbarItems from the toolbar item factory. */
     public static Object createToolbarItem(Class<?> itemClass) {
         return ToolbarItems.toggleItem(itemClass, TOOLBAR_ITEM_ID, TwoThumbMode::icon,
-                () -> ModSettings.twoThumbMode() ? "Two-finger swipe mode on" : "Two-finger swipe mode off",
-                "Two-finger swipe", () -> setMode(!ModSettings.twoThumbMode()));
+                () -> ModSettings.twoThumbMode() ? "Ввод двумя пальцами: вкл" : "Ввод двумя пальцами: выкл",
+                "Ввод двумя пальцами", () -> setMode(!ModSettings.twoThumbMode()));
     }
 
     static void onKeyboardHidden() {

@@ -84,8 +84,8 @@ private fun Method.findDistanceField(fieldName: String): FieldReference {
 
 @Suppress("unused")
 val rainbowSwipeTrailPatch = bytecodePatch(
-    name = "Rainbow swipe trail",
-    description = "Makes the Flow (swipe typing) trail cycle through the rainbow along its length, regardless of the theme.",
+    name = "Радужный след свайпа",
+    description = "След ввода свайпом (Flow) переливается всеми цветами радуги по всей длине, независимо от темы.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

@@ -16,8 +16,7 @@ import org.w3c.dom.Element
 // The stock value is already false in 9.13.19.3. Keep it explicit in the patched APK, while the
 // bytecode patch below prevents a runtime preference override from re-enabling the automatic prompt.
 private val disableCloudSignInResourcePatch = resourcePatch(
-    description = "Keeps SwiftKey's optional cloud sign-in onboarding disabled. Applied automatically " +
-        "with Disable cloud sign-in prompt.",
+    description = "Не даёт необязательному онбордингу входа в облако Microsoft заменить главный экран SwiftKey.",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -40,10 +39,8 @@ private val disableCloudSignInResourcePatch = resourcePatch(
 
 @Suppress("unused")
 val disableCloudSignInPromptPatch = bytecodePatch(
-    name = "Disable cloud sign-in prompt",
-    description = "Keeps the optional Microsoft cloud sign-in onboarding from replacing SwiftKey's " +
-        "launcher, so local keyboard setup and settings remain usable without an account. This does " +
-        "not sign in or unlock cloud sync and other account-backed features.",
+    name = "Отключить запрос входа в облако",
+    description = "Не даёт необязательному онбордингу входа в облако Microsoft заменить главный экран SwiftKey: локальная настройка клавиатуры и параметров работает без аккаунта. Вход в облако и синхронизация это не включает.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     dependsOn(disableCloudSignInResourcePatch)

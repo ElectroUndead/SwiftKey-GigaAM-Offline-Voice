@@ -68,6 +68,7 @@ public final class ToolbarHooks {
                 if (id == ToolbarSelection.MORE) continue;
                 Object item = available.get(id);
                 String label = ToolbarBridge.caption(item);
+                if (id == 90) label = "Заглавная I"; else if (id == 91) label = "Ввод двумя пальцами";
                 if (label == null || label.isEmpty()) continue;
                 descriptors.put(id, new JSONObject().put("id", id).put("label", label)
                     .put("icon", ToolbarBridge.icon(item)));

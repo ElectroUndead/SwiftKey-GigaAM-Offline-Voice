@@ -82,8 +82,8 @@ private fun MutableClass.addAccessor(
  * widgets; this patch only rewires the host activity and the home settings list.
  */
 val modsSettingsScreenPatch = bytecodePatch(
-    name = "Mods settings screen",
-    description = "Adds a Mods screen to SwiftKey's settings with toggles for the rainbow trail, key ripple, watermark hints, Capital I and two-finger swipe.",
+    name = "Экран настроек мода",
+    description = "Добавляет экран настроек мода в настройки SwiftKey: переключатели радужного следа, ряби клавиш, водяных подсказок, заглавной I и ввода двумя пальцами.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

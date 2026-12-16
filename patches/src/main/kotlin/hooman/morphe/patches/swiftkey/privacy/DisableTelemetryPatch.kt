@@ -14,8 +14,7 @@ import org.w3c.dom.Element
 // Keep the manifest changes internal so users get the full telemetry shutdown as one patch. FCM and
 // SwiftKeyJobService remain enabled because SwiftKey uses them for notifications and non-telemetry jobs.
 private val disableTelemetryResourcesPatch = resourcePatch(
-    description = "Disables SwiftKey crash, session, attribution, and legacy analytics collection. " +
-        "Applied automatically with Disable telemetry.",
+    description = "Отключает сбор крашей SwiftKey, сессий, атрибуции и устаревшей аналитики. Применяется автоматически вместе с патчем «Отключить телеметрию».",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -92,10 +91,8 @@ private val disableTelemetryResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val disableTelemetryPatch = bytecodePatch(
-    name = "Disable telemetry",
-    description = "Stops SwiftKey's first-party telemetry records and uploads, Adjust attribution, " +
-        "Crashlytics, Firebase Sessions, legacy Google Analytics, and app exception reporting. Push " +
-        "messaging and the multipurpose job service stay enabled.",
+    name = "Отключить телеметрию",
+    description = "Останавливает записи телеметрии первого уровня и их отправку, атрибуцию Adjust, Crashlytics, Firebase Sessions, устаревшую Google Analytics и отчёты об исключениях. Push-уведомления и многоцелевая фоновая служба продолжают работать.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     dependsOn(disableTelemetryResourcesPatch)

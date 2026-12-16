@@ -96,10 +96,8 @@ private val customToolbarResources = resourcePatch {
 
 @Suppress("unused")
 val customToolbarPatch = bytecodePatch(
-    name = "Customise toolbar",
-    description = "Adds a local toolbar editor to SwiftKey settings. Choose and reorder shortcuts; " +
-        "the native Reorder items button opens it too. Choose fewer or more shortcuts; " +
-        "native layout distributes visible icons and More options remains available.",
+    name = "Настройка панели инструментов",
+    description = "Добавляет локальный редактор панели инструментов в настройки SwiftKey. Выбирайте и меняйте порядок ярлыков; кнопка перестановки элементов открывает его. Можно выбрать меньше или больше ярлыков: штатная раскладка распределяет видимые значки, а пункт «Ещё» остаётся доступен.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     dependsOn(customToolbarResources)

@@ -103,10 +103,8 @@ private fun Method.findFieldFromToString(fieldName: String): FieldReference {
 
 @Suppress("unused")
 val watermarkKeyHintsPatch = bytecodePatch(
-    name = "Watermark key hints",
-    description = "Draws each key's long-press symbol as a large, faint watermark behind its letter, " +
-        "cropped to the key, instead of the small corner hint. Works with any theme and replaces " +
-        "the \"Long-press symbols\" setting.",
+    name = "Водяные знаки подсказок",
+    description = "Рисует символ долгого нажатия каждой клавиши крупным полупрозрачным водяным знаком за буквой с обрезкой по клавише вместо маленькой угловой подсказки. Работает с любой темой и заменяет настройку «Символы по долгому нажатию».",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

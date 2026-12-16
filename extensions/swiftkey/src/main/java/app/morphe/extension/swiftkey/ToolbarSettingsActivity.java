@@ -96,33 +96,33 @@ public final class ToolbarSettingsActivity extends Activity {
             return insets;
         });
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("‹", view -> finish()); back.setContentDescription("Voltar");
+        Button back = button("‹", view -> finish()); back.setContentDescription("Назад");
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text("Atalhos da barra", 21, true), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(text("Элементы панели", 21, true), new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
         LinearLayout body = column();
-        TextView intro = text("Selecione apenas os itens que deseja mostrar. Você pode deixar menos de seis atalhos.", 15, false);
+        TextView intro = text("Выберите только те элементы, которые хотите показывать. Можно оставить меньше шести.", 15, false);
         intro.setTextColor(mutedColor); body.addView(intro);
-        toggle = new Switch(this); toggle.setText("Usar minha toolbar"); toggle.setTextSize(17);
+        toggle = new Switch(this); toggle.setText("Использовать мою панель"); toggle.setTextSize(17);
         toggle.setTextColor(textColor); toggle.setMinHeight(dp(56)); toggle.setChecked(enabled);
         toggle.setOnCheckedChangeListener((button, checked) -> enabled = checked);
         body.addView(toggle);
         count = text("", 14, true); body.addView(count);
-        TextView help = text("Use as setas para ordenar. Itens ocultos ou sem espaço continuam em Mais opções.", 14, false);
+        TextView help = text("Порядок меняется стрелками. Скрытые элементы и те, на которые не хватило места, остаются в разделе «Ещё».", 14, false);
         help.setTextColor(mutedColor); body.addView(help);
         rows = column(); body.addView(rows);
-        TextView fixed = text("Mais opções permanece acessível. Mantenha pelo menos um atalho selecionado.", 13, false);
+        TextView fixed = text("Пункт «Ещё» всегда доступен. Должен остаться выбран хотя бы один элемент.", 13, false);
         fixed.setTextColor(mutedColor); body.addView(fixed);
         scroll.addView(body); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout footer = column();
-        footer.addView(button("Salvar alterações", view -> save()));
-        footer.addView(button("Restaurar padrão do SwiftKey", view -> new AlertDialog.Builder(this)
-            .setTitle("Restaurar toolbar?")
-            .setMessage("O SwiftKey volta a controlar os atalhos e a ordem da barra.")
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Restaurar", (dialog, which) -> {
+        footer.addView(button("Сохранить изменения", view -> save()));
+        footer.addView(button("Сбросить панель SwiftKey", view -> new AlertDialog.Builder(this)
+            .setTitle("Сбросить панель?")
+            .setMessage("SwiftKey снова будет сам управлять элементами и порядком на панели.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сбросить", (dialog, which) -> {
                 preferences.edit().remove("order").putBoolean("enabled", false).apply();
                 ToolbarHooks.refresh(); finish();
             }).show()));
@@ -132,13 +132,13 @@ public final class ToolbarSettingsActivity extends Activity {
 
     private void renderRows() {
         rows.removeAllViews();
-        count.setText(selected.size() + (selected.size() == 1 ? " atalho + Mais opções" : " atalhos + Mais opções"));
-        rows.addView(text("Na sua toolbar", 16, true));
+        count.setText("Выбрано элементов: " + selected.size());
+        rows.addView(text("На вашей панели", 16, true));
         for (int i = 0; i < selected.size(); i++) {
             Item item = catalog.get(selected.get(i));
             if (item != null) rows.addView(itemRow(item, i));
         }
-        rows.addView(text("Outros atalhos", 16, true));
+        rows.addView(text("Ещё элементы", 16, true));
         for (Item item : catalog.values()) if (!selected.contains(item.id)) rows.addView(itemRow(item, -1));
     }
 
@@ -148,14 +148,15 @@ public final class ToolbarSettingsActivity extends Activity {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = dp(6); row.setLayoutParams(rowParams);
         CheckBox check = new CheckBox(this); check.setChecked(position >= 0);
-        check.setContentDescription((position >= 0 ? "Ocultar " : "Mostrar ") + item.label);
+        String displayLabel = item.id == 90 ? "Заглавная I" : item.id == 91 ? "Ввод двумя пальцами" : item.label;
+        check.setContentDescription((position >= 0 ? "Скрыть: " : "Показать: ") + displayLabel);
         row.addView(check, new LinearLayout.LayoutParams(dp(48), dp(56)));
         ImageView icon = new ImageView(this);
         try { if (item.icon != 0) app.morphe.extension.swiftkey.mods.toolbar.ToolbarIcons.setImageResource(icon, item.icon); }
         catch (android.content.res.Resources.NotFoundException ignored) { /* Old descriptor after an app update. */ }
         icon.setColorFilter(textColor); icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView label = text(item.label, 15, false); label.setPadding(dp(10), dp(8), dp(4), dp(8));
+        TextView label = text(displayLabel, 15, false); label.setPadding(dp(10), dp(8), dp(4), dp(8));
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         label.setOnClickListener(view -> check.performClick());
         check.setOnCheckedChangeListener((button, checked) -> {
@@ -163,7 +164,7 @@ public final class ToolbarSettingsActivity extends Activity {
             else {
                 if (selected.size() == 1) {
                     check.setChecked(true);
-                    Toast.makeText(this, "Mantenha pelo menos um atalho.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Оставьте хотя бы один элемент.", Toast.LENGTH_SHORT).show();
                     return;
                 }
                 selected.remove(Integer.valueOf(item.id));
@@ -172,9 +173,9 @@ public final class ToolbarSettingsActivity extends Activity {
         });
         if (position >= 0) {
             Button up = button("↑", view -> move(position, -1));
-            up.setContentDescription("Mover " + item.label + " para antes"); up.setEnabled(position > 0);
+            up.setContentDescription("Переместить " + displayLabel + " раньше"); up.setEnabled(position > 0);
             Button down = button("↓", view -> move(position, 1));
-            down.setContentDescription("Mover " + item.label + " para depois"); down.setEnabled(position < selected.size() - 1);
+            down.setContentDescription("Переместить " + displayLabel + " позже"); down.setEnabled(position < selected.size() - 1);
             row.addView(up, new LinearLayout.LayoutParams(dp(48), dp(48)));
             row.addView(down, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
@@ -189,22 +190,22 @@ public final class ToolbarSettingsActivity extends Activity {
     }
     private void save() {
         preferences.edit().putString("order", ToolbarSelection.encode(selected)).putBoolean("enabled", enabled).apply();
-        ToolbarHooks.refresh(); Toast.makeText(this, "Toolbar salva", Toast.LENGTH_SHORT).show(); finish();
+        ToolbarHooks.refresh(); Toast.makeText(this, "Панель сохранена", Toast.LENGTH_SHORT).show(); finish();
     }
 
     private void loadCatalog() {
         // Fallbacks make the editor usable before the keyboard is opened once.
-        add(0, "Configurações", "ic_settings"); add(1, "Temas", "ic_themes");
-        add(2, "Área de transferência", "ic_clipboard"); add(3, "Emoji", "ic_emoji_tab");
-        add(4, "GIF", "ic_gif_unselected"); add(5, "Figurinhas", "ic_stickers");
-        add(10, "Tradutor", "ic_translator"); add(14, "Idiomas e layouts", "ic_layouts");
-        add(15, "Redimensionar", "ic_resize"); add(17, "Dicas", "ic_info_outline");
-        add(20, "Modos", "ic_mode_switcher"); add(21, "Anônimo", "ic_incognito_unselected");
-        add(22, "Autocorreção", "ic_autocorrect_unselected"); add(23, "Conta", "ic_account");
-        add(25, "Digitação por voz", "ic_voice_typing"); add(29, "Copilot", "ic_copilot_unselected");
-        add(36, "Editor", "ic_editor_unselected"); add(37, "Criador de imagens", "ic_bing_image_create");
-        add(40, "Compartilhar", "ic_share"); add(43, "Trocar idioma", "ic_home_languages");
-        add(44, "Mídia", "ic_sticker_sparkle"); add(45, "Rewards", "reward"); add(47, "Busca", "ic_search");
+        add(0, "Настройки", "ic_settings"); add(1, "Темы", "ic_themes");
+        add(2, "Буфер обмена", "ic_clipboard"); add(3, "Эмодзи", "ic_emoji_tab");
+        add(4, "GIF", "ic_gif_unselected"); add(5, "Стикеры", "ic_stickers");
+        add(10, "Переводчик", "ic_translator"); add(14, "Языки и раскладки", "ic_layouts");
+        add(15, "Размер", "ic_resize"); add(17, "Подсказки", "ic_info_outline");
+        add(20, "Режимы", "ic_mode_switcher"); add(21, "Инкогнито", "ic_incognito_unselected");
+        add(22, "Автозамена", "ic_autocorrect_unselected"); add(23, "Аккаунт", "ic_account");
+        add(25, "Голосовой ввод", "ic_voice_typing"); add(29, "Copilot", "ic_copilot_unselected");
+        add(36, "Редактор", "ic_editor_unselected"); add(37, "Создание изображений", "ic_bing_image_create");
+        add(40, "Поделиться", "ic_share"); add(43, "Сменить язык", "ic_home_languages");
+        add(44, "Медиа", "ic_sticker_sparkle"); add(45, "Rewards", "reward"); add(47, "Поиск", "ic_search");
         try {
             JSONArray saved = new JSONArray(preferences.getString("catalog", "[]"));
             for (int i = 0; i < saved.length(); i++) {
@@ -213,8 +214,13 @@ public final class ToolbarSettingsActivity extends Activity {
                 if (id != ToolbarSelection.MORE) catalog.put(id, new Item(id, item.getString("label"), item.optInt("icon")));
             }
         } catch (org.json.JSONException ignored) { /* Use native resource fallbacks. */ }
+        // Labels for mod items may be stale in saved prefs from older builds; always use current ones.
+        Item capitalI = catalog.get(90);
+        if (capitalI != null) catalog.put(90, new Item(90, "Заглавная I", capitalI.icon));
+        Item twoThumb = catalog.get(91);
+        if (twoThumb != null) catalog.put(91, new Item(91, "Ввод двумя пальцами", twoThumb.icon));
         // Keep an unknown saved entry visible so the user can remove it.
-        for (int id : selected) if (!catalog.containsKey(id)) catalog.put(id, new Item(id, "Atalho " + id, 0));
+        for (int id : selected) if (!catalog.containsKey(id)) catalog.put(id, new Item(id, "Элемент " + id, 0));
     }
     private void add(int id, String label, String icon) {
         catalog.put(id, new Item(id, label, getResources().getIdentifier(icon, "drawable", getPackageName())));

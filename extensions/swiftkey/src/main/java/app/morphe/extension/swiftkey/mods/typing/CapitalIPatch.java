@@ -29,7 +29,7 @@ public final class CapitalIPatch {
     // Same telemetry slot as the autocorrect button; the item needs one.
     private static final String TELEMETRY_ITEM_NAME = "AUTOCORRECT";
 
-    private static final String CAPTION = "Capital I";
+    private static final String CAPTION = "Заглавная I";
 
     private static Context context;
     private static SharedPreferences preferences;
@@ -164,7 +164,7 @@ public final class CapitalIPatch {
     }
 
     private static String description() {
-        return capitalize ? "Capital I on" : "Capital I off";
+        return capitalize ? "Заглавная I: вкл" : "Заглавная I: выкл";
     }
 
     private static void toggle() {
@@ -172,7 +172,7 @@ public final class CapitalIPatch {
         if (preferences != null) preferences.edit().putBoolean(PREFERENCE_KEY, capitalize).apply();
         if (ModSettings.debug()) Log.d(TAG, "CapitalI toggled: capitalize=" + capitalize);
         if (context != null) {
-            Toast.makeText(context, capitalize ? "Capital I: on" : "Capital I: off", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, capitalize ? "Заглавная I: вкл" : "Заглавная I: выкл", Toast.LENGTH_SHORT).show();
         }
     }
 

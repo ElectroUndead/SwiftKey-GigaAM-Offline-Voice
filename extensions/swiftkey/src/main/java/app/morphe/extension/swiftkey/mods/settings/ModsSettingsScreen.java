@@ -79,7 +79,7 @@ public final class ModsSettingsScreen {
     }
 
     private void build() {
-        activity.setTitle("Mods");
+        activity.setTitle("Настройки мода");
 
         preferences = ModSettings.preferences(activity);
 
@@ -87,24 +87,24 @@ public final class ModsSettingsScreen {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
-        header("Visuals");
-        toggle("Rainbow swipe trail", "The swipe trail cycles through the rainbow.",
+        header("Визуальные эффекты");
+        toggle("Радужный след свайпа", "След свайпа переливается всеми цветами радуги.",
                 ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
-        View rippleOpacity = slider("Ripple opacity under keys", ModSettings.RIPPLE_OVER_KEYS_OPACITY,
+        View rippleOpacity = slider("Прозрачность ряби под клавишами", ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                 0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-        toggle("Key press ripple", null,
+        toggle("Рябь при нажатии клавиш", null,
                 ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
         list.addView(rippleOpacity);
 
-        View hintOpacity = slider("Hint opacity", ModSettings.WATERMARK_OPACITY,
+        View hintOpacity = slider("Прозрачность подсказок", ModSettings.WATERMARK_OPACITY,
                 1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
-        View hintSize = slider("Hint size", ModSettings.WATERMARK_SIZE,
+        View hintSize = slider("Размер подсказок", ModSettings.WATERMARK_SIZE,
                 100, 800, 10, ModSettings.WATERMARK_SIZE_DEFAULT, "%.1f×", 100f);
-        View hintOffsetX = slider("Hint offset from right", ModSettings.WATERMARK_OFFSET_X,
+        View hintOffsetX = slider("Смещение подсказок от правого края", ModSettings.WATERMARK_OFFSET_X,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
-        View hintOffsetY = slider("Hint offset from top", ModSettings.WATERMARK_OFFSET_Y,
+        View hintOffsetY = slider("Смещение подсказок от верхнего края", ModSettings.WATERMARK_OFFSET_Y,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-        toggle("Watermark key hints", null,
+        toggle("Водяные знаки подсказок", null,
                 ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                 hintOpacity, hintSize, hintOffsetX, hintOffsetY);
         list.addView(hintOpacity);
@@ -112,14 +112,14 @@ public final class ModsSettingsScreen {
         list.addView(hintOffsetX);
         list.addView(hintOffsetY);
 
-        header("Typing");
-        toggle("Autocorrect \"i\" to \"I\"", null,
+        header("Ввод");
+        toggle("Автоматическая заглавная I", null,
                 ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
-        toggle("Two-finger swipe mode", null,
+        toggle("Режим ввода двумя пальцами", null,
                 ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
 
-        header("Debug");
-        toggle("Debug logging", null,
+        header("Отладка");
+        toggle("Журнал отладки", null,
                 ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
 
         ScrollView scroll = new ScrollView(activity);
@@ -152,7 +152,7 @@ public final class ModsSettingsScreen {
         activity.setActionBar(toolbar);
         ActionBar bar = activity.getActionBar();
         if (bar != null) {
-            bar.setTitle("Mods");
+            bar.setTitle("Настройки мода");
             bar.setDisplayHomeAsUpEnabled(true);
         }
         // The host has no up handling of its own. Set after setActionBar, which sets its own listener.

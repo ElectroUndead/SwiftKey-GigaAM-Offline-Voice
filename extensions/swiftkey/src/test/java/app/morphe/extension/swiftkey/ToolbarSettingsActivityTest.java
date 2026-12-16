@@ -47,16 +47,16 @@ public class ToolbarSettingsActivityTest {
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
             ToolbarSettingsActivity activity = controller.get();
             CheckBox check = (CheckBox) flatten(activity.findViewById(android.R.id.content)).stream()
-                .filter(view -> view instanceof CheckBox && "Ocultar GIF".contentEquals(view.getContentDescription()))
+                .filter(view -> view instanceof CheckBox && "Скрыть: GIF".contentEquals(view.getContentDescription()))
                 .findFirst().orElseThrow();
             check.performClick();
-            find(activity, "Salvar alterações").performClick();
+            find(activity, "Сохранить изменения").performClick();
             assertEquals("2,0", prefs.getString("order", "")); assertTrue(prefs.getBoolean("enabled", false));
         }
     }
     @Test public void selectionIsDraftUntilSaved() {
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
-            find(controller.get(), "Temas").performClick();
+            find(controller.get(), "Темы").performClick();
             assertEquals("2,4,0", prefs.getString("order", ""));
         }
     }
@@ -64,9 +64,9 @@ public class ToolbarSettingsActivityTest {
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
             ToolbarSettingsActivity activity = controller.get();
             flatten(activity.findViewById(android.R.id.content)).stream()
-                .filter(view -> "Mover Configurações para antes".equals(view.getContentDescription()))
+                .filter(view -> "Переместить Настройки раньше".equals(view.getContentDescription()))
                 .findFirst().orElseThrow().performClick();
-            find(activity, "Salvar alterações").performClick();
+            find(activity, "Сохранить изменения").performClick();
             assertEquals("2,0,4", prefs.getString("order", ""));
         }
     }
@@ -75,16 +75,16 @@ public class ToolbarSettingsActivityTest {
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
             ToolbarSettingsActivity activity = controller.get();
             flatten(activity.findViewById(android.R.id.content)).stream()
-                .filter(view -> "Ocultar Área de transferência".equals(view.getContentDescription()))
+                .filter(view -> "Скрыть: Буфер обмена".equals(view.getContentDescription()))
                 .findFirst().orElseThrow().performClick();
-            find(activity, "Salvar alterações").performClick();
+            find(activity, "Сохранить изменения").performClick();
             assertEquals("2", prefs.getString("order", ""));
         }
     }
     @Test public void restoringNativeToolbarRequiresExplicitConfirmation() {
         prefs.edit().putBoolean("enabled", true).apply();
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
-            find(controller.get(), "Restaurar padrão do SwiftKey").performClick();
+            find(controller.get(), "Сбросить панель SwiftKey").performClick();
             assertTrue(prefs.getBoolean("enabled", false));
             ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
@@ -97,7 +97,7 @@ public class ToolbarSettingsActivityTest {
             root.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
             root.layout(0, 0, 320, 640);
-            Button save = (Button) find(controller.get(), "Salvar alterações");
+            Button save = (Button) find(controller.get(), "Сохранить изменения");
             assertTrue(save.getMeasuredWidth() > 0); assertTrue(save.getMeasuredHeight() >= 48);
             assertTrue(save.getBottom() <= 640);
         }
@@ -118,13 +118,13 @@ public class ToolbarSettingsActivityTest {
         prefs.edit().putString("order", "29,44,2,10,47,4").putBoolean("enabled", false).apply();
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
             ToolbarSettingsActivity activity = controller.get();
-            for (String label : List.of("Copilot", "Mídia", "Tradutor", "Busca")) {
+            for (String label : List.of("Copilot", "Медиа", "Переводчик", "Поиск")) {
                 flatten(activity.findViewById(android.R.id.content)).stream()
-                    .filter(view -> ("Ocultar " + label).equals(view.getContentDescription()))
+                    .filter(view -> ("Скрыть: " + label).equals(view.getContentDescription()))
                     .findFirst().orElseThrow().performClick();
             }
-            find(activity, "2 atalhos + Mais opções");
-            find(activity, "Salvar alterações").performClick();
+            find(activity, "Выбрано элементов: 2");
+            find(activity, "Сохранить изменения").performClick();
             assertEquals("2,4", prefs.getString("order", ""));
             assertTrue(prefs.getBoolean("enabled", false));
             java.util.LinkedHashMap<Integer, String> available = new java.util.LinkedHashMap<>();

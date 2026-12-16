@@ -79,10 +79,8 @@ private val macClipboardSyncResources = resourcePatch {
  */
 @Suppress("unused")
 val macClipboardSyncPatch = bytecodePatch(
-    name = "Mac clipboard sync",
-    description = "Sends text you copy to a paired Mac running SyncClipboard, and puts text copied on the Mac " +
-        "on the phone's clipboard while the keyboard is open. Uses HTTPS with a pinned certificate key over " +
-        "Wi-Fi or Tailscale. Pair once in SwiftKey settings. Skips clips Android marks as sensitive.",
+    name = "Буфер обмена с Mac",
+    description = "Отправляет скопированный текст на сопряжённый Mac с SyncClipboard и кладёт текст, скопированный на Mac, в буфер телефона, пока клавиатура открыта. HTTPS с закреплённым ключом сертификата по Wi-Fi или Tailscale. Сопряжение один раз в настройках SwiftKey. Пропускает элементы, помеченные Android как конфиденциальные.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

@@ -29,9 +29,8 @@ private fun excludeTags() = backupExcludes.joinToString("\n") {
 
 @Suppress("unused")
 val enableBackupsPatch = resourcePatch(
-    name = "Enable backups",
-    description = "Lets Android back up settings and learned words (Google backup, device transfer). " +
-        "Language packs and the GigaAM models are excluded and download again after a restore.",
+    name = "Включить резервное копирование",
+    description = "Разрешает Android делать резервные копии настроек и выученных слов (бэкап Google, перенос на другое устройство). Языковые пакеты и модели GigaAM исключены и скачиваются снова после восстановления.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

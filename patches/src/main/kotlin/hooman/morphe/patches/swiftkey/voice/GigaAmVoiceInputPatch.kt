@@ -12,7 +12,7 @@ private const val SERVICE_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaA
 private const val SETTINGS_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity"
 
 private val gigaAmVoiceResourcesPatch = resourcePatch(
-    description = "Registers GigaAmRecognitionService, GigaAmSettingsActivity and bundles arm64-v8a sherpa-onnx libraries.",
+    description = "Регистрирует службу распознавания GigaAM, экран настроек GigaAM и добавляет библиотеки sherpa-onnx для arm64-v8a.",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -35,7 +35,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val activity = doc.createElement("activity")
             activity.setAttribute("android:name", SETTINGS_CLASS)
             activity.setAttribute("android:exported", "true")
-            activity.setAttribute("android:label", "GigaAM Voice")
+            activity.setAttribute("android:label", "Голосовой ввод GigaAM")
             app.appendChild(activity)
         }
 
@@ -43,7 +43,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val screen = doc.documentElement
             val pref = doc.createElement("Preference")
             pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "GigaAM Voice (ONNX / GGUF)")
+            pref.setAttribute("android:title", "Голосовой ввод GigaAM (ONNX / GGUF)")
             pref.setAttribute("android:summary", "Офлайн-диктовка, модели и режим работы")
             val intent = doc.createElement("intent")
             intent.setAttribute("android:targetPackage", packageName)
@@ -82,8 +82,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val gigaAmVoiceInputPatch = bytecodePatch(
-    name = "GigaAM v4 offline voice input",
-    description = "Adds offline GigaAM v4 (sherpa-onnx) voice input to SwiftKey with a toggle between GigaAM and stock system voice input.",
+    name = "Голосовой ввод GigaAM v4 без сети",
+    description = "Добавляет офлайн-голосовой ввод GigaAM v4 (sherpa-onnx) в SwiftKey с переключателем между GigaAM и штатным системным голосовым вводом.",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)

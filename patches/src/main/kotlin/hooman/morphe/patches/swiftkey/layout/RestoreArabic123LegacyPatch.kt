@@ -38,9 +38,8 @@ private fun signature(i: Instruction): String = buildString {
 /** Two native variants share a label. The requested key arrangement is ARABIC_3_WESTERN. */
 @Suppress("unused")
 val restoreArabic123LegacyPatch = bytecodePatch(
-    name = "Restore Arabic 123 legacy layout",
-    description = "Restores the Arabic 123 legacy arrangement with و as the third bottom-row letter and no separate ؤ key. " +
-        "Keeps the current layouts and default selection. Select the restored layout in SwiftKey Languages.",
+    name = "Старая раскладка арабских цифр 123",
+    description = "Возвращает старую арабскую раскладку 123: буква و третья в нижнем ряду, отдельной клавиши ؤ нет. Текущие раскладки и выбор по умолчанию сохранены. Восстановленную раскладку выберите в языках SwiftKey.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     execute {

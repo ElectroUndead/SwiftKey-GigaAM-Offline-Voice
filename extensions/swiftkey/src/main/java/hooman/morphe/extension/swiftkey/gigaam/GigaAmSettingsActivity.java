@@ -47,7 +47,7 @@ public final class GigaAmSettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         GigaAmVoiceConfig.init(this);
-        setTitle("GigaAM Voice (SwiftKey)");
+        setTitle("Голосовой ввод GigaAM (SwiftKey)");
 
         float density = getResources().getDisplayMetrics().density;
         int pad = (int) (20 * density);
