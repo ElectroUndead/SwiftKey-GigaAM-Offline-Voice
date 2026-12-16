@@ -57,8 +57,9 @@ The Capital I toggle, shared toolbar icon/factory code, shared ModSettings,
 the rainbow swipe trail, the key press ripple (with its key draw hook), the watermark
 key hints, the two-finger swipe (with the bundled Nintype decoder port and its English
 dictionary data), the hide-space-bar-branding patch (adapted structurally for
-SwiftKey 9.13.19.3), and the disable-tracking patch (the SDK-level layer on top of
-this repository's own Disable telemetry) are adapted from
+SwiftKey 9.13.19.3), the disable-tracking patch (the SDK-level layer on top of
+this repository's own Disable telemetry), and the enable-backups patch (extended
+to also exclude this repository's GigaAM model directories) are adapted from
 [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods),
 commit `a450ef8bbd2b0038edb1014fc9c01bb101c6619e`, under GPL-3.0.
 The original authors retain authorship. Morphe integration and compatibility
