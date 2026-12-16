@@ -1,10 +1,11 @@
 import java.util.zip.ZipFile
 
-plugins { `java-library` }
+plugins { `java-library`; kotlin("jvm") }
 java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) } }
 val kotlinStdlib by configurations.creating
 dependencies {
-    kotlinStdlib("org.jetbrains.kotlin:kotlin-stdlib:2.1.0")
+    kotlinStdlib("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
     compileOnly(files(rootProject.extra["androidJar"]))
     compileOnly(files(rootProject.file("libs/sherpa-onnx-2.0.3-classes.jar")))
     testImplementation("junit:junit:4.13.2")

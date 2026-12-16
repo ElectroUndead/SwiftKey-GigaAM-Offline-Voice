@@ -300,6 +300,33 @@
       "options": []
     },
     {
+      "name": "Two-finger swipe",
+      "description": "Two-finger mode: Nintype's typing (a port of its decoder) on SwiftKey's letter keys, taps and swipes with either thumb, on and off from a toolbar button or Settings > Mods. Off is stock SwiftKey.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Watermark key hints",
       "description": "Draws each key's long-press symbol as a large, faint watermark behind its letter, cropped to the key, instead of the small corner hint. Works with any theme and replaces the \"Long-press symbols\" setting.",
       "default": false,

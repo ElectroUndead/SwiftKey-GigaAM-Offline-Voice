@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 
+import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbMode;
 import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
 
 /**
@@ -40,6 +41,10 @@ public final class ToolbarItems {
         return add(items, CapitalIPatch.TOOLBAR_ITEM_ID);
     }
 
+    public static List<Integer> addTwoThumb(List<Integer> items) {
+        return add(items, TwoThumbMode.TOOLBAR_ITEM_ID);
+    }
+
 
     /**
      * Injected in the toolbar item factory before its "No toolbar item" throw.
@@ -48,6 +53,7 @@ public final class ToolbarItems {
      */
     public static Object create(Class<?> itemClass, int id) {
         if (id == CapitalIPatch.TOOLBAR_ITEM_ID) return CapitalIPatch.createToolbarItem(itemClass);
+        if (id == TwoThumbMode.TOOLBAR_ITEM_ID) return TwoThumbMode.createToolbarItem(itemClass);
         return null;
     }
 

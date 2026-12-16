@@ -118,6 +118,9 @@ public final class GigaAmVoiceHook {
             try {
                 InputConnection ic = ims.getCurrentInputConnection();
                 if (ic != null) {
+                    // Solidify any composing word first (e.g. an open two-thumb swipe word):
+                    // commitText would replace the composing region and lose it.
+                    try { ic.finishComposingText(); } catch (Throwable ignored) { }
                     ic.commitText(text + " ", 1);
                     Log.i(TAG, "commitTextDirect: committed " + text.length() + " chars");
                 } else {
