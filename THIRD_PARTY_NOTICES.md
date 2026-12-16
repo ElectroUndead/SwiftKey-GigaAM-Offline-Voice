@@ -50,3 +50,52 @@ All upstream attribution and the GPL-3.0 license are preserved. This is not an u
 Added an optional patch exposing SwiftKey’s existing Arabic 123 legacy layout,
 with emitted-DEX verification and documentation. Microsoft’s original layout
 assets remain in the input APK and are not copied into the patch bundle.
+
+## SwiftKey Mods
+
+The Capital I toggle, shared toolbar icon/factory code, shared ModSettings,
+the rainbow swipe trail, the key press ripple (with its key draw hook), the watermark
+key hints, the two-finger swipe (with the bundled Nintype decoder port and its English
+dictionary data), the hide-space-bar-branding patch (adapted structurally for
+SwiftKey 9.13.19.3), the disable-tracking patch (the SDK-level layer on top of
+this repository's own Disable telemetry), the enable-backups patch (extended
+to also exclude this repository's GigaAM model directories), and the
+install-alongside-original (clone package) patch, and the in-keyboard Mods
+settings screen are adapted from
+[gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods),
+commit `a450ef8bbd2b0038edb1014fc9c01bb101c6619e`, under GPL-3.0.
+The original authors retain authorship. Morphe integration and compatibility
+changes in this repository are by ElectroUndead.
+
+## Extra themes (2026-12-16)
+
+The optional extra-themes patch unpacks 66 theme packs from `themes.zip` into
+the patched APK's assets. The theme packs are Microsoft SwiftKey's own theme
+data as found in stock builds; this repository redistributes them only inside
+the patch bundle (`.mpp`) as data files. Patch integration (resource patch,
+unpacking filter and fingerprint) is by ElectroUndead.
+
+## Microsoft sign-in browser bypass (2026-12-16)
+
+The Microsoft sign-in bypass patch is this repository's own patch, building on
+the hoomans lineage above (the same privacy/cloud-sign-in line adapted from
+arandomhooman). It neutralizes SwiftKey 9.13.19.3's local MSAL browser
+preflight check; the method was found by the log string and structure of that
+preflight in 9.13.19.3. It is package-independent at the bytecode level, but
+Microsoft's server only accepts the sign-in flow for the original package —
+see the clone limitation in README. Patch authored by ElectroUndead.
+
+## Russian UI and log export (2026-12-16)
+
+Russian translations of all extension UI strings and patch names, the Mods
+settings screen «Отладка» section with the log-export button, and the GigaAM
+settings screen title are this repository's own work by ElectroUndead.
+
+## Extra symbols on layouts (2026-12-16)
+
+The optional extra-symbols patch embeds layout files (RU and EN-US long-press
+symbols) taken from the trial mod build by M@D--->M@X published on 4PDA
+(built on the M1zir v0.5.0 clipboard-patches APK). The layout files are
+Microsoft SwiftKey's own layout assets as modified in that build; this
+repository redistributes them only inside the patch bundle as data files.
+Patch integration is by ElectroUndead.

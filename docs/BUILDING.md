@@ -28,7 +28,7 @@ python scripts/bootstrap.py
 Готовый файл появится здесь:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.5.0.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.6.0.mpp
 ```
 
 ## Пропатчить оригинальный APK
@@ -37,7 +37,7 @@ patches/build/libs/swiftkey-clipboard-patches-0.5.0.mpp
 
 ```sh
 java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.5.0.mpp \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.6.0.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.19.3.apk
@@ -51,12 +51,20 @@ java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 
 При ручной подготовке APK для современных Android файлы `.so` и `resources.arsc` нужно упаковать без сжатия, выполнить выравнивание `zipalign -P 16 -f 4`, а затем подписать APK через `apksigner`.
 
+## Флаг `--striplibs` и зависимости D8
+
+- Флаг Morphe `--striplibs` трактуется как список ABI, которые нужно **оставить**, а не вырезать. Обратное понимание даёт сборку только с чужой ABI вместо целевой. После сборки проверяй состав zip по ABI: внутри должен остаться именно целевой набор нативных библиотек.
+- Отдельные x86/x86_64 APK собирай этим флагом только как варианты без GigaAM: нативные библиотеки sherpa/transcribe есть только под arm64, поэтому GigaAM на x86/x86_64 работать не будет.
+- Обязательно включай `kotlin-stdlib` в `swiftkey.mpe` для D8, иначе при работе движка `sherpa-onnx` возникнет `NoClassDefFoundError` на `kotlin.jvm.internal.Intrinsics`. Перед компиляцией через D8 проверь список зависимостей патча.
+
 ## Что проверяет сборка
 
 - компиляцию Kotlin и Java-кода;
 - упаковку `.mpp`;
 - JVM-тесты расширения;
 - генерацию каталога `patches-list.json` из собранного бандла.
+
+Текущий каталог содержит **21 публичный патч** под SwiftKey 9.13.19.3.
 
 Чтобы проверить, что сохранённый каталог совпадает с результатом сборки, выполни `git diff --exit-code -- patches-list.json`.
 
