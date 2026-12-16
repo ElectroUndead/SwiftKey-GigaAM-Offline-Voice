@@ -165,6 +165,33 @@
       "options": []
     },
     {
+      "name": "Дополнительные темы клавиатуры",
+      "description": "Добавляет полные пакеты тем SwiftKey (66 дополнительных тем) и обновляет список тем.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Заглавная I",
       "description": "Добавляет необязательную кнопку i / I для заглавной буквы в английском местоимении.",
       "default": false,
