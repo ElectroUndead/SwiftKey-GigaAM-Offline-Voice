@@ -1,3 +1,10 @@
+# 0.6.0 SwiftKey mods (2026-12-16)
+
+- Портированы патчи из gusruben/swiftkey-mods под Morphe и SwiftKey 9.13.19.3: Hide space bar branding (структурная адаптация), Disable tracking (слой поверх Disable telemetry), Enable backups (модели GigaAM исключены из бэкапа), Install alongside original (клон), Mods settings screen.
+- Ранее в этом релизе: Capital I toggle, Rainbow swipe trail, Key press ripple, Watermark key hints, Two-finger swipe (Nintype).
+- `patches-bundle.json` указывает на релиз v0.6.0-gigaam-mods; бандл содержит 18 публичных патчей.
+- Проверено на Redmi Note 7 на каждой стадии, включая чистую установку с нуля; JVM-тесты 18/18.
+
 # Документация и источник Morphe (2026-12-16)
 
 - Добавлены простая инструкция установки и отдельное описание моделей.
