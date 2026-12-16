@@ -373,6 +373,33 @@
       "options": []
     },
     {
+      "name": "Mods settings screen",
+      "description": "Adds a Mods screen to SwiftKey's settings with toggles for the rainbow trail, key ripple, watermark hints, Capital I and two-finger swipe.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.19.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Rainbow swipe trail",
       "description": "Makes the Flow (swipe typing) trail cycle through the rainbow along its length, regardless of the theme.",
       "default": false,

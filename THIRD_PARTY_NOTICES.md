@@ -60,7 +60,8 @@ dictionary data), the hide-space-bar-branding patch (adapted structurally for
 SwiftKey 9.13.19.3), the disable-tracking patch (the SDK-level layer on top of
 this repository's own Disable telemetry), the enable-backups patch (extended
 to also exclude this repository's GigaAM model directories), and the
-install-alongside-original (clone package) patch are adapted from
+install-alongside-original (clone package) patch, and the in-keyboard Mods
+settings screen are adapted from
 [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods),
 commit `a450ef8bbd2b0038edb1014fc9c01bb101c6619e`, under GPL-3.0.
 The original authors retain authorship. Morphe integration and compatibility
