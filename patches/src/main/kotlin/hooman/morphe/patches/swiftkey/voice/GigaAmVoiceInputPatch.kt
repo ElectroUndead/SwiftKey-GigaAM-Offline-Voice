@@ -81,6 +81,12 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             outFile.parentFile?.mkdirs()
             stream.use { input -> outFile.outputStream().use { output -> input.copyTo(output) } }
         }
+
+        // Remove Microsoft's stock 153 MB Whisper small model from 9.13.21.4+
+        // so the patched APK stays compact when using GigaAM offline voice.
+        if (listApkEntries("assets/").any { it == "assets/ggml-small-q4_1.bin" }) {
+            delete("assets/ggml-small-q4_1.bin")
+        }
     }
 }
 
