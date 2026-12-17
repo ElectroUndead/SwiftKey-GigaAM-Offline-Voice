@@ -20,6 +20,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
@@ -34,6 +36,7 @@ public final class GigaAmVoiceHook {
     private static volatile Activity activeCustomActivity;
     private static volatile boolean customRecognizerFinished = true;
     private static volatile long customRecognizerStartMs = 0L;
+    private static String streamingPartialText = "";
 
     private GigaAmVoiceHook() {}
 
@@ -113,6 +116,130 @@ public final class GigaAmVoiceHook {
             if (s.contains("микрофон") || s.contains("голос") || s.contains("voice") || s.contains("mic")) {
                 return root;
             }
+        }
+        return null;
+    }
+
+    public static void finishComposingOnStart() {
+        WeakReference<InputMethodService> ref = activeIms;
+        InputMethodService ims = ref != null ? ref.get() : null;
+        if (ims == null) return;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            streamingPartialText = "";
+            try {
+                InputConnection ic = ims.getCurrentInputConnection();
+                if (ic != null) {
+                    ic.finishComposingText();
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    public static boolean setComposingDirect(String text) {
+        WeakReference<InputMethodService> ref = activeIms;
+        InputMethodService ims = ref != null ? ref.get() : null;
+        if (ims == null) return false;
+        final String value = text == null ? "" : text;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                InputConnection ic = ims.getCurrentInputConnection();
+                if (ic != null) {
+                    if (value.equals(streamingPartialText)) return;
+                    ic.beginBatchEdit();
+                    try {
+                        ic.finishComposingText();
+                        eraseTrackedPartial(ic);
+                        if (!value.isEmpty()) {
+                            ic.commitText(value, 1);
+                        }
+                        streamingPartialText = value;
+                    } finally {
+                        ic.endBatchEdit();
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "setComposingDirect failed", t);
+            }
+        });
+        return true;
+    }
+
+    public static boolean commitStreamingFinal(String text) {
+        if (text == null || text.isEmpty()) return false;
+        WeakReference<InputMethodService> ref = activeIms;
+        InputMethodService ims = ref != null ? ref.get() : null;
+        if (ims == null) {
+            Log.w(TAG, "commitStreamingFinal: no active InputMethodService");
+            return false;
+        }
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                InputConnection ic = ims.getCurrentInputConnection();
+                if (ic != null) {
+                    ic.beginBatchEdit();
+                    try {
+                        ic.finishComposingText();
+                        eraseTrackedPartial(ic);
+                        ic.commitText(text + " ", 1);
+                        streamingPartialText = "";
+                    } finally {
+                        ic.endBatchEdit();
+                    }
+                    Log.i(TAG, "commitStreamingFinal: committed " + text.length() + " chars");
+                } else {
+                    Log.w(TAG, "commitStreamingFinal: InputConnection is null");
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "commitStreamingFinal failed", t);
+            }
+        });
+        return true;
+    }
+
+    private static void eraseTrackedPartial(InputConnection ic) {
+        String prev = streamingPartialText;
+        if (prev == null || prev.isEmpty()) return;
+        int len = prev.length();
+        CharSequence before = ic.getTextBeforeCursor(len, 0);
+        if (before != null && prev.equals(before.toString())) {
+            ic.deleteSurroundingText(len, 0);
+        }
+        streamingPartialText = "";
+    }
+
+    public static String detectActiveKeyboardLanguage(Context context) {
+        try {
+            Context ctx = context != null ? context : GigaAmVoiceConfig.getAppContext();
+            if (ctx == null) return null;
+            InputMethodManager imm = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return null;
+            InputMethodSubtype sub = imm.getCurrentInputMethodSubtype();
+            if (sub == null) return null;
+            String tag = "";
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                String lt = sub.getLanguageTag();
+                if (lt != null) tag = lt.toLowerCase();
+            }
+            String loc = sub.getLocale() != null ? sub.getLocale().toLowerCase() : "";
+            CharSequence dn = null;
+            try {
+                dn = sub.getDisplayName(ctx, ctx.getPackageName(), ctx.getApplicationInfo());
+            } catch (Throwable ignored) {}
+            String name = dn != null ? dn.toString().toLowerCase() : "";
+            if (tag.startsWith("uk") || loc.startsWith("uk")
+                    || name.contains("украин") || name.contains("україн") || name.contains("ukrain")) {
+                return "uk";
+            }
+            if (tag.startsWith("en") || loc.startsWith("en")
+                    || name.contains("english") || name.contains("qwerty")) {
+                return "en";
+            }
+            if (tag.startsWith("ru") || loc.startsWith("ru")
+                    || name.contains("русск") || name.contains("russian")) {
+                return "ru";
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "detectActiveKeyboardLanguage failed", t);
         }
         return null;
     }
@@ -233,8 +360,17 @@ public final class GigaAmVoiceHook {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                    GigaAmVoiceConfig.isUkrainianSelected(ctx) ? "uk-UA" : java.util.Locale.getDefault().toString());
+            String kbLang = detectActiveKeyboardLanguage(ctx);
+            String extraLang;
+            if (GigaAmVoiceConfig.isUkrainianSelected(ctx)
+                    || (GigaAmVoiceConfig.isAutoUkByLayout(ctx) && "uk".equals(kbLang))) {
+                extraLang = "uk-UA";
+            } else if ("en".equals(kbLang)) {
+                extraLang = "en-US";
+            } else {
+                extraLang = java.util.Locale.getDefault().toString();
+            }
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, extraLang);
             recognizer.startListening(intent);
             Log.i(TAG, "tryStartCustom: listening via GigaAmRecognitionService engine=" + GigaAmVoiceConfig.getEngine(ctx));
             if (activity != null) {

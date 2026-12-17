@@ -165,6 +165,14 @@ public final class GigaAmSettingsActivity extends Activity {
                 GigaAmVoiceConfig.setHoldToTalk(this, checked));
         root.addView(cbHold);
 
+        CheckBox cbAutoUk = new CheckBox(this);
+        cbAutoUk.setText("Автопереключение на украинский по раскладке клавиатуры");
+        cbAutoUk.setPadding(0, 0, 0, gap);
+        cbAutoUk.setChecked(GigaAmVoiceConfig.isAutoUkByLayout(this));
+        cbAutoUk.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setAutoUkByLayout(this, checked));
+        root.addView(cbAutoUk);
+
         statusView = new TextView(this);
         statusView.setPadding(0, pad, 0, gap);
         root.addView(statusView);

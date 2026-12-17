@@ -18,6 +18,7 @@ public final class GigaAmVoiceConfig {
     public static final String MODE_ON_STOP = "on_stop";
     public static final String KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms";
     public static final String KEY_HOLD_TO_TALK = "hold_to_talk";
+    public static final String KEY_AUTO_UK_BY_LAYOUT = "auto_uk_by_layout";
 
     private static volatile Context appContext;
 
@@ -138,6 +139,22 @@ public final class GigaAmVoiceConfig {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_HOLD_TO_TALK, enabled)
+                .apply();
+    }
+
+    public static boolean isAutoUkByLayout(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return true;
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_AUTO_UK_BY_LAYOUT, true);
+    }
+
+    public static void setAutoUkByLayout(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_AUTO_UK_BY_LAYOUT, enabled)
                 .apply();
     }
 
