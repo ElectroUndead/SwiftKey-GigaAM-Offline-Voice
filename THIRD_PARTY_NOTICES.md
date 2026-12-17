@@ -116,13 +116,15 @@ keyboard-layout auto-switching (RU/EN ↔ UK) are by ElectroUndead.
 
 ## Custom 4PDA layouts & iOS key sounds (2026-12-17)
 
-- **Custom keyboard layouts (`CustomLayoutsPatch`):** 12 custom layouts (`Jazzuri`,
-  `Kureichyk`, `Llerik`, `4-row`, `Kirhe RU+EN/EN+RU`, `Symbols Row`, `Full PC`)
-  are converted from the 4PDA community mod `SwiftKey v7.1.6.30` (originally
-  authored by 4PDA community members `jazzuri`, `kureichyk`/`chyk`, `llerik`,
-  `kirhe`, and contributors of 4PDA topic `179055`, post `74155141`) into
-  SwiftKey 9.13.21.4's binary zlib layout format and registered dynamically as
-  separate layout choices. Converter and Morphe integration by ElectroUndead.
+- **Custom keyboard layouts (`CustomLayoutsPatch`):** 29 custom layouts (`Jazzuri`,
+  `Kureichyk`, `Llerik`, `4-row`, `Kirhe RU/EN/RU+EN/EN+RU`, `Symbols Row`, `Full PC`,
+  plus 15 variants with dedicated `<` / `>` cursor arrow keys flanking the spacebar,
+  including stock `Russian` and `QWERTY` arrow variants) are taken from the 4PDA
+  community mod by `Tanh` (native SwiftKey 9.x binary layout files, with `KeyType`
+  `0x1C` → `0x09` adaptation for `9.13.21.4`) and `SwiftKey v7.1.6.30` (originally
+  authored by 4PDA community members `Tanh`, `jazzuri`, `kureichyk`/`chyk`, `llerik`,
+  `kirhe`, and contributors of 4PDA topic `179055`) and registered dynamically as
+  separate layout choices. Morphe integration and `9.13.21.4` adaptation by ElectroUndead.
 - **iOS key click sounds (`IosKeySoundPatch`):** `fx_blip_*.mp3` replacement
   assets taken from the 4PDA community mod by `mihz` (`SwiftKey Beta 9.10.21.15`,
   topic `179055`, post `125143680`). Morphe patch integration by ElectroUndead.
