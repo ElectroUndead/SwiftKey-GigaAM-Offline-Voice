@@ -21,6 +21,10 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
+            // Morphe compresses newly added .so files when patching on-device;
+            // stock SwiftKey sets extractNativeLibs="false", which causes
+            // INSTALL_FAILED_INVALID_APK (res=-2) in mobile Morphe Manager.
+            (app as org.w3c.dom.Element).setAttribute("android:extractNativeLibs", "true")
 
             val service = doc.createElement("service")
             service.setAttribute("android:name", SERVICE_CLASS)
