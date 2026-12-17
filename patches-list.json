@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "patches": [
     {
       "name": "English (US) по умолчанию",
@@ -275,6 +275,60 @@
     {
       "name": "Закреплённое из буфера — сверху",
       "description": "Держит закреплённые элементы буфера выше новых копий в буфере SwiftKey. Порядок внутри каждой группы можно менять. Работает независимо от бесконечной истории.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.21.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Звук клавиш iOS",
+      "description": "Заменяет звуковой профиль «Блип» в Настройки → Звук и вибрация → Профиль звука на звуки нажатия клавиш в стиле iOS (из мода mihz на 4PDA).",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.21.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Кастомные раскладки (Jazzuri, Llerik, Kureichyk, Kirhe и др.)",
+      "description": "Добавляет 12 кастомных раскладок из 4PDA-модов (7 русских: Jazzuri, Kureichyk 9 кл., Llerik 8 кл. 4 ряда, 4-рядная, Kirhe RU+EN, с рядом символов, компьютерная PC; 5 английских: Kureichyk, Llerik, Kirhe EN+RU, Symbols Row, Full PC) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
       "default": false,
       "category": null,
       "compatiblePackages": [

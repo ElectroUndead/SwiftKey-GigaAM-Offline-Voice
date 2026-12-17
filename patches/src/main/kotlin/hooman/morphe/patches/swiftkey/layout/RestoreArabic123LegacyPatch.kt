@@ -73,6 +73,9 @@ val restoreArabic123LegacyPatch = bytecodePatch(
         val unmodifiableIndex = chooser.unmodifiableIndex
         fun methodRefAt(i: Int) = (insns.getOrNull(i) as? ReferenceInstruction)?.reference as? MethodReference
         fun fieldRefAt(i: Int) = (insns.getOrNull(i) as? ReferenceInstruction)?.reference as? FieldReference
+        val hasCustomLayoutsHook = methodRefAt(unmodifiableIndex - 1)?.toString()
+            ?.contains("CustomLayoutsRuntime;->appendCustomLayouts") == true
+        val preIdx = if (hasCustomLayoutsHook) unmodifiableIndex - 1 else unmodifiableIndex
         val shapeOk = method.implementation!!.registerCount == 4 &&
             method.implementation!!.tryBlocks.isEmpty() &&
             insns.size == unmodifiableIndex + 3 &&
@@ -80,9 +83,9 @@ val restoreArabic123LegacyPatch = bytecodePatch(
             insns[1].opcode == Opcode.IGET_OBJECT &&
             methodRefAt(2)?.toString() ==
                 "Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V" &&
-            insns[unmodifiableIndex - 2].opcode == Opcode.IGET_OBJECT &&
-            fieldRefAt(unmodifiableIndex - 2)?.type == enumType &&
-            methodRefAt(unmodifiableIndex - 1)?.toString() ==
+            insns[preIdx - 2].opcode == Opcode.IGET_OBJECT &&
+            fieldRefAt(preIdx - 2)?.type == enumType &&
+            methodRefAt(preIdx - 1)?.toString() ==
                 "Ljava/util/ArrayList;->add(ILjava/lang/Object;)V" &&
             insns[unmodifiableIndex + 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
             insns[unmodifiableIndex + 2].opcode == Opcode.RETURN_OBJECT
