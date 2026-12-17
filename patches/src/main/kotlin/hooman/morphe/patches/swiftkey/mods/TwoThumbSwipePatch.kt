@@ -235,17 +235,24 @@ val twoThumbSwipePatch = bytecodePatch(
         val keyboardModelField = onDrawInstructions.getOrNull(keyListIndex - 1)?.fieldRef
             ?.takeIf { it.type == keyListField.definingClass }
             ?: throw PatchException("Could not find the keyboard model field in the keyboard view's onDraw")
-        val keyAreaField = onDrawInstruction("key area field") {
+        val keyAreaIndex = onDrawInstructions.indexOfFirst {
             it.opcode == Opcode.IGET_OBJECT && it.fieldRef?.type == RECT_F
-        }.fieldRef!!
+        }.takeIf { it >= 0 } ?: throw PatchException("Could not find the key area field in the keyboard view's onDraw")
+        val keyAreaField = onDrawInstructions[keyAreaIndex].fieldRef!!
         val geometryType = keyAreaField.definingClass
-        val keyGeometryInstruction = onDrawInstruction("key geometry call") {
+        // 9.13.19.3: a no-arg method on the key returns the geometry object.
+        // 9.13.21.4: onDraw reads it from a key field just before the area field.
+        val keyGeometryInstruction = onDrawInstructions.firstOrNull {
             it.isInvokeTT() && it.methodRef?.let { reference ->
                 reference.returnType == geometryType && reference.parameterTypes.isEmpty()
             } == true
         }
-        val keyGeometryMethod = keyGeometryInstruction.methodRef!!
-        val keyType = keyGeometryMethod.definingClass
+        val keyGeometryMethod = keyGeometryInstruction?.methodRef
+        val keyGeometryField = if (keyGeometryMethod == null) {
+            onDrawInstructions.getOrNull(keyAreaIndex - 1)?.fieldRef?.takeIf { it.type == geometryType }
+                ?: throw PatchException("Could not find the key geometry in the keyboard view's onDraw")
+        } else null
+        val keyType = keyGeometryMethod?.definingClass ?: keyGeometryField!!.definingClass
         val keyClassType = TraceKeyToString.method.definingClass
         val keyLabelMethod = classByType(keyClassType)?.methods?.singleOrNull {
             !AccessFlags.STATIC.isSet(it.accessFlags) && it.returnType == CHAR_SEQUENCE && it.parameterTypes.isEmpty()
@@ -281,14 +288,17 @@ val twoThumbSwipePatch = bytecodePatch(
                 return-object v0
             """,
         )
+        val twoThumbGeometrySmali = if (keyGeometryMethod != null) """
+                ${keyGeometryInstruction!!.invokeMnemonicTT()} { p1 }, $keyGeometryMethod
+                move-result-object v0""" else """
+                iget-object v0, p1, $keyGeometryField"""
         addAccessor(
             "patch_getTwoThumbKeyArea", listOf(OBJECT), RECT_F, 3,
             """
                 instance-of v0, p1, $keyType
                 if-eqz v0, :not_a_key
                 check-cast p1, $keyType
-                ${keyGeometryInstruction.invokeMnemonicTT()} { p1 }, $keyGeometryMethod
-                move-result-object v0
+                $twoThumbGeometrySmali
                 iget-object v0, v0, $keyAreaField
                 return-object v0
                 :not_a_key

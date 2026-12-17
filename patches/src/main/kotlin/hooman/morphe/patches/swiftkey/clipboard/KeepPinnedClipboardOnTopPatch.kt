@@ -22,17 +22,17 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
 private const val ORDER = "Lapp/morphe/extension/swiftkey/PinnedClipboardOrder;"
-private const val CLIP = "Lu90/v;"
-private const val MODEL = "Lu90/o;"
-private const val LOADER = "Lu90/l;"
-private const val STORE = "Lu90/x;"
+private const val CLIP = "Lw90/v;"
+private const val MODEL = "Lw90/o;"
+private const val LOADER = "Lw90/m;"
+private const val STORE = "Lw90/z;"
 private const val ITEMS = "$STORE->a:Ljava/util/ArrayList;"
 private const val ADD = "$STORE->a(I${CLIP})Z"
-private const val LISTENER = "Lu90/j;"
-private const val ADAPTER = "Lv90/f;"
+private const val LISTENER = "Lw90/j;"
+private const val ADAPTER = "Lx90/f;"
 private const val CHANGE = "$LISTENER->a(I)V"
-private const val INSERT = "$LISTENER->h(I)V"
-private const val MOVE = "$MODEL->e(IIZLpz/p0;)V"
+private const val INSERT = "$LISTENER->i(I)V"
+private const val MOVE = "$MODEL->e(IIZLqz/p0;)V"
 
 private fun method(owner: String, name: String, type: String, vararg params: String) =
     Fingerprint(definingClass = owner, name = name, returnType = type, parameters = params.toList())
@@ -68,18 +68,18 @@ val keepPinnedClipboardOnTopPatch = bytecodePatch(
     compatibleWith(swiftKeyCompatibility)
     extendWith("extensions/swiftkey.mpe")
     execute {
-        val add = method(MODEL, "a", "V", CLIP, "Lpz/p0;").method
-        val move = method(MODEL, "e", "V", "I", "I", "Z", "Lpz/p0;").method
+        val add = method(MODEL, "a", "V", CLIP, "Lqz/p0;").method
+        val move = method(MODEL, "e", "V", "I", "I", "Z", "Lqz/p0;").method
         val toggle = method(MODEL, "g", "V", "J").method
         val load = method(LOADER, "a", "V").method
-        val cloudInsert = method("Lq90/i;", "h", "V", "I").method
-        val cloudMerge = method("Lca0/c;", "invokeSuspend", "Ljava/lang/Object;", "Ljava/lang/Object;").method
+        val cloudInsert = method("Ls90/i;", "i", "V", "I").method
+        val cloudMerge = method("Lea0/b;", "invokeSuspend", "Ljava/lang/Object;", "Ljava/lang/Object;").method
         val adapter = mutableClassDefBy(ADAPTER)
         val tips = adapter.methods.single { it.name == "<init>" }
-        val displayMove = method(ADAPTER, "i", "V", "I", "Z", "I").method
-        val displayInsert = method(ADAPTER, "h", "V", "I").method
-        val drag = method("Lv90/b;", "n", "Z", "Landroidx/recyclerview/widget/RecyclerView;",
-            "Lra/p2;", "Lra/p2;").method
+        val displayMove = method(ADAPTER, "k", "V", "I", "I", "Z").method
+        val displayInsert = method(ADAPTER, "i", "V", "I").method
+        val drag = method("Lx90/b;", "n", "Z", "Landroidx/recyclerview/widget/RecyclerView;",
+            "Lra/n2;", "Lra/n2;").method
 
         add.verifySize(15, 140)
         add.verifyCall(114, ADD, 5, 6, 13)
@@ -99,19 +99,19 @@ val keepPinnedClipboardOnTopPatch = bytecodePatch(
         load.verifySize(8, 120)
         load.verifyCall(101, ADD, 0, 4, 5)
         load.verifyInstruction(105, Opcode.IPUT_BOOLEAN, "$LOADER->b:Z")
-        cloudInsert.verifySize(13, 40)
+        cloudInsert.verifySize(13, 39)
         cloudInsert.verifyInstruction(3, Opcode.IF_NEZ)
         cloudInsert.verifyInstruction(4, Opcode.CONST_4)
         cloudInsert.verifyCall(6, "$MODEL->c(I)$CLIP", 9, 12)
-        cloudMerge.verifySize(7, 141)
-        cloudMerge.verifyCall(96, "$MODEL->f($CLIP)V", 1, 2)
-        cloudMerge.verifyInstruction(101, Opcode.INVOKE_INTERFACE, "Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;")
-        cloudMerge.verifyCall(133, CHANGE, 3, 0)
+        cloudMerge.verifySize(7, 77)
+        cloudMerge.verifyCall(33, "$MODEL->f($CLIP)V", 0, 2)
+        cloudMerge.verifyInstruction(38, Opcode.INVOKE_INTERFACE, "Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;")
+        cloudMerge.verifyCall(70, CHANGE, 4, 2)
         tips.verifySize(39, 127)
         tips.verifyCall(106, ADD, 9, 8, 10)
         tips.verifyCall(116, INSERT, 10, 8)
         drag.verifySize(6, 17)
-        drag.verifyInstruction(6, Opcode.IPUT, "Lv90/b;->j:I")
+        drag.verifyInstruction(6, Opcode.IPUT, "Lx90/b;->j:I")
         drag.verifyCall(14, MOVE, 0, 3, 4, 1, 5)
 
         val pinFlag = mutableClassDefBy(ORDER).methods.single { it.name == "isPinned" }
@@ -168,7 +168,7 @@ val keepPinnedClipboardOnTopPatch = bytecodePatch(
             ExternalLabel("ignore_move", move.getInstruction(34)))
 
         drag.replaceInstruction(6, "nop")
-        drag.addInstructions(12, "iput v4, v2, Lv90/b;->j:I")
+        drag.addInstructions(12, "iput v4, v2, Lx90/b;->j:I")
         drag.addInstructionsWithLabels(12, """
             iget-object v1, v0, $MODEL->e:$LOADER
             iget-object v1, v1, $LOADER->a:$STORE
@@ -188,21 +188,21 @@ val keepPinnedClipboardOnTopPatch = bytecodePatch(
         // Cloud merges can change pin flags in place. Regroup after their normal
         // insertion notifications, then refresh adapters instead of sending a
         // one-row update for a change that can reorder the whole clipboard.
-        cloudMerge.addInstructionsWithLabels(133, """
-            instance-of v4, v3, $ADAPTER
-            if-eqz v4, :notify_listener
-            check-cast v3, $ADAPTER
-            iget-object v4, v3, $ADAPTER->t:Ljava/util/ArrayList;
-            invoke-static {v4}, $ORDER->group(Ljava/util/List;)V
-            invoke-virtual {v3}, $ADAPTER->n()V
+        cloudMerge.addInstructionsWithLabels(70, """
+            instance-of v5, v4, $ADAPTER
+            if-eqz v5, :notify_listener
+            check-cast v4, $ADAPTER
+            iget-object v5, v4, $ADAPTER->t:Ljava/util/ArrayList;
+            invoke-static {v5}, $ORDER->group(Ljava/util/List;)V
+            invoke-virtual {v4}, $ADAPTER->n()V
             goto :next_listener
-        """.trimIndent(), ExternalLabel("notify_listener", cloudMerge.getInstruction(133)),
-            ExternalLabel("next_listener", cloudMerge.getInstruction(134)))
-        cloudMerge.addInstructions(101, """
-            iget-object v2, v1, $MODEL->e:$LOADER
-            iget-object v2, v2, $LOADER->a:$STORE
-            iget-object v2, v2, $ITEMS
-            invoke-static {v2}, $ORDER->group(Ljava/util/List;)V
+        """.trimIndent(), ExternalLabel("notify_listener", cloudMerge.getInstruction(70)),
+            ExternalLabel("next_listener", cloudMerge.getInstruction(71)))
+        cloudMerge.addInstructions(38, """
+            iget-object v5, v0, $MODEL->e:$LOADER
+            iget-object v5, v5, $LOADER->a:$STORE
+            iget-object v5, v5, $ITEMS
+            invoke-static {v5}, $ORDER->group(Ljava/util/List;)V
         """.trimIndent())
 
         // Built-in tips use a separate insertion path. Offset both the insert
@@ -240,7 +240,7 @@ val keepPinnedClipboardOnTopPatch = bytecodePatch(
             ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList()),
         ))
         displayChange.addInstructions(0, """
-            invoke-super {p0, p1}, Lra/p1;->a(I)V
+            invoke-super {p0, p1}, Lra/n1;->a(I)V
             return-void
         """.trimIndent())
         refreshFiltered(displayChange)

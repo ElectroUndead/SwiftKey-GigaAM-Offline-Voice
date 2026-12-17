@@ -9,8 +9,10 @@ import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -104,33 +106,69 @@ val keyPressRipplePatch = bytecodePatch(
             ?.takeIf { it.type == keyListField.definingClass }
             ?: throw PatchException("Could not find the keyboard model field in the keyboard view's onDraw")
 
-        val keyDrawableInstruction = onDrawInstruction("key drawable call") {
+        val keyDrawableIndex = onDrawIndex("key drawable call") {
             it.isInvoke() && it.methodRef?.let { reference ->
                 reference.returnType == DRAWABLE && reference.parameterTypes.size == 1
             } == true
         }
+        val keyDrawableInstruction = onDrawInstructions[keyDrawableIndex]
         val keyDrawableMethod = keyDrawableInstruction.methodRef!!
-        val keyType = keyDrawableMethod.definingClass
         val themeType = keyDrawableMethod.parameterTypes.single().toString()
 
-        val themeField = onDrawInstruction("theme field") {
-            it.opcode == Opcode.IGET_OBJECT && it.fieldRef?.type == themeType
-        }.fieldRef!!
+        // 9.13.19.3: the drawable method is defined on the key class itself.
+        // 9.13.21.4: onDraw reads a drawable-factory field from the key first.
+        // The call's receiver register tells which: it is the iget result, or the key.
+        val drawableReceiver = (keyDrawableInstruction as? FiveRegisterInstruction)?.registerC
+        val keyDrawableField = onDrawInstructions.subList(0, keyDrawableIndex).lastOrNull { insn ->
+            insn.opcode == Opcode.IGET_OBJECT && insn.fieldRef?.type == keyDrawableMethod.definingClass &&
+                (insn as? TwoRegisterInstruction)?.registerA == drawableReceiver
+        }?.fieldRef
+        val keyType = keyDrawableField?.definingClass ?: keyDrawableMethod.definingClass
 
-        val keyGeometryInstruction = onDrawInstruction("key geometry call") {
+        // Theme: a view field in 9.13.19.3; a no-arg getter (getCurrentTheme) in 9.13.21.4.
+        val themeField = onDrawInstructions.firstOrNull {
+            it.opcode == Opcode.IGET_OBJECT && it.fieldRef?.type == themeType
+        }?.fieldRef
+        val themeGetterInstruction = onDrawInstructions.firstOrNull {
+            it.isInvoke() && it.methodRef?.let { reference ->
+                reference.returnType == themeType && reference.parameterTypes.isEmpty()
+            } == true
+        }
+        val themeGetter = themeGetterInstruction?.methodRef
+        if ((themeField == null) == (themeGetter == null)) {
+            throw PatchException("Could not find the theme field in the keyboard view's onDraw")
+        }
+
+        // Geometry: a no-arg method on the key (19.3), or a key field read just before
+        // the RectF area field (21.4).
+        val keyGeometryInstruction = onDrawInstructions.firstOrNull {
             it.isInvoke() && it.methodRef?.let { reference ->
                 reference.definingClass == keyType && reference.parameterTypes.isEmpty() &&
                     reference.returnType.startsWith("L")
             } == true
         }
-        val keyGeometryMethod = keyGeometryInstruction.methodRef!!
-        val geometryType = keyGeometryMethod.returnType
-
-        val keyAreaField = onDrawInstruction("key area field") {
-            it.opcode == Opcode.IGET_OBJECT && it.fieldRef?.let { reference ->
-                reference.definingClass == geometryType && reference.type == RECT_F
-            } == true
-        }.fieldRef!!
+        val keyGeometryMethod = keyGeometryInstruction?.methodRef
+        val keyGeometryField: FieldReference?
+        val geometryType: String
+        val keyAreaField: FieldReference
+        if (keyGeometryMethod != null) {
+            geometryType = keyGeometryMethod.returnType
+            keyAreaField = onDrawInstruction("key area field") {
+                it.opcode == Opcode.IGET_OBJECT && it.fieldRef?.let { reference ->
+                    reference.definingClass == geometryType && reference.type == RECT_F
+                } == true
+            }.fieldRef!!
+            keyGeometryField = null
+        } else {
+            val keyAreaIndex = onDrawIndex("key area field") {
+                it.opcode == Opcode.IGET_OBJECT && it.fieldRef?.type == RECT_F
+            }
+            keyAreaField = onDrawInstructions[keyAreaIndex].fieldRef!!
+            geometryType = keyAreaField.definingClass
+            keyGeometryField = onDrawInstructions.getOrNull(keyAreaIndex - 1)?.fieldRef?.takeIf { reference ->
+                reference.type == geometryType && reference.definingClass == keyType
+            } ?: throw PatchException("Could not find the key geometry field in the keyboard view's onDraw")
+        }
 
         // The geometry class has two RectF getters: the inset ratio (with the "Divisor" check)
         // and the background rect (area minus inset). The extension uses the latter only for a key
@@ -145,6 +183,8 @@ val keyPressRipplePatch = bytecodePatch(
             ?: throw PatchException("Could not find the key background rect method")
 
         // f(…, MotionEvent) wraps the event in a touch event object and reads it back with a cast.
+        // 9.13.21.4 instead builds that wrapper via its constructor and passes it everywhere typed
+        // as Object, so the field is the constructor's iput of the MotionEvent parameter.
         val touchEventMethod = findMethod("touch") { parameters, returnType ->
             returnType == "Z" && parameters.size == 2 && parameters[1] == "Landroid/view/MotionEvent;"
         }
@@ -154,7 +194,31 @@ val keyPressRipplePatch = bytecodePatch(
                 touchEventInstructions.getOrNull(index + 1)?.let {
                     it.opcode == Opcode.CHECK_CAST && it.typeRef?.type == "Landroid/view/MotionEvent;"
                 } == true
-        }?.value?.fieldRef ?: throw PatchException("Could not find the touch event's MotionEvent field")
+        }?.value?.fieldRef ?: run {
+            val wrapperCtor = touchEventInstructions.firstOrNull { instruction ->
+                instruction.opcode == Opcode.INVOKE_DIRECT && instruction.methodRef?.let { reference ->
+                    reference.name == "<init>" &&
+                        reference.parameterTypes.map(CharSequence::toString)
+                            .contains("Landroid/view/MotionEvent;")
+                } == true
+            }?.methodRef ?: throw PatchException("Could not find the touch event's MotionEvent field")
+
+            val wrapperClass = classDefBy(wrapperCtor.definingClass)
+            val ctor = wrapperClass.methods.singleOrNull { method ->
+                method.name == "<init>" && method.implementation != null &&
+                    method.parameterTypes.map(CharSequence::toString) ==
+                        wrapperCtor.parameterTypes.map(CharSequence::toString)
+            } ?: throw PatchException("Could not find the touch event wrapper constructor")
+            val ctorTypes = ctor.parameterTypes.map(CharSequence::toString)
+            val motionIndex = ctorTypes.indexOf("Landroid/view/MotionEvent;")
+            val suffixRegisters = ctorTypes.drop(motionIndex + 1)
+                .sumOf { if (it == "J" || it == "D") 2 else 1 }
+            val motionRegister = ctor.implementation!!.registerCount - suffixRegisters - 1
+            ctor.instructions.firstOrNull { instruction ->
+                instruction.opcode == Opcode.IPUT_OBJECT &&
+                    (instruction as? TwoRegisterInstruction)?.registerA == motionRegister
+            }?.fieldRef ?: throw PatchException("Could not find the touch event's MotionEvent field")
+        }
 
         // Resolves the key under one pointer of a touch event. It runs for every pointer on every
         // event, including the delegated ones the main keyboard forwards to other key views.
@@ -194,20 +258,30 @@ val keyPressRipplePatch = bytecodePatch(
             """,
         )
 
+        val themeSmali = if (themeField != null) "iget-object v0, p0, $themeField"
+            else "${themeGetterInstruction!!.invokeMnemonic()} { p0 }, $themeGetter\n                move-result-object v0"
+        val drawableSmali = if (keyDrawableField != null) """
+                iget-object v1, p1, $keyDrawableField
+                ${keyDrawableInstruction.invokeMnemonic()} { v1, v0 }, $keyDrawableMethod""" else """
+                ${keyDrawableInstruction.invokeMnemonic()} { p1, v0 }, $keyDrawableMethod"""
         addAccessor(
             "patch_getRippleKeyDrawable",
             listOf(OBJECT),
             DRAWABLE,
-            3,
+            4,
             """
-                iget-object v0, p0, $themeField
+                $themeSmali
                 check-cast p1, $keyType
-                ${keyDrawableInstruction.invokeMnemonic()} { p1, v0 }, $keyDrawableMethod
+                $drawableSmali
                 move-result-object v0
                 return-object v0
             """,
         )
 
+        val geometrySmali = if (keyGeometryMethod != null) """
+                ${keyGeometryInstruction!!.invokeMnemonic()} { p1 }, $keyGeometryMethod
+                move-result-object v0""" else """
+                iget-object v0, p1, $keyGeometryField"""
         addAccessor(
             "patch_getRippleKeyArea",
             listOf(OBJECT),
@@ -215,8 +289,7 @@ val keyPressRipplePatch = bytecodePatch(
             3,
             """
                 check-cast p1, $keyType
-                ${keyGeometryInstruction.invokeMnemonic()} { p1 }, $keyGeometryMethod
-                move-result-object v0
+                $geometrySmali
                 iget-object v0, v0, $keyAreaField
                 return-object v0
             """,
@@ -229,8 +302,7 @@ val keyPressRipplePatch = bytecodePatch(
             3,
             """
                 check-cast p1, $keyType
-                ${keyGeometryInstruction.invokeMnemonic()} { p1 }, $keyGeometryMethod
-                move-result-object v0
+                $geometrySmali
                 invoke-virtual { v0 }, $keyBackgroundMethod
                 move-result-object v0
                 return-object v0

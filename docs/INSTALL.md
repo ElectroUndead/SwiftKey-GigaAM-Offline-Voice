@@ -3,7 +3,7 @@
 ## Что понадобится
 
 - Android-телефон с процессором **arm64-v8a**;
-- Microsoft SwiftKey версии **9.13.19.3**;
+- Microsoft SwiftKey версии **9.13.21.4**;
 - Morphe Manager;
 - примерно 300 МБ свободного места для одной модели или 600 МБ для двух.
 
@@ -21,7 +21,7 @@ https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice
 
 ## Шаг 2. Пропатчить SwiftKey
 
-1. Выбери оригинальный APK SwiftKey 9.13.19.3.
+1. Выбери оригинальный APK SwiftKey 9.13.21.4.
 2. В списке патчей включи **GigaAM v4 offline voice input**.
 3. При необходимости включи другие патчи.
 4. Запусти патчинг.

@@ -32,10 +32,11 @@ private object AdjustProviderOnCreateFingerprint : Fingerprint(
 )
 
 // Crashlytics' data collection arbiter: every report and upload asks it whether collection is
-// on. Its debug log names the manifest flag, which survives obfuscation.
+// on. Its debug log names the manifest flag, which survives obfuscation. In 9.13.19.3 the
+// string lives in the ()Z arbiter itself; in 9.13.21.4 it moved to the (Z)V setter and the
+// arbiter became a sibling ()Z method in the same class, so match by string only and pick
+// the method to stub in execute{}.
 private object CrashlyticsCollectionEnabledFingerprint : Fingerprint(
-    returnType = "Z",
-    parameters = emptyList(),
     strings = listOf("firebase_crashlytics_collection_enabled manifest flag"),
 )
 
@@ -85,6 +86,22 @@ val disableTrackingPatch = bytecodePatch(
 
         // Microsoft already opts out of Firebase Analytics in the manifest, but not Crashlytics;
         // the manifest flag alone is not the whole story, so the arbiter itself says no.
-        returnFalse(CrashlyticsCollectionEnabledFingerprint.method)
+        val crashlyticsStringMethod = CrashlyticsCollectionEnabledFingerprint.method
+        if (crashlyticsStringMethod.returnType == "Z" && crashlyticsStringMethod.parameterTypes.isEmpty()) {
+            // 9.13.19.3 shape: the string is inside the ()Z arbiter itself.
+            returnFalse(crashlyticsStringMethod)
+        } else {
+            // 9.13.21.4 shape: the string is in the (Z)V setter; the arbiter is the unique
+            // PUBLIC no-arg ()Z method with an implementation in the same class.
+            val definingClass = crashlyticsStringMethod.definingClass
+            val arbiterSignature = classDefBy(definingClass).methods.filter {
+                AccessFlags.PUBLIC.isSet(it.accessFlags) &&
+                    it.returnType == "Z" &&
+                    it.parameterTypes.isEmpty() &&
+                    it.implementation != null
+            }.singleOrNull()?.toString()
+                ?: throw PatchException("SwiftKey: Crashlytics collection arbiter was not unique in $definingClass.")
+            returnFalse(mutableClassDefBy(definingClass).methods.single { it.toString() == arbiterSignature })
+        }
     }
 }

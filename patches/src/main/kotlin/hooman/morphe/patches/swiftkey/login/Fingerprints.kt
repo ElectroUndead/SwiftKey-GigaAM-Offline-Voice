@@ -16,9 +16,10 @@ internal object CloudSignInPromptFingerprint : Fingerprint(
     parameters = listOf("Landroid/os/Bundle;"),
 )
 
-// 9.13.19.3 inlines the MSAL browser pre-flight into a room/d2 coroutine lambda.
+// The MSAL browser pre-flight is inlined into an R8-merged Room coroutine
+// lambda (room/d2 in 9.13.19.3, room/a1 in 9.13.21.4). The log string is the
+// stable anchor; the failure-descriptor type is derived in the patch itself.
 internal object MsalBrowserPreflightFingerprint : Fingerprint(
-    definingClass = "Landroidx/room/d2;",
     name = "invokeSuspend",
     returnType = "Ljava/lang/Object;",
     strings = listOf(

@@ -16,6 +16,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import org.w3c.dom.Element
 
@@ -24,18 +25,20 @@ private const val BRIDGE = "Lapp/morphe/extension/swiftkey/ToolbarBridge;"
 private const val HOOKS = "Lapp/morphe/extension/swiftkey/ToolbarHooks;"
 private const val ACTIVITY = "app.morphe.extension.swiftkey.ToolbarSettingsActivity"
 
+// The render method is (I, Object)V on Toolbar; its R8 name changes per release
+// (g in 9.13.19.3, e in 9.13.21.4), so pin by class + signature only.
 private object ToolbarRenderFingerprint : Fingerprint(
-    definingClass = TOOLBAR, name = "g", returnType = "V", parameters = listOf("I", "Ljava/lang/Object;")
+    definingClass = TOOLBAR, returnType = "V", parameters = listOf("I", "Ljava/lang/Object;")
 )
 private object ToolbarStateFingerprint : Fingerprint(
     name = "toString", returnType = "Ljava/lang/String;", parameters = emptyList(),
     strings = listOf("ToolbarItemState(dynamicToolbarItems=")
 )
 // The More menu's controller owns the click listener opening the stock six-slot editor.
-private object ToolbarEditorEntryFingerprint : Fingerprint(
-    definingClass = "Lrd0/p1;", name = "<init>", returnType = "V",
-    strings = listOf("toolbarPanel"),
-)
+// Its <init> null-checks the panel field via Intrinsics with the exact string
+// "toolbarPanel" and wires exactly one View.setOnClickListener. Its R8 name
+// changes every release (Lrd0/p1; in 9.13.19.3, Ltd0/t1; in 9.13.21.4), so the
+// entry is found structurally in execute{} instead of by a pinned fingerprint.
 
 private val customToolbarResources = resourcePatch {
     compatibleWith(swiftKeyCompatibility)
@@ -122,7 +125,25 @@ val customToolbarPatch = bytecodePatch(
     dependsOn(customToolbarResources)
     extendWith("extensions/swiftkey.mpe")
     execute {
-        val entry = ToolbarEditorEntryFingerprint.method
+        val clickRef = "Landroid/view/View;->setOnClickListener(Landroid/view/View\$OnClickListener;)V"
+        data class EntryCandidate(val type: String, val signature: String, val panelFirst: Boolean)
+        val entryCandidates = mutableListOf<EntryCandidate>()
+        classDefForEach { cls ->
+            cls.methods.filter { it.name == "<init>" }.forEach { candidate ->
+                val insns = candidate.implementation?.instructions?.toList() ?: return@forEach
+                fun stringAt(i: Int) =
+                    ((insns.getOrNull(i) as? ReferenceInstruction)?.reference as? StringReference)?.string
+                if (insns.indices.none { stringAt(it) == "toolbarPanel" }) return@forEach
+                val clicks = insns.count {
+                    ((it as? ReferenceInstruction)?.reference as? MethodReference)?.toString() == clickRef
+                }
+                if (clicks == 1) entryCandidates += EntryCandidate(cls.type, candidate.toString(), stringAt(0) == "toolbarPanel")
+            }
+        }
+        val preferred = entryCandidates.filter { it.panelFirst }.ifEmpty { entryCandidates }
+        val best = preferred.singleOrNull()
+            ?: throw PatchException("SwiftKey: toolbar editor entry was not unique (${entryCandidates.size} candidates)")
+        val entry = mutableClassDefBy(best.type).methods.single { it.toString() == best.signature }
         val clickSites = entry.instructions.withIndex().filter { (_, instruction) ->
             ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.toString() ==
                 "Landroid/view/View;->setOnClickListener(Landroid/view/View\$OnClickListener;)V"
@@ -199,7 +220,7 @@ val customToolbarPatch = bytecodePatch(
             invoke-virtual {v0}, $getter
             move-result-object v0
             const/4 v1, 0x0
-            invoke-virtual {p0, v1, v0}, $TOOLBAR->g(ILjava/lang/Object;)V
+            invoke-virtual {p0, v1, v0}, $TOOLBAR->${originalRender.name}(ILjava/lang/Object;)V
             return-void
         """)
 

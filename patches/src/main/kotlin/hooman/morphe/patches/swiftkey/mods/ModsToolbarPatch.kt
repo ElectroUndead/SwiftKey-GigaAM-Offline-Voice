@@ -39,12 +39,20 @@ internal val modsToolbarPatch = bytecodePatch(description = "Поддержив�
     extendWith("extensions/swiftkey.mpe")
     execute {
         val factory = ItemFactory.method
+        // The toggle item is the factory-built class whose wide constructor
+        // starts with the item id, takes several Suppliers and exactly one
+        // Collection, and implements exactly one interface. 9.13.19.3 pinned
+        // p0=I, p2/p11=Supplier, p9=Collection; 9.13.21.4 widened the same
+        // shape (6 Suppliers, Lzd0/c;), while a second wide item (Lzd0/d;)
+        // has no Supplier parameters at all.
         val toggleType = factory.instructions.mapNotNull { it.methodRef }.filter { ref ->
             val p = ref.parameterTypes.map(CharSequence::toString)
-            ref.name == "<init>" && p.size == 12 && p[0] == "I" &&
-                p[2] == "Ljava/util/function/Supplier;" && p[9] == "Ljava/util/Collection;" &&
-                p[11] == "Ljava/util/function/Supplier;"
-        }.map { it.definingClass }.distinct().singleOrNull() ?: throw PatchException("Toggle toolbar constructor changed")
+            ref.name == "<init>" && p.size >= 10 && p[0] == "I" &&
+                p.count { it == "Ljava/util/function/Supplier;" } >= 2 &&
+                p.count { it == "Ljava/util/Collection;" } == 1
+        }.map { it.definingClass }.distinct().filter { type ->
+            classDefByOrNull(type)?.interfaces?.size == 1
+        }.singleOrNull() ?: throw PatchException("Toggle toolbar constructor changed")
         val message = factory.instructions.indexOfFirst { it.stringRef == "No toolbar item for toolbar item type " }
         val start = (message - 1 downTo 0).firstOrNull { i ->
             factory.instructions[i].opcode == Opcode.NEW_INSTANCE &&

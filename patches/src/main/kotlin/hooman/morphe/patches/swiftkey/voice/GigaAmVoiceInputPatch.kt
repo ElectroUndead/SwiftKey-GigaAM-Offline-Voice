@@ -91,12 +91,20 @@ val gigaAmVoiceInputPatch = bytecodePatch(
     extendWith("extensions/swiftkey.mpe")
 
     execute {
-        val resolverClass = mutableClassDefBy("Lw50/p0;")
-        val method = resolverClass.methods.firstOrNull {
-            it.name == "a" &&
-                it.returnType == "Landroid/content/ComponentName;" &&
-                it.parameterTypes == listOf("Landroid/content/pm/PackageManager;")
-        } ?: error("Missing Lw50/p0;->a(PackageManager)ComponentName in SwiftKey")
+        // The stock voice resolver's R8 name changes every release (Lw50/p0; in
+        // 9.13.19.3, Lx50/l0; in 9.13.21.4). Its shape a(PackageManager)ComponentName
+        // is unique across the dex set (Intent.resolveActivity has another name).
+        val resolvers = mutableListOf<Pair<String, String>>()
+        classDefForEach { cls ->
+            cls.methods.filter {
+                it.name == "a" &&
+                    it.returnType == "Landroid/content/ComponentName;" &&
+                    it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/content/pm/PackageManager;")
+            }.forEach { resolvers += cls.type to it.toString() }
+        }
+        val (resolverType, resolverSignature) = resolvers.singleOrNull()
+            ?: error("SwiftKey voice resolver a(PackageManager)ComponentName was not unique (${resolvers.size} found)")
+        val method = mutableClassDefBy(resolverType).methods.single { it.toString() == resolverSignature }
 
         val firstInsn = requireNotNull(method.implementation).instructions.first()
         method.addInstructionsWithLabels(

@@ -28,20 +28,22 @@ python scripts/bootstrap.py
 Готовый файл появится здесь:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.6.0.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.7.0.mpp
 ```
 
 ## Пропатчить оригинальный APK
 
-Для локальной проверки нужен оригинальный standalone APK SwiftKey 9.13.19.3. Команда ниже применяет патчи, включённые по умолчанию, в том числе GigaAM:
+Для локальной проверки нужен оригинальный standalone APK SwiftKey 9.13.21.4. Команда ниже применяет патчи, включённые по умолчанию, в том числе GigaAM:
 
 ```sh
-java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.6.0.mpp \
+java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.0.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
-  /path/to/SwiftKey-9.13.19.3.apk
+  /path/to/SwiftKey-9.13.21.4.apk
 ```
+
+На машине сборки Morphe нужен запас по куче: с `-Xmx3g` он падал с нехваткой памяти при записи dex и оставлял устаревший `result.json`. Для диагностики всех патчей добавляй `--ei 0..20` (все индексы), `--continue-on-error` и `--result-file <файл>`; итоговый результат читай из result-файла, а не из консоли (кириллица в логе может искажаться кодировкой).
 
 Перед запуском создай папку `artifacts`. Команда записана для Linux/macOS; в PowerShell используй одну строку или обратный апостроф для переноса строк.
 
@@ -64,7 +66,7 @@ java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 - JVM-тесты расширения;
 - генерацию каталога `patches-list.json` из собранного бандла.
 
-Текущий каталог содержит **21 публичный патч** под SwiftKey 9.13.19.3.
+Текущий каталог содержит **21 публичный патч** под SwiftKey 9.13.21.4.
 
 Чтобы проверить, что сохранённый каталог совпадает с результатом сборки, выполни `git diff --exit-code -- patches-list.json`.
 

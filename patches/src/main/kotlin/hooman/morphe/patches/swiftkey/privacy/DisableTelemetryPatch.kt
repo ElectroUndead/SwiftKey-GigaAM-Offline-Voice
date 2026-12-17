@@ -6,7 +6,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import org.w3c.dom.Element
@@ -102,18 +104,28 @@ val disableTelemetryPatch = bytecodePatch(
         TelemetryRecordDispatchFingerprint.method.addInstructions(0, "return-void")
 
         // Both suspend upload methods return kotlin.Unit. Reuse their Continuation parameter register
-        // rather than assuming a spare local register exists.
+        // rather than assuming a spare local register exists. The Unit singleton class is
+        // R8-renamed per release (Lul0/f0; in 9.13.19.3, Lyl0/h0; in 9.13.21.4), so derive the
+        // sget target from the secondary uploader's own instructions: the first static field
+        // whose owner is its own type (the singleton pattern).
+        val secondary = SecondaryTelemetryUploadFingerprint.method
+        val unitField = secondary.instructions.mapNotNull { instruction ->
+            if (instruction.opcode != Opcode.SGET_OBJECT) null
+            else (instruction as? ReferenceInstruction)?.reference as? FieldReference
+        }.firstOrNull { it.definingClass == it.type }
+            ?: throw PatchException("SwiftKey: kotlin.Unit singleton field not found in the secondary uploader.")
+        val unitRef = "${unitField.definingClass}->${unitField.name}:${unitField.type}"
         PrimaryTelemetryUploadFingerprint.method.addInstructions(
             0,
             """
-                sget-object p1, Lul0/f0;->a:Lul0/f0;
+                sget-object p1, $unitRef
                 return-object p1
             """,
         )
-        SecondaryTelemetryUploadFingerprint.method.addInstructions(
+        secondary.addInstructions(
             0,
             """
-                sget-object p2, Lul0/f0;->a:Lul0/f0;
+                sget-object p2, $unitRef
                 return-object p2
             """,
         )
