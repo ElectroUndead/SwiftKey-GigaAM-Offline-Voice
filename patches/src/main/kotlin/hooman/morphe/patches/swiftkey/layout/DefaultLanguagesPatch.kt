@@ -91,7 +91,7 @@ val defaultLanguagesPatch = bytecodePatch(
             invoke-virtual {v4}, Lcom/touchtype/common/languagepacks/v;->d()Lcom/touchtype/common/languagepacks/z;
             move-result-object v6
             new-instance v4, Lgm0/w;
-            const/4 v7, 0x0
+            const/4 v7, 0x1
             invoke-direct {v4, v6, v7}, Lgm0/w;-><init>(Ljava/lang/Object;I)V
             :outer
             invoke-virtual {v4}, Lgm0/w;->hasNext()Z
