@@ -63,7 +63,7 @@ internal object AdjustInitializationFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
     parameters = listOf("Z"),
-    strings = listOf("f30sdsr9mha8"),
+    strings = listOf("pref_adjust_default_link"),
     filters = listOf(
         methodCall(
             definingClass = "Lcom/adjust/sdk/Adjust;",

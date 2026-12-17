@@ -38,45 +38,40 @@ val defaultLanguagesPatch = bytecodePatch(
 ) {
     compatibleWith(swiftKeyCompatibility)
     execute {
-        val cls = mutableClassDefBy("Lak0/o;")
+        val cls = mutableClassDefBy("Lx30/d1;")
         val method = cls.methods.singleOrNull {
-            it.name == "b" &&
+            it.name == "U" &&
                 it.returnType == "Ljava/util/LinkedHashMap;" &&
                 it.parameterTypes.isEmpty() &&
                 AccessFlags.PUBLIC.isSet(it.accessFlags) &&
-                AccessFlags.FINAL.isSet(it.accessFlags) &&
                 it.implementation != null
-        } ?: throw PatchException("SwiftKey enabled-languages builder Lak0/o;.b() not found; refusing to patch.")
+        } ?: throw PatchException("SwiftKey enabled-languages builder Lx30/d1;.U() not found; refusing to patch.")
 
         val insns = method.implementation!!.instructions.toList()
         val returnIndex = insns.size - 1
         fun refAt(i: Int) = (insns.getOrNull(i) as? ReferenceInstruction)?.reference
 
-        // Exit branch: IF_EQZ whose next instruction calls y.next(), and whose
-        // preceding instruction is the move-result of y.hasNext().
+        // Exit branch: IF_EQZ whose next instruction calls Lgm0/w;->next(), and whose
+        // preceding instruction is the move-result of Lgm0/w;->hasNext().
         val exitCandidates = insns.indices.filter { i ->
             insns[i].opcode == Opcode.IF_EQZ &&
                 insns.getOrNull(i - 1)?.opcode == Opcode.MOVE_RESULT &&
-                (refAt(i + 1) as? MethodReference)?.definingClass ==
-                    "Lcom/touchtype/common/languagepacks/y;" &&
+                (refAt(i + 1) as? MethodReference)?.definingClass == "Lgm0/w;" &&
                 (refAt(i + 1) as? MethodReference)?.name == "next"
         }
         val exitIndex = exitCandidates.singleOrNull()
             ?: throw PatchException("SwiftKey enabled-languages builder exit branch not identified; refusing to patch.")
 
-        val shapeOk = method.implementation!!.registerCount == 13 &&
+        val shapeOk = method.implementation!!.registerCount == 11 &&
             method.implementation!!.tryBlocks.isEmpty() &&
             insns.last().opcode == Opcode.RETURN_OBJECT &&
             insns.any {
-                ((it as? ReferenceInstruction)?.reference as? FieldReference)?.let { f ->
-                    f.definingClass == "Lak0/o;" && f.name == "a" && f.type == "Lxj0/i;"
-                } == true
+                ((it as? ReferenceInstruction)?.reference as? MethodReference)?.toString() ==
+                    "Lfk0/i;->o()Lcom/touchtype/common/languagepacks/z;"
             } &&
-            (insns.getOrNull(returnIndex - 2) as? ReferenceInstruction)?.reference?.toString() ==
-                "Lak0/o;->a(Ljava/util/LinkedHashMap;Lak0/m;Lcom/touchtype/common/languagepacks/k;Lxj0/j;I)V" &&
             insns.any {
                 ((it as? ReferenceInstruction)?.reference as? MethodReference)?.toString() ==
-                    "Lxj0/i;->o()Lcom/touchtype/common/languagepacks/z;"
+                    "Lfk0/i;->k(Lcom/touchtype/common/languagepacks/o;)Lik0/a;"
             }
         if (!shapeOk) {
             throw PatchException("SwiftKey enabled-languages builder differs from the verified shape; refusing to patch.")
@@ -84,83 +79,84 @@ val defaultLanguagesPatch = bytecodePatch(
 
         val branchInsn = method.getInstruction(exitIndex)
         val returnInsn = method.getInstruction(returnIndex)
-        // At the exit branch: v6 = y.hasNext() result (0 == loop finished),
-        // v0 = locale score, v2 = result map, v3 = Lxj0/i; manager, p0 = this.
-        // v1 and v4..v11 are dead on the exit path.
+        // At the exit branch: v2 = w.hasNext() result (0 == loop finished),
+        // v0 = result LinkedHashMap, v1 = Lfk0/i; manager, v10 = this.
+        // v2..v9 are dead on the exit path.
         method.addInstructionsWithLabels(exitIndex, """
-            if-nez v6, :orig
-            invoke-virtual {v2}, Ljava/util/LinkedHashMap;->size()I
-            move-result v10
-            if-eqz v10, :done
-            iget-object v4, v3, Lxj0/i;->q:Lcom/touchtype/common/languagepacks/q;
-            invoke-virtual {v4}, Lcom/touchtype/common/languagepacks/q;->c()Lcom/touchtype/common/languagepacks/z;
-            move-result-object v4
-            invoke-virtual {v4}, Ljava/util/AbstractList;->iterator()Ljava/util/Iterator;
-            move-result-object v4
-            :outer
-            invoke-interface {v4}, Ljava/util/Iterator;->hasNext()Z
-            move-result v10
-            if-eqz v10, :done
-            invoke-interface {v4}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+            if-nez v2, :orig
+            invoke-virtual {v0}, Ljava/util/LinkedHashMap;->size()I
+            move-result v9
+            if-eqz v9, :done
+            iget-object v4, v1, Lfk0/i;->q:Lcom/touchtype/common/languagepacks/v;
+            invoke-virtual {v4}, Lcom/touchtype/common/languagepacks/v;->d()Lcom/touchtype/common/languagepacks/z;
             move-result-object v6
-            check-cast v6, Lcom/touchtype/common/languagepacks/k;
-            iget-object v7, v6, Lcom/touchtype/common/languagepacks/k;->p:Ljava/util/Locale;
-            if-eqz v7, :pnull
+            new-instance v4, Lgm0/w;
+            const/4 v7, 0x0
+            invoke-direct {v4, v6, v7}, Lgm0/w;-><init>(Ljava/lang/Object;I)V
+            :outer
+            invoke-virtual {v4}, Lgm0/w;->hasNext()Z
+            move-result v9
+            if-eqz v9, :done
+            invoke-virtual {v4}, Lgm0/w;->next()Ljava/lang/Object;
+            move-result-object v2
+            check-cast v2, Lcom/touchtype/common/languagepacks/o;
+            iget-object v7, v2, Lcom/touchtype/common/languagepacks/o;->p:Ljava/util/Locale;
+            if-eqz v7, :outer
             invoke-virtual {v7}, Ljava/util/Locale;->toString()Ljava/lang/String;
             move-result-object v7
-            goto :plog
-            :pnull
-            const-string v7, "p=null"
-            :plog
-            const-string v1, "en_US"
-            invoke-virtual {v1, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-            move-result v10
-            if-eqz v10, :outer
-            invoke-virtual {v3, v6}, Lxj0/i;->k(Lcom/touchtype/common/languagepacks/k;)Lak0/m;
-            move-result-object v8
-            if-nez v8, :have_layout
-            sget-object v8, Lak0/m;->N1:Lak0/m;
+            const-string v6, "en_US"
+            invoke-virtual {v6, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v9
+            if-eqz v9, :outer
+            invoke-virtual {v1, v2}, Lfk0/i;->k(Lcom/touchtype/common/languagepacks/o;)Lik0/a;
+            move-result-object v4
+            if-nez v4, :have_layout
+            sget-object v4, Lik0/a;->M1:Lik0/a;
             :have_layout
-            invoke-virtual {v3, v6}, Lxj0/i;->p(Lcom/touchtype/common/languagepacks/k;)Lxj0/j;
-            move-result-object v9
-            invoke-static {v2, v8, v6, v9, v0}, Lak0/o;->a(Ljava/util/LinkedHashMap;Lak0/m;Lcom/touchtype/common/languagepacks/k;Lxj0/j;I)V
+            invoke-virtual {v1, v2}, Lfk0/i;->p(Lcom/touchtype/common/languagepacks/o;)Lfk0/j;
+            move-result-object v5
+            invoke-virtual {v0, v4}, Ljava/util/LinkedHashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v8
+            if-nez v8, :existing_map
+            new-instance v8, Ljava/util/HashMap;
+            invoke-direct {v8}, Ljava/util/HashMap;-><init>()V
+            invoke-virtual {v8, v2, v5}, Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+            invoke-interface {v0, v4, v8}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+            goto :done
+            :existing_map
+            check-cast v8, Ljava/util/Map;
+            invoke-interface {v8, v2, v5}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
             goto :done
         """.trimIndent(),
             ExternalLabel("orig", branchInsn),
             ExternalLabel("done", returnInsn))
 
-        // With English (US) injected, Lob0/y4;.n() restores the pre-seeding
+        // With English (US) injected, Lob0/w4;.x() restores the pre-seeding
         // current layout (QWERTY singleton) as current, so the keyboard would
-        // start in English. Once, after the first seeded n(), select the first
-        // stock layout instead. Marker lives in the lh0/q; "protected_prefs"
-        // reached via y4.d (Lob0/m;) -> b (Llh0/q;) -> a (SharedPreferences).
-        val y4Cls = mutableClassDefBy("Lob0/y4;")
+        // start in English. Once, after the first seeded x(), select the first
+        // stock layout instead. Marker lives in Lth0/p; "protected_prefs"
+        // reached via w4.f (Lob0/l;) -> b (Lth0/p;) -> a (SharedPreferences).
+        val y4Cls = mutableClassDefBy("Lob0/w4;")
         val y4n = y4Cls.methods.singleOrNull {
-            it.name == "n" &&
+            it.name == "x" &&
                 it.returnType == "V" &&
                 it.parameterTypes.map { t -> t.toString() } == listOf("Ljava/util/LinkedHashMap;") &&
                 AccessFlags.PUBLIC.isSet(it.accessFlags) &&
-                AccessFlags.FINAL.isSet(it.accessFlags) &&
                 it.implementation != null
-        } ?: throw PatchException("SwiftKey languages-list setter Lob0/y4;.n() not found; refusing to patch.")
+        } ?: throw PatchException("SwiftKey languages-list setter Lob0/w4;.x() not found; refusing to patch.")
         val y4nInsns = y4n.implementation!!.instructions.toList()
         if (y4n.implementation!!.registerCount != 14 ||
             y4nInsns.last().opcode != Opcode.RETURN_VOID ||
             !y4nInsns.any {
                 ((it as? ReferenceInstruction)?.reference as? FieldReference)?.let { f ->
-                    f.definingClass == "Lob0/y4;" && f.name == "e" && f.type == "I"
+                    f.definingClass == "Lob0/w4;" && f.name == "c" && f.type == "I"
                 } == true
             }
         ) throw PatchException("SwiftKey languages-list setter differs from the verified shape; refusing to patch.")
-        // Insert right after the iput that stores the restored current index
-        // (011b). Every path reaching the following instructions falls through
-        // the iput; verify no branch targets the insertion instruction itself,
-        // otherwise inserted code would be bypassed (branches retarget to the
-        // original instruction object).
         val iputCandidates = y4nInsns.indices.filter { i ->
             y4nInsns[i].opcode == Opcode.IPUT &&
                 ((y4nInsns[i] as? ReferenceInstruction)?.reference as? FieldReference)?.let { f ->
-                    f.definingClass == "Lob0/y4;" && f.name == "e" && f.type == "I"
+                    f.definingClass == "Lob0/w4;" && f.name == "c" && f.type == "I"
                 } == true &&
                 y4nInsns.getOrNull(i - 1)?.opcode == Opcode.MOVE_RESULT &&
                 y4nInsns.getOrNull(i + 1)?.opcode == Opcode.IF_NE
@@ -173,24 +169,25 @@ val defaultLanguagesPatch = bytecodePatch(
         // v7 (0) are still live for the following original code; v0, v5, v8,
         // v9, v10, v11 are dead here.
         y4n.addInstructionsWithLabels(insertIndex, """
-            iget-object v11, v12, Lob0/y4;->d:Lob0/m;
-            iget-object v11, v11, Lob0/m;->b:Llh0/q;
-            iget-object v11, v11, Llh0/q;->a:Landroid/content/SharedPreferences;
+            iget-object v11, v12, Lob0/w4;->f:Ljava/lang/Object;
+            check-cast v11, Lob0/l;
+            iget-object v11, v11, Lob0/l;->b:Lth0/p;
+            iget-object v11, v11, Lth0/p;->a:Landroid/content/SharedPreferences;
             const-string v0, "en_us_current_fixed"
             const/4 v5, 0x0
             invoke-interface {v11, v0, v5}, Landroid/content/SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z
             move-result v0
             if-nez v0, :done
-            iget v0, v12, Lob0/y4;->e:I
+            iget v0, v12, Lob0/w4;->c:I
             const/4 v5, -0x1
             if-eq v0, v5, :done
             invoke-virtual {v1}, Ljava/util/ArrayList;->size()I
             move-result v0
             const/4 v5, 0x2
             if-lt v0, v5, :done
-            invoke-virtual {v12}, Lob0/y4;->e()Lak0/m;
+            invoke-virtual {v12}, Lob0/w4;->j()Lik0/a;
             move-result-object v9
-            sget-object v8, Lak0/m;->N1:Lak0/m;
+            sget-object v8, Lik0/a;->M1:Lik0/a;
             if-ne v9, v8, :done
             invoke-interface {v1}, Ljava/util/List;->iterator()Ljava/util/Iterator;
             move-result-object v5
@@ -200,13 +197,14 @@ val defaultLanguagesPatch = bytecodePatch(
             if-eqz v0, :done
             invoke-interface {v5}, Ljava/util/Iterator;->next()Ljava/lang/Object;
             move-result-object v10
-            check-cast v10, Lak0/m;
+            check-cast v10, Lik0/a;
             if-eq v10, v8, :loop
             invoke-virtual {v1, v10}, Ljava/util/ArrayList;->indexOf(Ljava/lang/Object;)I
             move-result v0
-            iput v0, v12, Lob0/y4;->e:I
-            iget-object v9, v12, Lob0/y4;->d:Lob0/m;
-            invoke-virtual {v9, v10}, Lob0/m;->b(Lak0/m;)V
+            iput v0, v12, Lob0/w4;->c:I
+            iget-object v9, v12, Lob0/w4;->f:Ljava/lang/Object;
+            check-cast v9, Lob0/l;
+            invoke-virtual {v9, v10}, Lob0/l;->b(Lik0/a;)V
             const-string v5, "en_us_current_fixed"
             const/4 v0, 0x1
             invoke-interface {v11}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${'$'}Editor;

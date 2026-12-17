@@ -14,7 +14,7 @@ import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import org.w3c.dom.Element
 
 // Adapted from gusruben/swiftkey-mods (GPL-3.0); see THIRD_PARTY_NOTICES.md.
-private const val ORIGINAL_PACKAGE = "com.touchtype.swiftkey"
+private const val ORIGINAL_PACKAGE = "com.touchtype.swiftkey.beta"
 private const val KEYBOARD_SERVICE = "com.touchtype.KeyboardService"
 
 private val packageNameOption = stringOption(
@@ -29,7 +29,7 @@ private val packageNameOption = stringOption(
 
 private val appNameOption = stringOption(
     key = "appName",
-    default = "SwiftKey (мод)",
+    default = "SwiftKey Beta (мод)",
     title = "Название приложения",
     description = "Название в лаунчере и меню выбора клавиатуры.",
     required = true,

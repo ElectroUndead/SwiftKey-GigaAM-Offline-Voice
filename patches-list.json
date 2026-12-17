@@ -9,8 +9,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -18,7 +18,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -36,8 +36,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -45,7 +45,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -63,8 +63,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -72,7 +72,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -90,8 +90,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -99,7 +99,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -117,8 +117,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -126,7 +126,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -144,8 +144,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -153,7 +153,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -171,8 +171,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -180,7 +180,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -198,8 +198,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -207,7 +207,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -225,8 +225,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -234,7 +234,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -252,8 +252,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -261,7 +261,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -279,8 +279,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -288,7 +288,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -306,8 +306,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -315,7 +315,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -333,8 +333,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -342,7 +342,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -360,8 +360,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -369,7 +369,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -387,8 +387,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -396,7 +396,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -414,8 +414,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -423,7 +423,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -441,8 +441,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -450,7 +450,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -468,8 +468,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -477,7 +477,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -495,8 +495,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -504,7 +504,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -522,8 +522,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -531,7 +531,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -549,8 +549,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -558,7 +558,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -576,8 +576,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -585,7 +585,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -601,7 +601,7 @@
           "description": "Имя пакета для пропатченной версии. Должно отличаться от оригинала, чтобы обе версии стояли рядом.",
           "required": true,
           "type": "kotlin.String",
-          "default": "com.touchtype.swiftkey.modded",
+          "default": "com.touchtype.swiftkey.beta.modded",
           "values": null
         },
         {
@@ -610,7 +610,7 @@
           "description": "Название в лаунчере и меню выбора клавиатуры.",
           "required": true,
           "type": "kotlin.String",
-          "default": "SwiftKey (мод)",
+          "default": "SwiftKey Beta (мод)",
           "values": null
         }
       ]
@@ -622,8 +622,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -631,7 +631,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -649,8 +649,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -658,7 +658,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -676,8 +676,8 @@
       "category": null,
       "compatiblePackages": [
         {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
           "description": null,
           "apkFileType": null,
           "appIconColor": "#00A4EF",
@@ -685,7 +685,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "9.13.21.4",
+              "version": "9.13.22.5",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
