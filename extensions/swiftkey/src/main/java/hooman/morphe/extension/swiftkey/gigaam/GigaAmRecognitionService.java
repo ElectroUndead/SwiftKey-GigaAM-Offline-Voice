@@ -14,6 +14,7 @@ import android.util.Log;
 import dev.jason.gboardpatches.extension.gigaam.GigaAmGgufNative;
 import com.k2fsa.sherpa.onnx.FeatureConfig;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class GigaAmRecognitionService extends RecognitionService {
     private static final String TAG = "SwiftKeyGigaAM";
@@ -47,15 +49,34 @@ public final class GigaAmRecognitionService extends RecognitionService {
     private final AtomicBoolean stopRequested = new AtomicBoolean(false);
     private final AtomicBoolean cancelSeen = new AtomicBoolean(false);
     private volatile String activeLanguage = "ru";
+    private volatile String sessionEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
     private final AtomicBoolean partialBusy = new AtomicBoolean(false);
 
     @Override
     protected void onStartListening(Intent recognizerIntent, Callback listener) {
         activeInstance = this;
         GigaAmVoiceConfig.init(this);
+        GigaAmVoiceHook.finishComposingOnStart();
         String langExtra = recognizerIntent != null ? recognizerIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE) : null;
-        activeLanguage = (langExtra != null && langExtra.toLowerCase().startsWith("en")) ? "en" : "ru";
-        Log.i(TAG, "onStartListening lang=" + activeLanguage + " (extra=" + langExtra + ")");
+        String kbLang = GigaAmVoiceHook.detectActiveKeyboardLanguage(this);
+        if ((langExtra != null && langExtra.toLowerCase().startsWith("uk")) || "uk".equals(kbLang)) {
+            activeLanguage = "uk";
+        } else if ((langExtra != null && langExtra.toLowerCase().startsWith("en")) || "en".equals(kbLang)) {
+            activeLanguage = "en";
+        } else {
+            activeLanguage = "ru";
+        }
+        String configured = GigaAmVoiceConfig.getEngine(this);
+        if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(configured)) {
+            sessionEngine = GigaAmVoiceConfig.ENGINE_UKRAINIAN;
+        } else if (GigaAmVoiceConfig.isAutoUkByLayout(this)
+                && "uk".equals(activeLanguage)
+                && GigaAmVoiceConfig.findUkrainianModelDirectory(this) != null) {
+            sessionEngine = GigaAmVoiceConfig.ENGINE_UKRAINIAN;
+        } else {
+            sessionEngine = configured;
+        }
+        Log.i(TAG, "onStartListening lang=" + activeLanguage + " (extra=" + langExtra + ", kbLang=" + kbLang + ") sessionEngine=" + sessionEngine);
         recording.set(true);
         cancelled.set(false);
         stopRequested.set(false);
@@ -124,6 +145,8 @@ public final class GigaAmRecognitionService extends RecognitionService {
             long lastVoiceMs = startMs;
             long lastPartialMs = startMs;
             int lastPartialBytes = 0;
+            final AtomicInteger chunkEpoch = new AtomicInteger(0);
+            final AtomicBoolean hasComposing = new AtomicBoolean(false);
 
             while (recording.get() && !cancelled.get()) {
                 int read = record.read(chunk, 0, chunk.length);
@@ -146,12 +169,16 @@ public final class GigaAmRecognitionService extends RecognitionService {
                         lastPartialMs = now;
                         lastPartialBytes = pcm.size();
                         final byte[] snap = pcm.toByteArray();
+                        final int myEpoch = chunkEpoch.get();
                         partialExecutor.execute(() -> {
                             try {
-                                if (!recording.get() || cancelled.get()) return;
+                                if (myEpoch != chunkEpoch.get() || !recording.get() || cancelled.get()) return;
                                 String partial = decodeAudio(snap);
-                                if (partial != null && !partial.isEmpty() && recording.get() && !cancelled.get()) {
-                                    safePartial(listener, partial);
+                                if (partial != null && !partial.isEmpty()
+                                        && myEpoch == chunkEpoch.get()
+                                        && recording.get() && !cancelled.get()) {
+                                    hasComposing.set(true);
+                                    GigaAmVoiceHook.setComposingDirect(partial);
                                 }
                             } catch (Throwable ignored) {
                             } finally {
@@ -172,13 +199,16 @@ public final class GigaAmRecognitionService extends RecognitionService {
                             lastPartialBytes = 0;
                             lastPartialMs = now;
                             lastVoiceMs = now;
+                            chunkEpoch.incrementAndGet();
                             partialExecutor.execute(() -> {
                                 try {
                                     String phrase = decodeAudio(phraseSnap);
                                     if (phrase != null && !phrase.isEmpty()) {
                                         Log.i(TAG, "Continuous chunk commit: " + phrase);
-                                        safePartial(listener, "");
-                                        GigaAmVoiceHook.commitTextDirect(phrase + " ");
+                                        hasComposing.set(false);
+                                        GigaAmVoiceHook.commitStreamingFinal(phrase);
+                                    } else if (hasComposing.getAndSet(false)) {
+                                        GigaAmVoiceHook.setComposingDirect("");
                                     }
                                 } catch (Throwable ignored) {}
                             });
@@ -189,6 +219,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
                     }
                 }
             }
+            chunkEpoch.incrementAndGet();
         } catch (SecurityException e) {
             Log.e(TAG, "Missing RECORD_AUDIO permission", e);
             safeError(listener, SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
@@ -206,12 +237,18 @@ public final class GigaAmRecognitionService extends RecognitionService {
         }
 
         if (cancelled.get()) {
+            if (streaming) {
+                GigaAmVoiceHook.setComposingDirect("");
+            }
             return;
         }
         safeEnd(listener);
 
         byte[] raw = pcm.toByteArray();
         if (raw.length < 3200) {
+            if (streaming) {
+                GigaAmVoiceHook.setComposingDirect("");
+            }
             safeError(listener, SpeechRecognizer.ERROR_NO_MATCH);
             return;
         }
@@ -219,21 +256,33 @@ public final class GigaAmRecognitionService extends RecognitionService {
         try {
             String text = decodeAudio(raw);
             if (text == null) {
+                if (streaming) {
+                    GigaAmVoiceHook.setComposingDirect("");
+                }
                 safeError(listener, SpeechRecognizer.ERROR_CLIENT);
                 return;
             }
             if (text.isEmpty()) {
+                if (streaming) {
+                    GigaAmVoiceHook.setComposingDirect("");
+                }
                 safeError(listener, SpeechRecognizer.ERROR_NO_MATCH);
                 return;
             }
-            Bundle bundle = new Bundle();
-            ArrayList<String> list = new ArrayList<>(1);
-            list.add(text);
-            bundle.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, list);
             Log.i(TAG, "Sending final results: " + text);
-            if (cancelSeen.get()) {
+            if (streaming) {
+                GigaAmVoiceHook.commitStreamingFinal(text);
+                if (!cancelSeen.get()) {
+                    // Close SwiftKey voice UI without inserting a second copy of text.
+                    safeError(listener, SpeechRecognizer.ERROR_NO_MATCH);
+                }
+            } else if (cancelSeen.get()) {
                 GigaAmVoiceHook.commitTextDirect(text);
             } else {
+                Bundle bundle = new Bundle();
+                ArrayList<String> list = new ArrayList<>(1);
+                list.add(text);
+                bundle.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, list);
                 listener.results(bundle);
             }
         } catch (Throwable t) {
@@ -245,7 +294,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
     private synchronized String decodeAudio(byte[] raw) {
         float[] samples = pcm16ToFloat(raw);
         String text;
-        if (GigaAmVoiceConfig.isGgufSelected(this)) {
+        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(sessionEngine)) {
             text = decodeGgufBatch(samples);
             if (text == null) return null;
         } else {
@@ -292,6 +341,9 @@ public final class GigaAmRecognitionService extends RecognitionService {
     }
 
     private synchronized OfflineRecognizer ensureRecognizer() {
+        if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(sessionEngine)) {
+            return ensureUkrainianRecognizer();
+        }
         File dir = GigaAmVoiceConfig.findModelDirectory(this);
         if (dir == null) {
             Log.e(TAG, "GigaAM v4 model directory not found");
@@ -300,6 +352,11 @@ public final class GigaAmRecognitionService extends RecognitionService {
         String path = dir.getAbsolutePath();
         if (sharedRecognizer != null && path.equals(loadedModelPath)) {
             return sharedRecognizer;
+        }
+        if (sharedRecognizer != null) {
+            try { sharedRecognizer.release(); } catch (Throwable ignored) {}
+            sharedRecognizer = null;
+            loadedModelPath = null;
         }
         File enc = GigaAmVoiceConfig.findFile(dir, "encoder");
         File dec = GigaAmVoiceConfig.findFile(dir, "decoder");
@@ -332,6 +389,52 @@ public final class GigaAmRecognitionService extends RecognitionService {
         sharedRecognizer = new OfflineRecognizer(null, config);
         loadedModelPath = path;
         Log.i(TAG, "Loaded GigaAM v4 from " + path);
+        return sharedRecognizer;
+    }
+
+    private synchronized OfflineRecognizer ensureUkrainianRecognizer() {
+        File dir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
+        if (dir == null) {
+            Log.e(TAG, "GigaAM Ukrainian model directory not found");
+            return null;
+        }
+        String path = dir.getAbsolutePath() + "#uk";
+        if (sharedRecognizer != null && path.equals(loadedModelPath)) {
+            return sharedRecognizer;
+        }
+        if (sharedRecognizer != null) {
+            try { sharedRecognizer.release(); } catch (Throwable ignored) {}
+            sharedRecognizer = null;
+            loadedModelPath = null;
+        }
+        File modelFile = GigaAmVoiceConfig.findUkrainianModelFile(dir);
+        File tok = new File(dir, "tokens.txt");
+        if (modelFile == null || !tok.isFile()) {
+            Log.e(TAG, "GigaAM Ukrainian model files incomplete in " + dir.getAbsolutePath());
+            return null;
+        }
+
+        OfflineNemoEncDecCtcModelConfig nemo = new OfflineNemoEncDecCtcModelConfig();
+        nemo.setModel(modelFile.getAbsolutePath());
+
+        OfflineModelConfig model = new OfflineModelConfig();
+        model.setNemo(nemo);
+        model.setTokens(tok.getAbsolutePath());
+        model.setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
+        model.setModelType("nemo_ctc");
+        model.setProvider("cpu");
+
+        FeatureConfig feat = new FeatureConfig();
+        feat.setSampleRate(SAMPLE_RATE);
+        feat.setFeatureDim(80);
+
+        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
+        config.setModelConfig(model);
+        config.setFeatConfig(feat);
+
+        sharedRecognizer = new OfflineRecognizer(null, config);
+        loadedModelPath = path;
+        Log.i(TAG, "Loaded GigaAM Ukrainian from " + modelFile.getAbsolutePath());
         return sharedRecognizer;
     }
 

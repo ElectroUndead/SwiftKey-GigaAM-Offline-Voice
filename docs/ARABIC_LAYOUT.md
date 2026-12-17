@@ -1,7 +1,7 @@
 # Restore Arabic 123 legacy layout
 
 Select **Restore Arabic 123 legacy layout** in Morphe when patching an original
-SwiftKey **9.13.19.3** APK. After installation, open **SwiftKey → Languages**,
+SwiftKey **9.13.21.4** APK. After installation, open **SwiftKey → Languages**,
 select your enabled Arabic language and choose **Arabic 123 - Legacy** in the
 layout chooser. The label is localized by SwiftKey. Restart SwiftKey if an
 already-open chooser has not refreshed.

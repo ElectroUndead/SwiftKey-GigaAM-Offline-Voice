@@ -12,11 +12,12 @@ private const val SERVICE_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaA
 private const val SETTINGS_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity"
 
 private val gigaAmVoiceResourcesPatch = resourcePatch(
-    description = "Registers GigaAmRecognitionService, GigaAmSettingsActivity and bundles arm64-v8a sherpa-onnx libraries.",
+    description = "Регистрирует службу распознавания GigaAM, экран настроек GigaAM и добавляет библиотеки sherpa-onnx для arm64-v8a.",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
     execute {
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
@@ -34,7 +35,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val activity = doc.createElement("activity")
             activity.setAttribute("android:name", SETTINGS_CLASS)
             activity.setAttribute("android:exported", "true")
-            activity.setAttribute("android:label", "GigaAM Voice")
+            activity.setAttribute("android:label", "Голосовой ввод GigaAM")
             app.appendChild(activity)
         }
 
@@ -42,10 +43,10 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val screen = doc.documentElement
             val pref = doc.createElement("Preference")
             pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "GigaAM Voice (ONNX / GGUF)")
+            pref.setAttribute("android:title", "Голосовой ввод GigaAM (ONNX / GGUF)")
             pref.setAttribute("android:summary", "Офлайн-диктовка, модели и режим работы")
             val intent = doc.createElement("intent")
-            intent.setAttribute("android:targetPackage", "com.touchtype.swiftkey")
+            intent.setAttribute("android:targetPackage", packageName)
             intent.setAttribute("android:targetClass", SETTINGS_CLASS)
             pref.appendChild(intent)
             val firstChild = screen.firstChild
@@ -81,8 +82,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val gigaAmVoiceInputPatch = bytecodePatch(
-    name = "GigaAM v4 offline voice input",
-    description = "Adds offline GigaAM v4 (sherpa-onnx) voice input to SwiftKey with a toggle between GigaAM and stock system voice input.",
+    name = "Голосовой ввод GigaAM v4 без сети",
+    description = "Добавляет офлайн-голосовой ввод GigaAM v4 (sherpa-onnx) в SwiftKey с переключателем между GigaAM и штатным системным голосовым вводом.",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)
@@ -90,12 +91,20 @@ val gigaAmVoiceInputPatch = bytecodePatch(
     extendWith("extensions/swiftkey.mpe")
 
     execute {
-        val resolverClass = mutableClassDefBy("Lw50/p0;")
-        val method = resolverClass.methods.firstOrNull {
-            it.name == "a" &&
-                it.returnType == "Landroid/content/ComponentName;" &&
-                it.parameterTypes == listOf("Landroid/content/pm/PackageManager;")
-        } ?: error("Missing Lw50/p0;->a(PackageManager)ComponentName in SwiftKey")
+        // The stock voice resolver's R8 name changes every release (Lw50/p0; in
+        // 9.13.19.3, Lx50/l0; in 9.13.21.4). Its shape a(PackageManager)ComponentName
+        // is unique across the dex set (Intent.resolveActivity has another name).
+        val resolvers = mutableListOf<Pair<String, String>>()
+        classDefForEach { cls ->
+            cls.methods.filter {
+                it.name == "a" &&
+                    it.returnType == "Landroid/content/ComponentName;" &&
+                    it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/content/pm/PackageManager;")
+            }.forEach { resolvers += cls.type to it.toString() }
+        }
+        val (resolverType, resolverSignature) = resolvers.singleOrNull()
+            ?: error("SwiftKey voice resolver a(PackageManager)ComponentName was not unique (${resolvers.size} found)")
+        val method = mutableClassDefBy(resolverType).methods.single { it.toString() == resolverSignature }
 
         val firstInsn = requireNotNull(method.implementation).instructions.first()
         method.addInstructionsWithLabels(
@@ -117,6 +126,30 @@ val gigaAmVoiceInputPatch = bytecodePatch(
             """
                 invoke-static {p0}, $HOOK_CLASS->setInputMethodService(Landroid/inputmethodservice/InputMethodService;)V
             """.trimIndent(),
+        )
+
+        // The toolbar mic in 9.13.21.4 opens VoiceInputHelperActivity, which
+        // delegates to an external recognizer activity via RecognizerIntent
+        // and never consults the resolver above. Intercept it here: when a
+        // custom engine is selected and ready, drive our own service through
+        // SpeechRecognizer instead of falling through to the system chooser.
+        val helperClass = mutableClassDefBy("Lcom/swiftkey/voice/VoiceInputHelperActivity;")
+        val helperOnCreate = helperClass.methods.single {
+            it.name == "onCreate" &&
+                it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/os/Bundle;")
+        }
+        // Insert AFTER the stock super.onCreate() call (index 1): returning
+        // before it crashes with SuperNotCalledException.
+        val secondHelperInsn = requireNotNull(helperOnCreate.implementation).instructions[1]
+        helperOnCreate.addInstructionsWithLabels(
+            1,
+            """
+                invoke-static {p0}, $HOOK_CLASS->tryStartCustom(Landroid/app/Activity;)Z
+                move-result v0
+                if-eqz v0, :stock_voice_helper
+                return-void
+            """.trimIndent(),
+            ExternalLabel("stock_voice_helper", secondHelperInsn),
         )
     }
 }

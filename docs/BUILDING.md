@@ -28,20 +28,22 @@ python scripts/bootstrap.py
 Готовый файл появится здесь:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.6.0.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp
 ```
 
 ## Пропатчить оригинальный APK
 
-Для локальной проверки нужен оригинальный standalone APK SwiftKey 9.13.19.3. Команда ниже применяет патчи, включённые по умолчанию, в том числе GigaAM:
+Для локальной проверки нужен оригинальный standalone APK SwiftKey 9.13.21.4. Команда ниже применяет патчи, включённые по умолчанию, в том числе GigaAM:
 
 ```sh
-java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.6.0.mpp \
+java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
-  /path/to/SwiftKey-9.13.19.3.apk
+  /path/to/SwiftKey-9.13.21.4.apk
 ```
+
+На машине сборки Morphe нужен запас по куче: с `-Xmx3g` он падал с нехваткой памяти при записи dex и оставлял устаревший `result.json`. Для диагностики всех патчей добавляй `--ei 0..20` (все индексы), `--continue-on-error` и `--result-file <файл>`; итоговый результат читай из result-файла, а не из консоли (кириллица в логе может искажаться кодировкой).
 
 Перед запуском создай папку `artifacts`. Команда записана для Linux/macOS; в PowerShell используй одну строку или обратный апостроф для переноса строк.
 
@@ -49,7 +51,13 @@ java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 
 Не применяй патч повторно к уже изменённому APK: каждый запуск должен начинаться с оригинального файла. Для обновления установленной модификации сохраняй ключ подписи.
 
-При ручной подготовке APK для современных Android файлы `.so` и `resources.arsc` нужно упаковать без сжатия, выполнить выравнивание `zipalign -P 16 -f 4`, а затем подписать APK через `apksigner`.
+При ручной подготовке APK для современных Android файлы `.so` и `resources.arsc` нужно упаковать без сжатия, выполнить выравнивание `zipalign -P 16 -f 4`, а затем подписать APK через `apksigner`. Это обязательно и для результата Morphe: его выходной APK может упаковать часть `.so` со сжатием, а в манифесте стока `extractNativeLibs=false` — такой APK отклоняется при установке (`INSTALL_FAILED_INVALID_APK: Failed to extract native libraries`). Если установка падает так, перепаковать APK с `.so` и `resources.arsc` без сжатия (stored), выровнять `zipalign -P 16 -f 4` и переподписать `apksigner` сохранённым ключом; этим ключом подписан и распространяемый `-fixed.apk` сборки 0.7.1.
+
+## Флаг `--striplibs` и зависимости D8
+
+- Флаг Morphe `--striplibs` трактуется как список ABI, которые нужно **оставить**, а не вырезать. Обратное понимание даёт сборку только с чужой ABI вместо целевой. После сборки проверяй состав zip по ABI: внутри должен остаться именно целевой набор нативных библиотек.
+- Отдельные x86/x86_64 APK собирай этим флагом только как варианты без GigaAM: нативные библиотеки sherpa/transcribe есть только под arm64, поэтому GigaAM на x86/x86_64 работать не будет.
+- Обязательно включай `kotlin-stdlib` в `swiftkey.mpe` для D8, иначе при работе движка `sherpa-onnx` возникнет `NoClassDefFoundError` на `kotlin.jvm.internal.Intrinsics`. Перед компиляцией через D8 проверь список зависимостей патча.
 
 ## Флаг `--striplibs` и зависимости D8
 
@@ -64,7 +72,7 @@ java -Xmx3g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 - JVM-тесты расширения;
 - генерацию каталога `patches-list.json` из собранного бандла.
 
-Текущий каталог содержит **21 публичный патч** под SwiftKey 9.13.19.3.
+Текущий каталог содержит **22 публичных патча** под SwiftKey 9.13.21.4.
 
 Чтобы проверить, что сохранённый каталог совпадает с результатом сборки, выполни `git diff --exit-code -- patches-list.json`.
 

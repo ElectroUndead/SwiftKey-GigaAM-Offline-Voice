@@ -10,10 +10,14 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
+// The item class is R8-renamed per release (Lu90/v; in 9.13.19.3, Lw90/v; in
+// 9.13.21.4); the toString() field labels are the stable anchor. The class name
+// is derived from the expiry method's own defining class in execute{}.
 private val clipboardItemClass = Fingerprint(
-    definingClass = "Lu90/v;",
     name = "toString",
     returnType = "Ljava/lang/String;",
     parameters = emptyList(),
@@ -42,11 +46,8 @@ private val clipboardOrdering = Fingerprint(
  */
 @Suppress("unused")
 val keepClipboardHistoryPatch = bytecodePatch(
-    name = "Keep clipboard history forever",
-    description = "Keeps local clipboard entries beyond one hour until you delete them. " +
-        "Preserves pinning and manual deletion, and fixes sorting of entries weeks apart. " +
-        "No artificial local history count limit is added; storage and memory remain finite. " +
-        "Does not extend cloud clipboard history or recover already expired entries.",
+    name = "Хранить историю буфера обмена всегда",
+    description = "Хранит локальные записи буфера обмена дольше одного часа, пока вы сами их не удалите. Закрепление и ручное удаление сохранены, сортировка записей спустя недели исправлена. Искусственного лимита числа записей не добавляется; хранилище и память конечны. Облачную историю буфера не продлевает и уже истёкшие записи не восстанавливает.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     execute {
@@ -56,6 +57,35 @@ val keepClipboardHistoryPatch = bytecodePatch(
         val age = expiry.instructions.toList()
         val order = ordering.instructions.toList()
         fun referenceAt(index: Int) = (age.getOrNull(index) as? ReferenceInstruction)?.reference?.toString()
+        fun fieldAt(list: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>, index: Int) =
+            (list.getOrNull(index) as? ReferenceInstruction)?.reference as? FieldReference
+        fun methodAt(list: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>, index: Int) =
+            (list.getOrNull(index) as? ReferenceInstruction)?.reference as? MethodReference
+        // Structural shape instead of pinned R8 names: the time-provider cluster
+        // (Ltm0/* in 9.13.19.3, Lxm0/* in 9.13.21.4) and the item class are derived
+        // from the expiry method itself. Field letters g/h/d survive R8 in both
+        // releases, but we check owner+type rather than the literal field string.
+        val clip = expiry.definingClass
+        val singletonHolder = fieldAt(age, 0)
+        val clock = fieldAt(age, 1)
+        val clockOffset = methodAt(age, 3)
+        val now = methodAt(age, 5)
+        val timeField = fieldAt(age, 8)
+        val pinnedField = fieldAt(age, 15)
+        val autoField = fieldAt(age, 17)
+        val expiryShapeOk = singletonHolder != null && clock != null && clockOffset != null && now != null &&
+            clockOffset.name == "o" && clockOffset.returnType == "J" &&
+            clockOffset.parameterTypes.map(CharSequence::toString) == listOf("I", clock.type) &&
+            now.name == "d" && now.returnType == "J" &&
+            now.parameterTypes.map(CharSequence::toString) == listOf("J") &&
+            now.definingClass == singletonHolder.definingClass &&
+            timeField != null && timeField.definingClass == clip && timeField.type == "J" &&
+            pinnedField != null && pinnedField.definingClass == clip && pinnedField.type == "Z" &&
+            autoField != null && autoField.definingClass == clip && autoField.type == "Z"
+        val orderTimeA = fieldAt(order, 14)
+        val orderTimeB = fieldAt(order, 15)
+        fun sameField(a: FieldReference?, b: FieldReference?) =
+            a != null && b != null && a.definingClass == b.definingClass && a.name == b.name && a.type == b.type
         if (age.map { it.opcode } != listOf(
                 Opcode.SGET_OBJECT, Opcode.SGET_OBJECT, Opcode.CONST_4, Opcode.INVOKE_STATIC,
                 Opcode.MOVE_RESULT_WIDE, Opcode.INVOKE_STATIC, Opcode.MOVE_RESULT_WIDE,
@@ -63,12 +93,8 @@ val keepClipboardHistoryPatch = bytecodePatch(
                 Opcode.IF_GEZ, Opcode.MOVE, Opcode.GOTO, Opcode.MOVE, Opcode.IGET_BOOLEAN,
                 Opcode.IF_NEZ, Opcode.IGET_BOOLEAN, Opcode.IF_EQZ, Opcode.IF_EQZ,
                 Opcode.RETURN, Opcode.RETURN,
-            ) || referenceAt(1) != "Ltm0/c;->f:Ltm0/c;" ||
-            referenceAt(3) != "Ltm0/f;->o(ILtm0/c;)J" ||
-            referenceAt(5) != "Ltm0/a;->d(J)J" ||
-            referenceAt(8) != "Lu90/v;->g:J" || referenceAt(15) != "Lu90/v;->h:Z" ||
-            referenceAt(17) != "Lu90/v;->d:Z" || expiry.implementation!!.registerCount < 4
-        ) throw PatchException("SwiftKey clipboard expiry code differs from verified 9.13.19.3; refusing to patch.")
+            ) || !expiryShapeOk || expiry.implementation!!.registerCount < 4
+        ) throw PatchException("SwiftKey clipboard expiry code differs from the verified shape; refusing to patch.")
 
         if (order.map { it.opcode } != listOf(
                 Opcode.CHECK_CAST, Opcode.CONST_STRING, Opcode.INVOKE_STATIC,
@@ -76,9 +102,8 @@ val keepClipboardHistoryPatch = bytecodePatch(
                 Opcode.CONST_4, Opcode.RETURN, Opcode.IF_NEZ, Opcode.IGET_BOOLEAN,
                 Opcode.IF_EQZ, Opcode.CONST_4, Opcode.RETURN, Opcode.IGET_WIDE,
                 Opcode.IGET_WIDE, Opcode.SUB_LONG_2ADDR, Opcode.LONG_TO_INT, Opcode.RETURN,
-            ) || (order[14] as? ReferenceInstruction)?.reference?.toString() != "Lu90/v;->g:J" ||
-            (order[15] as? ReferenceInstruction)?.reference?.toString() != "Lu90/v;->g:J"
-        ) throw PatchException("SwiftKey clipboard ordering code differs from verified 9.13.19.3; refusing to patch.")
+            ) || !sameField(orderTimeA, timeField) || !sameField(orderTimeB, timeField)
+        ) throw PatchException("SwiftKey clipboard ordering code differs from the verified shape; refusing to patch.")
 
         val subtract = order[16] as TwoRegisterInstruction
         val narrow = order[17] as TwoRegisterInstruction

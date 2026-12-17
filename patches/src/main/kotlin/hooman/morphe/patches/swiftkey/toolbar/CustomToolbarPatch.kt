@@ -16,6 +16,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import org.w3c.dom.Element
 
@@ -24,22 +25,25 @@ private const val BRIDGE = "Lapp/morphe/extension/swiftkey/ToolbarBridge;"
 private const val HOOKS = "Lapp/morphe/extension/swiftkey/ToolbarHooks;"
 private const val ACTIVITY = "app.morphe.extension.swiftkey.ToolbarSettingsActivity"
 
+// The render method is (I, Object)V on Toolbar; its R8 name changes per release
+// (g in 9.13.19.3, e in 9.13.21.4), so pin by class + signature only.
 private object ToolbarRenderFingerprint : Fingerprint(
-    definingClass = TOOLBAR, name = "g", returnType = "V", parameters = listOf("I", "Ljava/lang/Object;")
+    definingClass = TOOLBAR, returnType = "V", parameters = listOf("I", "Ljava/lang/Object;")
 )
 private object ToolbarStateFingerprint : Fingerprint(
     name = "toString", returnType = "Ljava/lang/String;", parameters = emptyList(),
     strings = listOf("ToolbarItemState(dynamicToolbarItems=")
 )
 // The More menu's controller owns the click listener opening the stock six-slot editor.
-private object ToolbarEditorEntryFingerprint : Fingerprint(
-    definingClass = "Lrd0/p1;", name = "<init>", returnType = "V",
-    strings = listOf("toolbarPanel"),
-)
+// Its <init> null-checks the panel field via Intrinsics with the exact string
+// "toolbarPanel" and wires exactly one View.setOnClickListener. Its R8 name
+// changes every release (Lrd0/p1; in 9.13.19.3, Ltd0/t1; in 9.13.21.4), so the
+// entry is found structurally in execute{} instead of by a pinned fingerprint.
 
 private val customToolbarResources = resourcePatch {
     compatibleWith(swiftKeyCompatibility)
     execute {
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
         // The native home icons are white and are tinted only for known keys.
         // Give the new preference its own icon that resolves the current theme.
         get("res/drawable/clean_toolbar_icon.xml").apply { parentFile.mkdirs() }.writeText("""
@@ -53,14 +57,33 @@ private val customToolbarResources = resourcePatch {
         """.trimIndent())
         document("res/values/strings.xml").use { doc ->
             val root = doc.documentElement
-            for ((name, value) in mapOf("clean_toolbar_title" to "Personalizar toolbar",
-                "clean_toolbar_summary" to "Escolha os atalhos, a quantidade e a ordem da barra")) {
+            for ((name, value) in mapOf("clean_toolbar_title" to "Настройка панели инструментов",
+                "clean_toolbar_summary" to "Выбирайте элементы, количество и порядок на панели")) {
                 if ((0 until root.childNodes.length).any {
                     (root.childNodes.item(it) as? Element)?.getAttribute("name") == name
                 }) throw PatchException("Toolbar already patched: $name")
                 root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
             }
         }
+        get("res").listFiles { file -> file.isDirectory && file.name.startsWith("values") && file.name != "values" }
+            ?.forEach { dir ->
+                if (java.io.File(dir, "strings.xml").exists()) {
+                    document("res/${dir.name}/strings.xml").use { doc ->
+                        val root = doc.documentElement
+                        for ((name, value) in mapOf("clean_toolbar_title" to "Настройка панели инструментов",
+                            "clean_toolbar_summary" to "Выбирайте элементы, количество и порядок на панели")) {
+                            val existing = (0 until root.childNodes.length).asSequence()
+                                .mapNotNull { root.childNodes.item(it) as? Element }
+                                .firstOrNull { it.getAttribute("name") == name }
+                            if (existing != null) {
+                                existing.textContent = value
+                            } else {
+                                root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
+                            }
+                        }
+                    }
+                }
+            }
         document("AndroidManifest.xml").use { doc ->
             val apps = doc.getElementsByTagName("application")
             if (apps.length != 1) throw PatchException("Expected one SwiftKey application")
@@ -80,7 +103,7 @@ private val customToolbarResources = resourcePatch {
                 setAttribute("android:icon", "@drawable/clean_toolbar_icon")
                 setAttribute("android:persistent", "false")
                 appendChild(doc.createElement("intent").apply {
-                    setAttribute("android:targetPackage", "com.touchtype.swiftkey")
+                    setAttribute("android:targetPackage", packageName)
                     setAttribute("android:targetClass", ACTIVITY)
                 })
             }
@@ -95,16 +118,32 @@ private val customToolbarResources = resourcePatch {
 
 @Suppress("unused")
 val customToolbarPatch = bytecodePatch(
-    name = "Customise toolbar",
-    description = "Adds a local toolbar editor to SwiftKey settings. Choose and reorder shortcuts; " +
-        "the native Reorder items button opens it too. Choose fewer or more shortcuts; " +
-        "native layout distributes visible icons and More options remains available.",
+    name = "Настройка панели инструментов",
+    description = "Добавляет локальный редактор панели инструментов в настройки SwiftKey. Выбирайте и меняйте порядок ярлыков; кнопка перестановки элементов открывает его. Можно выбрать меньше или больше ярлыков: штатная раскладка распределяет видимые значки, а пункт «Ещё» остаётся доступен.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     dependsOn(customToolbarResources)
     extendWith("extensions/swiftkey.mpe")
     execute {
-        val entry = ToolbarEditorEntryFingerprint.method
+        val clickRef = "Landroid/view/View;->setOnClickListener(Landroid/view/View\$OnClickListener;)V"
+        data class EntryCandidate(val type: String, val signature: String, val panelFirst: Boolean)
+        val entryCandidates = mutableListOf<EntryCandidate>()
+        classDefForEach { cls ->
+            cls.methods.filter { it.name == "<init>" }.forEach { candidate ->
+                val insns = candidate.implementation?.instructions?.toList() ?: return@forEach
+                fun stringAt(i: Int) =
+                    ((insns.getOrNull(i) as? ReferenceInstruction)?.reference as? StringReference)?.string
+                if (insns.indices.none { stringAt(it) == "toolbarPanel" }) return@forEach
+                val clicks = insns.count {
+                    ((it as? ReferenceInstruction)?.reference as? MethodReference)?.toString() == clickRef
+                }
+                if (clicks == 1) entryCandidates += EntryCandidate(cls.type, candidate.toString(), stringAt(0) == "toolbarPanel")
+            }
+        }
+        val preferred = entryCandidates.filter { it.panelFirst }.ifEmpty { entryCandidates }
+        val best = preferred.singleOrNull()
+            ?: throw PatchException("SwiftKey: toolbar editor entry was not unique (${entryCandidates.size} candidates)")
+        val entry = mutableClassDefBy(best.type).methods.single { it.toString() == best.signature }
         val clickSites = entry.instructions.withIndex().filter { (_, instruction) ->
             ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.toString() ==
                 "Landroid/view/View;->setOnClickListener(Landroid/view/View\$OnClickListener;)V"
@@ -181,7 +220,7 @@ val customToolbarPatch = bytecodePatch(
             invoke-virtual {v0}, $getter
             move-result-object v0
             const/4 v1, 0x0
-            invoke-virtual {p0, v1, v0}, $TOOLBAR->g(ILjava/lang/Object;)V
+            invoke-virtual {p0, v1, v0}, $TOOLBAR->${originalRender.name}(ILjava/lang/Object;)V
             return-void
         """)
 

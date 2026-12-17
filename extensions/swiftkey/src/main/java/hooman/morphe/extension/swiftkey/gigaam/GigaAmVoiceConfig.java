@@ -11,12 +11,14 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_ENGINE = "voice_engine";
     public static final String ENGINE_GIGAAM = "gigaam";
     public static final String ENGINE_GGUF = "gguf";
+    public static final String ENGINE_UKRAINIAN = "ukrainian";
     public static final String ENGINE_SYSTEM = "system";
     public static final String KEY_DICTATION_MODE = "dictation_mode";
     public static final String MODE_STREAMING = "streaming";
     public static final String MODE_ON_STOP = "on_stop";
     public static final String KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms";
     public static final String KEY_HOLD_TO_TALK = "hold_to_talk";
+    public static final String KEY_AUTO_UK_BY_LAYOUT = "auto_uk_by_layout";
 
     private static volatile Context appContext;
 
@@ -53,6 +55,9 @@ public final class GigaAmVoiceConfig {
         if (ENGINE_GGUF.equals(eng)) {
             return findGgufModelFile(context) != null;
         }
+        if (ENGINE_UKRAINIAN.equals(eng)) {
+            return findUkrainianModelDirectory(context) != null;
+        }
         if (ENGINE_GIGAAM.equals(eng)) {
             return findModelDirectory(context) != null;
         }
@@ -61,17 +66,22 @@ public final class GigaAmVoiceConfig {
 
     public static boolean isCustomEngineSelected(Context context) {
         String eng = getEngine(context);
-        return ENGINE_GIGAAM.equals(eng) || ENGINE_GGUF.equals(eng);
+        return ENGINE_GIGAAM.equals(eng) || ENGINE_GGUF.equals(eng) || ENGINE_UKRAINIAN.equals(eng);
     }
 
     public static boolean isGgufSelected(Context context) {
         return ENGINE_GGUF.equals(getEngine(context));
     }
 
+    public static boolean isUkrainianSelected(Context context) {
+        return ENGINE_UKRAINIAN.equals(getEngine(context));
+    }
+
     public static void setEngine(Context context, String engine) {
         if (context == null) return;
         String value = ENGINE_SYSTEM.equals(engine) ? ENGINE_SYSTEM
-                : (ENGINE_GGUF.equals(engine) ? ENGINE_GGUF : ENGINE_GIGAAM);
+                : (ENGINE_GGUF.equals(engine) ? ENGINE_GGUF
+                : (ENGINE_UKRAINIAN.equals(engine) ? ENGINE_UKRAINIAN : ENGINE_GIGAAM));
         context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -132,6 +142,22 @@ public final class GigaAmVoiceConfig {
                 .apply();
     }
 
+    public static boolean isAutoUkByLayout(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return true;
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_AUTO_UK_BY_LAYOUT, true);
+    }
+
+    public static void setAutoUkByLayout(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_AUTO_UK_BY_LAYOUT, enabled)
+                .apply();
+    }
+
     public static File findModelDirectory(Context context) {
         File ext = Environment.getExternalStorageDirectory();
         File[] candidates = new File[] {
@@ -175,6 +201,33 @@ public final class GigaAmVoiceConfig {
             }
         }
         return fallback;
+    }
+
+    public static File findUkrainianModelDirectory(Context context) {
+        File ext = Environment.getExternalStorageDirectory();
+        File[] candidates = new File[] {
+                context != null ? new File(context.getExternalFilesDir(null), "gigaam_uk") : null,
+                new File(ext, "Download/GigaAM_uk"),
+                new File(ext, "GigaAM_uk"),
+                context != null ? new File(ext, "Android/media/" + context.getPackageName() + "/files/gigaam_uk") : null
+        };
+        for (File dir : candidates) {
+            if (isValidUkrainianModelDir(dir)) return dir;
+        }
+        return null;
+    }
+
+    public static boolean isValidUkrainianModelDir(File dir) {
+        if (dir == null || !dir.isDirectory()) return false;
+        return findUkrainianModelFile(dir) != null
+                && new File(dir, "tokens.txt").isFile();
+    }
+
+    public static File findUkrainianModelFile(File dir) {
+        if (dir == null || !dir.isDirectory()) return null;
+        File exact = new File(dir, "model.int8.onnx");
+        if (exact.isFile()) return exact;
+        return findFile(dir, "model");
     }
 
     public static boolean isValidModelDir(File dir) {
