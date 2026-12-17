@@ -32,7 +32,7 @@ public final class GigaAmSettingsActivity extends Activity {
             "https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF/resolve/main/GigaAM-Dev-Q8_0.gguf";
     private static final String GGUF_FILE_NAME = "GigaAM-Dev-Q8_0.gguf";
     private static final String UK_BASE_URL =
-            "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.2-gigaam-mods/";
+            "https://huggingface.co/ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8/resolve/main/";
     private static final String[] UK_FILES = {
             "model.int8.onnx", "tokens.txt"
     };
