@@ -128,3 +128,9 @@ keyboard-layout auto-switching (RU/EN ↔ UK) are by ElectroUndead.
 - **iOS key click sounds (`IosKeySoundPatch`):** `fx_blip_*.mp3` replacement
   assets taken from the 4PDA community mod by `mihz` (`SwiftKey Beta 9.10.21.15`,
   topic `179055`, post `125143680`). Morphe patch integration by ElectroUndead.
+- **Typography & BB-codes 123/symbols panel (`ChykSymbolsPatch`):** centered
+  numpad, narrow/regular non-breaking space key, combining acute accent on `.`,
+  full dashes/quotes set, and 4PDA BB-code templates adapted from `Swift_chyk_6.7.6.20`
+  by `kureichyk` (4PDA topic `179055`, post `69922272`) into SwiftKey 9.13.21.4's
+  binary layout format with a live toggle in Mods settings (off by default).
+  Conversion and Morphe integration by ElectroUndead.
