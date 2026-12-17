@@ -28,7 +28,7 @@ python scripts/bootstrap.py
 Готовый файл появится здесь:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.7.10.mpp
 ```
 
 ## Пропатчить оригинальный APK
@@ -37,7 +37,7 @@ patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp
 
 ```sh
 java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.10.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.21.4.apk
@@ -66,7 +66,7 @@ java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 - JVM-тесты расширения;
 - генерацию каталога `patches-list.json` из собранного бандла.
 
-Текущий каталог содержит **22 публичных патча** под SwiftKey 9.13.21.4.
+Текущий каталог содержит **25 публичных патчей** под SwiftKey 9.13.21.4.
 
 Чтобы проверить, что сохранённый каталог совпадает с результатом сборки, выполни `git diff --exit-code -- patches-list.json`.
 

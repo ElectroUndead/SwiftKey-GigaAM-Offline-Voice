@@ -1,3 +1,12 @@
+# 0.7.10 SwiftKey 9.13.21.4 (2026-12-17)
+
+- Обновлены метаданные манифеста `.mpp` для Morphe Manager:
+  - **Name:** `SwiftKey GigaAM Offline Voice & Mods`
+  - **Author:** `ElectroUndead (based on M1zir, gusruben, Tanh, kureichyk)`
+  - **Description:** актуальное описание всех возможностей бандла (GigaAM ONNX/GGUF/Ukrainian, 29 раскладок, 67 тем, панель 123 с BB-кодами, звук iOS).
+- Актуализированы ссылки, версии и инструкция подключения удалённого источника Morphe (`raw`-URL на `patches-bundle.json`) в `README.md`.
+- Все 25 патчей прошли `--validate` в Morphe CLI.
+
 # 0.7.9 SwiftKey 9.13.21.4 (2026-12-17)
 
 - В патч **«Дополнительные темы клавиатуры»** (`ExtraThemesPatch`) добавлена новая плотная чёрная глянцевая тема **`Black Glossy Tight`** (почти нулевой зазор между клавишами, серебристый верхний блик, тонкая светлая обводка, чёрный фон) — всего **67 дополнительных тем** (90 в `themelist.json`). Тема размещена в самом начале списка **Темы → Ваши** сразу после `Fluent Adaptive`.

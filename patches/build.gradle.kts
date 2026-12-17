@@ -8,9 +8,9 @@ val extensionBundle = project(":extensions:swiftkey").layout.buildDirectory.file
 tasks.jar {
     dependsOn(":extensions:swiftkey:bundle")
     from(extensionBundle) { into("extensions") }
-    manifest.attributes(mapOf("Name" to "M1zir’s SwiftKey Clipboard Patches", "Version" to project.version,
-        "Description" to "Persistent clipboard history, Arabic 123 legacy layout, and optional SwiftKey customisations",
-        "Author" to "Abubakr Ahmed (M1zir); original patches by Murilo and arandomhooman",
+    manifest.attributes(mapOf("Name" to "SwiftKey GigaAM Offline Voice & Mods", "Version" to project.version,
+        "Description" to "Офлайн-диктовка GigaAM (ONNX / GGUF / Ukrainian), 29 кастомных раскладок, 67 тем, панель 123 с BB-кодами, звук iOS и моды SwiftKey",
+        "Author" to "ElectroUndead (based on M1zir, gusruben, Tanh, kureichyk)",
         "Source" to providers.gradleProperty("patchRepository").get(),
         "Website" to providers.gradleProperty("patchRepository").get(),
         "License" to "GPLv3", "Patcher-Version" to "2.3.0"))
