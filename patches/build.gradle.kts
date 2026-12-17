@@ -8,8 +8,8 @@ val extensionBundle = project(":extensions:swiftkey").layout.buildDirectory.file
 tasks.jar {
     dependsOn(":extensions:swiftkey:bundle")
     from(extensionBundle) { into("extensions") }
-    manifest.attributes(mapOf("Name" to "SwiftKey GigaAM Offline Voice & Mods", "Version" to project.version,
-        "Description" to "Офлайн-диктовка GigaAM (ONNX / GGUF / Ukrainian), 29 кастомных раскладок, 67 тем, панель 123 с BB-кодами, звук iOS и моды SwiftKey",
+    manifest.attributes(mapOf("Name" to "SwiftKey Beta GigaAM Offline Voice & Mods", "Version" to project.version,
+        "Description" to "Бета-ветка под SwiftKey Beta 9.13.22.5: офлайн-диктовка GigaAM (ONNX / GGUF / Ukrainian), 29 кастомных раскладок, 67 тем, панель 123 с BB-кодами, звук iOS и моды SwiftKey",
         "Author" to "ElectroUndead (based on M1zir, gusruben, Tanh, kureichyk)",
         "Source" to providers.gradleProperty("patchRepository").get(),
         "Website" to providers.gradleProperty("patchRepository").get(),
