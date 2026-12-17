@@ -31,6 +31,11 @@ public final class GigaAmSettingsActivity extends Activity {
     private static final String GGUF_URL =
             "https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF/resolve/main/GigaAM-Dev-Q8_0.gguf";
     private static final String GGUF_FILE_NAME = "GigaAM-Dev-Q8_0.gguf";
+    private static final String UK_BASE_URL =
+            "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.2-gigaam-mods/";
+    private static final String[] UK_FILES = {
+            "model.int8.onnx", "tokens.txt"
+    };
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean downloading = new AtomicBoolean(false);
@@ -41,6 +46,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private ProgressBar progressBar;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
+    private Button btnDownloadUk;
     private Button btnCancel;
 
     @Override
@@ -73,21 +79,28 @@ public final class GigaAmSettingsActivity extends Activity {
         rbGguf.setId(2);
         rbGguf.setText("GigaAM-Dev (GGUF, transcribe.cpp)");
 
+        RadioButton rbUk = new RadioButton(this);
+        rbUk.setId(4);
+        rbUk.setText("GigaAM Ukrainian (ONNX CTC, только украинский)");
+
         RadioButton rbSys = new RadioButton(this);
         rbSys.setId(3);
         rbSys.setText("Встроенный SwiftKey (Google / системный)");
 
         group.addView(rbGiga);
         group.addView(rbGguf);
+        group.addView(rbUk);
         group.addView(rbSys);
         String cur = GigaAmVoiceConfig.getEngine(this);
         group.check(GigaAmVoiceConfig.ENGINE_GGUF.equals(cur) ? 2
-                : (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur) ? 3 : 1));
+                : (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur) ? 4
+                : (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur) ? 3 : 1)));
         group.setOnCheckedChangeListener((g, id) ->
                 GigaAmVoiceConfig.setEngine(
                         this,
                         id == 2 ? GigaAmVoiceConfig.ENGINE_GGUF
-                                : (id == 3 ? GigaAmVoiceConfig.ENGINE_SYSTEM : GigaAmVoiceConfig.ENGINE_GIGAAM)));
+                                : (id == 4 ? GigaAmVoiceConfig.ENGINE_UKRAINIAN
+                                : (id == 3 ? GigaAmVoiceConfig.ENGINE_SYSTEM : GigaAmVoiceConfig.ENGINE_GIGAAM))));
         root.addView(group);
 
         TextView modeHeader = new TextView(this);
@@ -166,6 +179,11 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf);
 
+        btnDownloadUk = new Button(this);
+        btnDownloadUk.setText("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)");
+        btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
+        root.addView(btnDownloadUk);
+
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
         progressBar.setVisibility(View.GONE);
@@ -195,13 +213,16 @@ public final class GigaAmSettingsActivity extends Activity {
     private void refreshStatus() {
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
+        File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         statusView.setText(
                 "ONNX GigaAM v4: " + (onnxDir != null ? "установлена (" + onnxDir.getAbsolutePath() + ")" : "не скачана")
                         + "\n\nGGUF GigaAM-Dev: " + (ggufFile != null ? "установлена (" + ggufFile.getName() + ")" : "не скачана")
+                        + "\n\nONNX GigaAM Ukrainian: " + (ukDir != null ? "установлена (" + ukDir.getAbsolutePath() + ")" : "не скачана")
         );
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
+        btnDownloadUk.setEnabled(!busy);
         btnCancel.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
@@ -272,6 +293,42 @@ public final class GigaAmSettingsActivity extends Activity {
         }, "gigaam-gguf-dl").start();
     }
 
+    private void startUkrainianDownload() {
+        if (!downloading.compareAndSet(false, true)) return;
+        cancelled.set(false);
+        setProgressUi(true, 0, "Загрузка GigaAM Ukrainian (ONNX)...");
+        new Thread(() -> {
+            File targetDir = new File(getExternalFilesDir(null), "gigaam_uk");
+            if (!targetDir.exists()) targetDir.mkdirs();
+            try {
+                for (int i = 0; i < UK_FILES.length; i++) {
+                    if (cancelled.get()) throw new RuntimeException("Отменено пользователем");
+                    String name = UK_FILES[i];
+                    File outFile = new File(targetDir, name);
+                    final int idx = i + 1;
+                    downloadUrlToFile(UK_BASE_URL + name, outFile, (done, total) -> {
+                        int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                        String mb = String.format("%.1f / %.1f МБ", done / 1048576f, Math.max(total, 1) / 1048576f);
+                        setProgressUi(true, pct, "Ukrainian [" + idx + "/" + UK_FILES.length + "] " + name + " (" + mb + ")");
+                    });
+                }
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 100, "GigaAM Ukrainian (ONNX) успешно скачана!");
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            } catch (Throwable t) {
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 0, "Ошибка загрузки Ukrainian ONNX: " + t.getMessage());
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            }
+        }, "gigaam-uk-dl").start();
+    }
+
     private void setProgressUi(boolean visible, int pct, String text) {
         mainHandler.post(() -> {
             progressBar.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -280,6 +337,7 @@ public final class GigaAmSettingsActivity extends Activity {
             progressText.setText(text);
             btnDownloadOnnx.setEnabled(!downloading.get());
             btnDownloadGguf.setEnabled(!downloading.get());
+            btnDownloadUk.setEnabled(!downloading.get());
             btnCancel.setVisibility(downloading.get() ? View.VISIBLE : View.GONE);
         });
     }

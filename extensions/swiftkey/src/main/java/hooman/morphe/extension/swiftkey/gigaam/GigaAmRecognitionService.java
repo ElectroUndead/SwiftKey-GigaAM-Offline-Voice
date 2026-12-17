@@ -14,6 +14,7 @@ import android.util.Log;
 import dev.jason.gboardpatches.extension.gigaam.GigaAmGgufNative;
 import com.k2fsa.sherpa.onnx.FeatureConfig;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
@@ -292,6 +293,9 @@ public final class GigaAmRecognitionService extends RecognitionService {
     }
 
     private synchronized OfflineRecognizer ensureRecognizer() {
+        if (GigaAmVoiceConfig.isUkrainianSelected(this)) {
+            return ensureUkrainianRecognizer();
+        }
         File dir = GigaAmVoiceConfig.findModelDirectory(this);
         if (dir == null) {
             Log.e(TAG, "GigaAM v4 model directory not found");
@@ -332,6 +336,47 @@ public final class GigaAmRecognitionService extends RecognitionService {
         sharedRecognizer = new OfflineRecognizer(null, config);
         loadedModelPath = path;
         Log.i(TAG, "Loaded GigaAM v4 from " + path);
+        return sharedRecognizer;
+    }
+
+    private synchronized OfflineRecognizer ensureUkrainianRecognizer() {
+        File dir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
+        if (dir == null) {
+            Log.e(TAG, "GigaAM Ukrainian model directory not found");
+            return null;
+        }
+        String path = dir.getAbsolutePath() + "#uk";
+        if (sharedRecognizer != null && path.equals(loadedModelPath)) {
+            return sharedRecognizer;
+        }
+        File modelFile = GigaAmVoiceConfig.findUkrainianModelFile(dir);
+        File tok = new File(dir, "tokens.txt");
+        if (modelFile == null || !tok.isFile()) {
+            Log.e(TAG, "GigaAM Ukrainian model files incomplete in " + dir.getAbsolutePath());
+            return null;
+        }
+
+        OfflineNemoEncDecCtcModelConfig nemo = new OfflineNemoEncDecCtcModelConfig();
+        nemo.setModel(modelFile.getAbsolutePath());
+
+        OfflineModelConfig model = new OfflineModelConfig();
+        model.setNemo(nemo);
+        model.setTokens(tok.getAbsolutePath());
+        model.setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
+        model.setModelType("nemo_ctc");
+        model.setProvider("cpu");
+
+        FeatureConfig feat = new FeatureConfig();
+        feat.setSampleRate(SAMPLE_RATE);
+        feat.setFeatureDim(80);
+
+        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
+        config.setModelConfig(model);
+        config.setFeatConfig(feat);
+
+        sharedRecognizer = new OfflineRecognizer(null, config);
+        loadedModelPath = path;
+        Log.i(TAG, "Loaded GigaAM Ukrainian from " + modelFile.getAbsolutePath());
         return sharedRecognizer;
     }
 

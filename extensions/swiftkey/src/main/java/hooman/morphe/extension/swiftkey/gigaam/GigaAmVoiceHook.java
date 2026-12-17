@@ -1,12 +1,19 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
+import android.Manifest;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.inputmethodservice.InputMethodService;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,6 +30,10 @@ public final class GigaAmVoiceHook {
     private static volatile int hookedWindowHash = 0;
     private static volatile boolean holdActive = false;
     private static volatile long holdDownMs = 0L;
+    private static volatile SpeechRecognizer activeCustomRecognizer;
+    private static volatile Activity activeCustomActivity;
+    private static volatile boolean customRecognizerFinished = true;
+    private static volatile long customRecognizerStartMs = 0L;
 
     private GigaAmVoiceHook() {}
 
@@ -139,5 +150,133 @@ public final class GigaAmVoiceHook {
             return new ComponentName(ctx.getPackageName(), GigaAmRecognitionService.class.getName());
         }
         return null;
+    }
+
+    /**
+     * Called from VoiceInputHelperActivity.onCreate (toolbar mic). When a
+     * custom engine is selected and its model is downloaded, start our
+     * RecognitionService through SpeechRecognizer and consume the tap
+     * (returns true) instead of letting the stock flow delegate to an
+     * external recognizer activity. A second tap while listening stops it.
+     */
+    public static boolean tryStartCustom(Activity activity) {
+        try {
+            Context ctx = activity != null ? activity.getApplicationContext() : GigaAmVoiceConfig.getAppContext();
+            if (ctx == null || !GigaAmVoiceConfig.isCustomEngineSelected(ctx) || !GigaAmVoiceConfig.isSelectedModelReady(ctx)) {
+                return false;
+            }
+            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 4242);
+                return true;
+            }
+            if (activeCustomRecognizer != null) {
+                boolean listening = !customRecognizerFinished
+                        && android.os.SystemClock.uptimeMillis() - customRecognizerStartMs <= 60000L;
+                if (listening) {
+                    // second tap while dictating: toggle off
+                    try { activeCustomRecognizer.stopListening(); } catch (Throwable ignored) { }
+                    customRecognizerFinished = true;
+                    if (activity != null) {
+                        try { activity.finish(); } catch (Throwable ignored) { }
+                    }
+                    return true;
+                }
+                // Finished/stale recognizer: SpeechRecognizer instances are
+                // not reliably reusable after a session ends (startListening
+                // on a reused instance fails with ERROR_CLIENT), so tear it
+                // down and start a fresh one after a short gap that lets
+                // the old service connection fully close.
+                destroyCustomRecognizer();
+                final Activity act = activity;
+                final Context appCtx = ctx;
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() {
+                        beginCustomListening(act, appCtx);
+                    }
+                }, 300L);
+                return true;
+            }
+            return beginCustomListening(activity, ctx);
+        } catch (Throwable t) {
+            Log.w(TAG, "tryStartCustom failed", t);
+            destroyCustomRecognizer();
+            return false;
+        }
+    }
+
+    private static boolean beginCustomListening(final Activity activity, Context ctx) {
+        try {
+            SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(ctx,
+                    new ComponentName(ctx.getPackageName(), GigaAmRecognitionService.class.getName()));
+            activeCustomRecognizer = recognizer;
+            activeCustomActivity = activity;
+            customRecognizerFinished = false;
+            customRecognizerStartMs = android.os.SystemClock.uptimeMillis();
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { Log.i(TAG, "custom recognizer ready"); }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float rmsdB) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onError(int error) {
+                    Log.i(TAG, "custom recognizer error " + error);
+                    customRecognizerFinished = true;
+                    finishCustom();
+                }
+                @Override public void onResults(Bundle results) {
+                    customRecognizerFinished = true;
+                    finishCustom();
+                }
+                @Override public void onPartialResults(Bundle partialResults) { }
+                @Override public void onEvent(int eventType, Bundle params) { }
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+                    GigaAmVoiceConfig.isUkrainianSelected(ctx) ? "uk-UA" : java.util.Locale.getDefault().toString());
+            recognizer.startListening(intent);
+            Log.i(TAG, "tryStartCustom: listening via GigaAmRecognitionService engine=" + GigaAmVoiceConfig.getEngine(ctx));
+            if (activity != null) {
+                // Delay finishing the transparent helper a few hundred ms:
+                // finishing synchronously right after startListening()
+                // sometimes cancels the SpeechRecognizer session before
+                // the service connection comes up. The recognizer uses the
+                // application context, so it survives the activity anyway;
+                // onResults/onError finish the activity immediately.
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() {
+                        try { activity.finish(); } catch (Throwable ignored) { }
+                    }
+                }, 400L);
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "beginCustomListening failed", t);
+            destroyCustomRecognizer();
+            return false;
+        }
+    }
+
+    private static void finishCustom() {
+        destroyCustomRecognizer();
+        finishCustomActivity();
+    }
+
+    private static void finishCustomActivity() {
+        Activity a = activeCustomActivity;
+        activeCustomActivity = null;
+        if (a != null) {
+            try { a.finish(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private static void destroyCustomRecognizer() {
+        SpeechRecognizer r = activeCustomRecognizer;
+        activeCustomRecognizer = null;
+        customRecognizerFinished = true;
+        if (r != null) {
+            try { r.destroy(); } catch (Throwable ignored) { }
+        }
     }
 }

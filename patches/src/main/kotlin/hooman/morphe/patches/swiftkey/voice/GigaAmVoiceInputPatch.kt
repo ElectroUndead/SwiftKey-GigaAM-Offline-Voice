@@ -127,5 +127,29 @@ val gigaAmVoiceInputPatch = bytecodePatch(
                 invoke-static {p0}, $HOOK_CLASS->setInputMethodService(Landroid/inputmethodservice/InputMethodService;)V
             """.trimIndent(),
         )
+
+        // The toolbar mic in 9.13.21.4 opens VoiceInputHelperActivity, which
+        // delegates to an external recognizer activity via RecognizerIntent
+        // and never consults the resolver above. Intercept it here: when a
+        // custom engine is selected and ready, drive our own service through
+        // SpeechRecognizer instead of falling through to the system chooser.
+        val helperClass = mutableClassDefBy("Lcom/swiftkey/voice/VoiceInputHelperActivity;")
+        val helperOnCreate = helperClass.methods.single {
+            it.name == "onCreate" &&
+                it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/os/Bundle;")
+        }
+        // Insert AFTER the stock super.onCreate() call (index 1): returning
+        // before it crashes with SuperNotCalledException.
+        val secondHelperInsn = requireNotNull(helperOnCreate.implementation).instructions[1]
+        helperOnCreate.addInstructionsWithLabels(
+            1,
+            """
+                invoke-static {p0}, $HOOK_CLASS->tryStartCustom(Landroid/app/Activity;)Z
+                move-result v0
+                if-eqz v0, :stock_voice_helper
+                return-void
+            """.trimIndent(),
+            ExternalLabel("stock_voice_helper", secondHelperInsn),
+        )
     }
 }
