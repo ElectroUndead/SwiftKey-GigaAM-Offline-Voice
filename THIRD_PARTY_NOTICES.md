@@ -99,3 +99,17 @@ symbols) taken from the trial mod build by M@D--->M@X published on 4PDA
 Microsoft SwiftKey's own layout assets as modified in that build; this
 repository redistributes them only inside the patch bundle as data files.
 Patch integration is by ElectroUndead.
+
+## Ukrainian offline ASR model (2026-12-17)
+
+The optional Ukrainian voice-input engine (`GigaAM Ukrainian`) runs a quantized
+ONNX int8 conversion of
+[asfberlin/fast-ukrainian-asr](https://huggingface.co/asfberlin/fast-ukrainian-asr)
+(MIT License, originally fine-tuned on top of
+[salute-developers/GigaAM](https://github.com/salute-developers/GigaAM) Conformer CTC).
+The ONNX int8 model and `tokens.txt` are hosted separately at
+[ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8](https://huggingface.co/ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8)
+and downloaded on demand from the GigaAM settings screen; model weights are not
+bundled in this repository or its APK/MPP releases. Upstream authors retain full
+authorship and license terms. SwiftKey integration, streaming deduplication, and
+keyboard-layout auto-switching (RU/EN ↔ UK) are by ElectroUndead.
