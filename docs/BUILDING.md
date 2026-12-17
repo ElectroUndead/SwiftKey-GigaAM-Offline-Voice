@@ -28,7 +28,7 @@ python scripts/bootstrap.py
 Готовый файл появится здесь:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.7.0.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp
 ```
 
 ## Пропатчить оригинальный APK
@@ -37,7 +37,7 @@ patches/build/libs/swiftkey-clipboard-patches-0.7.0.mpp
 
 ```sh
 java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.0.mpp \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.1.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.21.4.apk
@@ -51,7 +51,7 @@ java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 
 Не применяй патч повторно к уже изменённому APK: каждый запуск должен начинаться с оригинального файла. Для обновления установленной модификации сохраняй ключ подписи.
 
-При ручной подготовке APK для современных Android файлы `.so` и `resources.arsc` нужно упаковать без сжатия, выполнить выравнивание `zipalign -P 16 -f 4`, а затем подписать APK через `apksigner`. Это обязательно и для результата Morphe: его выходной APK может упаковать часть `.so` со сжатием, а в манифесте стока `extractNativeLibs=false` — такой APK отклоняется при установке (`INSTALL_FAILED_INVALID_APK: Failed to extract native libraries`). Если установка падает так, перепаковать APK с `.so` и `resources.arsc` без сжатия (stored), выровнять `zipalign -P 16 -f 4` и переподписать `apksigner` сохранённым ключом; этим ключом подписан и распространяемый `-fixed.apk` сборки 0.7.0.
+При ручной подготовке APK для современных Android файлы `.so` и `resources.arsc` нужно упаковать без сжатия, выполнить выравнивание `zipalign -P 16 -f 4`, а затем подписать APK через `apksigner`. Это обязательно и для результата Morphe: его выходной APK может упаковать часть `.so` со сжатием, а в манифесте стока `extractNativeLibs=false` — такой APK отклоняется при установке (`INSTALL_FAILED_INVALID_APK: Failed to extract native libraries`). Если установка падает так, перепаковать APK с `.so` и `resources.arsc` без сжатия (stored), выровнять `zipalign -P 16 -f 4` и переподписать `apksigner` сохранённым ключом; этим ключом подписан и распространяемый `-fixed.apk` сборки 0.7.1.
 
 ## Флаг `--striplibs` и зависимости D8
 
@@ -66,7 +66,7 @@ java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 - JVM-тесты расширения;
 - генерацию каталога `patches-list.json` из собранного бандла.
 
-Текущий каталог содержит **21 публичный патч** под SwiftKey 9.13.21.4.
+Текущий каталог содержит **22 публичных патча** под SwiftKey 9.13.21.4.
 
 Чтобы проверить, что сохранённый каталог совпадает с результатом сборки, выполни `git diff --exit-code -- patches-list.json`.
 

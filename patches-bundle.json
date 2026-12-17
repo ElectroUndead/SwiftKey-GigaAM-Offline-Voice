@@ -1,8 +1,8 @@
 {
   "created_at": "2026-12-17T12:00:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.0-gigaam-mods",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.1-gigaam-mods",
   "description": "Офлайн-голосовой ввод GigaAM (ONNX/GGUF), долгая диктовка и патчи настройки SwiftKey 9.13.21.4: 21 патч, включая 66 тем клавиатуры, дополнительные символы по долгому нажатию, вход в Microsoft без проверки браузера, буфер обмена с Mac, редактор панели инструментов, экспорт логов и возможности swiftkey-mods (радужный след свайпа, рябь нажатия клавиш, водяные знаки подсказок, заглавная I, ввод двумя пальцами, скрытие логотипа на пробеле, экран настроек мода).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.0-gigaam-mods/swiftkey-clipboard-patches-0.7.0.mpp",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.1-gigaam-mods/swiftkey-clipboard-patches-0.7.1.mpp",
   "signature_download_url": "",
-  "version": "0.7.0"
+  "version": "0.7.1"
 }

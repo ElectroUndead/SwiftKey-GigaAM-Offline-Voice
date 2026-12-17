@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "patches": [
     {
       "name": "English (US) по умолчанию",
