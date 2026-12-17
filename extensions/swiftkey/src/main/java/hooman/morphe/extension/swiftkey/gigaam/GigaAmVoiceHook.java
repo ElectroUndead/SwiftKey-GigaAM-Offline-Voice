@@ -351,6 +351,15 @@ public final class GigaAmVoiceHook {
                     finishCustom();
                 }
                 @Override public void onResults(Bundle results) {
+                    if (results != null) {
+                        java.util.ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (list != null && !list.isEmpty()) {
+                            String text = list.get(0);
+                            if (text != null && !text.isEmpty()) {
+                                commitTextDirect(text);
+                            }
+                        }
+                    }
                     customRecognizerFinished = true;
                     finishCustom();
                 }
