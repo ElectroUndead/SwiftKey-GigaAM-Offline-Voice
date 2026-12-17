@@ -33,7 +33,7 @@ import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 @Suppress("unused")
 val defaultLanguagesPatch = bytecodePatch(
     name = "English (US) по умолчанию",
-    description = "Добавляет English (US) вторым языком рядом с языком телефона по умолчанию при чистой установке: на русском телефоне получается Русский (Компактная) + English (US), переключаются свайпом по пробелу. Текущая раскладка остаётся стоковой. English не удаляется этим патчем из переключаемых — он просто всегда доступен рядом.",
+    description = "По умолчанию при чистой установке добавляет English (US) и полную Русскую раскладку рядом с языком телефона: на русском телефоне получается Русский (Компактная) + Русская + English (US), переключаются свайпом по пробелу. Текущая раскладка остаётся стоковой (Компактная).",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)
@@ -121,6 +121,36 @@ val defaultLanguagesPatch = bytecodePatch(
             if-nez v8, :have_layout
             sget-object v8, Lak0/m;->N1:Lak0/m;
             :have_layout
+            invoke-virtual {v3, v6}, Lxj0/i;->p(Lcom/touchtype/common/languagepacks/k;)Lxj0/j;
+            move-result-object v9
+            invoke-static {v2, v8, v6, v9, v0}, Lak0/o;->a(Ljava/util/LinkedHashMap;Lak0/m;Lcom/touchtype/common/languagepacks/k;Lxj0/j;I)V
+            iget-object v4, v3, Lxj0/i;->q:Lcom/touchtype/common/languagepacks/q;
+            invoke-virtual {v4}, Lcom/touchtype/common/languagepacks/q;->c()Lcom/touchtype/common/languagepacks/z;
+            move-result-object v4
+            invoke-virtual {v4}, Ljava/util/AbstractList;->iterator()Ljava/util/Iterator;
+            move-result-object v4
+            :ruouter
+            invoke-interface {v4}, Ljava/util/Iterator;->hasNext()Z
+            move-result v10
+            if-eqz v10, :done
+            invoke-interface {v4}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+            move-result-object v6
+            check-cast v6, Lcom/touchtype/common/languagepacks/k;
+            iget-object v7, v6, Lcom/touchtype/common/languagepacks/k;->p:Ljava/util/Locale;
+            if-eqz v7, :runull
+            invoke-virtual {v7}, Ljava/util/Locale;->toString()Ljava/lang/String;
+            move-result-object v7
+            goto :rulog
+            :runull
+            const-string v7, ""
+            :rulog
+            const-string v1, "ru_RU"
+            invoke-virtual {v1, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v10
+            if-eqz v10, :ruouter
+            const-string v1, "RUSSIAN_WIN"
+            invoke-static {v1}, Lak0/m;->valueOf(Ljava/lang/String;)Lak0/m;
+            move-result-object v8
             invoke-virtual {v3, v6}, Lxj0/i;->p(Lcom/touchtype/common/languagepacks/k;)Lxj0/j;
             move-result-object v9
             invoke-static {v2, v8, v6, v9, v0}, Lak0/o;->a(Ljava/util/LinkedHashMap;Lak0/m;Lcom/touchtype/common/languagepacks/k;Lxj0/j;I)V
