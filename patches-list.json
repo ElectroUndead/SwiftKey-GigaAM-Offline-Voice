@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "patches": [
     {
       "name": "English (US) по умолчанию",
@@ -327,8 +327,8 @@
       "options": []
     },
     {
-      "name": "Кастомные раскладки (Jazzuri, Llerik, Kureichyk, Kirhe и др.)",
-      "description": "Добавляет 12 кастомных раскладок из 4PDA-модов (7 русских: Jazzuri, Kureichyk 9 кл., Llerik 8 кл. 4 ряда, 4-рядная, Kirhe RU+EN, с рядом символов, компьютерная PC; 5 английских: Kureichyk, Llerik, Kirhe EN+RU, Symbols Row, Full PC) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
+      "name": "Кастомные раскладки (Tanh / Kirhe / стрелки у пробела)",
+      "description": "Добавляет 29 кастомных раскладок из мода Tanh и 4PDA (17 русских + 12 английских: Kirhe RU/EN/RU+EN, Jazzuri, Kureichyk 9 кл., Llerik 8 кл., 4-рядная, с рядом символов, PC, а также версии со стрелками курсора < > по бокам пробела, включая штатные Русскую и QWERTY) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
       "default": false,
       "category": null,
       "compatiblePackages": [
