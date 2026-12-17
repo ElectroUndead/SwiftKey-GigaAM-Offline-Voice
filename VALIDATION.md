@@ -1,8 +1,15 @@
 # Validation
 
-> Разделы ниже описывают историю проверок. Текущая приёмка бандла **0.7.10** (25 патчей, SwiftKey 9.13.21.4) суммирована в верхнем разделе; предыдущие приёмки (`0.7.1`, `0.6.0`) сохранены ниже.
+> Разделы ниже описывают историю проверок. Текущая приёмка бандла **0.7.11** (25 патчей, SwiftKey 9.13.21.4) суммирована в верхнем разделе; предыдущие приёмки (`0.7.10`, `0.7.1`, `0.6.0`) сохранены ниже.
 
-## Текущий бандл 0.7.10-gigaam-mods (2026-12-17, SwiftKey 9.13.21.4)
+## Текущий бандл 0.7.11-gigaam-mods (2026-12-18, SwiftKey 9.13.21.4)
+
+- Morphe `--validate --bytecode-mode FULL` на оригинальном APK 9.13.21.4: все **24/24** (обычный пакет `com.touchtype.swiftkey`) и **25/25** (клон `com.touchtype.swiftkey.modded`) патчей применяются без ошибок (`failed=0`).
+- JVM-тесты расширения и генерация каталога: `gradlew.bat buildAndroid :extensions:swiftkey:test generatePatchesList --console=plain` — пройдены.
+- Состав обоих собранных APK (`v0.7.11`, 100,5 МБ каждый): только `arm64-v8a`, `libsherpa-onnx-jni.so` и `libtranscribe_jni.so` на месте, стоковая модель `assets/ggml-small-q4_1.bin` вырезана (`hasWhisper=0`), все 13 `res/raw/fx_*` и `resources.arsc` без сжатия (`ZIP_STORED`), подпись тем же ключом (`5b9cb820...`).
+- Живая проверка на Redmi Note 7: клон `SwiftKey-GigaAM-9.13.21.4-mods-0.7.11-clone-signed.apk` встал поверх `0.7.9` с тем же ключом; свайп по пробелу при выбранных `Kirhe (RU+EN)` и `Kureichyk (EN)` переключает строго 2 раскладки по кругу без лишней штатной `RUSSIAN_WIN`; раздел **«Звук и вибрация»** открывается без ошибок (`Профиль звука` доступен); `logcat` (`AndroidRuntime:E`) чист.
+
+## Бандл 0.7.10-gigaam-mods (2026-12-17, SwiftKey 9.13.21.4)
 
 - Morphe `--validate --bytecode-mode FULL` на оригинальном APK 9.13.21.4: все **25/25** патчей применяются без ошибок (`failed=0`).
 - JVM-тесты расширения: `gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain` — пройдены.

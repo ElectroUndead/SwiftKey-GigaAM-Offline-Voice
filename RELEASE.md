@@ -1,4 +1,4 @@
-# v0.7.10-gigaam-mods
+# v0.7.11-gigaam-mods
 
 Патч для **Microsoft SwiftKey 9.13.21.4**. В бандле **25 публичных патчей** (9 включены по умолчанию). Бандл 0.6.0 под 9.13.19.3 сохранён в ветке `legacy/swiftkey-9.13.19.3`.
 
@@ -15,6 +15,7 @@
 - редактор панели инструментов, отключение телеметрии и приглашения войти в облако (по умолчанию включены), вход в Microsoft без проверки браузера (по умолчанию включён);
 - дополнительные символы по долгому нажатию на русской и английской раскладках;
 - экран настроек мода с переключателями визуала и ввода и экспортом логов;
+- исправлен патч **«English (US) по умолчанию»**: убрана принудительная вставка штатной `RUSSIAN_WIN`, чтобы при выборе кастомной русской раскладки (`Kirhe`, `Jazzuri` и др.) не появлялась лишняя третья раскладка в свайпе по пробелу;
 - обновлённые метаданные бандла (`SwiftKey GigaAM Offline Voice & Mods`, автор `ElectroUndead`) и полностью русский интерфейс.
 
 ## Установка
@@ -25,7 +26,7 @@
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Либо скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.10-gigaam-mods/swiftkey-clipboard-patches-0.7.10.mpp) и импортируй его локально. Примени к оригинальному SwiftKey 9.13.21.4, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)** и скачай модель.
+Либо скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.11-gigaam-mods/swiftkey-clipboard-patches-0.7.11.mpp) и импортируй его локально. Примени к оригинальному SwiftKey 9.13.21.4, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)** и скачай модель.
 
 Готовые APK (обычный и клон, ~100 МБ) и `.mpp` также лежат на Яндекс Диске: https://yadi.sk/d/EvZUXcecwV5GTQ
 
