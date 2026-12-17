@@ -34,7 +34,7 @@ private val extraThemesResourcesPatch = resourcePatch(
 @Suppress("unused")
 val extraThemesPatch = bytecodePatch(
     name = "Дополнительные темы клавиатуры",
-    description = "Добавляет полные пакеты тем SwiftKey (66 дополнительных тем) и обновляет список тем.",
+    description = "Добавляет полные пакеты тем SwiftKey (67 дополнительных тем, включая Black Glossy Tight) и обновляет список тем.",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)
