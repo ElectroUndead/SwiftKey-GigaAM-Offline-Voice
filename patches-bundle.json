@@ -1,8 +1,9 @@
-{
+﻿{
   "created_at": "2026-12-18T01:10:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.13-beta.1",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.14-beta.1",
   "description": "Бета-ветка под Microsoft SwiftKey Beta 9.13.22.5 (com.touchtype.swiftkey.beta): все 25 патчей адаптированы (GigaAM ONNX/GGUF/Ukrainian, 29 кастомных раскладок, 67 тем включая Black Glossy Tight, панель 123 с BB-кодами, звук iOS, закреплённый буфер сверху, ввод двумя пальцами).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.13-beta.1/swiftkey-clipboard-patches-0.7.13-beta.1.mpp",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.14-beta.1/swiftkey-clipboard-patches-0.7.14-beta.1.mpp",
   "signature_download_url": "",
-  "version": "0.7.13-beta.1"
+  "version": "0.7.14-beta.1"
 }
+
