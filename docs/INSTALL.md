@@ -3,7 +3,7 @@
 ## Что понадобится
 
 - Android-телефон с процессором **arm64-v8a**;
-- Microsoft SwiftKey версии **9.13.21.4**;
+- Microsoft SwiftKey **9.13.21.4** (ветка `main`) или **Microsoft SwiftKey Beta 9.13.22.5** (ветка `beta`);
 - Morphe Manager;
 - примерно 300 МБ свободного места для одной модели или 600 МБ для двух.
 
@@ -13,15 +13,20 @@
 
 **Источники → Добавить → Удалённый источник**
 
-Вставь:
+Вставь нужный адрес (можно добавить оба источника одновременно):
 
-```text
-https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
-```
+- **Релиз `9.13.21.4` (`com.touchtype.swiftkey`):**
+  ```text
+  https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
+  ```
+- **Бета `9.13.22.5` (`com.touchtype.swiftkey.beta`):**
+  ```text
+  https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/beta/patches-bundle.json
+  ```
 
 ## Шаг 2. Пропатчить SwiftKey
 
-1. Выбери оригинальный APK SwiftKey 9.13.21.4.
+1. Выбери оригинальный единый APK (`SwiftKey 9.13.21.4` или `SwiftKey Beta 9.13.22.5`; бандл `.apkm` с APKMirror нужно предварительно склеить через AntiSplit-M или APKEditor).
 2. В списке патчей включи **GigaAM v4 offline voice input**.
 3. При необходимости включи другие патчи.
 4. Запусти патчинг.
@@ -31,7 +36,7 @@ https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/ma
 
 ## Готовые APK без Morphe
 
-На Яндекс Диске лежат готовые сборки (обычный пакет, клон и актуальный `.mpp`): https://yadi.sk/d/EvZUXcecwV5GTQ
+На Яндекс Диске лежат готовые сборки (релиз, клон, бета `9.13.22.5` и оба `.mpp`): https://yadi.sk/d/EvZUXcecwV5GTQ
 
 Обычный пакет `com.touchtype.swiftkey` подписан собственным ключом: официальную версию из магазина нужно удалить, данные и скачанные модели при обновлении поверх предыдущей своей сборки сохраняются. Стоковая 153 МБ модель Whisper Microsoft уже вырезана автоматически, поэтому APK весит ~100 МБ.
 

@@ -100,6 +100,20 @@ Microsoft SwiftKey's own layout assets as modified in that build; this
 repository redistributes them only inside the patch bundle as data files.
 Patch integration is by ElectroUndead.
 
+## Russian/English offline ASR models (GigaAM v4 ONNX & GigaAM-Dev GGUF)
+
+- **GigaAM v4 (ONNX):** quantized `sherpa-onnx` transducer model with punctuation by
+  [Dmitriy-yiu](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28),
+  based on [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM).
+- **GigaAM-Dev (GGUF):** quantized GGUF model (`GigaAM-Dev-Q8_0.gguf`) for mixed
+  Russian/English technical speech by
+  [alesha-pro](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF),
+  based on [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM).
+
+Model weights are not bundled in this repository or its APK/MPP releases; they are
+downloaded on demand from Hugging Face in the GigaAM settings screen. Upstream
+authors retain full authorship and license terms.
+
 ## Ukrainian offline ASR model (2026-12-17)
 
 The optional Ukrainian voice-input engine (`GigaAM Ukrainian`) runs a quantized
