@@ -6,8 +6,8 @@ Morphe-патч для **Microsoft SwiftKey 9.13.21.4**. Он добавляет
 
 ## Что появится в SwiftKey
 
-- диктовка **GigaAM v4 (ONNX)** для обычной русской и английской речи;
-- **GigaAM-Dev (GGUF)** для речи с терминами вроде `commit`, `Docker`, `API` и `GitHub`;
+- диктовка **GigaAM v4 (ONNX)** для обычной русской и английской речи (модель [Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28) на базе [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM));
+- **GigaAM-Dev (GGUF)** для речи с терминами вроде `commit`, `Docker`, `API` и `GitHub` (модель [alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF) на базе [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM));
 - **GigaAM Ukrainian (ONNX CTC int8)** — офлайн-диктовка на украинском языке (перепакована в ONNX int8 из [asfberlin/fast-ukrainian-asr](https://huggingface.co/asfberlin/fast-ukrainian-asr), лицензия MIT, на базе [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM));
 - **автопереключение RU/EN ↔ UK по раскладке клавиатуры** (включено по умолчанию): при свайпе пробела на «Українська» диктовка сама переключается на `GigaAM Ukrainian`, при возврате на Русский или English — на основной движок (GGUF или ONNX v4);
 - режим «Стриминг» (без дублей текста) и режим «После остановки»;
@@ -36,20 +36,21 @@ Morphe-патч для **Microsoft SwiftKey 9.13.21.4**. Он добавляет
 
 1. Установи [Morphe Manager](https://morphe.software/) на Android.
 2. В Morphe открой **Источники → Добавить → Удалённый источник**.
-3. Добавь этот адрес:
+3. Добавь нужный адрес источника (можно подключить **оба одновременно** — у релиза и беты разные имена пакетов):
 
-   ```text
-   https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
-   ```
+| Версия SwiftKey | Ветка | Ссылка для Morphe Manager |
+|---|---|---|
+| **Релиз `9.13.21.4`** (`com.touchtype.swiftkey`) | `main` | `https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json` |
+| **Бета `9.13.22.5`** (`com.touchtype.swiftkey.beta`) | `beta` | `https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/beta/patches-bundle.json` |
 
-4. Включи патч **GigaAM v4 offline voice input** и примени его к оригинальному **SwiftKey 9.13.21.4**. Остальные патчи бандла можно включать по желанию, каждый отдельно.
+4. Включи патч **GigaAM v4 offline voice input** и примени его к оригинальному APK (**SwiftKey 9.13.21.4** для `main` или **SwiftKey Beta 9.13.22.5** для `beta`; бандлы `.apkm` с APKMirror нужно предварительно склеить в единый APK через AntiSplit-M / APKEditor). Остальные патчи бандла можно включать по желанию, каждый отдельно.
 5. Установи получившийся APK.
 6. Открой **Параметры SwiftKey → Голосовой ввод GigaAM (SwiftKey)**.
 7. Скачай нужную модель и выбери её в настройках.
 
-Готовый `.mpp` можно скачать из [релиза v0.7.11-gigaam-mods](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.11-gigaam-mods) или подключить напрямую как удалённый источник в Morphe Manager по ссылке `https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json`.
+Готовые `.mpp` можно скачать из релизов GitHub ([v0.7.11-gigaam-mods](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.11-gigaam-mods) для релиза `9.13.21.4` и [v0.7.11-beta.1](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.11-beta.1) для беты `9.13.22.5`) или подключить напрямую как удалённые источники в Morphe Manager.
 
-Готовые APK (обычный пакет и клон, slim `arm64-v8a`, ~100 МБ без стокового Whisper и весов моделей) лежат на Яндекс Диске ([папка с актуальными сборками](https://yadi.sk/d/EvZUXcecwV5GTQ)). Обычный пакет `com.touchtype.swiftkey` подписан собственным ключом, поэтому официальную версию из магазина перед установкой нужно удалить; клон ставится рядом с оригиналом. Сборки x86 и x86_64 для эмуляторов не содержат библиотек GigaAM (они есть только под arm64), поэтому офлайн-диктовка в них не работает.
+Готовые APK (релиз, клон и бета `9.13.22.5`, slim `arm64-v8a`, ~100–105 МБ без стокового Whisper и лишних языковых пакетов) и оба `.mpp` лежат на Яндекс Диске ([папка с актуальными сборками](https://yadi.sk/d/EvZUXcecwV5GTQ)). Обычный пакет `com.touchtype.swiftkey` подписан собственным ключом, поэтому официальную версию из магазина перед установкой нужно удалить; клон и бета ставятся рядом с оригиналом. Сборки x86 и x86_64 для эмуляторов не содержат библиотек GigaAM (они есть только под arm64), поэтому офлайн-диктовка в них не работает.
 
 По умолчанию в Morphe включены 9 патчей из 25: GigaAM, English (US) по умолчанию, вход в Microsoft без проверки браузера, 67 тем (включая `Black Glossy Tight`), редактор панели инструментов, отключение телеметрии, отключение приглашения войти в облако, старая арабская раскладка 123 и хранение истории буфера обмена всегда. Остальные 16 (включая кастомные раскладки, цифровую панель 123 с BB-кодами и звук клавиш iOS) включаются по желанию в режиме эксперта, каждый отдельно.
 
@@ -97,7 +98,7 @@ Morphe-патч для **Microsoft SwiftKey 9.13.21.4**. Он добавляет
 
 Собственные добавления поверх этих баз:
 
-- офлайн-диктовка GigaAM v4 (ONNX), GigaAM-Dev (GGUF) и **GigaAM Ukrainian (ONNX CTC int8)** — основная функция бандла; украинская модель перепакована в [ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8](https://huggingface.co/ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8) из [asfberlin/fast-ukrainian-asr](https://huggingface.co/asfberlin/fast-ukrainian-asr) (MIT) на базе [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM);
+- офлайн-диктовка **GigaAM v4 (ONNX)** ([Dmitriy-yiu](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28)), **GigaAM-Dev (GGUF)** ([alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF)) и **GigaAM Ukrainian (ONNX CTC int8)** — основная функция бандла; украинская модель перепакована в [ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8](https://huggingface.co/ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8) из [asfberlin/fast-ukrainian-asr](https://huggingface.co/asfberlin/fast-ukrainian-asr) (MIT) на базе [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM);
 - автопереключение RU/EN ↔ UK по текущей раскладке клавиатуры и защита от дублей текста в режиме стриминга;
 - вход в Microsoft без проверки браузера: обход локальной проверки браузера в SwiftKey на обычном пакете (на клоне не работает по причине сервера Microsoft, см. «Ограничения»);
 - 67 дополнительных тем клавиатуры (включая плотную чёрно-глянцевую `Black Glossy Tight` и темы из пака `Tanh`);
@@ -114,7 +115,7 @@ Morphe-патч для **Microsoft SwiftKey 9.13.21.4**. Он добавляет
 - Двухпальцевый ввод работает только на английской раскладке (словарь Nintype английский).
 - На экране настроек Mods кнопка «назад» на некоторых прошивках может показывать системный диалог «приложение не отвечает»; выход кнопкой Home в этом случае работает, исправление в работе.
 - Украинская модель (`GigaAM Ukrainian`) распознаёт только украинскую речь и выдаёт текст строчными буквами без пунктуации (ограничение словаря исходного чекпоинта `asfberlin/fast-ukrainian-asr`). Для русского и английского с пунктуацией используйте `GigaAM v4 (ONNX)` или `GigaAM-Dev (GGUF)`.
-- Бандл 0.7.x в ветке `main` поддерживает только SwiftKey 9.13.21.4. Версия 9.13.19.3 осталась в ветке `legacy/swiftkey-9.13.19.3` (бандл 0.6.0).
+- Бандл `0.7.x` в ветке `main` поддерживает **SwiftKey 9.13.21.4**, ветка `beta` (`0.7.11-beta.1`) — **SwiftKey Beta 9.13.22.5**, а версия `9.13.19.3` осталась в ветке `legacy/swiftkey-9.13.19.3` (бандл `0.6.0`).
 - Дополнительные символы на английской раскладке уже лежат в наборе файлов патча, но живо проверялась только русская: на тестовом телефоне включён один язык.
 - Клон (патч «Установка рядом с оригиналом»): вход в аккаунт Microsoft не работает. Сервер Microsoft отклоняет запрос ещё до ввода пароля (redirect_uri не зарегистрирован для пакета клона `com.touchtype.swiftkey.modded`). Зарегистрировать такой URI может только владелец приложения, поэтому это ограничение принципиально. На обычном пакете `com.touchtype.swiftkey` вход с патчем обхода проверки браузера работает.
 - Сборки x86/x86_64 для эмуляторов: библиотек GigaAM в них нет (есть только arm64), поэтому офлайн-диктовка GigaAM в них не работает; для эмулятора подходит stock-голос или arm64-образ.
@@ -122,7 +123,7 @@ Morphe-патч для **Microsoft SwiftKey 9.13.21.4**. Он добавляет
 ## Для разработчиков
 
 - [Сборка патча](docs/BUILDING.md)
-- [Проверки и их ограничения](VALIDATION.md)
+- [Проверки и их ограничения](docs/VALIDATION.md)
 - [История изменений](CHANGELOG.md)
 - [Лицензии и авторство](THIRD_PARTY_NOTICES.md)
 
