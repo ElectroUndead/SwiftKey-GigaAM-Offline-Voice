@@ -298,6 +298,33 @@ public final class CustomLayoutsRuntime {
         }
     }
 
+    /**
+     * Returns true when a 0x09 (LayoutSwitchingKey) label represents the Kirhe
+     * RU/EN language toggle button ("En" or "Ru"). Used by CustomLayoutsPatch
+     * to wire SwiftKey's native LANGUAGE_NEXT (-3) switch action onto the key
+     * without affecting stock icon_LayoutSwitchingKey keys.
+     */
+    public static boolean isKirheLangSwitchLabel(String label) {
+        return "En".equals(label) || "Ru".equals(label);
+    }
+
+    /**
+     * Scale factor applied to the rendered main-label drawable for single ASCII
+     * digit keys (0-9) via SwiftKey's Lvc0/k.g(float, label) wrapper, AFTER
+     * Ls70/x.t(...) has already grouped all row keys (including "-") into the
+     * same shared font-size group (Lsd0/h). Returning 1.0f leaves non-digit keys
+     * untouched without isolating "-" in its own group.
+     */
+    public static float digitScaleFactor(String bottomLabel) {
+        if (bottomLabel != null && bottomLabel.length() == 1) {
+            char c = bottomLabel.charAt(0);
+            if (c >= '0' && c <= '9') {
+                return 0.78f;
+            }
+        }
+        return 1.0f;
+    }
+
     private static Object getUnsafe() throws Exception {
         Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
         Field f = unsafeClass.getDeclaredField("theUnsafe");

@@ -1,11 +1,12 @@
-# v0.7.11-gigaam-mods
+# v0.7.15-gigaam-mods
 
-Патч для **Microsoft SwiftKey 9.13.21.4**. В бандле **25 публичных патчей** (9 включены по умолчанию). Бандл 0.6.0 под 9.13.19.3 сохранён в ветке `legacy/swiftkey-9.13.19.3`.
+Патч для **Microsoft SwiftKey 9.13.21.4**. В бандле **25 публичных патчей** (10 включены по умолчанию). Бандл 0.6.0 под 9.13.19.3 сохранён в ветке `legacy/swiftkey-9.13.19.3`.
 
 ## Главное
 
+- починена кнопка `En` / `Ru` в раскладках `Kirhe`, уменьшены цифры `0–9` (без раздувания клавиши `-`), добавлен патч пробелов вокруг тире `—`/`–` и дефиса `-` (`PunctuationSpacingPatch`, включён по умолчанию);
 - офлайн-диктовка GigaAM v4 ONNX (около 247 МБ), GigaAM-Dev GGUF (около 255 МБ) и GigaAM Ukrainian ONNX CTC int8 (около 225 МБ) с автопереключением RU/EN ↔ UK по раскладке клавиатуры;
-- автоматическое вырезание стоковой 153 МБ модели Whisper Microsoft (`assets/ggml-small-q4_1.bin`) — готовый APK весит ~100 МБ;
+- автоматическое вырезание стоковой 153 МБ модели Whisper Microsoft (`assets/ggml-small-q4_1.bin`) — готовый APK весит ~80 МБ;
 - стриминг и режим «После остановки»; длинная диктовка до повторного нажатия и диктовка по зажатию;
 - настройки внутри Параметров SwiftKey: **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)**; микрофон справа на панели по умолчанию;
 - **67 дополнительных тем клавиатуры** (включая плотную чёрно-глянцевую `Black Glossy Tight` и пак `Tanh`, патч по умолчанию включён);
@@ -26,7 +27,7 @@
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Либо скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.11-gigaam-mods/swiftkey-clipboard-patches-0.7.11.mpp) и импортируй его локально. Примени к оригинальному SwiftKey 9.13.21.4, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)** и скачай модель.
+Либо скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.15-gigaam-mods/swiftkey-clipboard-patches-0.7.15.mpp) и импортируй его локально. Примени к оригинальному SwiftKey 9.13.21.4, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)** и скачай модель.
 
 Готовые APK (обычный и клон, ~100 МБ) и `.mpp` также лежат на Яндекс Диске: https://yadi.sk/d/EvZUXcecwV5GTQ
 
@@ -49,6 +50,7 @@ https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/ma
 
 ## Главное
 
+- починена кнопка `En` / `Ru` в раскладках `Kirhe`, уменьшены цифры `0–9` (без раздувания клавиши `-`), добавлен патч пробелов вокруг тире `—`/`–` и дефиса `-` (`PunctuationSpacingPatch`, включён по умолчанию);
 - офлайн-диктовка GigaAM v4 ONNX (около 247 МБ) и GigaAM-Dev GGUF (около 255 МБ) для технической лексики;
 - русский и английский язык; стриминг и режим «После остановки»; длинная диктовка до повторного нажатия и диктовка по зажатию;
 - настройки внутри Параметров SwiftKey: **Параметры SwiftKey → Голосовой ввод GigaAM (SwiftKey)**; микрофон справа на панели по умолчанию;

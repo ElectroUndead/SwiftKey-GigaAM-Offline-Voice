@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.14",
+  "version": "0.7.15",
   "patches": [
     {
       "name": "English (US) по умолчанию",
@@ -303,6 +303,33 @@
       "name": "Звук клавиш iOS",
       "description": "Заменяет звуковой профиль «Блип» в Настройки → Звук и вибрация → Профиль звука на звуки нажатия клавиш в стиле iOS (из мода mihz на 4PDA).",
       "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.21.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Исправление пробелов тире и дефиса",
+      "description": "Исправляет авторасстановку пробелов в SwiftKey: тире (— и –) окружается пробелами с обеих сторон без двойного пробела, а дефис (-) приклеивается к словам без лишних пробелов (удаляя автопробел после слова).",
+      "default": true,
       "category": null,
       "compatiblePackages": [
         {
