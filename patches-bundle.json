@@ -1,8 +1,8 @@
 {
     "signature_download_url":  "",
-    "description":  "Бета-ветка под Microsoft SwiftKey Beta 9.13.22.5 (com.touchtype.swiftkey.beta): 25 патчей. Исправлен VerifyError в xc0.a1.n (безопасный выбор временных регистров для масштабирования цифр 0–9), кнопка En/Ru в Kirhe, пробелы для тире —/– и дефиса -.",
-    "download_url":  "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.15-beta.2/swiftkey-clipboard-patches-0.7.15-beta.2.mpp",
-    "page_url":  "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.15-beta.2",
+    "description":  "Бета-ветка под Microsoft SwiftKey Beta 9.13.22.5 (com.touchtype.swiftkey.beta): 25 патчей. Исправлен VerifyError в xc0.a1.n (безопасный выбор временных регистров для масштабирования цифр 0–9), кнопка En/Ru в Kirhe только парными RU+EN/EN+RU (обычная и со стрелками у пробела), одиночные Kirhe убраны, пробелы для тире —/– и дефиса -.",
+    "download_url":  "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.16-beta.1/swiftkey-clipboard-patches-0.7.16-beta.1.mpp",
+    "page_url":  "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.16-beta.1",
     "created_at":  "2026-12-21T18:06:00",
-    "version":  "0.7.15-beta.2"
+    "version":  "0.7.16-beta.1"
 }

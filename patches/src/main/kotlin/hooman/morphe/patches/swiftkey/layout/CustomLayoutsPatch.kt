@@ -30,13 +30,11 @@ private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_ru_llerik" to "Llerik (8 кл., 4 ряда)",
     "custom_layout_ru_4row" to "4-рядная (RU)",
     "custom_layout_ru_kirhe_ruen" to "Kirhe (RU+EN)",
-    "custom_layout_ru_kirhe" to "Kirhe (RU)",
     "custom_layout_ru_srow" to "С рядом символов (RU)",
     "custom_layout_ru_fullpc" to "Компьютерная (PC RU)",
     "custom_layout_ru_win_arr" to "Русская (стрелки)",
     "custom_layout_ru_lim_arr" to "Русская компактная (стрелки)",
     "custom_layout_ru_kirhe_ruen_arr" to "Kirhe RU+EN (стрелки)",
-    "custom_layout_ru_kirhe_arr" to "Kirhe RU (стрелки)",
     "custom_layout_ru_jazzuri_arr" to "Jazzuri (стрелки)",
     "custom_layout_ru_chyk_arr" to "Kureichyk 9 кл. (стрелки)",
     "custom_layout_ru_llerik_arr" to "Llerik 8 кл. (стрелки)",
@@ -45,12 +43,10 @@ private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_en_chyk" to "Kureichyk (EN)",
     "custom_layout_en_llerik" to "Llerik (EN)",
     "custom_layout_en_kirhe_enru" to "Kirhe (EN+RU)",
-    "custom_layout_en_kirhe" to "Kirhe (EN)",
     "custom_layout_en_srow" to "Symbols Row (EN)",
     "custom_layout_en_fullpc" to "Full PC (EN)",
     "custom_layout_en_qwerty_arr" to "QWERTY (arrows)",
     "custom_layout_en_kirhe_enru_arr" to "Kirhe EN+RU (arrows)",
-    "custom_layout_en_kirhe_arr" to "Kirhe EN (arrows)",
     "custom_layout_en_chyk_arr" to "Kureichyk EN (arrows)",
     "custom_layout_en_llerik_arr" to "Llerik EN (arrows)",
     "custom_layout_en_srow_arr" to "Symbols Row EN (arrows)",
@@ -62,7 +58,7 @@ private val layoutEnumFingerprint = Fingerprint(
 )
 
 private val customLayoutsResourcesPatch = resourcePatch(
-    description = "Добавляет 29 кастомных раскладок из мода Tanh / 4PDA (включая Kirhe и варианты со стрелками < > у пробела).",
+    description = "Добавляет 25 кастомных раскладок из мода Tanh / 4PDA (включая Kirhe только парными RU+EN/EN+RU — обычной и со стрелками < > у пробела — и другие варианты со стрелками).",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -108,7 +104,7 @@ private val customLayoutsResourcesPatch = resourcePatch(
 @Suppress("unused")
 val customLayoutsPatch = bytecodePatch(
     name = "Кастомные раскладки (Tanh / Kirhe / стрелки у пробела)",
-    description = "Добавляет 29 кастомных раскладок из мода Tanh и 4PDA (17 русских + 12 английских: Kirhe RU/EN/RU+EN, Jazzuri, Kureichyk 9 кл., Llerik 8 кл., 4-рядная, с рядом символов, PC, а также версии со стрелками курсора < > по бокам пробела, включая штатные Русскую и QWERTY) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
+    description = "Добавляет 25 кастомных раскладок из мода Tanh и 4PDA (15 русских + 10 английских: Kirhe только парными RU+EN/EN+RU в двух видах — обычная и со стрелками курсора < > у пробела, Jazzuri, Kureichyk 9 кл., Llerik 8 кл., 4-рядная, с рядом символов, PC, а также версии со стрелками курсора < > по бокам пробела, включая штатные Русскую и QWERTY) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)
