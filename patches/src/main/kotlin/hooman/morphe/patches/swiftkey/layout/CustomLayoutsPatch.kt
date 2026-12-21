@@ -449,22 +449,47 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
     for ((tIdx, insertIdx, targetReg) in hooks) {
         val anchor = lMethod.implementation!!.instructions[insertIdx]
         val skipLabel = "skip_digit_scale_$tIdx"
-        val targetRef = if (targetReg < 16) "v$targetReg" else "v$targetReg"
+        val targetRef = "v$targetReg"
+        // Reuse two consumed non-float argument registers from the grouped-label call itself
+        // (never hardcoded v7/v8, since v8 holds a live Float across branches in 9.13.22.5).
+        val callInsn = lInsns[tIdx]
+        val candidateRegs = if (callInsn is com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction) {
+            (callInsn.startRegister + 1 until callInsn.startRegister + callInsn.registerCount)
+                .filter { it < 16 && it != targetReg }
+        } else {
+            val f = callInsn as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+            listOf(f.registerD, f.registerE, f.registerF, f.registerG)
+                .filter { it < 16 && it != targetReg }
+                .distinct()
+        }
+        val ref = (callInsn as ReferenceInstruction).reference as MethodReference
+        val pts = ref.parameterTypes.map(CharSequence::toString)
+        val stringRegs = if (callInsn is com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction) {
+            pts.indices.filter { pts[it] == "Ljava/lang/String;" }
+                .map { callInsn.startRegister + it }
+                .filter { it < 16 && it != targetReg }
+        } else emptyList()
+        val chosen = (stringRegs + candidateRegs).distinct()
+        if (chosen.size < 2) {
+            throw PatchException("Could not find two scratch registers at $labelMethod[$tIdx]")
+        }
+        val s1 = "v${chosen[0]}"
+        val s2 = "v${chosen[1]}"
         lMethod.addInstructionsWithLabels(
             insertIdx,
             """
-                move-object/from16 v7, p1
-                invoke-virtual {v7}, $bottomLabelMethod
-                move-result-object v7
-                invoke-static {v7}, $RUNTIME_CLASS->digitScaleFactor(Ljava/lang/String;)F
-                move-result v7
-                const/high16 v8, 0x3f800000
-                cmpl-float v8, v7, v8
-                if-eqz v8, :$skipLabel
-                move-object/from16 v8, $targetRef
-                invoke-static {v7, v8}, $scaleWrapMethod
-                move-result-object v8
-                move-object/from16 $targetRef, v8
+                move-object/from16 $s1, p1
+                invoke-virtual {$s1}, $bottomLabelMethod
+                move-result-object $s1
+                invoke-static {$s1}, $RUNTIME_CLASS->digitScaleFactor(Ljava/lang/String;)F
+                move-result $s1
+                const/high16 $s2, 0x3f800000
+                cmpl-float $s2, $s1, $s2
+                if-eqz $s2, :$skipLabel
+                move-object/from16 $s2, $targetRef
+                invoke-static {$s1, $s2}, $scaleWrapMethod
+                move-result-object $s2
+                move-object/from16 $targetRef, $s2
             """.trimIndent(),
             ExternalLabel(skipLabel, anchor),
         )
