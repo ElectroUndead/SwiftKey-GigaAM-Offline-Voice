@@ -8,6 +8,8 @@
 
 - Morphe `--validate --bytecode-mode FULL`: **25/25** на стоковом 9.13.21.4 (`com.touchtype.swiftkey`), `success=true`, `failedPatches=[]`, шаги PATCHING/REBUILDING/SIGNING успешны; результат — `C:\tmp\swiftkey-0.7.16\result-017.txt`, лог `C:\tmp\swiftkey-0.7.16\validate-all-017.log`.
 - `gradlew.bat buildAndroid --console=plain` — BUILD SUCCESSFUL; `patches-list.json` и манифест `.mpp`: `Version: 0.7.17`, `Author`, `Source`, `License: GPLv3`.
+- Возврат одиночных раскладок `Kirhe` (0.7.17, после 0.7.16): повторная сборка `buildAndroid` — BUILD SUCCESSFUL, Morphe `--validate --bytecode-mode FULL` — **24/24** (standalone, без клона), `failedPatches=[]`; APK собран из бандла, поставлен на эмулятор MuMu (`127.0.0.1:16384`, Android 15) поверх предыдущей сборки — `Success`.
+- Живая проверка на эмуляторе: в списке «Раскладки» видны `Kirhe (RU)`, `Kirhe RU (стрелки)`, `Kirhe (EN)`, `Kirhe EN (arrows)`; применены `Kirhe (RU)` (`ru_RU_layout=custom_ru_kirhe`, отрисован цифровой ряд 1–0 и русские буквы без кнопки `En`) и `Kirhe EN (arrows)` (`en_US_layout=custom_en_kirhe_arr`, QWERTY + `‹` `›` у пробела). Скриншоты: `C:\tmp\swiftkey-0.7.16\q2.png`, `q3.png`, `e2.png`, `e3.png`, `e4.png`; логи `C:\tmp\swiftkey-0.7.16\build-standalone-layouts29.log`.
 
 ## Текущий бандл 0.7.16 / 0.7.16-beta.1 (2026-12-21, SwiftKey 9.13.21.4 и Beta 9.13.22.5)
 
