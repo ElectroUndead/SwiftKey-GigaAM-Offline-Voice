@@ -1,11 +1,13 @@
 # v0.7.17-gigaam-mods
 
-A patch for **Microsoft SwiftKey 9.13.21.4**. The bundle has **25 public patches** (10 enabled by default). Local build pending owner review — publishing only after approval. Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
+A patch for **Microsoft SwiftKey 9.13.21.4** (and **v0.7.17-beta.1** for SwiftKey Beta 9.13.22.5). The bundle has **25 public patches** (10 enabled by default). Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
 
 ## Highlights
 
+- **Runtime custom layout import (`.json` / `.zip`) in Mod settings:** import modified SwiftKey layout files directly on the phone without rebuilding the APK, with auto-detection by filename, manual slot picker, persistence across restarts and one-tap Reset.
+- **Device-language mod UI (RU / EN / ES, PR #2 by `50P15`):** mod screens, settings entries, toolbar editor and toasts automatically match the device language (Russian for RU/UK/BE, Spanish for ES, English for all other locales), plus `"voz"` voice button matching.
 - **"Not enough space" install fixed:** the patch no longer sets `extractNativeLibs="true"`; the stock `false` is kept and the ready APK stores all `.so` uncompressed (16 KB aligned). The system no longer unpacks ~110 MB into internal storage, so the APK needs roughly its own size in free space instead of ~220–300 MB. The trade-off: the APK file itself is ~171 MB.
-- **Fully translated to English:** README, docs, changelog, patch names and descriptions, extension UI strings and tests. The `Author: ElectroUndead · source: …` credit is in the bundle description and in the key patch descriptions.
+- **English repository & docs + author credits:** README, docs, changelog, patch names and descriptions translated to English, with `Author: ElectroUndead · source: …` visible in Morphe Manager.
 - **Single-language `Kirhe` layouts returned:** `Kirhe (RU)`, `Kirhe RU (arrows)`, `Kirhe (EN)` and `Kirhe EN (arrows)` are back in the list at users' request (they need a fixed language without the `En`/`Ru` pair). Total custom layouts: **29** (17 Russian + 12 English), including `Kirhe` in five forms: single `RU` and `EN`, paired `RU+EN`/`EN+RU`, and all four with `<` `>` arrows by the space bar.
 - fixed `En`/`Ru` button in `Kirhe` layouts, scaled-down digits `0–9` (the `-` key keeps its size), spacing patch for em dash `—`/en dash `–` and hyphen `-` (`PunctuationSpacingPatch`, enabled by default);
 - offline dictation GigaAM v4 ONNX (about 247 MB), GigaAM-Dev GGUF (about 255 MB) and GigaAM Ukrainian ONNX CTC int8 (about 225 MB) with RU/EN ↔ UK auto-switching by keyboard layout;
@@ -27,7 +29,7 @@ Connect the remote source in Morphe Manager by the direct URL:
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.16-gigaam-mods/swiftkey-clipboard-patches-0.7.16.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
+Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.17-gigaam-mods/swiftkey-clipboard-patches-0.7.17.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
 
 Ready APKs (regular and clone, ~171 MB) and `.mpp` are also on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ
 
@@ -72,7 +74,7 @@ Connect the remote source in Morphe Manager by the direct URL:
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.16-gigaam-mods/swiftkey-clipboard-patches-0.7.16.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
+Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.17-gigaam-mods/swiftkey-clipboard-patches-0.7.17.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
 
 Ready APKs (regular and clone) and `.mpp` are also on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ
 
