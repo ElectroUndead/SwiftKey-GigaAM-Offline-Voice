@@ -1,10 +1,13 @@
 package hooman.morphe.patches.swiftkey.layout
 
-import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
-private val punctuationSpacingResourcesPatch = resourcePatch(
+/**
+ * Internal resource patch (hidden from Morphe Manager UI, applied automatically as a dependency
+ * of CustomLayoutsPatch) that fixes spacing around dashes (— and –) and hyphen (-).
+ */
+internal val punctuationSpacingResourcesPatch = resourcePatch(
     description = "Fixes spacing around dashes (— and –) and hyphen (-) in res/raw/punctuation_default.json.",
 ) {
     compatibleWith(swiftKeyCompatibility)
@@ -15,17 +18,6 @@ private val punctuationSpacingResourcesPatch = resourcePatch(
         val fixed = PunctuationSpacingRules.fixJson(file.readText(Charsets.UTF_8))
         file.writeText(fixed, Charsets.UTF_8)
     }
-}
-
-@Suppress("unused")
-val punctuationSpacingPatch = bytecodePatch(
-    name = "Fix dash and hyphen spacing",
-    description = "Fixes automatic spacing in SwiftKey: dashes (— and –) get spaces on both sides without a double space, and a hyphen (-) sticks to words without extra spaces (removing the auto-space after a word).",
-    default = true,
-) {
-    compatibleWith(swiftKeyCompatibility)
-    dependsOn(punctuationSpacingResourcesPatch)
-    execute {}
 }
 
 internal object PunctuationSpacingRules {

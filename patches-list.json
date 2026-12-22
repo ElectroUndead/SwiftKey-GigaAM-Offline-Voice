@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.20-beta.1",
+  "version": "0.7.21-beta.1",
   "patches": [
     {
       "name": "Capital I",
@@ -249,33 +249,6 @@
       "name": "Extra symbols on layouts",
       "description": "Adds extra long-press symbols to the standard layouts so you do not have to switch to the number/symbol panel. Russian: С — «», П — — –, Б — /, Ю — …, М — apostrophe and stress mark, К — © ®, Г and Ш — arrows, Р — ±, Й — °, О — ≈ ≠, А — • ✓. English (US): C — «», G — — –, V — apostrophe and stress mark, R — © ®, U and I — arrows, H — ±, Q — °, J — ≈ ≠, F — • ✓.",
       "default": false,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey.beta",
-          "name": "Microsoft SwiftKey Beta",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.22.5",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Fix dash and hyphen spacing",
-      "description": "Fixes automatic spacing in SwiftKey: dashes (— and –) get spaces on both sides without a double space, and a hyphen (-) sticks to words without extra spaces (removing the auto-space after a word).",
-      "default": true,
       "category": null,
       "compatiblePackages": [
         {
