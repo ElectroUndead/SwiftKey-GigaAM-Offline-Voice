@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.18-beta.1",
+  "version": "0.7.19-beta.1",
   "patches": [
     {
       "name": "Capital I",
@@ -592,6 +592,33 @@
       "name": "Rainbow swipe trail",
       "description": "The Flow swipe trail shimmers in all rainbow colours along its entire length, regardless of the theme.",
       "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Text editing panel",
+      "description": "Adds a 5x6 text editing overlay (cursor joystick, selection mode, copy/paste, case toggle) opened by swiping down on the spacebar, with a toggle in Mod settings.",
+      "default": true,
       "category": null,
       "compatiblePackages": [
         {
