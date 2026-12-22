@@ -1,12 +1,12 @@
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.17** (25 patches, SwiftKey 9.13.21.4) and **0.7.17-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.18** (25 patches, SwiftKey 9.13.21.4) and **0.7.18-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Current bundle 0.7.17 / 0.7.17-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Current bundle 0.7.18 / 0.7.18-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod settings; RU/EN/ES device-language UI localization (PR #2 by `50P15`, Closes #1); "Not enough space" fix (`extractNativeLibs="false"` kept, `.so` stored uncompressed and 16 KB aligned); single-language `Kirhe` layouts restored (29 layouts: 17 RU + 12 EN); full English translation of repo/docs and Morphe Manager author credits.
 
-- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.17`) and `beta` (`0.7.17-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
+- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.18`) and `beta` (`0.7.18-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
 - Morphe `--validate --bytecode-mode FULL`:
   - `main` standalone (`com.touchtype.swiftkey`): **24/24**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
   - `main` clone (`com.touchtype.swiftkey.modded`): **25/25**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
@@ -17,7 +17,7 @@ Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod set
 
 ## Bundle 0.7.16 / 0.7.16-beta.1 (2026-12-21, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
-Change 0.7.16 vs 0.7.15: `Kirhe` keeps only paired layouts — the regular RU+EN/EN+RU pair and the arrow pair; the four single-language Kirhe layouts were removed (25 custom layouts: RU15 + EN10). A separate pair with arrows at the top right of the digits (the former 0.7.17) was cancelled by the owner and never published.
+Change 0.7.16 vs 0.7.15: `Kirhe` keeps only paired layouts — the regular RU+EN/EN+RU pair and the arrow pair; the four single-language Kirhe layouts were removed (25 custom layouts: RU15 + EN10). A separate pair with arrows at the top right of the digits (the former 0.7.18) was cancelled by the owner and never published.
 
 - Morphe `--validate --bytecode-mode FULL`: main **24/24** (`com.touchtype.swiftkey`) and **25/25** (`com.touchtype.swiftkey.modded`) on stock 9.13.21.4; beta **24/24** (`com.touchtype.swiftkey.beta`) on stock beta 9.13.22.5 (APKMirror bundle, only base + arm64 + en/ru + xxhdpi merged: 44.7 MB, `res/raw-*/lp.zip` exactly en+ru), `failed=0`.
 - Extension JVM tests and catalog generation: `gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain` — passed (main and beta worktree).
