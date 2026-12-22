@@ -226,7 +226,7 @@ public final class TextEditOverlay {
         r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.DOC_START), () -> moveToDocStart(ims)));
         r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.DOC_END), () -> moveToDocEnd(ims)));
         r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_LINE), () -> selectCurrentLine(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.CLIPBOARD), () -> performPaste(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.CLIPBOARD), () -> openClipboard(ims)));
         root.addView(r1, rowLp(ctx));
 
         // Row 2: Tab, Backspace, Cut, Paste, Select All, Copy
@@ -521,6 +521,77 @@ public final class TextEditOverlay {
                 sendKey(ims, KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON);
             }
         }
+    }
+
+    private static void openClipboard(InputMethodService ims) {
+        if (ims == null) return;
+        try {
+            Dialog dlg = ims.getWindow();
+            View decor = (dlg != null && dlg.getWindow() != null) ? dlg.getWindow().getDecorView() : null;
+            if (decor != null) {
+                String localized = null;
+                try {
+                    int resId = ims.getResources().getIdentifier("clipboard", "string", ims.getPackageName());
+                    if (resId != 0) localized = ims.getString(resId);
+                } catch (Throwable ignored) {}
+
+                View target = findClipboardToolbarButton(decor, localized);
+                if (target != null) {
+                    hide(ims);
+                    final View btn = target;
+                    HANDLER.postDelayed(() -> {
+                        try {
+                            if (!btn.performClick()) {
+                                btn.callOnClick();
+                            }
+                            Log.i(TAG, "Opened SwiftKey clipboard via toolbar button");
+                        } catch (Throwable t) {
+                            Log.e(TAG, "Failed clicking clipboard toolbar button", t);
+                        }
+                    }, 40L);
+                    return;
+                }
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "openClipboard lookup failed", t);
+        }
+        Log.w(TAG, "Clipboard toolbar button not found, falling back to paste");
+        performPaste(ims);
+    }
+
+    private static View findClipboardToolbarButton(View root, String localizedLabel) {
+        if (root == null) return null;
+        if (OVERLAY_TAG.equals(root.getTag())) return null;
+        if (root.getVisibility() != View.VISIBLE) return null;
+
+        CharSequence cd = root.getContentDescription();
+        if (cd != null && cd.length() > 0) {
+            String s = cd.toString().trim();
+            String lower = s.toLowerCase();
+            boolean match = (localizedLabel != null && !localizedLabel.isEmpty()
+                    && s.equalsIgnoreCase(localizedLabel.trim()))
+                    || lower.contains("clipboard")
+                    || lower.contains("буфер");
+            if (match) {
+                View clickable = root;
+                while (clickable != null && !clickable.isClickable() && clickable.getParent() instanceof View) {
+                    clickable = (View) clickable.getParent();
+                }
+                if (clickable != null && clickable.isClickable() && !OVERLAY_TAG.equals(clickable.getTag())) {
+                    return clickable;
+                }
+                return root;
+            }
+        }
+
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View found = findClipboardToolbarButton(vg.getChildAt(i), localizedLabel);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void performUndo(InputMethodService ims) {
