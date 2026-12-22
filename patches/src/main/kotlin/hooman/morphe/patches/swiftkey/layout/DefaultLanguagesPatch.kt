@@ -32,9 +32,7 @@ import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 // as at the return (v0 score, v2 result map, v3 Lxj0/i; manager, p0 this).
 @Suppress("unused")
 val defaultLanguagesPatch = bytecodePatch(
-    name = "English (US) by default",
     description = "On a clean install, adds English (US) next to the phone language by default so you can switch immediately by swiping the space bar. The current layout stays stock (the phone language).",
-    default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)
     execute {
