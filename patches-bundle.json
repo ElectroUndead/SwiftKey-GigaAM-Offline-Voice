@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-22T21:40:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.22-beta.1",
+  "created_at": "2026-12-22T22:20:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.23-beta.1",
   "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nBeta branch for Microsoft SwiftKey Beta 9.13.22.5 (com.touchtype.swiftkey.beta): 19 patches, swipe-down Text editing panel (5x6 D-pad overlay with cursor, selection, case toggle, word/line select, clipboard & haptic feedback + Mod settings toggle), offline GigaAM voice input (ONNX / GGUF / Ukrainian), runtime custom layout import (.json/.zip) and export (.json) in Mod settings, RU/EN/ES device-language mod UI (PR #2 by 50P15), stored .so + extractNativeLibs=false install fix, 29 custom Tanh/Kirhe layouts, 67 extra themes and iOS key sounds.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.22-beta.1/swiftkey-clipboard-patches-0.7.22-beta.1.mpp",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.23-beta.1/swiftkey-clipboard-patches-0.7.23-beta.1.mpp",
   "signature_download_url": "",
-  "version": "0.7.22-beta.1"
+  "version": "0.7.23-beta.1"
 }
