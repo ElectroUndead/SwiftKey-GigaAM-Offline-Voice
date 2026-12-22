@@ -1,9 +1,18 @@
 package app.morphe.extension.swiftkey.mods.editor;
 
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
@@ -12,6 +21,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -28,10 +38,10 @@ import java.lang.ref.WeakReference;
 
 /**
  * Native 5x6 text editing overlay inspired by My Keyboard:
- * 3x3 cursor/selection D-pad on the right (with <···> select toggle in the center),
- * wide spacebar on the bottom-left, Undo/Redo, Doc Start/End, Tab, Backspace,
- * Cut/Copy/Paste/Select All, word delete (a← / →b), line select, case toggle, word select.
- * Triggered by a downward swipe on the spacebar zone.
+ * - Haptic feedback (KEYBOARD_TAP) + visible press highlight on every key
+ * - Monochrome vector clipboard icon (no colored emoji)
+ * - Direct InputConnection.setSelection(anchor, cursor) for <···> selection mode and line select
+ *   so selection works reliably across Google Keep, Word, WPS Office, and all EditText fields.
  */
 public final class TextEditOverlay {
     private static final String TAG = "SwiftKeyTextEdit";
@@ -39,6 +49,7 @@ public final class TextEditOverlay {
 
     private static volatile boolean visible = false;
     private static volatile boolean selectMode = false;
+    private static int selAnchor = -1;
     private static WeakReference<View> overlayRef = new WeakReference<>(null);
     private static WeakReference<TextView> selectBtnRef = new WeakReference<>(null);
 
@@ -133,6 +144,7 @@ public final class TextEditOverlay {
                 }
 
                 selectMode = false;
+                selAnchor = -1;
                 View panel = buildPanel(ims);
                 panel.setTag(OVERLAY_TAG);
 
@@ -162,6 +174,7 @@ public final class TextEditOverlay {
         HANDLER.post(() -> {
             visible = false;
             selectMode = false;
+            selAnchor = -1;
             View v = overlayRef.get();
             if (v != null && v.getParent() instanceof ViewGroup) {
                 ((ViewGroup) v.getParent()).removeView(v);
@@ -193,63 +206,69 @@ public final class TextEditOverlay {
         root.setClickable(true);
         root.setFocusable(true);
 
-        // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Paste
+        // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Paste (monochrome vector icon)
         LinearLayout r1 = makeRow(ctx);
-        r1.addView(makeKey(ctx, "↶", 1f, false, false, () -> performUndo(ims)));
-        r1.addView(makeKey(ctx, "↷", 1f, false, false, () -> performRedo(ims)));
-        r1.addView(makeKey(ctx, "⤒", 1f, false, false, () -> moveToDocStart(ims)));
-        r1.addView(makeKey(ctx, "⤓", 1f, false, false, () -> moveToDocEnd(ims)));
-        r1.addView(makeKey(ctx, "≡", 1f, false, false, () -> selectCurrentLine(ims)));
-        r1.addView(makeKey(ctx, "📋", 1f, false, false, () -> performContextMenu(ims, android.R.id.paste)));
+        r1.addView(makeKey(ctx, "↶", 1f, false, false, null, () -> performUndo(ims)));
+        r1.addView(makeKey(ctx, "↷", 1f, false, false, null, () -> performRedo(ims)));
+        r1.addView(makeKey(ctx, "⤒", 1f, false, false, null, () -> moveToDocStart(ims)));
+        r1.addView(makeKey(ctx, "⤓", 1f, false, false, null, () -> moveToDocEnd(ims)));
+        r1.addView(makeKey(ctx, "≡", 1f, false, false, null, () -> selectCurrentLine(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, new ClipboardVectorDrawable(ctx), () -> performPaste(ims)));
         root.addView(r1, rowLp(ctx));
 
         // Row 2: Tab, Backspace, Cut, Paste, Select All, Copy
         LinearLayout r2 = makeRow(ctx);
-        r2.addView(makeKey(ctx, "»", 1f, false, false, () -> {
+        r2.addView(makeKey(ctx, "»", 1f, false, false, null, () -> {
             InputConnection c = ic(ims);
             if (c != null) c.commitText("\t", 1);
         }));
-        r2.addView(makeKey(ctx, "⌫", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
-        r2.addView(makeKey(ctx, "✂", 1f, false, false, () -> performCut(ims)));
-        r2.addView(makeKey(ctx, "⎘", 1f, false, false, () -> performPaste(ims)));
-        r2.addView(makeKey(ctx, "⛶", 1f, false, false, () -> performSelectAll(ims)));
-        r2.addView(makeKey(ctx, "❐", 1f, false, false, () -> performCopy(ims)));
+        r2.addView(makeKey(ctx, "⌫", 1f, true, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
+        r2.addView(makeKey(ctx, "✂", 1f, false, false, null, () -> performCut(ims)));
+        r2.addView(makeKey(ctx, "⎘", 1f, false, false, null, () -> performPaste(ims)));
+        r2.addView(makeKey(ctx, "⛶", 1f, false, false, null, () -> performSelectAll(ims)));
+        r2.addView(makeKey(ctx, "❐", 1f, false, false, null, () -> performCopy(ims)));
         root.addView(r2, rowLp(ctx));
 
         // Row 3: Enter, Del Word Left, Del Word Right | Home, Up, End
         LinearLayout r3 = makeRow(ctx);
-        r3.addView(makeKey(ctx, "↵", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_ENTER, 0)));
-        r3.addView(makeKey(ctx, "a←", 1f, true, false, () -> deleteWordLeft(ims)));
-        r3.addView(makeKey(ctx, "→b", 1f, true, false, () -> deleteWordRight(ims)));
-        r3.addView(makeKey(ctx, "|←", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r3.addView(makeKey(ctx, "∧", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r3.addView(makeKey(ctx, "→|", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_END, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r3.addView(makeKey(ctx, "↵", 1f, false, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_ENTER, 0)));
+        r3.addView(makeKey(ctx, "a←", 1f, true, false, null, () -> deleteWordLeft(ims)));
+        r3.addView(makeKey(ctx, "→b", 1f, true, false, null, () -> deleteWordRight(ims)));
+        r3.addView(makeKey(ctx, "|←", 1f, false, false, null, () -> moveLineEdge(ims, true)));
+        r3.addView(makeKey(ctx, "∧", 1f, true, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r3.addView(makeKey(ctx, "→|", 1f, false, false, null, () -> moveLineEdge(ims, false)));
         root.addView(r3, rowLp(ctx));
 
         // Row 4: ABC, Case Toggle (Aa), Select Word (✎) | Left, Select Toggle (<···>), Right
         LinearLayout r4 = makeRow(ctx);
-        r4.addView(makeKey(ctx, "АБВ", 1f, false, false, () -> hide(ims)));
-        r4.addView(makeKey(ctx, "Aa", 1f, false, false, () -> toggleCase(ims)));
-        r4.addView(makeKey(ctx, "✎", 1f, false, false, () -> selectCurrentWord(ims)));
-        r4.addView(makeKey(ctx, "‹", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        TextView selBtn = makeKey(ctx, "<···>", 1f, false, false, () -> {
+        r4.addView(makeKey(ctx, "АБВ", 1f, false, false, null, () -> hide(ims)));
+        r4.addView(makeKey(ctx, "Aa", 1f, false, false, null, () -> toggleCase(ims)));
+        r4.addView(makeKey(ctx, "✎", 1f, false, false, null, () -> selectCurrentWord(ims)));
+        r4.addView(makeKey(ctx, "‹", 1f, true, false, null, () -> moveHorizontal(ims, -1, false)));
+        TextView selBtn = makeKey(ctx, "<···>", 1f, false, false, null, () -> {
             selectMode = !selectMode;
+            if (selectMode) {
+                ExtractedText et = getExtracted(ims);
+                selAnchor = (et != null) ? Math.max(0, et.selectionStart) : -1;
+            } else {
+                selAnchor = -1;
+            }
             updateSelectButtonStyle();
         });
         selectBtnRef = new WeakReference<>(selBtn);
         r4.addView(selBtn);
-        r4.addView(makeKey(ctx, "›", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_RIGHT, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r4.addView(makeKey(ctx, "›", 1f, true, false, null, () -> moveHorizontal(ims, 1, false)));
         root.addView(r4, rowLp(ctx));
 
         // Row 5: Wide Spacebar (weight 3) | Word Left, Down, Word Right
         LinearLayout r5 = makeRow(ctx);
-        r5.addView(makeKey(ctx, "␣", 3f, false, true, () -> {
+        r5.addView(makeKey(ctx, "␣", 3f, false, true, null, () -> {
             InputConnection c = ic(ims);
             if (c != null) c.commitText(" ", 1);
         }));
-        r5.addView(makeKey(ctx, "←", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_CTRL_ON | (selectMode ? KeyEvent.META_SHIFT_ON : 0))));
-        r5.addView(makeKey(ctx, "∨", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r5.addView(makeKey(ctx, "→", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON | (selectMode ? KeyEvent.META_SHIFT_ON : 0))));
+        r5.addView(makeKey(ctx, "←", 1f, true, false, null, () -> moveHorizontal(ims, -1, true)));
+        r5.addView(makeKey(ctx, "∨", 1f, true, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r5.addView(makeKey(ctx, "→", 1f, true, false, null, () -> moveHorizontal(ims, 1, true)));
         root.addView(r5, rowLp(ctx));
 
         return root;
@@ -282,7 +301,8 @@ public final class TextEditOverlay {
         return lp;
     }
 
-    private static TextView makeKey(Context ctx, String label, float weight, boolean repeatable, boolean bordered, Runnable action) {
+    private static TextView makeKey(Context ctx, String label, float weight, boolean repeatable,
+                                    boolean bordered, Drawable icon, Runnable action) {
         TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
@@ -290,9 +310,15 @@ public final class TextEditOverlay {
         float sp = label.length() >= 3 ? 15f : 20f;
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         tv.setTypeface(Typeface.DEFAULT);
-        if (bordered) {
-            tv.setBackground(makeBorderBg(ctx, "#111318", "#4B5563"));
+        if (icon != null) {
+            int sz = dp(ctx, 22);
+            icon.setBounds(0, 0, sz, sz);
+            tv.setCompoundDrawables(null, icon, null, null);
+            tv.setPadding(0, dp(ctx, 14), 0, 0);
         }
+        Drawable normalBg = bordered ? makeBorderBg(ctx, "#111318", "#4B5563") : null;
+        Drawable pressedBg = makeBorderBg(ctx, "#2A3242", "#60A5FA");
+        tv.setBackground(normalBg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
         int m = dp(ctx, 2);
@@ -302,18 +328,20 @@ public final class TextEditOverlay {
         if (repeatable) {
             final Runnable[] repeatTask = new Runnable[1];
             repeatTask[0] = () -> {
+                tv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 action.run();
                 HANDLER.postDelayed(repeatTask[0], 70L);
             };
             tv.setOnTouchListener((v, ev) -> {
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
-                    v.setAlpha(0.45f);
+                    v.setBackground(pressedBg);
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     action.run();
                     HANDLER.postDelayed(repeatTask[0], 320L);
                     return true;
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    v.setAlpha(1f);
+                    v.setBackground(normalBg);
                     HANDLER.removeCallbacks(repeatTask[0]);
                     return true;
                 }
@@ -323,9 +351,14 @@ public final class TextEditOverlay {
             tv.setOnTouchListener((v, ev) -> {
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
-                    v.setAlpha(0.45f);
+                    v.setBackground(pressedBg);
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    v.setAlpha(1f);
+                    if (v == selectBtnRef.get() && selectMode) {
+                        updateSelectButtonStyle();
+                    } else {
+                        v.setBackground(normalBg);
+                    }
                 }
                 return false;
             });
@@ -346,6 +379,12 @@ public final class TextEditOverlay {
         return ims == null ? null : ims.getCurrentInputConnection();
     }
 
+    private static ExtractedText getExtracted(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return null;
+        return c.getExtractedText(new ExtractedTextRequest(), 0);
+    }
+
     private static void sendKey(InputMethodService ims, int keyCode, int meta) {
         InputConnection c = ic(ims);
         if (c == null) return;
@@ -354,10 +393,67 @@ public final class TextEditOverlay {
         c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta));
     }
 
-    private static void performContextMenu(InputMethodService ims, int id) {
+    private static void moveHorizontal(InputMethodService ims, int dir, boolean byWord) {
         InputConnection c = ic(ims);
         if (c == null) return;
-        c.performContextMenuAction(id);
+        if (!selectMode) {
+            int key = dir < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+            sendKey(ims, key, byWord ? KeyEvent.META_CTRL_ON : 0);
+            return;
+        }
+        ExtractedText et = getExtracted(ims);
+        if (et == null || et.text == null) {
+            int key = dir < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+            sendKey(ims, key, KeyEvent.META_SHIFT_ON | (byWord ? KeyEvent.META_CTRL_ON : 0));
+            return;
+        }
+        String s = et.text.toString();
+        int len = s.length();
+        int start = Math.max(0, Math.min(et.selectionStart, len));
+        int end = Math.max(0, Math.min(et.selectionEnd, len));
+        if (selAnchor < 0 || selAnchor > len) selAnchor = start;
+        int cursor = (selAnchor == start) ? end : start;
+        int next = cursor;
+        if (!byWord) {
+            next = Math.max(0, Math.min(len, cursor + dir));
+        } else if (dir < 0) {
+            while (next > 0 && Character.isWhitespace(s.charAt(next - 1))) next--;
+            while (next > 0 && !Character.isWhitespace(s.charAt(next - 1))) next--;
+        } else {
+            while (next < len && Character.isWhitespace(s.charAt(next))) next++;
+            while (next < len && !Character.isWhitespace(s.charAt(next))) next++;
+        }
+        c.setSelection(selAnchor, next);
+    }
+
+    private static void moveLineEdge(InputMethodService ims, boolean toStart) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        ExtractedText et = getExtracted(ims);
+        if (et == null || et.text == null) {
+            sendKey(ims, toStart ? KeyEvent.KEYCODE_MOVE_HOME : KeyEvent.KEYCODE_MOVE_END,
+                    selectMode ? KeyEvent.META_SHIFT_ON : 0);
+            return;
+        }
+        String s = et.text.toString();
+        int len = s.length();
+        int start = Math.max(0, Math.min(et.selectionStart, len));
+        int end = Math.max(0, Math.min(et.selectionEnd, len));
+        int cursor = (selectMode && selAnchor == start) ? end : start;
+        int target;
+        if (toStart) {
+            int nl = s.lastIndexOf('\n', Math.max(0, cursor - 1));
+            target = (nl < 0) ? 0 : nl + 1;
+        } else {
+            int nl = s.indexOf('\n', cursor);
+            target = (nl < 0) ? len : nl;
+        }
+        if (selectMode) {
+            if (selAnchor < 0 || selAnchor > len) selAnchor = start;
+            c.setSelection(selAnchor, target);
+        } else {
+            c.setSelection(target, target);
+        }
     }
 
     private static void performSelectAll(InputMethodService ims) {
@@ -374,8 +470,8 @@ public final class TextEditOverlay {
         if (!c.performContextMenuAction(android.R.id.copy)) {
             CharSequence sel = c.getSelectedText(0);
             if (sel != null && sel.length() > 0) {
-                android.content.ClipboardManager cm = (android.content.ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("text", sel));
+                ClipboardManager cm = (ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("text", sel));
             } else {
                 sendKey(ims, KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON);
             }
@@ -388,8 +484,8 @@ public final class TextEditOverlay {
         if (!c.performContextMenuAction(android.R.id.cut)) {
             CharSequence sel = c.getSelectedText(0);
             if (sel != null && sel.length() > 0) {
-                android.content.ClipboardManager cm = (android.content.ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("text", sel));
+                ClipboardManager cm = (ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("text", sel));
                 c.commitText("", 1);
             } else {
                 sendKey(ims, KeyEvent.KEYCODE_X, KeyEvent.META_CTRL_ON);
@@ -401,7 +497,7 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.paste)) {
-            android.content.ClipboardManager cm = (android.content.ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipboardManager cm = (ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
                 CharSequence txt = cm.getPrimaryClip().getItemAt(0).coerceToText(ims);
                 if (txt != null) c.commitText(txt, 1);
@@ -431,7 +527,9 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (selectMode) {
-            sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON);
+            ExtractedText et = getExtracted(ims);
+            int anchor = (selAnchor >= 0) ? selAnchor : (et != null ? Math.max(0, et.selectionStart) : 0);
+            c.setSelection(anchor, 0);
         } else {
             c.setSelection(0, 0);
         }
@@ -440,20 +538,35 @@ public final class TextEditOverlay {
     private static void moveToDocEnd(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
-        if (selectMode) {
-            sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON);
-        } else {
-            ExtractedText et = c.getExtractedText(new ExtractedTextRequest(), 0);
-            if (et != null && et.text != null) {
-                int len = et.text.length();
-                c.setSelection(len, len);
+        ExtractedText et = getExtracted(ims);
+        if (et != null && et.text != null) {
+            int len = et.text.length();
+            if (selectMode) {
+                int anchor = (selAnchor >= 0) ? selAnchor : Math.max(0, et.selectionStart);
+                c.setSelection(anchor, len);
             } else {
-                sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_CTRL_ON);
+                c.setSelection(len, len);
             }
+        } else {
+            sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_CTRL_ON | (selectMode ? KeyEvent.META_SHIFT_ON : 0));
         }
     }
 
     private static void selectCurrentLine(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        ExtractedText et = getExtracted(ims);
+        if (et != null && et.text != null) {
+            String s = et.text.toString();
+            int len = s.length();
+            int pos = Math.max(0, Math.min(et.selectionStart, len));
+            int nlStart = s.lastIndexOf('\n', Math.max(0, pos - 1));
+            int start = (nlStart < 0) ? 0 : nlStart + 1;
+            int nlEnd = s.indexOf('\n', pos);
+            int end = (nlEnd < 0) ? len : nlEnd;
+            c.setSelection(start, end);
+            return;
+        }
         sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, 0);
         sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_SHIFT_ON);
     }
@@ -461,7 +574,7 @@ public final class TextEditOverlay {
     private static void selectCurrentWord(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
-        ExtractedText et = c.getExtractedText(new ExtractedTextRequest(), 0);
+        ExtractedText et = getExtracted(ims);
         if (et == null || et.text == null) return;
         String s = et.text.toString();
         int pos = Math.max(0, Math.min(et.selectionStart, s.length()));
@@ -520,5 +633,49 @@ public final class TextEditOverlay {
 
     private static int dp(Context ctx, int value) {
         return Math.round(value * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    /** Monochrome outline clipboard icon drawn via Canvas (matches other line-art keys). */
+    private static final class ClipboardVectorDrawable extends Drawable {
+        private final Paint paint;
+        private final float stroke;
+
+        ClipboardVectorDrawable(Context ctx) {
+            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.parseColor("#E5E7EB"));
+            stroke = Math.max(2f, ctx.getResources().getDisplayMetrics().density * 1.6f);
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            float w = b.width();
+            float h = b.height();
+            float l = b.left + w * 0.16f;
+            float r = b.right - w * 0.16f;
+            float t = b.top + h * 0.16f;
+            float bot = b.bottom - h * 0.08f;
+            float rad = w * 0.10f;
+            // Board body
+            canvas.drawRoundRect(new RectF(l, t, r, bot), rad, rad, paint);
+            // Top clip
+            float cl = b.left + w * 0.34f;
+            float cr = b.right - w * 0.34f;
+            canvas.drawRoundRect(new RectF(cl, b.top + h * 0.06f, cr, t + h * 0.10f), rad * 0.6f, rad * 0.6f, paint);
+            // 3 subtle lines inside
+            float il = l + w * 0.14f;
+            float ir = r - w * 0.14f;
+            canvas.drawLine(il, b.top + h * 0.44f, ir, b.top + h * 0.44f, paint);
+            canvas.drawLine(il, b.top + h * 0.60f, ir, b.top + h * 0.60f, paint);
+            canvas.drawLine(il, b.top + h * 0.76f, il + (ir - il) * 0.65f, b.top + h * 0.76f, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
