@@ -20,6 +20,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -29,6 +30,7 @@ public final class ToolbarSettingsActivity extends Activity {
     private List<Integer> selected;
     private boolean enabled;
     private boolean dark;
+    private boolean ru;
     private int textColor;
     private int mutedColor;
     private int cardColor;
@@ -45,6 +47,8 @@ public final class ToolbarSettingsActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state) {
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        ru = locale != null && "ru".equalsIgnoreCase(locale.getLanguage());
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES;
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
@@ -67,6 +71,7 @@ public final class ToolbarSettingsActivity extends Activity {
         super.onSaveInstanceState(state);
     }
 
+    private String t(String ruText, String enText) { return ru ? ruText : enText; }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private LinearLayout column() {
         LinearLayout view = new LinearLayout(this);
@@ -96,33 +101,37 @@ public final class ToolbarSettingsActivity extends Activity {
             return insets;
         });
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("‹", view -> finish()); back.setContentDescription("Back");
+        Button back = button("‹", view -> finish()); back.setContentDescription(t("Назад", "Back"));
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text("Toolbar items", 21, true), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(text(t("Элементы панели", "Toolbar items"), 21, true), new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
         LinearLayout body = column();
-        TextView intro = text("Select only the items you want to show. You can keep fewer than six.", 15, false);
+        TextView intro = text(t("Выберите только нужные элементы. Можно оставить меньше шести.",
+                "Select only the items you want to show. You can keep fewer than six."), 15, false);
         intro.setTextColor(mutedColor); body.addView(intro);
-        toggle = new Switch(this); toggle.setText("Use my toolbar"); toggle.setTextSize(17);
+        toggle = new Switch(this); toggle.setText(t("Использовать мою панель", "Use my toolbar")); toggle.setTextSize(17);
         toggle.setTextColor(textColor); toggle.setMinHeight(dp(56)); toggle.setChecked(enabled);
         toggle.setOnCheckedChangeListener((button, checked) -> enabled = checked);
         body.addView(toggle);
         count = text("", 14, true); body.addView(count);
-        TextView help = text("Change the order with the arrows. Hidden items and items that did not fit stay under More.", 14, false);
+        TextView help = text(t("Меняйте порядок стрелками. Скрытые и не поместившиеся элементы останутся в «Ещё».",
+                "Change the order with the arrows. Hidden items and items that did not fit stay under More."), 14, false);
         help.setTextColor(mutedColor); body.addView(help);
         rows = column(); body.addView(rows);
-        TextView fixed = text("The More item is always available. At least one item must stay selected.", 13, false);
+        TextView fixed = text(t("Пункт «Ещё» доступен всегда. Должен оставаться выбран хотя бы один элемент.",
+                "The More item is always available. At least one item must stay selected."), 13, false);
         fixed.setTextColor(mutedColor); body.addView(fixed);
         scroll.addView(body); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout footer = column();
-        footer.addView(button("Save changes", view -> save()));
-        footer.addView(button("Reset SwiftKey toolbar", view -> new AlertDialog.Builder(this)
-            .setTitle("Reset toolbar?")
-            .setMessage("SwiftKey will manage toolbar items and order on its own again.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Reset", (dialog, which) -> {
+        footer.addView(button(t("Сохранить изменения", "Save changes"), view -> save()));
+        footer.addView(button(t("Сбросить панель SwiftKey", "Reset SwiftKey toolbar"), view -> new AlertDialog.Builder(this)
+            .setTitle(t("Сбросить панель?", "Reset toolbar?"))
+            .setMessage(t("SwiftKey снова будет управлять элементами и порядком панели самостоятельно.",
+                    "SwiftKey will manage toolbar items and order on its own again."))
+            .setNegativeButton(t("Отмена", "Cancel"), null)
+            .setPositiveButton(t("Сбросить", "Reset"), (dialog, which) -> {
                 preferences.edit().remove("order").putBoolean("enabled", false).apply();
                 ToolbarHooks.refresh(); finish();
             }).show()));
@@ -132,13 +141,13 @@ public final class ToolbarSettingsActivity extends Activity {
 
     private void renderRows() {
         rows.removeAllViews();
-        count.setText("Selected items: " + selected.size());
-        rows.addView(text("On your toolbar", 16, true));
+        count.setText(t("Выбрано элементов: ", "Selected items: ") + selected.size());
+        rows.addView(text(t("На панели", "On your toolbar"), 16, true));
         for (int i = 0; i < selected.size(); i++) {
             Item item = catalog.get(selected.get(i));
             if (item != null) rows.addView(itemRow(item, i));
         }
-        rows.addView(text("More items", 16, true));
+        rows.addView(text(t("Остальные элементы", "More items"), 16, true));
         for (Item item : catalog.values()) if (!selected.contains(item.id)) rows.addView(itemRow(item, -1));
     }
 
@@ -148,8 +157,9 @@ public final class ToolbarSettingsActivity extends Activity {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = dp(6); row.setLayoutParams(rowParams);
         CheckBox check = new CheckBox(this); check.setChecked(position >= 0);
-        String displayLabel = item.id == 90 ? "Capital I" : item.id == 91 ? "Two-finger input" : item.label;
-        check.setContentDescription((position >= 0 ? "Hide: " : "Show: ") + displayLabel);
+        String displayLabel = item.id == 90 ? t("Заглавная I", "Capital I")
+                : item.id == 91 ? t("Ввод двумя пальцами", "Two-finger input") : item.label;
+        check.setContentDescription((position >= 0 ? t("Скрыть: ", "Hide: ") : t("Показать: ", "Show: ")) + displayLabel);
         row.addView(check, new LinearLayout.LayoutParams(dp(48), dp(56)));
         ImageView icon = new ImageView(this);
         try { if (item.icon != 0) app.morphe.extension.swiftkey.mods.toolbar.ToolbarIcons.setImageResource(icon, item.icon); }
@@ -164,7 +174,7 @@ public final class ToolbarSettingsActivity extends Activity {
             else {
                 if (selected.size() == 1) {
                     check.setChecked(true);
-                    Toast.makeText(this, "Keep at least one item.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, t("Оставьте хотя бы один элемент.", "Keep at least one item."), Toast.LENGTH_SHORT).show();
                     return;
                 }
                 selected.remove(Integer.valueOf(item.id));
@@ -173,9 +183,9 @@ public final class ToolbarSettingsActivity extends Activity {
         });
         if (position >= 0) {
             Button up = button("↑", view -> move(position, -1));
-            up.setContentDescription("Move " + displayLabel + " earlier"); up.setEnabled(position > 0);
+            up.setContentDescription(t("Выше: " + displayLabel, "Move " + displayLabel + " earlier")); up.setEnabled(position > 0);
             Button down = button("↓", view -> move(position, 1));
-            down.setContentDescription("Move " + displayLabel + " later"); down.setEnabled(position < selected.size() - 1);
+            down.setContentDescription(t("Ниже: " + displayLabel, "Move " + displayLabel + " later")); down.setEnabled(position < selected.size() - 1);
             row.addView(up, new LinearLayout.LayoutParams(dp(48), dp(48)));
             row.addView(down, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
@@ -190,7 +200,7 @@ public final class ToolbarSettingsActivity extends Activity {
     }
     private void save() {
         preferences.edit().putString("order", ToolbarSelection.encode(selected)).putBoolean("enabled", enabled).apply();
-        ToolbarHooks.refresh(); Toast.makeText(this, "Toolbar saved", Toast.LENGTH_SHORT).show(); finish();
+        ToolbarHooks.refresh(); Toast.makeText(this, t("Панель сохранена", "Toolbar saved"), Toast.LENGTH_SHORT).show(); finish();
     }
 
     private void loadCatalog() {

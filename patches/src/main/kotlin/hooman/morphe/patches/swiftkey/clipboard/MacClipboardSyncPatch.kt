@@ -41,6 +41,25 @@ private val macClipboardSyncResources = resourcePatch {
                 root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
             }
         }
+        val ruStrings = get("res/values-ru/strings.xml")
+        if (ruStrings.exists()) {
+            document("res/values-ru/strings.xml").use { doc ->
+                val root = doc.documentElement
+                for ((name, value) in mapOf(
+                    "mac_clipboard_sync_title" to "Буфер обмена с Mac",
+                    "mac_clipboard_sync_summary" to "Скопированный текст появляется на Mac, а с Mac — здесь",
+                )) {
+                    val existing = (0 until root.childNodes.length).asSequence()
+                        .mapNotNull { root.childNodes.item(it) as? Element }
+                        .firstOrNull { it.getAttribute("name") == name }
+                    if (existing != null) {
+                        existing.textContent = value
+                    } else {
+                        root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
+                    }
+                }
+            }
+        }
         document("AndroidManifest.xml").use { doc ->
             val apps = doc.getElementsByTagName("application")
             if (apps.length != 1) throw PatchException("Expected one SwiftKey application")

@@ -68,10 +68,21 @@ private val customToolbarResources = resourcePatch {
         get("res").listFiles { file -> file.isDirectory && file.name.startsWith("values") && file.name != "values" }
             ?.forEach { dir ->
                 if (java.io.File(dir, "strings.xml").exists()) {
+                    val isRu = dir.name == "values-ru" || dir.name.startsWith("values-ru-")
+                    val localized = if (isRu) {
+                        mapOf(
+                            "clean_toolbar_title" to "Настройка панели",
+                            "clean_toolbar_summary" to "Выберите элементы, их количество и порядок на панели",
+                        )
+                    } else {
+                        mapOf(
+                            "clean_toolbar_title" to "Toolbar settings",
+                            "clean_toolbar_summary" to "Choose the items, their number and order on the toolbar",
+                        )
+                    }
                     document("res/${dir.name}/strings.xml").use { doc ->
                         val root = doc.documentElement
-                        for ((name, value) in mapOf("clean_toolbar_title" to "Toolbar settings",
-                            "clean_toolbar_summary" to "Choose the items, their number and order on the toolbar")) {
+                        for ((name, value) in localized) {
                             val existing = (0 until root.childNodes.length).asSequence()
                                 .mapNotNull { root.childNodes.item(it) as? Element }
                                 .firstOrNull { it.getAttribute("name") == name }

@@ -18,6 +18,44 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 
     execute {
         val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
+        document("res/values/strings.xml").use { doc ->
+            val root = doc.documentElement
+            for ((name, value) in mapOf(
+                "gigaam_voice_label" to "GigaAM Voice Input",
+                "gigaam_voice_title" to "GigaAM Voice Input (ONNX / GGUF)",
+                "gigaam_voice_summary" to "Offline dictation, models and engine mode",
+            )) {
+                val existing = (0 until root.childNodes.length).asSequence()
+                    .mapNotNull { root.childNodes.item(it) as? org.w3c.dom.Element }
+                    .firstOrNull { it.getAttribute("name") == name }
+                if (existing != null) {
+                    existing.textContent = value
+                } else {
+                    root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
+                }
+            }
+        }
+        val ruStrings = get("res/values-ru/strings.xml")
+        if (ruStrings.exists()) {
+            document("res/values-ru/strings.xml").use { doc ->
+                val root = doc.documentElement
+                for ((name, value) in mapOf(
+                    "gigaam_voice_label" to "Голосовой ввод GigaAM",
+                    "gigaam_voice_title" to "Голосовой ввод GigaAM (ONNX / GGUF)",
+                    "gigaam_voice_summary" to "Офлайн-диктовка, модели и режим работы",
+                )) {
+                    val existing = (0 until root.childNodes.length).asSequence()
+                        .mapNotNull { root.childNodes.item(it) as? org.w3c.dom.Element }
+                        .firstOrNull { it.getAttribute("name") == name }
+                    if (existing != null) {
+                        existing.textContent = value
+                    } else {
+                        root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
+                    }
+                }
+            }
+        }
+
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
@@ -36,7 +74,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val activity = doc.createElement("activity")
             activity.setAttribute("android:name", SETTINGS_CLASS)
             activity.setAttribute("android:exported", "true")
-            activity.setAttribute("android:label", "GigaAM Voice Input")
+            activity.setAttribute("android:label", "@string/gigaam_voice_label")
             app.appendChild(activity)
         }
 
@@ -44,8 +82,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val screen = doc.documentElement
             val pref = doc.createElement("Preference")
             pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "GigaAM Voice Input (ONNX / GGUF)")
-            pref.setAttribute("android:summary", "Offline dictation, models and engine mode")
+            pref.setAttribute("android:title", "@string/gigaam_voice_title")
+            pref.setAttribute("android:summary", "@string/gigaam_voice_summary")
             val intent = doc.createElement("intent")
             intent.setAttribute("android:targetPackage", packageName)
             intent.setAttribute("android:targetClass", SETTINGS_CLASS)

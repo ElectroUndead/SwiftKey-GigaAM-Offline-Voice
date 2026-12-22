@@ -103,6 +103,58 @@ private val customLayoutsResourcesPatch = resourcePatch(
                 }
             }
         }
+        val ruStrings = get("res/values-ru/strings.xml")
+        if (ruStrings.exists()) {
+            val ruTitles = linkedMapOf(
+                "custom_layout_ru_jazzuri" to "Jazzuri",
+                "custom_layout_ru_chyk" to "Курейчик (9 клавиш)",
+                "custom_layout_ru_llerik" to "Llerik (8 клавиш, 4 ряда)",
+                "custom_layout_ru_4row" to "4-рядная (RU)",
+                "custom_layout_ru_kirhe_ruen" to "Kirhe (RU+EN)",
+                "custom_layout_ru_kirhe" to "Kirhe (RU)",
+                "custom_layout_ru_srow" to "Символьный ряд (RU)",
+                "custom_layout_ru_fullpc" to "ПК-раскладка (RU)",
+                "custom_layout_ru_win_arr" to "Русская (стрелки)",
+                "custom_layout_ru_lim_arr" to "Русская компакт (стрелки)",
+                "custom_layout_ru_kirhe_ruen_arr" to "Kirhe RU+EN (стрелки)",
+                "custom_layout_ru_kirhe_arr" to "Kirhe RU (стрелки)",
+                "custom_layout_ru_jazzuri_arr" to "Jazzuri (стрелки)",
+                "custom_layout_ru_chyk_arr" to "Курейчик 9 кл. (стрелки)",
+                "custom_layout_ru_llerik_arr" to "Llerik 8 кл. (стрелки)",
+                "custom_layout_ru_4row_arr" to "4-рядная RU (стрелки)",
+                "custom_layout_ru_srow_arr" to "Символьный ряд RU (стрелки)",
+                "custom_layout_en_chyk" to "Курейчик (EN)",
+                "custom_layout_en_llerik" to "Llerik (EN)",
+                "custom_layout_en_kirhe_enru" to "Kirhe (EN+RU)",
+                "custom_layout_en_kirhe" to "Kirhe (EN)",
+                "custom_layout_en_srow" to "Символьный ряд (EN)",
+                "custom_layout_en_fullpc" to "Полная ПК (EN)",
+                "custom_layout_en_qwerty_arr" to "QWERTY (стрелки)",
+                "custom_layout_en_kirhe_enru_arr" to "Kirhe EN+RU (стрелки)",
+                "custom_layout_en_kirhe_arr" to "Kirhe EN (стрелки)",
+                "custom_layout_en_chyk_arr" to "Курейчик EN (стрелки)",
+                "custom_layout_en_llerik_arr" to "Llerik EN (стрелки)",
+                "custom_layout_en_srow_arr" to "Символьный ряд EN (стрелки)",
+            )
+            document("res/values-ru/strings.xml").use { doc ->
+                val root = doc.documentElement
+                for ((name, value) in ruTitles) {
+                    val existing = (0 until root.childNodes.length).asSequence()
+                        .mapNotNull { root.childNodes.item(it) as? Element }
+                        .firstOrNull { it.getAttribute("name") == name }
+                    if (existing != null) {
+                        existing.textContent = value
+                    } else {
+                        root.appendChild(
+                            doc.createElement("string").apply {
+                                setAttribute("name", name)
+                                textContent = value
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

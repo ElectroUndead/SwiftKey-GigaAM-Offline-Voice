@@ -20,6 +20,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class GigaAmSettingsActivity extends Activity {
@@ -48,12 +49,19 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnDownloadGguf;
     private Button btnDownloadUk;
     private Button btnCancel;
+    private boolean ru;
+
+    private String t(String ruText, String enText) {
+        return ru ? ruText : enText;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        ru = locale != null && "ru".equalsIgnoreCase(locale.getLanguage());
         GigaAmVoiceConfig.init(this);
-        setTitle("GigaAM Voice Input (SwiftKey)");
+        setTitle(t("Голосовой ввод GigaAM (SwiftKey)", "GigaAM Voice Input (SwiftKey)"));
 
         float density = getResources().getDisplayMetrics().density;
         int pad = (int) (20 * density);
@@ -66,7 +74,7 @@ public final class GigaAmSettingsActivity extends Activity {
         scroll.addView(root);
 
         TextView header = new TextView(this);
-        header.setText("Voice input engine in SwiftKey");
+        header.setText(t("Движок голосового ввода в SwiftKey", "Voice input engine in SwiftKey"));
         header.setTextSize(18f);
         root.addView(header);
 
@@ -81,11 +89,11 @@ public final class GigaAmSettingsActivity extends Activity {
 
         RadioButton rbUk = new RadioButton(this);
         rbUk.setId(4);
-        rbUk.setText("GigaAM Ukrainian (ONNX CTC, Ukrainian only)");
+        rbUk.setText(t("GigaAM Украинский (ONNX CTC, только українська)", "GigaAM Ukrainian (ONNX CTC, Ukrainian only)"));
 
         RadioButton rbSys = new RadioButton(this);
         rbSys.setId(3);
-        rbSys.setText("Built-in SwiftKey (Google / system)");
+        rbSys.setText(t("Встроенный SwiftKey (Google / системный)", "Built-in SwiftKey (Google / system)"));
 
         group.addView(rbGiga);
         group.addView(rbGguf);
@@ -104,7 +112,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(group);
 
         TextView modeHeader = new TextView(this);
-        modeHeader.setText("Dictation mode");
+        modeHeader.setText(t("Режим диктовки", "Dictation mode"));
         modeHeader.setTextSize(16f);
         modeHeader.setPadding(0, pad, 0, gap / 2);
         root.addView(modeHeader);
@@ -112,11 +120,11 @@ public final class GigaAmSettingsActivity extends Activity {
         RadioGroup modeGroup = new RadioGroup(this);
         RadioButton rbStream = new RadioButton(this);
         rbStream.setId(10);
-        rbStream.setText("Streaming (word by word while speaking)");
+        rbStream.setText(t("Стриминг (по словам во время речи)", "Streaming (word by word while speaking)"));
 
         RadioButton rbOnStop = new RadioButton(this);
         rbOnStop.setId(11);
-        rbOnStop.setText("On stop (tap -> speak -> tap -> text)");
+        rbOnStop.setText(t("После остановки (тап -> речь -> тап -> текст)", "On stop (tap -> speak -> tap -> text)"));
 
         modeGroup.addView(rbStream);
         modeGroup.addView(rbOnStop);
@@ -128,7 +136,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(modeGroup);
 
         TextView silenceHeader = new TextView(this);
-        silenceHeader.setText("When to stop the microphone (streaming)");
+        silenceHeader.setText(t("Когда выключать микрофон (стриминг)", "When to stop the microphone (streaming)"));
         silenceHeader.setTextSize(16f);
         silenceHeader.setPadding(0, pad, 0, gap / 2);
         root.addView(silenceHeader);
@@ -136,15 +144,15 @@ public final class GigaAmSettingsActivity extends Activity {
         RadioGroup silenceGroup = new RadioGroup(this);
         RadioButton rbNever = new RadioButton(this);
         rbNever.setId(20);
-        rbNever.setText("Tap only (long dictation)");
+        rbNever.setText(t("Только по нажатию (долгая диктовка)", "Tap only (long dictation)"));
 
         RadioButton rb3s = new RadioButton(this);
         rb3s.setId(21);
-        rb3s.setText("After 3 s of silence");
+        rb3s.setText(t("После 3 сек тишины", "After 3 s of silence"));
 
         RadioButton rb5s = new RadioButton(this);
         rb5s.setId(22);
-        rb5s.setText("After 5 s of silence");
+        rb5s.setText(t("После 5 сек тишины", "After 5 s of silence"));
 
         silenceGroup.addView(rbNever);
         silenceGroup.addView(rb3s);
@@ -158,7 +166,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(silenceGroup);
 
         CheckBox cbHold = new CheckBox(this);
-        cbHold.setText("Hold-to-talk dictation (hold mic -> speak -> release)");
+        cbHold.setText(t("Диктовка удержанием (зажать микрофон -> речь -> отпустить)", "Hold-to-talk dictation (hold mic -> speak -> release)"));
         cbHold.setPadding(0, gap, 0, gap);
         cbHold.setChecked(GigaAmVoiceConfig.isHoldToTalk(this));
         cbHold.setOnCheckedChangeListener((btn, checked) ->
@@ -166,7 +174,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(cbHold);
 
         CheckBox cbAutoUk = new CheckBox(this);
-        cbAutoUk.setText("Auto-switch to Ukrainian by keyboard layout");
+        cbAutoUk.setText(t("Автопереключение на украинский по раскладке клавиатуры", "Auto-switch to Ukrainian by keyboard layout"));
         cbAutoUk.setPadding(0, 0, 0, gap);
         cbAutoUk.setChecked(GigaAmVoiceConfig.isAutoUkByLayout(this));
         cbAutoUk.setOnCheckedChangeListener((btn, checked) ->
@@ -178,17 +186,17 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(statusView);
 
         btnDownloadOnnx = new Button(this);
-        btnDownloadOnnx.setText("Download GigaAM v4 (ONNX, ~247 MB)");
+        btnDownloadOnnx.setText(t("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)"));
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
         root.addView(btnDownloadOnnx);
 
         btnDownloadGguf = new Button(this);
-        btnDownloadGguf.setText("Download GigaAM-Dev (GGUF, ~250 MB)");
+        btnDownloadGguf.setText(t("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)"));
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf);
 
         btnDownloadUk = new Button(this);
-        btnDownloadUk.setText("Download GigaAM Ukrainian (ONNX, ~225 MB)");
+        btnDownloadUk.setText(t("Скачать GigaAM Украинский (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)"));
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
         root.addView(btnDownloadUk);
 
@@ -203,7 +211,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(progressText);
 
         btnCancel = new Button(this);
-        btnCancel.setText("Cancel download");
+        btnCancel.setText(t("Отменить загрузку", "Cancel download"));
         btnCancel.setVisibility(View.GONE);
         btnCancel.setOnClickListener(v -> cancelled.set(true));
         root.addView(btnCancel);
@@ -222,10 +230,13 @@ public final class GigaAmSettingsActivity extends Activity {
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
+        String inst = t("установлена", "installed");
+        String notDl = t("не скачана", "not downloaded");
         statusView.setText(
-                "ONNX GigaAM v4: " + (onnxDir != null ? "installed (" + onnxDir.getAbsolutePath() + ")" : "not downloaded")
-                        + "\n\nGGUF GigaAM-Dev: " + (ggufFile != null ? "installed (" + ggufFile.getName() + ")" : "not downloaded")
-                        + "\n\nONNX GigaAM Ukrainian: " + (ukDir != null ? "installed (" + ukDir.getAbsolutePath() + ")" : "not downloaded")
+                "ONNX GigaAM v4: " + (onnxDir != null ? inst + " (" + onnxDir.getAbsolutePath() + ")" : notDl)
+                        + "\n\nGGUF GigaAM-Dev: " + (ggufFile != null ? inst + " (" + ggufFile.getName() + ")" : notDl)
+                        + "\n\n" + t("ONNX GigaAM Украинский: ", "ONNX GigaAM Ukrainian: ")
+                        + (ukDir != null ? inst + " (" + ukDir.getAbsolutePath() + ")" : notDl)
         );
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
