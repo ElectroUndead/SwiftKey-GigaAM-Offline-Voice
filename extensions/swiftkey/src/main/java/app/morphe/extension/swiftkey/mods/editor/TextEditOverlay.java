@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -217,46 +218,46 @@ public final class TextEditOverlay {
         root.setClickable(true);
         root.setFocusable(true);
 
-        // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Paste (monochrome vector icon)
+        // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Clipboard
         LinearLayout r1 = makeRow(ctx);
-        r1.addView(makeKey(ctx, "↶", 1f, false, false, null, () -> performUndo(ims)));
-        r1.addView(makeKey(ctx, "↷", 1f, false, false, null, () -> performRedo(ims)));
-        r1.addView(makeKey(ctx, "⤒", 1f, false, false, null, () -> moveToDocStart(ims)));
-        r1.addView(makeKey(ctx, "⤓", 1f, false, false, null, () -> moveToDocEnd(ims)));
-        r1.addView(makeKey(ctx, "≡", 1f, false, false, null, () -> selectCurrentLine(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, new ClipboardVectorDrawable(ctx), () -> performPaste(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.UNDO), () -> performUndo(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.REDO), () -> performRedo(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.DOC_START), () -> moveToDocStart(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.DOC_END), () -> moveToDocEnd(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_LINE), () -> selectCurrentLine(ims)));
+        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.CLIPBOARD), () -> performPaste(ims)));
         root.addView(r1, rowLp(ctx));
 
         // Row 2: Tab, Backspace, Cut, Paste, Select All, Copy
         LinearLayout r2 = makeRow(ctx);
-        r2.addView(makeKey(ctx, "»", 1f, false, false, null, () -> {
+        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.TAB), () -> {
             InputConnection c = ic(ims);
             if (c != null) c.commitText("\t", 1);
         }));
-        r2.addView(makeKey(ctx, "⌫", 1f, true, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
-        r2.addView(makeKey(ctx, "✂", 1f, false, false, null, () -> performCut(ims)));
-        r2.addView(makeKey(ctx, "⎘", 1f, false, false, null, () -> performPaste(ims)));
-        r2.addView(makeKey(ctx, "⛶", 1f, false, false, null, () -> performSelectAll(ims)));
-        r2.addView(makeKey(ctx, "❐", 1f, false, false, null, () -> performCopy(ims)));
+        r2.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.BACKSPACE), () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
+        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.CUT), () -> performCut(ims)));
+        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.PASTE), () -> performPaste(ims)));
+        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_ALL), () -> performSelectAll(ims)));
+        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.COPY), () -> performCopy(ims)));
         root.addView(r2, rowLp(ctx));
 
         // Row 3: Enter, Del Word Left, Del Word Right | Home, Up, End
         LinearLayout r3 = makeRow(ctx);
-        r3.addView(makeKey(ctx, "↵", 1f, false, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_ENTER, 0)));
+        r3.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.ENTER), () -> sendKey(ims, KeyEvent.KEYCODE_ENTER, 0)));
         r3.addView(makeKey(ctx, "a←", 1f, true, false, null, () -> deleteWordLeft(ims)));
         r3.addView(makeKey(ctx, "→b", 1f, true, false, null, () -> deleteWordRight(ims)));
-        r3.addView(makeKey(ctx, "|←", 1f, false, false, null, () -> moveLineEdge(ims, true)));
-        r3.addView(makeKey(ctx, "∧", 1f, true, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r3.addView(makeKey(ctx, "→|", 1f, false, false, null, () -> moveLineEdge(ims, false)));
+        r3.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.LINE_START), () -> moveLineEdge(ims, true)));
+        r3.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.UP), () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r3.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.LINE_END), () -> moveLineEdge(ims, false)));
         root.addView(r3, rowLp(ctx));
 
-        // Row 4: ABC, Case Toggle (Aa), Select Word (✎) | Left, Select Toggle (<···>), Right
+        // Row 4: ABC, Case Toggle (Aa), Select Word | Left, Select Toggle (<···>), Right
         LinearLayout r4 = makeRow(ctx);
         r4.addView(makeKey(ctx, "АБВ", 1f, false, false, null, () -> hide(ims)));
         r4.addView(makeKey(ctx, "Aa", 1f, false, false, null, () -> toggleCase(ims)));
-        r4.addView(makeKey(ctx, "✎", 1f, false, false, null, () -> selectCurrentWord(ims)));
-        r4.addView(makeKey(ctx, "‹", 1f, true, false, null, () -> moveHorizontal(ims, -1, false)));
-        TextView selBtn = makeKey(ctx, "<···>", 1f, false, false, null, () -> {
+        r4.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_WORD), () -> selectCurrentWord(ims)));
+        r4.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.LEFT), () -> moveHorizontal(ims, -1, false)));
+        TextView selBtn = makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_MODE), () -> {
             selectMode = !selectMode;
             if (selectMode) {
                 ExtractedText et = getExtracted(ims);
@@ -268,18 +269,18 @@ public final class TextEditOverlay {
         });
         selectBtnRef = new WeakReference<>(selBtn);
         r4.addView(selBtn);
-        r4.addView(makeKey(ctx, "›", 1f, true, false, null, () -> moveHorizontal(ims, 1, false)));
+        r4.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.RIGHT), () -> moveHorizontal(ims, 1, false)));
         root.addView(r4, rowLp(ctx));
 
         // Row 5: Wide Spacebar (weight 3) | Word Left, Down, Word Right
         LinearLayout r5 = makeRow(ctx);
-        r5.addView(makeKey(ctx, "␣", 3f, false, true, null, () -> {
+        r5.addView(makeKey(ctx, "", 3f, false, true, icon(ctx, IconType.SPACE), () -> {
             InputConnection c = ic(ims);
             if (c != null) c.commitText(" ", 1);
         }));
-        r5.addView(makeKey(ctx, "←", 1f, true, false, null, () -> moveHorizontal(ims, -1, true)));
-        r5.addView(makeKey(ctx, "∨", 1f, true, false, null, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r5.addView(makeKey(ctx, "→", 1f, true, false, null, () -> moveHorizontal(ims, 1, true)));
+        r5.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.WORD_LEFT), () -> moveHorizontal(ims, -1, true)));
+        r5.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.DOWN), () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r5.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.WORD_RIGHT), () -> moveHorizontal(ims, 1, true)));
         root.addView(r5, rowLp(ctx));
 
         return root;
@@ -318,14 +319,17 @@ public final class TextEditOverlay {
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
         tv.setTextColor(Color.parseColor("#E5E7EB"));
-        float sp = label.length() >= 3 ? 15f : 20f;
+        float sp = label.length() >= 3 ? 17f : 20f;
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         tv.setTypeface(Typeface.DEFAULT);
         if (icon != null) {
-            int sz = dp(ctx, 22);
+            int sz = dp(ctx, 25);
             icon.setBounds(0, 0, sz, sz);
+            tv.setText("");
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1f);
             tv.setCompoundDrawables(null, icon, null, null);
-            tv.setPadding(0, dp(ctx, 14), 0, 0);
+            tv.setCompoundDrawablePadding(0);
+            tv.setPadding(0, dp(ctx, 9), 0, 0);
         }
         Drawable normalBg = bordered ? makeBorderBg(ctx, "#111318", "#4B5563") : null;
         Drawable pressedBg = makeBorderBg(ctx, "#2A3242", "#60A5FA");
@@ -646,47 +650,203 @@ public final class TextEditOverlay {
         return Math.round(value * ctx.getResources().getDisplayMetrics().density);
     }
 
-    /** Monochrome outline clipboard icon drawn via Canvas (matches other line-art keys). */
-    private static final class ClipboardVectorDrawable extends Drawable {
-        private final Paint paint;
-        private final float stroke;
+    private enum IconType {
+        UNDO, REDO, DOC_START, DOC_END, SELECT_LINE, CLIPBOARD,
+        TAB, BACKSPACE, CUT, PASTE, SELECT_ALL, COPY,
+        ENTER, LINE_START, UP, LINE_END,
+        SELECT_WORD, LEFT, SELECT_MODE, RIGHT,
+        SPACE, WORD_LEFT, DOWN, WORD_RIGHT
+    }
 
-        ClipboardVectorDrawable(Context ctx) {
+    private static Drawable icon(Context ctx, IconType type) {
+        return new KeyIconDrawable(ctx, type);
+    }
+
+    /** Uniform 24x24 vector line-art icons matching My Keyboard's monolithic style. */
+    private static final class KeyIconDrawable extends Drawable {
+        private final Paint paint;
+        private final Paint fillPaint;
+        private final IconType type;
+
+        KeyIconDrawable(Context ctx, IconType type) {
+            this.type = type;
+            float d = ctx.getResources().getDisplayMetrics().density;
             paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             paint.setStyle(Paint.Style.STROKE);
             paint.setColor(Color.parseColor("#E5E7EB"));
-            stroke = Math.max(2f, ctx.getResources().getDisplayMetrics().density * 1.6f);
-            paint.setStrokeWidth(stroke);
+            paint.setStrokeWidth(Math.max(2f, d * 1.8f));
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
+
+            fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(Color.parseColor("#E5E7EB"));
         }
 
         @Override
-        public void draw(Canvas canvas) {
+        public void draw(Canvas c) {
             Rect b = getBounds();
-            float w = b.width();
-            float h = b.height();
-            float l = b.left + w * 0.16f;
-            float r = b.right - w * 0.16f;
-            float t = b.top + h * 0.16f;
-            float bot = b.bottom - h * 0.08f;
-            float rad = w * 0.10f;
-            // Board body
-            canvas.drawRoundRect(new RectF(l, t, r, bot), rad, rad, paint);
-            // Top clip
-            float cl = b.left + w * 0.34f;
-            float cr = b.right - w * 0.34f;
-            canvas.drawRoundRect(new RectF(cl, b.top + h * 0.06f, cr, t + h * 0.10f), rad * 0.6f, rad * 0.6f, paint);
-            // 3 subtle lines inside
-            float il = l + w * 0.14f;
-            float ir = r - w * 0.14f;
-            canvas.drawLine(il, b.top + h * 0.44f, ir, b.top + h * 0.44f, paint);
-            canvas.drawLine(il, b.top + h * 0.60f, ir, b.top + h * 0.60f, paint);
-            canvas.drawLine(il, b.top + h * 0.76f, il + (ir - il) * 0.65f, b.top + h * 0.76f, paint);
+            float s = Math.min(b.width(), b.height()) / 24f;
+            float ox = b.left + (b.width() - 24f * s) * 0.5f;
+            float oy = b.top + (b.height() - 24f * s) * 0.5f;
+            c.save();
+            c.translate(ox, oy);
+
+            Path p = new Path();
+            switch (type) {
+                case UNDO:
+                    p.moveTo(9 * s, 7 * s); p.lineTo(4 * s, 11 * s); p.lineTo(9 * s, 15 * s);
+                    c.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(5 * s, 11 * s); p.lineTo(14.5f * s, 11 * s);
+                    p.cubicTo(19 * s, 11 * s, 19 * s, 18 * s, 14.5f * s, 18 * s);
+                    p.lineTo(11 * s, 18 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case REDO:
+                    p.moveTo(15 * s, 7 * s); p.lineTo(20 * s, 11 * s); p.lineTo(15 * s, 15 * s);
+                    c.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(19 * s, 11 * s); p.lineTo(9.5f * s, 11 * s);
+                    p.cubicTo(5 * s, 11 * s, 5 * s, 18 * s, 9.5f * s, 18 * s);
+                    p.lineTo(13 * s, 18 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case DOC_START:
+                    c.drawLine(5 * s, 5 * s, 19 * s, 5 * s, paint);
+                    c.drawLine(12 * s, 8 * s, 12 * s, 20 * s, paint);
+                    p.moveTo(7 * s, 13 * s); p.lineTo(12 * s, 8 * s); p.lineTo(17 * s, 13 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case DOC_END:
+                    c.drawLine(5 * s, 19 * s, 19 * s, 19 * s, paint);
+                    c.drawLine(12 * s, 4 * s, 12 * s, 16 * s, paint);
+                    p.moveTo(7 * s, 11 * s); p.lineTo(12 * s, 16 * s); p.lineTo(17 * s, 11 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case SELECT_LINE:
+                    c.drawLine(4 * s, 7 * s, 20 * s, 7 * s, paint);
+                    c.drawLine(4 * s, 12 * s, 20 * s, 12 * s, paint);
+                    c.drawLine(4 * s, 17 * s, 15 * s, 17 * s, paint);
+                    break;
+                case CLIPBOARD:
+                    c.drawRoundRect(new RectF(5 * s, 5 * s, 19 * s, 21 * s), 2 * s, 2 * s, paint);
+                    c.drawRoundRect(new RectF(9 * s, 3 * s, 15 * s, 6.5f * s), 1.2f * s, 1.2f * s, paint);
+                    c.drawLine(8.5f * s, 11 * s, 15.5f * s, 11 * s, paint);
+                    c.drawLine(8.5f * s, 14.5f * s, 15.5f * s, 14.5f * s, paint);
+                    c.drawLine(8.5f * s, 18 * s, 13 * s, 18 * s, paint);
+                    break;
+                case TAB:
+                    p.moveTo(6 * s, 6 * s); p.lineTo(12 * s, 12 * s); p.lineTo(6 * s, 18 * s);
+                    p.moveTo(12 * s, 6 * s); p.lineTo(18 * s, 12 * s); p.lineTo(12 * s, 18 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case BACKSPACE:
+                    p.moveTo(9 * s, 6 * s); p.lineTo(20 * s, 6 * s); p.lineTo(20 * s, 18 * s);
+                    p.lineTo(9 * s, 18 * s); p.lineTo(3.5f * s, 12 * s); p.close();
+                    c.drawPath(p, paint);
+                    c.drawLine(11.5f * s, 9.5f * s, 16.5f * s, 14.5f * s, paint);
+                    c.drawLine(16.5f * s, 9.5f * s, 11.5f * s, 14.5f * s, paint);
+                    break;
+                case CUT:
+                    c.drawCircle(7.5f * s, 17 * s, 2.6f * s, paint);
+                    c.drawCircle(16.5f * s, 17 * s, 2.6f * s, paint);
+                    c.drawLine(9 * s, 14.8f * s, 17 * s, 5 * s, paint);
+                    c.drawLine(15 * s, 14.8f * s, 7 * s, 5 * s, paint);
+                    break;
+                case PASTE:
+                    c.drawRoundRect(new RectF(5 * s, 5 * s, 19 * s, 21 * s), 2 * s, 2 * s, paint);
+                    c.drawRoundRect(new RectF(9 * s, 3 * s, 15 * s, 6.5f * s), 1.2f * s, 1.2f * s, paint);
+                    c.drawLine(12 * s, 9.5f * s, 12 * s, 17.5f * s, paint);
+                    p.moveTo(9 * s, 14.5f * s); p.lineTo(12 * s, 17.5f * s); p.lineTo(15 * s, 14.5f * s);
+                    c.drawPath(p, paint);
+                    break;
+                case SELECT_ALL:
+                    // Corner brackets
+                    p.moveTo(4 * s, 8 * s); p.lineTo(4 * s, 4 * s); p.lineTo(8 * s, 4 * s);
+                    p.moveTo(16 * s, 4 * s); p.lineTo(20 * s, 4 * s); p.lineTo(20 * s, 8 * s);
+                    p.moveTo(20 * s, 16 * s); p.lineTo(20 * s, 20 * s); p.lineTo(16 * s, 20 * s);
+                    p.moveTo(8 * s, 20 * s); p.lineTo(4 * s, 20 * s); p.lineTo(4 * s, 16 * s);
+                    c.drawPath(p, paint);
+                    c.drawLine(8 * s, 9 * s, 16 * s, 9 * s, paint);
+                    c.drawLine(8 * s, 12 * s, 16 * s, 12 * s, paint);
+                    c.drawLine(8 * s, 15 * s, 13 * s, 15 * s, paint);
+                    break;
+                case COPY:
+                    c.drawRoundRect(new RectF(8 * s, 8 * s, 19 * s, 20 * s), 1.8f * s, 1.8f * s, paint);
+                    p.moveTo(16 * s, 8 * s); p.lineTo(16 * s, 5 * s); p.lineTo(5 * s, 5 * s);
+                    p.lineTo(5 * s, 16 * s); p.lineTo(8 * s, 16 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case ENTER:
+                    p.moveTo(19 * s, 6 * s); p.lineTo(19 * s, 14 * s); p.lineTo(6 * s, 14 * s);
+                    c.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(10 * s, 10 * s); p.lineTo(6 * s, 14 * s); p.lineTo(10 * s, 18 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case LINE_START:
+                    c.drawLine(5 * s, 6 * s, 5 * s, 18 * s, paint);
+                    c.drawLine(9 * s, 12 * s, 20 * s, 12 * s, paint);
+                    p.moveTo(14 * s, 7 * s); p.lineTo(9 * s, 12 * s); p.lineTo(14 * s, 17 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case LINE_END:
+                    c.drawLine(19 * s, 6 * s, 19 * s, 18 * s, paint);
+                    c.drawLine(4 * s, 12 * s, 15 * s, 12 * s, paint);
+                    p.moveTo(10 * s, 7 * s); p.lineTo(15 * s, 12 * s); p.lineTo(10 * s, 17 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case UP:
+                    p.moveTo(5 * s, 15 * s); p.lineTo(12 * s, 8 * s); p.lineTo(19 * s, 15 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case DOWN:
+                    p.moveTo(5 * s, 9 * s); p.lineTo(12 * s, 16 * s); p.lineTo(19 * s, 9 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case LEFT:
+                    p.moveTo(15 * s, 5 * s); p.lineTo(8 * s, 12 * s); p.lineTo(15 * s, 19 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case RIGHT:
+                    p.moveTo(9 * s, 5 * s); p.lineTo(16 * s, 12 * s); p.lineTo(9 * s, 19 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case SELECT_MODE:
+                    p.moveTo(7 * s, 7 * s); p.lineTo(2.5f * s, 12 * s); p.lineTo(7 * s, 17 * s);
+                    p.moveTo(17 * s, 7 * s); p.lineTo(21.5f * s, 12 * s); p.lineTo(17 * s, 17 * s);
+                    c.drawPath(p, paint);
+                    c.drawCircle(8.5f * s, 12 * s, 1.3f * s, fillPaint);
+                    c.drawCircle(12f * s, 12 * s, 1.3f * s, fillPaint);
+                    c.drawCircle(15.5f * s, 12 * s, 1.3f * s, fillPaint);
+                    break;
+                case SELECT_WORD:
+                    p.moveTo(5 * s, 19 * s); p.lineTo(7 * s, 13 * s); p.lineTo(16 * s, 4 * s);
+                    p.lineTo(20 * s, 8 * s); p.lineTo(11 * s, 17 * s); p.close();
+                    c.drawPath(p, paint);
+                    c.drawLine(14 * s, 19 * s, 20 * s, 19 * s, paint);
+                    break;
+                case SPACE:
+                    p.moveTo(4 * s, 11 * s); p.lineTo(4 * s, 15 * s); p.lineTo(20 * s, 15 * s); p.lineTo(20 * s, 11 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case WORD_LEFT:
+                    c.drawLine(5 * s, 12 * s, 19 * s, 12 * s, paint);
+                    p.moveTo(11 * s, 6 * s); p.lineTo(5 * s, 12 * s); p.lineTo(11 * s, 18 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case WORD_RIGHT:
+                    c.drawLine(5 * s, 12 * s, 19 * s, 12 * s, paint);
+                    p.moveTo(13 * s, 6 * s); p.lineTo(19 * s, 12 * s); p.lineTo(13 * s, 18 * s);
+                    c.drawPath(p, paint);
+                    break;
+            }
+            c.restore();
         }
 
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); fillPaint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); fillPaint.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
