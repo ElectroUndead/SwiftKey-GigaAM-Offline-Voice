@@ -4,12 +4,15 @@ package app.morphe.extension.swiftkey.mods.settings;
 import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -34,9 +37,11 @@ import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -64,6 +69,7 @@ public final class ModsSettingsScreen {
     private static final String HOST_ACTIVITY = "com.touchtype.installer.none.NoInstaller";
     private static final String EXTRA_MODS_SETTINGS = "app.morphe.swiftkey.MODS_SETTINGS";
     private static final int REQUEST_IMPORT_LAYOUT = 0x534B;
+    private static final int REQUEST_EXPORT_LAYOUT = 0x534C;
 
     private static WeakReference<ModsSettingsScreen> activeScreen = new WeakReference<>(null);
 
@@ -71,6 +77,7 @@ public final class ModsSettingsScreen {
     private SharedPreferences preferences;
     private LinearLayout list;
     private LinearLayout importedLayoutsContainer;
+    private String pendingExportEntryName;
 
     private ModsSettingsScreen(Activity activity) {
         this.activity = activity;
@@ -163,9 +170,9 @@ public final class ModsSettingsScreen {
 
         header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
         TextView layoutHint = label(
-                I18n.tr("Импортируйте раскладку SwiftKey (.json или .zip), чтобы заменить встроенную без пересборки APK.",
-                        "Import a SwiftKey layout (.json or .zip) to replace a built-in layout without rebuilding the APK.",
-                        "Importa una distribución de SwiftKey (.json o .zip) para sustituir una integrada sin recompilar el APK."),
+                I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
+                        "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
+                        "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
                 13, android.R.attr.textColorSecondary);
         layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
         list.addView(layoutHint);
@@ -175,8 +182,16 @@ public final class ModsSettingsScreen {
         importLayoutButton.setOnClickListener(v -> startLayoutImport());
         LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        importParams.setMargins(dp(16), dp(4), dp(16), dp(8));
+        importParams.setMargins(dp(16), dp(4), dp(16), dp(4));
         list.addView(importLayoutButton, importParams);
+
+        Button exportLayoutButton = new Button(activity);
+        exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
+        exportLayoutButton.setOnClickListener(v -> startLayoutExport());
+        LinearLayout.LayoutParams exportLayoutParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        exportLayoutParams.setMargins(dp(16), dp(4), dp(16), dp(8));
+        list.addView(exportLayoutButton, exportLayoutParams);
 
         importedLayoutsContainer = new LinearLayout(activity);
         importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -329,12 +344,56 @@ public final class ModsSettingsScreen {
         }
     }
 
+    private void startLayoutExport() {
+        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        CharSequence[] labels = new CharSequence[slots.size()];
+        String modifiedTag = I18n.tr(" (изменена)", " (modified)", " (modificada)");
+        for (int i = 0; i < slots.size(); i++) {
+            CustomLayoutsRuntime.LayoutSlot slot = slots.get(i);
+            labels[i] = CustomLayoutsRuntime.hasOverride(activity, slot.entryName)
+                    ? slot.displayName + modifiedTag
+                    : slot.displayName;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Экспорт раскладки", "Export layout", "Exportar distribución"))
+                .setItems(labels, (d, which) -> {
+                    CustomLayoutsRuntime.LayoutSlot slot = slots.get(which);
+                    pendingExportEntryName = slot.entryName;
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("*/*");
+                        intent.putExtra(Intent.EXTRA_TITLE, slot.entryName + ".json");
+                        activity.startActivityForResult(intent, REQUEST_EXPORT_LAYOUT);
+                    } catch (Throwable t) {
+                        pendingExportEntryName = null;
+                        Toast.makeText(activity,
+                                I18n.tr("Не удалось открыть сохранение файла: ", "Could not open save dialog: ", "No se pudo abrir el diálogo para guardar: ") + t.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
     private void handleActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode != REQUEST_IMPORT_LAYOUT || resultCode != Activity.RESULT_OK || data == null) {
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            if (requestCode == REQUEST_EXPORT_LAYOUT) pendingExportEntryName = null;
             return;
         }
         Uri uri = data.getData();
         if (uri == null) return;
+        if (requestCode == REQUEST_EXPORT_LAYOUT) {
+            String entryName = pendingExportEntryName;
+            pendingExportEntryName = null;
+            if (entryName != null) {
+                exportLayoutToUri(entryName, uri);
+            }
+            return;
+        }
+        if (requestCode != REQUEST_IMPORT_LAYOUT) {
+            return;
+        }
         String fileName = resolveDisplayName(uri);
         new Thread(() -> {
             byte[] bytes = readUriBytes(uri);
@@ -363,6 +422,83 @@ public final class ModsSettingsScreen {
                         Toast.LENGTH_LONG).show());
             }
         }).start();
+    }
+
+    private void exportLayoutToUri(String entryName, Uri uri) {
+        new Thread(() -> {
+            byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, entryName);
+            if (bytes == null || bytes.length == 0) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Не удалось прочитать раскладку: ", "Failed to read layout: ", "No se pudo leer la distribución: ") + entryName,
+                        Toast.LENGTH_LONG).show());
+                return;
+            }
+            String fileName = entryName + ".json";
+            String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
+            try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
+                if (out == null) throw new IllegalStateException("Output stream unavailable");
+                out.write(bytes);
+                out.flush();
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Экспортировано: " + title + " (" + fileName + ")",
+                                "Exported: " + title + " (" + fileName + ")",
+                                "Exportado: " + title + " (" + fileName + ")"),
+                        Toast.LENGTH_LONG).show());
+            } catch (SecurityException sec) {
+                String fallbackLocation = writeLayoutFallback(fileName, bytes);
+                if (fallbackLocation != null) {
+                    activity.runOnUiThread(() -> Toast.makeText(activity,
+                            I18n.tr("Экспортировано: " + title + " (" + fallbackLocation + ")",
+                                    "Exported: " + title + " (" + fallbackLocation + ")",
+                                    "Exportado: " + title + " (" + fallbackLocation + ")"),
+                            Toast.LENGTH_LONG).show());
+                } else {
+                    activity.runOnUiThread(() -> Toast.makeText(activity,
+                            I18n.tr("Ошибка экспорта: ", "Export failed: ", "Error al exportar: ") + sec.getMessage(),
+                            Toast.LENGTH_LONG).show());
+                }
+            } catch (Throwable t) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Ошибка экспорта: ", "Export failed: ", "Error al exportar: ") + t.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private String writeLayoutFallback(String fileName, byte[] bytes) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                Uri inserted = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (inserted != null) {
+                    try (OutputStream out = activity.getContentResolver().openOutputStream(inserted)) {
+                        if (out != null) {
+                            out.write(bytes);
+                            out.flush();
+                            String savedName = resolveDisplayName(inserted);
+                            return "Download/" + (savedName.isEmpty() ? fileName : savedName);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            File dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) dir = activity.getCacheDir();
+            dir.mkdirs();
+            File outFile = new File(dir, fileName);
+            try (FileOutputStream out = new FileOutputStream(outFile)) {
+                out.write(bytes);
+                out.flush();
+            }
+            return outFile.getAbsolutePath();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private void handleZipImport(byte[] zipBytes) {

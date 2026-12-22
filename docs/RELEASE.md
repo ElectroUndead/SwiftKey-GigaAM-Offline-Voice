@@ -1,6 +1,6 @@
 # v0.7.17-gigaam-mods
 
-A patch for **Microsoft SwiftKey 9.13.21.4** (and **v0.7.17-beta.1** for SwiftKey Beta 9.13.22.5). The bundle has **25 public patches** (10 enabled by default). Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
+A patch for **Microsoft SwiftKey 9.13.21.4** (and **v0.7.18-beta.1** for SwiftKey Beta 9.13.22.5). The bundle has **25 public patches** (10 enabled by default). Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
 
 ## Highlights
 

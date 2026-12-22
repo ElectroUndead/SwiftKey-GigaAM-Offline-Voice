@@ -179,6 +179,10 @@
 
 # Changelog
 
+## 0.7.18-beta.1 (2026-12-22)
+
+- **Экспорт раскладок (.json) на лету:** в «Настройках мода -> Пользовательские раскладки» добавлена кнопка «Экспортировать раскладку (.json)» для выгрузки любой встроенной или изменённой раскладки в файл (совместимо со SwiftkeyLayoutEditor и обратным импортом без пересборки APK). Добавлен запасной путь сохранения через MediaStore.Downloads.
+
 ## [0.1.1](https://github.com/murilosimao/swiftkey-patch/releases/tag/v0.1.1) (2026-11-09)
 
 - Route the keyboard's native Reorder items button to the variable-count editor.

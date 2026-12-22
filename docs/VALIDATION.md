@@ -1,12 +1,12 @@
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.17** (25 patches, SwiftKey 9.13.21.4) and **0.7.17-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.17** (25 patches, SwiftKey 9.13.21.4) and **0.7.18-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Current bundle 0.7.17 / 0.7.17-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Current bundle 0.7.17 / 0.7.18-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod settings; RU/EN/ES device-language UI localization (PR #2 by `50P15`, Closes #1); "Not enough space" fix (`extractNativeLibs="false"` kept, `.so` stored uncompressed and 16 KB aligned); single-language `Kirhe` layouts restored (29 layouts: 17 RU + 12 EN); full English translation of repo/docs and Morphe Manager author credits.
 
-- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.17`) and `beta` (`0.7.17-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
+- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.17`) and `beta` (`0.7.18-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
 - Morphe `--validate --bytecode-mode FULL`:
   - `main` standalone (`com.touchtype.swiftkey`): **24/24**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
   - `main` clone (`com.touchtype.swiftkey.modded`): **25/25**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
