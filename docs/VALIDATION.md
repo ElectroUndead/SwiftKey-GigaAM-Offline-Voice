@@ -1,8 +1,20 @@
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.18** (25 patches, SwiftKey 9.13.21.4) and **0.7.18-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.19** (26 patches, SwiftKey 9.13.21.4) and **0.7.19-beta.1** (26 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Current bundle 0.7.18 / 0.7.18-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Current bundle 0.7.19 / 0.7.19-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.18: added separate Morphe patch **Text editing panel** (`default = true`, 5x6 D-pad overlay invoked by swipe down on spacebar with cursor, direct `setSelection` selection mode, word/line select, case toggle, clipboard actions, monochrome clipboard icon, haptic feedback & press highlight) and a live toggle in Mod settings.
+
+- `gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain`: BUILD SUCCESSFUL on both `main` (`0.7.19`) and `beta` (`0.7.19-beta.1`).
+- Morphe `--validate --bytecode-mode FULL`:
+  - `main` standalone (`com.touchtype.swiftkey`): **25/25**, `success=true`, `failedPatches=[]`, `171 129 495 B`;
+  - `main` clone (`com.touchtype.swiftkey.modded`): **26/26**, `success=true`, `failedPatches=[]`, `171 129 495 B`;
+  - `beta` (`com.touchtype.swiftkey.beta`, `9.13.22.5`): **25/25**, `success=true`, `failedPatches=[]`, `287 869 283 B`.
+- Packaging checks: `arm64-v8a` only, `assets/ggml-small-q4_1.bin` absent, `extractNativeLibs="false"`, all `.so` (18/16), `resources.arsc` and `res/raw/fx_*` (13) stored (`ZIP_STORED`), `zipalign -P 16 -f 4` verified, signed with the same keystore.
+- Live check on physical **Vivo V2419A** (Android 17, OriginOS 7, ADB): `standalone`, `clone` and `beta` installed via `adb install -r` (`Success`) and launched with zero `AndroidRuntime:E` errors; 5x6 Text editing panel (`✎`, `Aa`, `≡`, `<···>` + arrows, Cut/Copy/Paste, Tab/Enter/Space) verified live in **Google Keep** and **WPS Office**; Mod settings toggle verified visually.
+
+## Bundle 0.7.18 / 0.7.18-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod settings; RU/EN/ES device-language UI localization (PR #2 by `50P15`, Closes #1); "Not enough space" fix (`extractNativeLibs="false"` kept, `.so` stored uncompressed and 16 KB aligned); single-language `Kirhe` layouts restored (29 layouts: 17 RU + 12 EN); full English translation of repo/docs and Morphe Manager author credits.
 

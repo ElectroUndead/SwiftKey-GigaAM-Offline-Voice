@@ -179,6 +179,13 @@
 
 # Changelog
 
+## 0.7.19 / 0.7.19-beta.1 (2026-12-22)
+
+- **New patch: Text editing panel (`default = true`)** — swipe down on the spacebar to open a 5x6 text-editing overlay right on top of the keyboard (3x3 D-pad cursor navigation with auto-repeat, `<···>` selection mode toggle via direct `InputConnection.setSelection`, home/end of line & text, word jump, select word `✎`, select line `≡`, case toggle `Aa`, delete word left/right `a←`/`→b`, Undo/Redo, Cut/Copy/Paste/Select All with monochrome clipboard icon, Tab/Enter/Space, haptic feedback and press highlight).
+- **Mod settings toggle:** added "Text editing panel" switch in Mod settings under Input to toggle the swipe-down gesture on the fly without reinstalling.
+- Patch count: **26 public patches** (11 enabled by default).
+- Built and verified on physical Vivo V2419A (Android 17, OriginOS 7): `standalone` (25/25), `clone` (26/26) for SwiftKey 9.13.21.4 and `beta` (25/25) for SwiftKey Beta 9.13.22.5; live editing & selection verified in Google Keep and WPS Office.
+
 ## 0.7.18 (2026-12-22)
 
 - **Экспорт раскладок (.json) на лету:** в «Настройках мода -> Пользовательские раскладки» добавлена кнопка «Экспортировать раскладку (.json)» для выгрузки любой встроенной или изменённой раскладки в файл (совместимо со SwiftkeyLayoutEditor и обратным импортом без пересборки APK). Добавлен запасной путь сохранения через MediaStore.Downloads.

@@ -8,7 +8,7 @@ A patch for Microsoft SwiftKey 9.13.21.4 with three local GigaAM models:
 
 The patch includes long dictation, hold-to-talk, model selection and settings inside SwiftKey Settings (**SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)**). The stock 153 MB Microsoft Whisper model is stripped automatically. Model weights are downloaded separately to the phone.
 
-In total the bundle has **25 public patches** (10 enabled by default):
+In total the bundle has **26 public patches** (11 enabled by default):
 
 - **67 extra keyboard themes** (including the tight black glossy `Black Glossy Tight` and `Tanh`'s pack);
 - **29 custom layouts** as separate entries (they do not replace the stock ones: `Kirhe` as single `RU`/`EN` and paired `RU+EN`/`EN+RU`, regular and with arrows by the space bar, `Jazzuri`, `Kureichyk`, `Llerik`, `4-row`, and the rest of the variants with `<` `>` arrows by the space bar) + **runtime `.json`/`.zip` layout import** in Mod settings without rebuilding the APK;
@@ -19,7 +19,7 @@ In total the bundle has **25 public patches** (10 enabled by default):
 - extra long-press symbols on Russian and English layouts (RU: С → «», П → — and so on; EN similarly);
 - visuals and input: rainbow swipe trail, press ripple, numeric hint watermarks, Capital I, two-finger input (EN only), legacy Arabic 123 layout, install alongside the original (clone).
 
-Device-language mod UI (Russian for RU/UK/BE, Spanish for ES, English for all other locales). The current `main` branch builds bundle **0.7.18** for SwiftKey 9.13.21.4, and `beta` builds **0.7.18-beta.1** for SwiftKey Beta 9.13.22.5; bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
+Device-language mod UI (Russian for RU/UK/BE, Spanish for ES, English for all other locales). The current `main` branch builds bundle **0.7.19** for SwiftKey 9.13.21.4, and `beta` builds **0.7.19-beta.1** for SwiftKey Beta 9.13.22.5; bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
 
 Morphe Manager source (Remote source → URL):
 
