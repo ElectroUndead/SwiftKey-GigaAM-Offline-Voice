@@ -595,6 +595,60 @@ public final class CustomLayoutsRuntime {
         return result;
     }
 
+    public static synchronized boolean hasOverride(Context context, String entryName) {
+        if (entryName == null || entryName.isEmpty()) return false;
+        refreshOverrides(context);
+        return overrideEntryNames.contains(entryName);
+    }
+
+    /**
+     * Reads the active bytes for the given layout slot: returns the imported override
+     * if present, otherwise reads the built-in raw resource from the APK.
+     */
+    public static byte[] readLayoutBytes(Context context, String entryName) {
+        if (entryName == null || entryName.isEmpty()) return null;
+        Context ctx = context != null ? context : getCurrentApplication();
+        if (ctx == null) return null;
+        File dir = getOverridesDir(ctx);
+        if (dir != null) {
+            File override = new File(dir, entryName + ".json");
+            if (override.isFile() && override.length() > 0 && override.length() <= MAX_LAYOUT_BYTES) {
+                try (FileInputStream in = new FileInputStream(override)) {
+                    return readAllBytes(in, MAX_LAYOUT_BYTES);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Failed to read layout override " + entryName + ", falling back to raw", t);
+                }
+            }
+        }
+        try {
+            Resources res = ctx.getResources();
+            int resId = res.getIdentifier(entryName, "raw", ctx.getPackageName());
+            if (resId == 0) {
+                Log.w(TAG, "Raw resource not found for export: " + entryName);
+                return null;
+            }
+            try (InputStream in = res.openRawResource(resId)) {
+                return readAllBytes(in, MAX_LAYOUT_BYTES);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to read raw layout resource " + entryName, t);
+            return null;
+        }
+    }
+
+    private static byte[] readAllBytes(InputStream in, int maxBytes) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > maxBytes) return null;
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
     private static Object getUnsafe() throws Exception {
         Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
         Field f = unsafeClass.getDeclaredField("theUnsafe");
