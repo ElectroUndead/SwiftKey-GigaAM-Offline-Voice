@@ -1,0 +1,411 @@
+package app.morphe.extension.swiftkey.mods.editor;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.inputmethodservice.InputMethodService;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
+import android.view.inputmethod.InputConnection;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
+
+/**
+ * Native full-keyboard text editing overlay (cursor navigation, selection mode,
+ * word deletion, Home/End, Undo/Redo, Cut/Copy/Paste/Select All).
+ * Triggered by a downward swipe on the spacebar zone.
+ */
+public final class TextEditOverlay {
+    private static final String TAG = "SwiftKeyTextEdit";
+    private static final String OVERLAY_TAG = "swiftkey_studio_text_edit_overlay";
+
+    private static volatile boolean visible = false;
+    private static volatile boolean selectMode = false;
+    private static WeakReference<View> overlayRef = new WeakReference<>(null);
+    private static WeakReference<TextView> selectBtnRef = new WeakReference<>(null);
+
+    // Spacebar swipe-down gesture tracking
+    private static boolean trackingSwipe = false;
+    private static float downX = 0f;
+    private static float downY = 0f;
+    private static long downTime = 0L;
+
+    private static final Handler HANDLER = new Handler(Looper.getMainLooper());
+
+    private TextEditOverlay() {}
+
+    public static boolean isVisible() {
+        View v = overlayRef.get();
+        return visible && v != null && v.getParent() != null && v.getVisibility() == View.VISIBLE;
+    }
+
+    /**
+     * Intercepts downward swipe in the spacebar area (bottom 24% of inputArea, middle 52% width).
+     * Returns true if the gesture triggered the overlay and consumed the event.
+     */
+    public static boolean handleWindowTouch(InputMethodService ims, Window win, MotionEvent ev) {
+        if (ims == null || win == null || ev == null) return false;
+        if (isVisible()) {
+            trackingSwipe = false;
+            return false;
+        }
+        int action = ev.getActionMasked();
+        float density = ims.getResources().getDisplayMetrics().density;
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            View inputArea = win.getDecorView().findViewById(android.R.id.inputArea);
+            if (inputArea == null || inputArea.getWidth() <= 0 || inputArea.getHeight() <= 0) {
+                trackingSwipe = false;
+                return false;
+            }
+            int[] loc = new int[2];
+            inputArea.getLocationOnScreen(loc);
+            float rx = ev.getRawX() - loc[0];
+            float ry = ev.getRawY() - loc[1];
+            int w = inputArea.getWidth();
+            int h = inputArea.getHeight();
+            boolean inSpaceX = rx >= w * 0.24f && rx <= w * 0.76f;
+            boolean inSpaceY = ry >= h * 0.76f && ry <= h;
+            if (inSpaceX && inSpaceY) {
+                trackingSwipe = true;
+                downX = ev.getRawX();
+                downY = ev.getRawY();
+                downTime = SystemClock.uptimeMillis();
+            } else {
+                trackingSwipe = false;
+            }
+            return false;
+        }
+
+        if (trackingSwipe && action == MotionEvent.ACTION_MOVE) {
+            float dx = ev.getRawX() - downX;
+            float dy = ev.getRawY() - downY;
+            float minDy = 36f * density;
+            if (dy >= minDy && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+                trackingSwipe = false;
+                // Cancel the ongoing touch in SwiftKey so spacebar does not fire
+                MotionEvent cancel = MotionEvent.obtain(ev);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                try {
+                    win.superDispatchTouchEvent(cancel);
+                } catch (Throwable ignored) {
+                } finally {
+                    cancel.recycle();
+                }
+                show(ims);
+                return true;
+            }
+            if (Math.abs(dx) > 40f * density && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                // Horizontal swipe (language switch / cursor slide) -> stop tracking
+                trackingSwipe = false;
+            }
+            return false;
+        }
+
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            trackingSwipe = false;
+        }
+        return false;
+    }
+
+    public static void show(InputMethodService ims) {
+        if (ims == null) return;
+        HANDLER.post(() -> {
+            try {
+                Dialog dlg = ims.getWindow();
+                if (dlg == null || dlg.getWindow() == null) return;
+                ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+                if (inputArea == null) return;
+
+                View existing = inputArea.findViewWithTag(OVERLAY_TAG);
+                if (existing != null) {
+                    inputArea.removeView(existing);
+                }
+
+                selectMode = false;
+                View panel = buildPanel(ims);
+                panel.setTag(OVERLAY_TAG);
+
+                int kbH = 0;
+                if (inputArea.getChildCount() > 0) {
+                    View first = inputArea.getChildAt(0);
+                    if (first != null) kbH = first.getHeight();
+                }
+                int minH = dp(ims, 220);
+                int maxH = dp(ims, 380);
+                int panelH = (kbH >= minH && kbH <= maxH) ? kbH : dp(ims, 276);
+
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, panelH);
+                lp.gravity = Gravity.BOTTOM;
+                inputArea.addView(panel, lp);
+                overlayRef = new WeakReference<>(panel);
+                visible = true;
+                Log.i(TAG, "TextEditOverlay shown");
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed to show TextEditOverlay", t);
+            }
+        });
+    }
+
+    public static void hide(InputMethodService ims) {
+        HANDLER.post(() -> {
+            visible = false;
+            selectMode = false;
+            View v = overlayRef.get();
+            if (v != null && v.getParent() instanceof ViewGroup) {
+                ((ViewGroup) v.getParent()).removeView(v);
+            }
+            overlayRef = new WeakReference<>(null);
+            selectBtnRef = new WeakReference<>(null);
+            if (ims != null) {
+                try {
+                    Dialog dlg = ims.getWindow();
+                    if (dlg != null && dlg.getWindow() != null) {
+                        ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+                        if (inputArea != null) {
+                            View existing = inputArea.findViewWithTag(OVERLAY_TAG);
+                            if (existing != null) inputArea.removeView(existing);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static View buildPanel(InputMethodService ims) {
+        Context ctx = ims;
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.parseColor("#16181D"));
+        int pad = dp(ctx, 6);
+        root.setPadding(pad, pad, pad, dp(ctx, 46));
+        root.setClickable(true);
+        root.setFocusable(true);
+
+        // Row 1: Undo, Redo, Doc Start, Doc End, Paste, Select All
+        LinearLayout row1 = makeRow(ctx);
+        row1.addView(makeKey(ctx, "↶", false, false, () -> performUndo(ims)));
+        row1.addView(makeKey(ctx, "↷", false, false, () -> performRedo(ims)));
+        row1.addView(makeKey(ctx, "⤒", false, false, () -> moveToDocStart(ims)));
+        row1.addView(makeKey(ctx, "⤓", false, false, () -> moveToDocEnd(ims)));
+        row1.addView(makeKey(ctx, "Встав", false, false, () -> performContextMenu(ims, android.R.id.paste)));
+        row1.addView(makeKey(ctx, "Всё", false, false, () -> performContextMenu(ims, android.R.id.selectAll)));
+        root.addView(row1, rowLp(ctx));
+
+        // Row 2: Cut, Copy, Backspace, Del word left, Del word right, Home, End
+        LinearLayout row2 = makeRow(ctx);
+        row2.addView(makeKey(ctx, "Вырез", false, false, () -> performContextMenu(ims, android.R.id.cut)));
+        row2.addView(makeKey(ctx, "Копир", false, false, () -> performContextMenu(ims, android.R.id.copy)));
+        row2.addView(makeKey(ctx, "⌫", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, false)));
+        row2.addView(makeKey(ctx, "a←", true, false, () -> deleteWordLeft(ims)));
+        row2.addView(makeKey(ctx, "→b", true, false, () -> deleteWordRight(ims)));
+        row2.addView(makeKey(ctx, "|←", false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, selectMode)));
+        row2.addView(makeKey(ctx, "→|", false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_END, selectMode)));
+        root.addView(row2, rowLp(ctx));
+
+        // Row 3: ABC (close), Left, Up, Down, Right, Select toggle
+        LinearLayout row3 = makeRow(ctx);
+        row3.addView(makeKey(ctx, "АБВ", false, true, () -> hide(ims)));
+        row3.addView(makeKey(ctx, "←", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, selectMode)));
+        row3.addView(makeKey(ctx, "↑", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode)));
+        row3.addView(makeKey(ctx, "↓", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode)));
+        row3.addView(makeKey(ctx, "→", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_RIGHT, selectMode)));
+        TextView selBtn = makeKey(ctx, "<···>", false, false, () -> {
+            selectMode = !selectMode;
+            updateSelectButtonStyle();
+        });
+        selectBtnRef = new WeakReference<>(selBtn);
+        row3.addView(selBtn);
+        root.addView(row3, rowLp(ctx));
+
+        return root;
+    }
+
+    private static void updateSelectButtonStyle() {
+        TextView btn = selectBtnRef.get();
+        if (btn == null) return;
+        Context ctx = btn.getContext();
+        btn.setBackground(makeKeyBg(ctx, selectMode ? "#3B82F6" : "#262A34", selectMode ? "#93C5FD" : "#3A4050"));
+        btn.setTextColor(selectMode ? Color.WHITE : Color.parseColor("#E5E7EB"));
+    }
+
+    private static LinearLayout makeRow(Context ctx) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        return row;
+    }
+
+    private static LinearLayout.LayoutParams rowLp(Context ctx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        lp.topMargin = dp(ctx, 4);
+        return lp;
+    }
+
+    private static TextView makeKey(Context ctx, String label, boolean repeatable, boolean accent, Runnable action) {
+        TextView tv = new TextView(ctx);
+        tv.setText(label);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextColor(accent ? Color.WHITE : Color.parseColor("#E5E7EB"));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, label.length() > 3 ? 13f : 17f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setBackground(makeKeyBg(ctx, accent ? "#334155" : "#262A34", "#3A4050"));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        int m = dp(ctx, 3);
+        lp.setMargins(m, 0, m, 0);
+        tv.setLayoutParams(lp);
+
+        if (repeatable) {
+            final Runnable[] repeatTask = new Runnable[1];
+            repeatTask[0] = () -> {
+                action.run();
+                HANDLER.postDelayed(repeatTask[0], 75L);
+            };
+            tv.setOnTouchListener((v, ev) -> {
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    v.setAlpha(0.65f);
+                    action.run();
+                    HANDLER.postDelayed(repeatTask[0], 350L);
+                    return true;
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    v.setAlpha(1f);
+                    HANDLER.removeCallbacks(repeatTask[0]);
+                    return true;
+                }
+                return false;
+            });
+        } else {
+            tv.setOnClickListener(v -> action.run());
+        }
+        return tv;
+    }
+
+    private static GradientDrawable makeKeyBg(Context ctx, String fillHex, String strokeHex) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(Color.parseColor(fillHex));
+        d.setCornerRadius(dp(ctx, 8));
+        d.setStroke(dp(ctx, 1), Color.parseColor(strokeHex));
+        return d;
+    }
+
+    private static InputConnection ic(InputMethodService ims) {
+        return ims == null ? null : ims.getCurrentInputConnection();
+    }
+
+    private static void sendKey(InputMethodService ims, int keyCode, boolean shift) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        long now = SystemClock.uptimeMillis();
+        int meta = shift ? KeyEvent.META_SHIFT_ON : 0;
+        c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta));
+        c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta));
+    }
+
+    private static void performContextMenu(InputMethodService ims, int id) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        c.performContextMenuAction(id);
+    }
+
+    private static void performUndo(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (!c.performContextMenuAction(android.R.id.undo)) {
+            long now = SystemClock.uptimeMillis();
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, KeyEvent.META_CTRL_ON));
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, KeyEvent.META_CTRL_ON));
+        }
+    }
+
+    private static void performRedo(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (!c.performContextMenuAction(android.R.id.redo)) {
+            long now = SystemClock.uptimeMillis();
+            int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, meta));
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta));
+        }
+    }
+
+    private static void moveToDocStart(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (selectMode) {
+            long now = SystemClock.uptimeMillis();
+            int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_HOME, 0, meta));
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_HOME, 0, meta));
+        } else {
+            c.setSelection(0, 0);
+        }
+    }
+
+    private static void moveToDocEnd(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (selectMode) {
+            long now = SystemClock.uptimeMillis();
+            int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END, 0, meta));
+            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END, 0, meta));
+        } else {
+            ExtractedText et = c.getExtractedText(new ExtractedTextRequest(), 0);
+            if (et != null && et.text != null) {
+                int len = et.text.length();
+                c.setSelection(len, len);
+            } else {
+                long now = SystemClock.uptimeMillis();
+                c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END, 0, KeyEvent.META_CTRL_ON));
+                c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END, 0, KeyEvent.META_CTRL_ON));
+            }
+        }
+    }
+
+    private static void deleteWordLeft(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        CharSequence before = c.getTextBeforeCursor(64, 0);
+        if (before == null || before.length() == 0) return;
+        int i = before.length();
+        while (i > 0 && Character.isWhitespace(before.charAt(i - 1))) i--;
+        while (i > 0 && !Character.isWhitespace(before.charAt(i - 1))) i--;
+        int count = before.length() - i;
+        if (count > 0) c.deleteSurroundingText(count, 0);
+    }
+
+    private static void deleteWordRight(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        CharSequence after = c.getTextAfterCursor(64, 0);
+        if (after == null || after.length() == 0) return;
+        int i = 0;
+        while (i < after.length() && Character.isWhitespace(after.charAt(i))) i++;
+        while (i < after.length() && !Character.isWhitespace(after.charAt(i))) i++;
+        if (i > 0) c.deleteSurroundingText(0, i);
+    }
+
+    private static int dp(Context ctx, int value) {
+        return Math.round(value * ctx.getResources().getDisplayMetrics().density);
+    }
+}
