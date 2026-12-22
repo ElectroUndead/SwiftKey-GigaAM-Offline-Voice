@@ -77,8 +77,8 @@ public final class TextEditOverlay {
             float ry = ev.getRawY() - loc[1];
             int w = inputArea.getWidth();
             int h = inputArea.getHeight();
-            boolean inSpaceX = rx >= w * 0.24f && rx <= w * 0.76f;
-            boolean inSpaceY = ry >= h * 0.76f && ry <= h;
+            boolean inSpaceX = rx >= w * 0.22f && rx <= w * 0.78f;
+            boolean inSpaceY = ry >= h * 0.72f && ry <= h;
             if (inSpaceX && inSpaceY) {
                 trackingSwipe = true;
                 downX = ev.getRawX();
@@ -205,12 +205,15 @@ public final class TextEditOverlay {
 
         // Row 2: Tab, Backspace, Cut, Paste, Select All, Copy
         LinearLayout r2 = makeRow(ctx);
-        r2.addView(makeKey(ctx, "»", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_TAB, 0)));
+        r2.addView(makeKey(ctx, "»", 1f, false, false, () -> {
+            InputConnection c = ic(ims);
+            if (c != null) c.commitText("\t", 1);
+        }));
         r2.addView(makeKey(ctx, "⌫", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
-        r2.addView(makeKey(ctx, "✂", 1f, false, false, () -> performContextMenu(ims, android.R.id.cut)));
-        r2.addView(makeKey(ctx, "⎘", 1f, false, false, () -> performContextMenu(ims, android.R.id.paste)));
-        r2.addView(makeKey(ctx, "⛶", 1f, false, false, () -> performContextMenu(ims, android.R.id.selectAll)));
-        r2.addView(makeKey(ctx, "❐", 1f, false, false, () -> performContextMenu(ims, android.R.id.copy)));
+        r2.addView(makeKey(ctx, "✂", 1f, false, false, () -> performCut(ims)));
+        r2.addView(makeKey(ctx, "⎘", 1f, false, false, () -> performPaste(ims)));
+        r2.addView(makeKey(ctx, "⛶", 1f, false, false, () -> performSelectAll(ims)));
+        r2.addView(makeKey(ctx, "❐", 1f, false, false, () -> performCopy(ims)));
         root.addView(r2, rowLp(ctx));
 
         // Row 3: Enter, Del Word Left, Del Word Right | Home, Up, End
@@ -355,6 +358,57 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         c.performContextMenuAction(id);
+    }
+
+    private static void performSelectAll(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (!c.performContextMenuAction(android.R.id.selectAll)) {
+            sendKey(ims, KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON);
+        }
+    }
+
+    private static void performCopy(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (!c.performContextMenuAction(android.R.id.copy)) {
+            CharSequence sel = c.getSelectedText(0);
+            if (sel != null && sel.length() > 0) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("text", sel));
+            } else {
+                sendKey(ims, KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON);
+            }
+        }
+    }
+
+    private static void performCut(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (!c.performContextMenuAction(android.R.id.cut)) {
+            CharSequence sel = c.getSelectedText(0);
+            if (sel != null && sel.length() > 0) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("text", sel));
+                c.commitText("", 1);
+            } else {
+                sendKey(ims, KeyEvent.KEYCODE_X, KeyEvent.META_CTRL_ON);
+            }
+        }
+    }
+
+    private static void performPaste(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        if (!c.performContextMenuAction(android.R.id.paste)) {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence txt = cm.getPrimaryClip().getItemAt(0).coerceToText(ims);
+                if (txt != null) c.commitText(txt, 1);
+            } else {
+                sendKey(ims, KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON);
+            }
+        }
     }
 
     private static void performUndo(InputMethodService ims) {
