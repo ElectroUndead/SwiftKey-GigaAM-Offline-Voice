@@ -179,6 +179,13 @@
 
 # Changelog
 
+## 0.7.23 / 0.7.23-beta.1 (2026-12-22)
+
+- **Text editing panel polish:**
+  - Replaced mixed-size Unicode symbols on all 24 graphic buttons with a uniform `24×24` vector `KeyIconDrawable` (`25dp`, `1.8dp` stroke) so every arrow, D-pad chevron, selection, cut, backspace, clipboard, pencil and space icon matches visually.
+  - Aligned the overlay top edge to `282dp` so the top keyboard row never peeks out while SwiftKey's prediction/candidate strip stays fully visible above the panel.
+- Verified `--validate --bytecode-mode FULL` against stock SwiftKey 9.13.21.4 (`18/18` standalone, `19/19` clone) and Beta 9.13.22.5 (`18/18`).
+
 ## 0.7.22 / 0.7.22-beta.1 (2026-12-22)
 
 - **Streamlined Morphe Manager patch list (19 public patches):**

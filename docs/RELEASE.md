@@ -1,6 +1,6 @@
-# v0.7.22-gigaam-mods
+# v0.7.23-gigaam-mods
 
-A patch for **Microsoft SwiftKey 9.13.21.4** (and **v0.7.22-beta.1** for SwiftKey Beta 9.13.22.5). The bundle has **19 public patches** (5 enabled by default). Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
+A patch for **Microsoft SwiftKey 9.13.21.4** (and **v0.7.23-beta.1** for SwiftKey Beta 9.13.22.5). The bundle has **19 public patches** (5 enabled by default). Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
 
 ## Highlights
 
@@ -29,7 +29,7 @@ Connect the remote source in Morphe Manager by the direct URL:
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.22-gigaam-mods/swiftkey-clipboard-patches-0.7.22.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
+Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.23-gigaam-mods/swiftkey-clipboard-patches-0.7.23.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
 
 Ready APKs (regular and clone, ~171 MB) and `.mpp` are also on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ
 
@@ -74,7 +74,7 @@ Connect the remote source in Morphe Manager by the direct URL:
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.22-gigaam-mods/swiftkey-clipboard-patches-0.7.22.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
+Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.23-gigaam-mods/swiftkey-clipboard-patches-0.7.23.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
 
 Ready APKs (regular and clone) and `.mpp` are also on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ
 
