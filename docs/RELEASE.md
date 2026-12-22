@@ -1,77 +1,123 @@
-# v0.7.11-gigaam-mods
+# v0.7.17-gigaam-mods
 
-Патч для **Microsoft SwiftKey 9.13.21.4**. В бандле **25 публичных патчей** (9 включены по умолчанию). Бандл 0.6.0 под 9.13.19.3 сохранён в ветке `legacy/swiftkey-9.13.19.3`.
+A patch for **Microsoft SwiftKey 9.13.21.4**. The bundle has **25 public patches** (10 enabled by default). Local build pending owner review — publishing only after approval. Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
 
-## Главное
+## Highlights
 
-- офлайн-диктовка GigaAM v4 ONNX (около 247 МБ), GigaAM-Dev GGUF (около 255 МБ) и GigaAM Ukrainian ONNX CTC int8 (около 225 МБ) с автопереключением RU/EN ↔ UK по раскладке клавиатуры;
-- автоматическое вырезание стоковой 153 МБ модели Whisper Microsoft (`assets/ggml-small-q4_1.bin`) — готовый APK весит ~100 МБ;
-- стриминг и режим «После остановки»; длинная диктовка до повторного нажатия и диктовка по зажатию;
-- настройки внутри Параметров SwiftKey: **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)**; микрофон справа на панели по умолчанию;
-- **67 дополнительных тем клавиатуры** (включая плотную чёрно-глянцевую `Black Glossy Tight` и пак `Tanh`, патч по умолчанию включён);
-- **29 кастомных раскладок** отдельными пунктами (`Kirhe`, `Jazzuri`, `Kureichyk`, `Llerik`, `4-рядная` и 15 вариантов со стрелками `<` `>` у пробела);
-- **цифровая панель `123`** (типографика, ударение, неразрывный пробел, BB-коды) с живым тумблером в «Настройки мода» и **звук клавиш iOS**;
-- буфер обмена: история хранится всегда (по умолчанию включён), закреплённые записи сверху, опциональная синхронизация с Mac;
-- редактор панели инструментов, отключение телеметрии и приглашения войти в облако (по умолчанию включены), вход в Microsoft без проверки браузера (по умолчанию включён);
-- дополнительные символы по долгому нажатию на русской и английской раскладках;
-- экран настроек мода с переключателями визуала и ввода и экспортом логов;
-- исправлен патч **«English (US) по умолчанию»**: убрана принудительная вставка штатной `RUSSIAN_WIN`, чтобы при выборе кастомной русской раскладки (`Kirhe`, `Jazzuri` и др.) не появлялась лишняя третья раскладка в свайпе по пробелу;
-- обновлённые метаданные бандла (`SwiftKey GigaAM Offline Voice & Mods`, автор `ElectroUndead`) и полностью русский интерфейс.
+- **"Not enough space" install fixed:** the patch no longer sets `extractNativeLibs="true"`; the stock `false` is kept and the ready APK stores all `.so` uncompressed (16 KB aligned). The system no longer unpacks ~110 MB into internal storage, so the APK needs roughly its own size in free space instead of ~220–300 MB. The trade-off: the APK file itself is ~171 MB.
+- **Fully translated to English:** README, docs, changelog, patch names and descriptions, extension UI strings and tests. The `Author: ElectroUndead · source: …` credit is in the bundle description and in the key patch descriptions.
+- **Single-language `Kirhe` layouts returned:** `Kirhe (RU)`, `Kirhe RU (arrows)`, `Kirhe (EN)` and `Kirhe EN (arrows)` are back in the list at users' request (they need a fixed language without the `En`/`Ru` pair). Total custom layouts: **29** (17 Russian + 12 English), including `Kirhe` in five forms: single `RU` and `EN`, paired `RU+EN`/`EN+RU`, and all four with `<` `>` arrows by the space bar.
+- fixed `En`/`Ru` button in `Kirhe` layouts, scaled-down digits `0–9` (the `-` key keeps its size), spacing patch for em dash `—`/en dash `–` and hyphen `-` (`PunctuationSpacingPatch`, enabled by default);
+- offline dictation GigaAM v4 ONNX (about 247 MB), GigaAM-Dev GGUF (about 255 MB) and GigaAM Ukrainian ONNX CTC int8 (about 225 MB) with RU/EN ↔ UK auto-switching by keyboard layout;
+- automatic stripping of the stock 153 MB Microsoft Whisper model (`assets/ggml-small-q4_1.bin`);
+- streaming and "On stop" modes; long dictation until retap and hold-to-talk;
+- settings inside SwiftKey Settings: **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)**; mic on the right of the default toolbar;
+- **67 extra keyboard themes** (including `Black Glossy Tight` and `Tanh`'s pack, enabled by default);
+- **iOS key sounds**, clipboard history kept forever, pinned clips on top, optional Mac sync;
+- toolbar editor, telemetry and cloud sign-in prompt disabled (both by default), Microsoft sign-in without browser check (by default);
+- extra long-press symbols on Russian and English layouts;
+- Mods settings screen with visual/input toggles and log export;
+- fixed **"English (US) by default"** patch: no forced stock `RUSSIAN_WIN`, so choosing a custom Russian layout (`Kirhe`, `Jazzuri`, etc.) does not add a third layout to the space-bar swipe.
 
-## Установка
+## Installation
 
-Подключи удалённый источник в Morphe Manager по прямой ссылке:
+Connect the remote source in Morphe Manager by the direct URL:
 
 ```text
 https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
 ```
 
-Либо скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.11-gigaam-mods/swiftkey-clipboard-patches-0.7.11.mpp) и импортируй его локально. Примени к оригинальному SwiftKey 9.13.21.4, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (ONNX / GGUF)** и скачай модель.
+Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.16-gigaam-mods/swiftkey-clipboard-patches-0.7.16.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
 
-Готовые APK (обычный и клон, ~100 МБ) и `.mpp` также лежат на Яндекс Диске: https://yadi.sk/d/EvZUXcecwV5GTQ
+Ready APKs (regular and clone, ~171 MB) and `.mpp` are also on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ
 
-Полная инструкция: [docs/INSTALL.md](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/blob/HEAD/docs/INSTALL.md).
+Full guide: [docs/INSTALL.md](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/blob/HEAD/docs/INSTALL.md).
 
-Веса моделей не входят в MPP: они загружаются на телефон из Hugging Face.
+Model weights are not in the MPP: they are downloaded to the phone from Hugging Face.
 
-## Ограничения
+## Limitations
 
-- Бандл рассчитан только на SwiftKey 9.13.21.4. Для 9.13.19.3 используй бандл 0.6.0 с ветки `legacy/swiftkey-9.13.19.3`.
-- Клон (патч «Установка рядом с оригиналом»): вход в аккаунт Microsoft не работает принципиально — сервер Microsoft отклоняет запрос до ввода пароля, потому что redirect_uri не зарегистрирован для пакета клона. На обычном пакете вход с патчем обхода проверки браузера работает.
-- Сборки x86/x86_64 для эмуляторов: библиотек GigaAM нет (только arm64), офлайн-диктовка в них не работает.
-- Дополнительные символы на английской раскладке уже в бандле, но живо проверялась только русская.
+- The bundle targets SwiftKey 9.13.21.4 only. For 9.13.19.3 use bundle 0.6.0 from branch `legacy/swiftkey-9.13.19.3`.
+- Clone ("Install alongside the original" patch): Microsoft account sign-in does not work by design — Microsoft's server rejects the request before the password because the clone package's `redirect_uri` is not registered. On the regular package sign-in works with the browser check bypass patch.
+- x86/x86_64 emulator builds: no GigaAM libraries (arm64 only), offline dictation does not work in them.
+- Extra symbols on the English layout are in the bundle, but only the Russian one has been verified live.
+
+---
+
+# v0.7.16-gigaam-mods
+
+A patch for **Microsoft SwiftKey 9.13.21.4**. The bundle has **25 public patches** (10 enabled by default). Bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
+
+## Highlights
+
+- fixed `En` / `Ru` button in `Kirhe` layouts, scaled-down digits `0–9` (the `-` key keeps its size), spacing patch for em dash `—`/en dash `–` and hyphen `-` (`PunctuationSpacingPatch`, enabled by default);
+- offline dictation GigaAM v4 ONNX (about 247 MB), GigaAM-Dev GGUF (about 255 MB) and GigaAM Ukrainian ONNX CTC int8 (about 225 MB) with RU/EN ↔ UK auto-switching by keyboard layout;
+- automatic stripping of the stock 153 MB Microsoft Whisper model (`assets/ggml-small-q4_1.bin`);
+- streaming and "On stop" modes; long dictation until retap and hold-to-talk;
+- settings inside SwiftKey Settings: **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)**; mic on the right of the default toolbar;
+- **67 extra keyboard themes** (including `Black Glossy Tight` and `Tanh`'s pack, enabled by default);
+- **25 custom layouts** as separate entries (`Kirhe` as pairs only: `RU+EN`/`EN+RU` and the arrows pair, `Jazzuri`, `Kureichyk`, `Llerik`, `4-row` and the rest of the variants with arrows);
+- clipboard: history kept forever (by default), pinned clips on top, optional Mac sync;
+- toolbar editor, telemetry and cloud sign-in prompt disabled (both by default), Microsoft sign-in without browser check (by default);
+- extra long-press symbols on Russian and English layouts;
+- Mods settings screen with visual/input toggles and log export;
+- fixed **"English (US) by default"** patch: no forced stock `RUSSIAN_WIN`;
+- updated bundle metadata (`SwiftKey GigaAM Offline Voice & Mods`, author `ElectroUndead`).
+
+## Installation
+
+Connect the remote source in Morphe Manager by the direct URL:
+
+```text
+https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
+```
+
+Or download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.16-gigaam-mods/swiftkey-clipboard-patches-0.7.16.mpp) and import it locally. Apply it to the original SwiftKey 9.13.21.4, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (ONNX / GGUF)** and download a model.
+
+Ready APKs (regular and clone) and `.mpp` are also on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ
+
+Full guide: [docs/INSTALL.md](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/blob/HEAD/docs/INSTALL.md).
+
+Model weights are not in the MPP: they are downloaded to the phone from Hugging Face.
+
+## Limitations
+
+- The bundle targets SwiftKey 9.13.21.4 only. For 9.13.19.3 use bundle 0.6.0 from branch `legacy/swiftkey-9.13.19.3`.
+- Clone ("Install alongside the original" patch): Microsoft account sign-in does not work by design — Microsoft's server rejects the request before the password because the clone package's `redirect_uri` is not registered. On the regular package sign-in works with the browser check bypass patch.
+- x86/x86_64 emulator builds: no GigaAM libraries (arm64 only), offline dictation does not work in them.
+- Extra symbols on the English layout are in the bundle, but only the Russian one has been verified live.
 
 ---
 
 # v0.6.0-gigaam-mods
 
-Патч для **Microsoft SwiftKey 9.13.19.3**. В бандле 21 публичный патч, 8 из них включены по умолчанию. Перенос на SwiftKey 9.13.21.4 сделан позже в бандле 0.7.1.
+A patch for **Microsoft SwiftKey 9.13.19.3**. The bundle has 21 public patches, 8 of them enabled by default. The port to SwiftKey 9.13.21.4 was done later in bundle 0.7.1.
 
-## Главное
+## Highlights
 
-- офлайн-диктовка GigaAM v4 ONNX (около 247 МБ) и GigaAM-Dev GGUF (около 255 МБ) для технической лексики;
-- русский и английский язык; стриминг и режим «После остановки»; длинная диктовка до повторного нажатия и диктовка по зажатию;
-- настройки внутри Параметров SwiftKey: **Параметры SwiftKey → Голосовой ввод GigaAM (SwiftKey)**; микрофон справа на панели по умолчанию;
-- 66 дополнительных тем клавиатуры (патч по умолчанию включён);
-- буфер обмена: история хранится всегда (по умолчанию включён), закреплённые записи сверху, опциональная синхронизация с Mac;
-- редактор панели инструментов, отключение телеметрии и приглашения войти в облако (по умолчанию включены), вход в Microsoft без проверки браузера (по умолчанию включён);
-- дополнительные символы по долгому нажатию на русской и английской раскладках (патч по умолчанию выключен);
-- экран настроек мода Mods с переключателями визуала и ввода и экспортом логов (раздел «Отладка»);
-- полностью русский интерфейс.
+- fixed `En` / `Ru` button in `Kirhe` layouts, scaled-down digits `0–9` (the `-` key keeps its size), spacing patch for em dash `—`/en dash `–` and hyphen `-` (`PunctuationSpacingPatch`, enabled by default);
+- offline dictation GigaAM v4 ONNX (about 247 MB) and GigaAM-Dev GGUF (about 255 MB) for technical vocabulary;
+- Russian and English; streaming and "On stop" modes; long dictation until retap and hold-to-talk;
+- settings inside SwiftKey Settings: **SwiftKey Settings → GigaAM Voice Input (SwiftKey)**; mic on the right of the default toolbar;
+- 66 extra keyboard themes (enabled by default);
+- clipboard: history kept forever (by default), pinned clips on top, optional Mac sync;
+- toolbar editor, telemetry and cloud sign-in prompt disabled (both by default), Microsoft sign-in without browser check (by default);
+- extra long-press symbols on Russian and English layouts (disabled by default);
+- Mods settings screen with visual/input toggles and log export ("Debug" section).
 
-## Установка
+## Installation
 
-Скачай [готовый MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.6.0-gigaam-mods/swiftkey-clipboard-patches-0.6.0.mpp) и импортируй его в Morphe Manager. Примени к оригинальному SwiftKey 9.13.19.3, установи получившийся APK, затем открой **Параметры SwiftKey → Голосовой ввод GigaAM (SwiftKey)** и скачай модель.
+Download the [ready MPP](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.6.0-gigaam-mods/swiftkey-clipboard-patches-0.6.0.mpp) and import it in Morphe Manager. Apply it to the original SwiftKey 9.13.19.3, install the resulting APK, then open **SwiftKey Settings → GigaAM Voice Input (SwiftKey)** and download a model.
 
-Готовые APK (обычный пакет, не клон; lite без встроенного Whisper) лежат на Яндекс Диске: https://yadi.sk/d/i6POWhwpF8TEBw . Папка с MPP на Диске: https://yadi.sk/d/IQTELWVcxXFwfQ .
+Ready APKs (regular package, not clone; lite without built-in Whisper) are on Yandex Disk: https://yadi.sk/d/i6POWhwpF8TEBw . MPP folder on Disk: https://yadi.sk/d/IQTELWVcxXFwfQ .
 
-Полная инструкция: [docs/INSTALL.md](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/blob/HEAD/docs/INSTALL.md).
+Full guide: [docs/INSTALL.md](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/blob/HEAD/docs/INSTALL.md).
 
-Веса моделей не входят в MPP: они загружаются на телефон из Hugging Face.
+Model weights are not in the MPP: they are downloaded to the phone from Hugging Face.
 
-## Ограничения
+## Limitations
 
-- Бандл рассчитан на SwiftKey 9.13.19.3; для 9.13.21.4 используй бандл 0.7.1 (см. верхний раздел).
-- Клон (патч «Установка рядом с оригиналом»): вход в аккаунт Microsoft не работает принципиально — сервер Microsoft отклоняет запрос до ввода пароля, потому что redirect_uri не зарегистрирован для пакета клона. На обычном пакете вход с патчем обхода проверки браузера работает.
-- Сборки x86/x86_64 для эмуляторов: библиотек GigaAM нет (только arm64), офлайн-диктовка в них не работает.
-- Дополнительные символы на английской раскладке уже в бандле, но живо проверялась только русская.
+- The bundle targets SwiftKey 9.13.19.3; for 9.13.21.4 use bundle 0.7.1 (see the top section).
+- Clone ("Install alongside the original" patch): Microsoft account sign-in does not work by design — Microsoft's server rejects the request before the password because the clone package's `redirect_uri` is not registered. On the regular package sign-in works with the browser check bypass patch.
+- x86/x86_64 emulator builds: no GigaAM libraries (arm64 only), offline dictation does not work in them.
+- Extra symbols on the English layout are in the bundle, but only the Russian one has been verified live.
