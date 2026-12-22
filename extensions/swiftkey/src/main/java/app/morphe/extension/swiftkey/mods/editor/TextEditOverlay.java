@@ -161,14 +161,7 @@ public final class TextEditOverlay {
                 View panel = buildPanel(ims);
                 panel.setTag(OVERLAY_TAG);
 
-                int kbH = 0;
-                if (inputArea.getChildCount() > 0) {
-                    View first = inputArea.getChildAt(0);
-                    if (first != null) kbH = first.getHeight();
-                }
-                int minH = dp(ims, 250);
-                int maxH = dp(ims, 390);
-                int panelH = (kbH >= minH && kbH <= maxH) ? kbH : dp(ims, 300);
+                int panelH = computeKeyboardBodyHeight(ims, inputArea);
 
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, panelH);
@@ -176,7 +169,7 @@ public final class TextEditOverlay {
                 inputArea.addView(panel, lp);
                 overlayRef = new WeakReference<>(panel);
                 visible = true;
-                Log.i(TAG, "TextEditOverlay shown (5x6)");
+                Log.i(TAG, "TextEditOverlay shown (5x6, panelH=" + panelH + ", inputH=" + inputArea.getHeight() + ")");
             } catch (Throwable t) {
                 Log.e(TAG, "Failed to show TextEditOverlay", t);
             }
@@ -209,13 +202,18 @@ public final class TextEditOverlay {
         });
     }
 
+    private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea) {
+        // 272dp sits cleanly below SwiftKey's toolbar + prediction/candidate strip
+        return dp(ims, 272);
+    }
+
     private static View buildPanel(InputMethodService ims) {
         Context ctx = ims;
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#0B0C0F"));
         int pad = dp(ctx, 6);
-        root.setPadding(pad, dp(ctx, 4), pad, dp(ctx, 46));
+        root.setPadding(pad, dp(ctx, 4), pad, dp(ctx, 36));
         root.setClickable(true);
         root.setFocusable(true);
 
