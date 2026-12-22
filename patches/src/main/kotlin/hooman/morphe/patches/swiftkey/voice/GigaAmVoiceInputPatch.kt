@@ -93,7 +93,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 @Suppress("unused")
 val gigaAmVoiceInputPatch = bytecodePatch(
     name = "Голосовой ввод GigaAM v4 без сети",
-    description = "Добавляет офлайн-голосовой ввод GigaAM v4 (sherpa-onnx) в SwiftKey с переключателем между GigaAM и штатным системным голосовым вводом.",
+    description = "Автор: ElectroUndead · исходники: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nДобавляет офлайн-голосовой ввод GigaAM v4 (sherpa-onnx) в SwiftKey с переключателем между GigaAM и штатным системным голосовым вводом.",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)

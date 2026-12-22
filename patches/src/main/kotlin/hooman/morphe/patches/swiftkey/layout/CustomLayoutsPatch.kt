@@ -104,7 +104,7 @@ private val customLayoutsResourcesPatch = resourcePatch(
 @Suppress("unused")
 val customLayoutsPatch = bytecodePatch(
     name = "Кастомные раскладки (Tanh / Kirhe / стрелки у пробела)",
-    description = "Добавляет 25 кастомных раскладок из мода Tanh и 4PDA (15 русских + 10 английских: Kirhe только парными RU+EN/EN+RU в двух видах — обычная и со стрелками курсора < > у пробела, Jazzuri, Kureichyk 9 кл., Llerik 8 кл., 4-рядная, с рядом символов, PC, а также версии со стрелками, включая штатные Русскую и QWERTY) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
+    description = "Автор: ElectroUndead · исходники: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nДобавляет 25 кастомных раскладок из мода Tanh и 4PDA (15 русских + 10 английских: Kirhe только парными RU+EN/EN+RU в двух видах — обычная и со стрелками курсора < > у пробела, Jazzuri, Kureichyk 9 кл., Llerik 8 кл., 4-рядная, с рядом символов, PC, а также версии со стрелками, включая штатные Русскую и QWERTY) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)
