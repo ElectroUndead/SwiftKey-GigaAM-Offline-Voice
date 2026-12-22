@@ -113,7 +113,8 @@ public final class GigaAmVoiceHook {
         CharSequence desc = root.getContentDescription();
         if (desc != null) {
             String s = desc.toString().toLowerCase();
-            if (s.contains("микрофон") || s.contains("голос") || s.contains("voice") || s.contains("mic")) {
+            // Match both Russian and English labels (system/SwiftKey language may be either)
+            if (s.contains("microphone") || s.contains("voice") || s.contains("mic") || s.contains("микрофон") || s.contains("голос")) {
                 return root;
             }
         }

@@ -57,8 +57,8 @@ private val customToolbarResources = resourcePatch {
         """.trimIndent())
         document("res/values/strings.xml").use { doc ->
             val root = doc.documentElement
-            for ((name, value) in mapOf("clean_toolbar_title" to "Настройка панели инструментов",
-                "clean_toolbar_summary" to "Выбирайте элементы, количество и порядок на панели")) {
+            for ((name, value) in mapOf("clean_toolbar_title" to "Toolbar settings",
+                "clean_toolbar_summary" to "Choose the items, their number and order on the toolbar")) {
                 if ((0 until root.childNodes.length).any {
                     (root.childNodes.item(it) as? Element)?.getAttribute("name") == name
                 }) throw PatchException("Toolbar already patched: $name")
@@ -70,8 +70,8 @@ private val customToolbarResources = resourcePatch {
                 if (java.io.File(dir, "strings.xml").exists()) {
                     document("res/${dir.name}/strings.xml").use { doc ->
                         val root = doc.documentElement
-                        for ((name, value) in mapOf("clean_toolbar_title" to "Настройка панели инструментов",
-                            "clean_toolbar_summary" to "Выбирайте элементы, количество и порядок на панели")) {
+                        for ((name, value) in mapOf("clean_toolbar_title" to "Toolbar settings",
+                            "clean_toolbar_summary" to "Choose the items, their number and order on the toolbar")) {
                             val existing = (0 until root.childNodes.length).asSequence()
                                 .mapNotNull { root.childNodes.item(it) as? Element }
                                 .firstOrNull { it.getAttribute("name") == name }
@@ -118,8 +118,8 @@ private val customToolbarResources = resourcePatch {
 
 @Suppress("unused")
 val customToolbarPatch = bytecodePatch(
-    name = "Настройка панели инструментов",
-    description = "Добавляет локальный редактор панели инструментов в настройки SwiftKey. Выбирайте и меняйте порядок ярлыков; кнопка перестановки элементов открывает его. Можно выбрать меньше или больше ярлыков: штатная раскладка распределяет видимые значки, а пункт «Ещё» остаётся доступен.",
+    name = "Toolbar settings",
+    description = "Adds a local toolbar editor to SwiftKey settings. Choose and reorder shortcuts; the item reorder button opens it. You can pick fewer or more shortcuts: the stock layout distributes the visible icons, and the More item stays available.",
 ) {
     compatibleWith(swiftKeyCompatibility)
     dependsOn(customToolbarResources)

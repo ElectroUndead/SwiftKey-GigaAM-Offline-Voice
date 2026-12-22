@@ -26,22 +26,22 @@ private const val RUNTIME_CLASS = "Lapp/morphe/extension/swiftkey/CustomLayoutsR
 
 private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_ru_jazzuri" to "Jazzuri",
-    "custom_layout_ru_chyk" to "Kureichyk (9 кл.)",
-    "custom_layout_ru_llerik" to "Llerik (8 кл., 4 ряда)",
-    "custom_layout_ru_4row" to "4-рядная (RU)",
+    "custom_layout_ru_chyk" to "Kureichyk (9 keys)",
+    "custom_layout_ru_llerik" to "Llerik (8 keys, 4 rows)",
+    "custom_layout_ru_4row" to "4-row (RU)",
     "custom_layout_ru_kirhe_ruen" to "Kirhe (RU+EN)",
     "custom_layout_ru_kirhe" to "Kirhe (RU)",
-    "custom_layout_ru_srow" to "С рядом символов (RU)",
-    "custom_layout_ru_fullpc" to "Компьютерная (PC RU)",
-    "custom_layout_ru_win_arr" to "Русская (стрелки)",
-    "custom_layout_ru_lim_arr" to "Русская компактная (стрелки)",
-    "custom_layout_ru_kirhe_ruen_arr" to "Kirhe RU+EN (стрелки)",
-    "custom_layout_ru_kirhe_arr" to "Kirhe RU (стрелки)",
-    "custom_layout_ru_jazzuri_arr" to "Jazzuri (стрелки)",
-    "custom_layout_ru_chyk_arr" to "Kureichyk 9 кл. (стрелки)",
-    "custom_layout_ru_llerik_arr" to "Llerik 8 кл. (стрелки)",
-    "custom_layout_ru_4row_arr" to "4-рядная RU (стрелки)",
-    "custom_layout_ru_srow_arr" to "С рядом символов RU (стрелки)",
+    "custom_layout_ru_srow" to "Symbols row (RU)",
+    "custom_layout_ru_fullpc" to "PC layout (RU)",
+    "custom_layout_ru_win_arr" to "Russian (arrows)",
+    "custom_layout_ru_lim_arr" to "Russian compact (arrows)",
+    "custom_layout_ru_kirhe_ruen_arr" to "Kirhe RU+EN (arrows)",
+    "custom_layout_ru_kirhe_arr" to "Kirhe RU (arrows)",
+    "custom_layout_ru_jazzuri_arr" to "Jazzuri (arrows)",
+    "custom_layout_ru_chyk_arr" to "Kureichyk 9 keys (arrows)",
+    "custom_layout_ru_llerik_arr" to "Llerik 8 keys (arrows)",
+    "custom_layout_ru_4row_arr" to "4-row RU (arrows)",
+    "custom_layout_ru_srow_arr" to "Symbols row RU (arrows)",
     "custom_layout_en_chyk" to "Kureichyk (EN)",
     "custom_layout_en_llerik" to "Llerik (EN)",
     "custom_layout_en_kirhe_enru" to "Kirhe (EN+RU)",
@@ -62,7 +62,7 @@ private val layoutEnumFingerprint = Fingerprint(
 )
 
 private val customLayoutsResourcesPatch = resourcePatch(
-    description = "Добавляет 29 кастомных раскладок из мода Tanh / 4PDA (включая Kirhe в пяти видах: RU, EN, RU+EN, EN+RU и варианты со стрелками < > у пробела).",
+    description = "Adds 29 custom layouts from the Tanh / 4PDA mod (including Kirhe in five variants: RU, EN, RU+EN, EN+RU and arrow variants with < > next to the space bar).",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -107,8 +107,8 @@ private val customLayoutsResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val customLayoutsPatch = bytecodePatch(
-    name = "Кастомные раскладки (Tanh / Kirhe / стрелки у пробела)",
-    description = "Автор: ElectroUndead · исходники: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nДобавляет 29 кастомных раскладок из мода Tanh и 4PDA (17 русских + 12 английских: Kirhe RU, Kirhe (RU+EN), Kirhe EN, Kirhe (EN+RU) и варианты со стрелками курсора < > у пробела, Jazzuri, Kureichyk 9 кл., Llerik 8 кл., 4-рядная, с рядом символов, PC, а также версии со стрелками, включая штатные Русскую и QWERTY) отдельными пунктами в списке раскладок SwiftKey, не заменяя штатные.",
+    name = "Custom layouts (Tanh / Kirhe / space arrows)",
+    description = "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds 29 custom layouts from the Tanh and 4PDA mod (17 Russian + 12 English: Kirhe RU, Kirhe (RU+EN), Kirhe EN, Kirhe (EN+RU) and variants with cursor arrows < > next to the space bar, Jazzuri, Kureichyk 9 keys, Llerik 8 keys, 4-row, symbols row, PC, as well as arrow versions, including stock Russian and QWERTY) as separate items in the SwiftKey layouts list, without replacing the stock ones.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)

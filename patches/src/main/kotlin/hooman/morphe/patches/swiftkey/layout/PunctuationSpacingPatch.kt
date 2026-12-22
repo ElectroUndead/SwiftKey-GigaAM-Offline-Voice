@@ -5,7 +5,7 @@ import app.morphe.patcher.patch.resourcePatch
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
 private val punctuationSpacingResourcesPatch = resourcePatch(
-    description = "Исправляет пробелы вокруг тире (— и –) и дефиса (-) в res/raw/punctuation_default.json.",
+    description = "Fixes spacing around dashes (— and –) and hyphen (-) in res/raw/punctuation_default.json.",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -19,8 +19,8 @@ private val punctuationSpacingResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val punctuationSpacingPatch = bytecodePatch(
-    name = "Исправление пробелов тире и дефиса",
-    description = "Исправляет авторасстановку пробелов в SwiftKey: тире (— и –) окружается пробелами с обеих сторон без двойного пробела, а дефис (-) приклеивается к словам без лишних пробелов (удаляя автопробел после слова).",
+    name = "Fix dash and hyphen spacing",
+    description = "Fixes automatic spacing in SwiftKey: dashes (— and –) get spaces on both sides without a double space, and a hyphen (-) sticks to words without extra spaces (removing the auto-space after a word).",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)

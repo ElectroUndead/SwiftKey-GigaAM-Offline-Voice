@@ -12,7 +12,7 @@ private const val SERVICE_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaA
 private const val SETTINGS_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity"
 
 private val gigaAmVoiceResourcesPatch = resourcePatch(
-    description = "Регистрирует службу распознавания GigaAM, экран настроек GigaAM и добавляет библиотеки sherpa-onnx для arm64-v8a.",
+    description = "Registers the GigaAM recognition service, the GigaAM settings screen and adds sherpa-onnx libraries for arm64-v8a.",
 ) {
     compatibleWith(swiftKeyCompatibility)
 
@@ -21,11 +21,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
-            // Morphe compresses newly added .so files when patching on-device;
-            // stock SwiftKey sets extractNativeLibs="false", which causes
-            // INSTALL_FAILED_INVALID_APK (res=-2) in mobile Morphe Manager.
-            (app as org.w3c.dom.Element).setAttribute("android:extractNativeLibs", "true")
-
+            // Keep stock extractNativeLibs="false": libs are stored uncompressed
+            // in the APK (see docs/BUILDING.md), so nothing is unpacked into /data.
             val service = doc.createElement("service")
             service.setAttribute("android:name", SERVICE_CLASS)
             service.setAttribute("android:exported", "false")
@@ -39,7 +36,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val activity = doc.createElement("activity")
             activity.setAttribute("android:name", SETTINGS_CLASS)
             activity.setAttribute("android:exported", "true")
-            activity.setAttribute("android:label", "Голосовой ввод GigaAM")
+            activity.setAttribute("android:label", "GigaAM Voice Input")
             app.appendChild(activity)
         }
 
@@ -47,8 +44,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val screen = doc.documentElement
             val pref = doc.createElement("Preference")
             pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "Голосовой ввод GigaAM (ONNX / GGUF)")
-            pref.setAttribute("android:summary", "Офлайн-диктовка, модели и режим работы")
+            pref.setAttribute("android:title", "GigaAM Voice Input (ONNX / GGUF)")
+            pref.setAttribute("android:summary", "Offline dictation, models and engine mode")
             val intent = doc.createElement("intent")
             intent.setAttribute("android:targetPackage", packageName)
             intent.setAttribute("android:targetClass", SETTINGS_CLASS)
@@ -92,8 +89,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val gigaAmVoiceInputPatch = bytecodePatch(
-    name = "Голосовой ввод GigaAM v4 без сети",
-    description = "Автор: ElectroUndead · исходники: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nДобавляет офлайн-голосовой ввод GigaAM v4 (sherpa-onnx) в SwiftKey с переключателем между GigaAM и штатным системным голосовым вводом.",
+    name = "Offline GigaAM v4 voice input",
+    description = "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds offline GigaAM v4 voice input (sherpa-onnx) to SwiftKey with a switch between GigaAM and the stock system voice input.",
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)

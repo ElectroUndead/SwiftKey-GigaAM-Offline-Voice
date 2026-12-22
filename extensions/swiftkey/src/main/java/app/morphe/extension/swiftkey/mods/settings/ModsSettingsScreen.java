@@ -89,7 +89,7 @@ public final class ModsSettingsScreen {
     }
 
     private void build() {
-        activity.setTitle("Настройки мода");
+        activity.setTitle("Mod settings");
 
         preferences = ModSettings.preferences(activity);
 
@@ -97,24 +97,24 @@ public final class ModsSettingsScreen {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
-        header("Визуальные эффекты");
-        toggle("Радужный след свайпа", "След свайпа переливается всеми цветами радуги.",
+        header("Visual effects");
+        toggle("Rainbow swipe trail", "The swipe trail shimmers in all rainbow colours.",
                 ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
-        View rippleOpacity = slider("Прозрачность ряби под клавишами", ModSettings.RIPPLE_OVER_KEYS_OPACITY,
+        View rippleOpacity = slider("Ripple opacity under keys", ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                 0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-        toggle("Рябь при нажатии клавиш", null,
+        toggle("Key press ripple", null,
                 ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
         list.addView(rippleOpacity);
 
-        View hintOpacity = slider("Прозрачность подсказок", ModSettings.WATERMARK_OPACITY,
+        View hintOpacity = slider("Hint opacity", ModSettings.WATERMARK_OPACITY,
                 1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
-        View hintSize = slider("Размер подсказок", ModSettings.WATERMARK_SIZE,
+        View hintSize = slider("Hint size", ModSettings.WATERMARK_SIZE,
                 100, 800, 10, ModSettings.WATERMARK_SIZE_DEFAULT, "%.1f×", 100f);
-        View hintOffsetX = slider("Смещение подсказок от правого края", ModSettings.WATERMARK_OFFSET_X,
+        View hintOffsetX = slider("Hint offset from right edge", ModSettings.WATERMARK_OFFSET_X,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
-        View hintOffsetY = slider("Смещение подсказок от верхнего края", ModSettings.WATERMARK_OFFSET_Y,
+        View hintOffsetY = slider("Hint offset from top edge", ModSettings.WATERMARK_OFFSET_Y,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-        toggle("Водяные знаки подсказок", null,
+        toggle("Hint watermarks", null,
                 ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                 hintOpacity, hintSize, hintOffsetX, hintOffsetY);
         list.addView(hintOpacity);
@@ -122,18 +122,18 @@ public final class ModsSettingsScreen {
         list.addView(hintOffsetX);
         list.addView(hintOffsetY);
 
-        header("Ввод");
-        toggle("Автоматическая заглавная I", null,
+        header("Input");
+        toggle("Auto Capital I", null,
                 ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
-        toggle("Режим ввода двумя пальцами", null,
+        toggle("Two-finger input mode", null,
                 ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
 
-        header("Отладка");
-        toggle("Журнал отладки", null,
+        header("Debug");
+        toggle("Debug log", null,
                 ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
 
         Button exportLogsButton = new Button(activity);
-        exportLogsButton.setText("Экспорт логов");
+        exportLogsButton.setText("Export logs");
         exportLogsButton.setOnClickListener(v -> exportLogs());
         LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -171,7 +171,7 @@ public final class ModsSettingsScreen {
         activity.setActionBar(toolbar);
         ActionBar bar = activity.getActionBar();
         if (bar != null) {
-            bar.setTitle("Настройки мода");
+            bar.setTitle("Mod settings");
             bar.setDisplayHomeAsUpEnabled(true);
         }
         // The host has no up handling of its own. Set after setActionBar, which sets its own listener.
@@ -264,7 +264,7 @@ public final class ModsSettingsScreen {
     }
 
     private void exportLogs() {
-        Toast.makeText(activity, "Сбор логов…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, "Collecting logs…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 File dir = activity.getExternalFilesDir(null);
@@ -280,11 +280,11 @@ public final class ModsSettingsScreen {
                     while ((line = input.readLine()) != null) writer.write(line + '\n');
                 }
                 process.waitFor();
-                String message = "Лог сохранён: " + out.getAbsolutePath();
+                String message = "Log saved: " + out.getAbsolutePath();
                 activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
-                        "Не удалось собрать лог: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                        "Failed to collect log: " + e.getMessage(), Toast.LENGTH_LONG).show());
             }
         }).start();
     }
