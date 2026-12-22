@@ -11,7 +11,8 @@ import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.PathShape;
 
 import java.util.List;
-import java.util.Locale;
+
+import app.morphe.extension.swiftkey.I18n;
 
 /**
  * Adds the "Mod settings" entry to SwiftKey's home settings screen. The patch calls {@link #add} at the
@@ -52,9 +53,7 @@ public final class ModsHomeEntry {
         Context context = group.patch_getContext();
 
         Preference entry = (Preference) group.patch_newPreference();
-        Locale locale = context.getResources().getConfiguration().getLocales().get(0);
-        boolean isRu = locale != null && "ru".equalsIgnoreCase(locale.getLanguage());
-        entry.patch_setUp(KEY, isRu ? "Настройки мода" : "Mod settings", icon(context), ModsSettingsScreen.intent(context));
+        entry.patch_setUp(KEY, I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"), icon(context), ModsSettingsScreen.intent(context));
 
         // The XML entries are numbered in order, so make room after the anchor. Without it the
         // entry gets the next number when added, at the end.

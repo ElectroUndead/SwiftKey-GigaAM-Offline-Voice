@@ -27,6 +27,7 @@ import android.widget.Toast;
 import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
+import app.morphe.extension.swiftkey.I18n;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -67,19 +68,12 @@ public final class ModsSettingsScreen {
     private static WeakReference<ModsSettingsScreen> activeScreen = new WeakReference<>(null);
 
     private final Activity activity;
-    private final boolean ru;
     private SharedPreferences preferences;
     private LinearLayout list;
     private LinearLayout importedLayoutsContainer;
 
     private ModsSettingsScreen(Activity activity) {
         this.activity = activity;
-        Locale locale = activity.getResources().getConfiguration().getLocales().get(0);
-        this.ru = locale != null && "ru".equalsIgnoreCase(locale.getLanguage());
-    }
-
-    private String t(String ruText, String enText) {
-        return ru ? ruText : enText;
     }
 
     /** Opens the Mods screen. Explicit, so it follows the package name of "Install alongside original". */
@@ -127,7 +121,7 @@ public final class ModsSettingsScreen {
     }
 
     private void build() {
-        activity.setTitle(t("Настройки мода", "Mod settings"));
+        activity.setTitle(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
 
         preferences = ModSettings.preferences(activity);
 
@@ -135,25 +129,25 @@ public final class ModsSettingsScreen {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
-        header(t("Визуальные эффекты", "Visual effects"));
-        toggle(t("Радужный след свайпа", "Rainbow swipe trail"),
-                t("След непрерывного ввода переливается цветами радуги.", "The swipe trail shimmers in all rainbow colours."),
+        header(I18n.tr("Визуальные эффекты", "Visual effects", "Efectos visuales"));
+        toggle(I18n.tr("Радужный след свайпа", "Rainbow swipe trail", "Rastro arcoíris al deslizar"),
+                I18n.tr("След свайпа переливается всеми цветами радуги.", "The swipe trail cycles through every colour of the rainbow.", "El rastro al deslizar pasa por todos los colores del arcoíris."),
                 ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
-        View rippleOpacity = slider(t("Прозрачность волны под клавишами", "Ripple opacity under keys"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
+        View rippleOpacity = slider(I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                 0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-        toggle(t("Волна при нажатии клавиш", "Key press ripple"), null,
+        toggle(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
                 ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
         list.addView(rippleOpacity);
 
-        View hintOpacity = slider(t("Прозрачность подсказок", "Hint opacity"), ModSettings.WATERMARK_OPACITY,
+        View hintOpacity = slider(I18n.tr("Прозрачность подсказок", "Hint opacity", "Opacidad de las marcas"), ModSettings.WATERMARK_OPACITY,
                 1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
-        View hintSize = slider(t("Размер подсказок", "Hint size"), ModSettings.WATERMARK_SIZE,
+        View hintSize = slider(I18n.tr("Размер подсказок", "Hint size", "Tamaño de las marcas"), ModSettings.WATERMARK_SIZE,
                 100, 800, 10, ModSettings.WATERMARK_SIZE_DEFAULT, "%.1f×", 100f);
-        View hintOffsetX = slider(t("Смещение подсказок от правого края", "Hint offset from right edge"), ModSettings.WATERMARK_OFFSET_X,
+        View hintOffsetX = slider(I18n.tr("Смещение подсказок от правого края", "Hint offset from the right edge", "Distancia de las marcas al borde derecho"), ModSettings.WATERMARK_OFFSET_X,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
-        View hintOffsetY = slider(t("Смещение подсказок от верхнего края", "Hint offset from top edge"), ModSettings.WATERMARK_OFFSET_Y,
+        View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-        toggle(t("Водяные знаки подсказок", "Hint watermarks"), null,
+        toggle(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
                 ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                 hintOpacity, hintSize, hintOffsetX, hintOffsetY);
         list.addView(hintOpacity);
@@ -161,22 +155,23 @@ public final class ModsSettingsScreen {
         list.addView(hintOffsetX);
         list.addView(hintOffsetY);
 
-        header(t("Ввод", "Input"));
-        toggle(t("Заглавная I автоматически", "Auto Capital I"), null,
+        header(I18n.tr("Ввод", "Typing", "Escritura"));
+        toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
                 ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
-        toggle(t("Ввод двумя пальцами", "Two-finger input mode"), null,
+        toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
                 ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
 
-        header(t("Пользовательские раскладки", "Custom layouts"));
+        header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
         TextView layoutHint = label(
-                t("Импортируйте раскладку SwiftKey (.json или .zip), чтобы заменить встроенную без пересборки APK.",
-                        "Import a SwiftKey layout (.json or .zip) to replace a built-in layout without rebuilding the APK."),
+                I18n.tr("Импортируйте раскладку SwiftKey (.json или .zip), чтобы заменить встроенную без пересборки APK.",
+                        "Import a SwiftKey layout (.json or .zip) to replace a built-in layout without rebuilding the APK.",
+                        "Importa una distribución de SwiftKey (.json o .zip) para sustituir una integrada sin recompilar el APK."),
                 13, android.R.attr.textColorSecondary);
         layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
         list.addView(layoutHint);
 
         Button importLayoutButton = new Button(activity);
-        importLayoutButton.setText(t("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)"));
+        importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
         importLayoutButton.setOnClickListener(v -> startLayoutImport());
         LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -188,12 +183,12 @@ public final class ModsSettingsScreen {
         list.addView(importedLayoutsContainer);
         refreshImportedLayoutsList();
 
-        header(t("Отладка", "Debug"));
-        toggle(t("Отладочный лог", "Debug log"), null,
+        header(I18n.tr("Отладка", "Debugging", "Depuración"));
+        toggle(I18n.tr("Журнал отладки", "Debug log", "Registro de depuración"), null,
                 ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
 
         Button exportLogsButton = new Button(activity);
-        exportLogsButton.setText(t("Экспорт логов", "Export logs"));
+        exportLogsButton.setText(I18n.tr("Экспорт логов", "Export logs", "Exportar registros"));
         exportLogsButton.setOnClickListener(v -> exportLogs());
         LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -231,7 +226,7 @@ public final class ModsSettingsScreen {
         activity.setActionBar(toolbar);
         ActionBar bar = activity.getActionBar();
         if (bar != null) {
-            bar.setTitle(t("Настройки мода", "Mod settings"));
+            bar.setTitle(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
             bar.setDisplayHomeAsUpEnabled(true);
         }
         // The host has no up handling of its own. Set after setActionBar, which sets its own listener.
@@ -330,7 +325,7 @@ public final class ModsSettingsScreen {
             intent.setType("*/*");
             activity.startActivityForResult(intent, REQUEST_IMPORT_LAYOUT);
         } catch (Throwable t) {
-            Toast.makeText(activity, t("Не удалось открыть выбор файла: ", "Could not open file picker: ") + t.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, I18n.tr("Не удалось открыть выбор файла: ", "Could not open file picker: ", "No se pudo abrir el selector de archivos: ") + t.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -345,7 +340,7 @@ public final class ModsSettingsScreen {
             byte[] bytes = readUriBytes(uri);
             if (bytes == null || bytes.length == 0) {
                 activity.runOnUiThread(() ->
-                        Toast.makeText(activity, t("Не удалось прочитать выбранный файл", "Failed to read selected file"), Toast.LENGTH_LONG).show());
+                        Toast.makeText(activity, I18n.tr("Не удалось прочитать выбранный файл", "Failed to read selected file", "No se pudo leer el archivo seleccionado"), Toast.LENGTH_LONG).show());
                 return;
             }
             if (isZipArchive(bytes)) {
@@ -362,8 +357,9 @@ public final class ModsSettingsScreen {
             } else {
                 activity.runOnUiThread(() -> Toast.makeText(
                         activity,
-                        t("Неподдерживаемый файл: нужен файл раскладки SwiftKey (.json) или архив .zip",
-                                "Unsupported file: expected a SwiftKey zlib layout (.json) or .zip archive"),
+                        I18n.tr("Неподдерживаемый файл: нужен файл раскладки SwiftKey (.json) или архив .zip",
+                                "Unsupported file: expected a SwiftKey zlib layout (.json) or .zip archive",
+                                "Archivo no compatible: se esperaba una distribución de SwiftKey (.json) o un archivo .zip"),
                         Toast.LENGTH_LONG).show());
             }
         }).start();
@@ -394,7 +390,7 @@ public final class ModsSettingsScreen {
             }
         } catch (Throwable t) {
             activity.runOnUiThread(() ->
-                    Toast.makeText(activity, t("Не удалось прочитать архив: ", "Failed to read zip: ") + t.getMessage(), Toast.LENGTH_LONG).show());
+                    Toast.makeText(activity, I18n.tr("Не удалось прочитать архив: ", "Failed to read zip: ", "No se pudo leer el archivo zip: ") + t.getMessage(), Toast.LENGTH_LONG).show());
             return;
         }
 
@@ -408,13 +404,14 @@ public final class ModsSettingsScreen {
             activity.runOnUiThread(() -> {
                 refreshImportedLayoutsList();
                 if (!savedTitles.isEmpty()) {
+                    String joined = String.join(", ", savedTitles);
                     Toast.makeText(activity,
-                            ru
-                                    ? "Импортировано (" + savedTitles.size() + "): " + String.join(", ", savedTitles) + ". Переоткройте клавиатуру."
-                                    : "Imported " + savedTitles.size() + " layout(s): " + String.join(", ", savedTitles) + ". Reopen keyboard to apply.",
+                            I18n.tr("Импортировано (" + savedTitles.size() + "): " + joined + ". Переоткройте клавиатуру.",
+                                    "Imported " + savedTitles.size() + " layout(s): " + joined + ". Reopen keyboard to apply.",
+                                    "Importadas " + savedTitles.size() + " distribuciones: " + joined + ". Vuelve a abrir el teclado."),
                             Toast.LENGTH_LONG).show();
                 } else {
-                    Toast.makeText(activity, t("Не удалось сохранить раскладки из архива", "Failed to save layouts from zip"), Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, I18n.tr("Не удалось сохранить раскладки из архива", "Failed to save layouts from zip", "No se pudieron guardar las distribuciones del archivo zip"), Toast.LENGTH_LONG).show();
                 }
             });
             return;
@@ -427,20 +424,22 @@ public final class ModsSettingsScreen {
 
         activity.runOnUiThread(() -> Toast.makeText(
                 activity,
-                t("В архиве не найдено подходящих файлов раскладки SwiftKey (.json)",
-                        "No valid SwiftKey layout .json files found in archive"),
+                I18n.tr("В архиве не найдено подходящих файлов раскладки SwiftKey (.json)",
+                        "No valid SwiftKey layout .json files found in archive",
+                        "No se encontraron archivos .json válidos de distribución de SwiftKey en el archivo"),
                 Toast.LENGTH_LONG).show());
     }
 
     private void confirmOrPickSlot(String entryName, byte[] bytes) {
         String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
         new AlertDialog.Builder(activity)
-                .setTitle(t("Импорт раскладки", "Import layout"))
-                .setMessage(t("Заменить «" + title + "» (" + entryName + ".json)?",
-                        "Replace \"" + title + "\" (" + entryName + ".json)?"))
-                .setPositiveButton(t("Импортировать", "Import"), (d, which) -> applyImportedLayout(entryName, bytes))
-                .setNeutralButton(t("Выбрать слот", "Choose slot"), (d, which) -> showSlotPicker(bytes, entryName + ".json"))
-                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setTitle(I18n.tr("Импорт раскладки", "Import layout", "Importar distribución"))
+                .setMessage(I18n.tr("Заменить «" + title + "» (" + entryName + ".json)?",
+                        "Replace \"" + title + "\" (" + entryName + ".json)?",
+                        "¿Sustituir «" + title + "» (" + entryName + ".json)?"))
+                .setPositiveButton(I18n.tr("Импортировать", "Import", "Importar"), (d, which) -> applyImportedLayout(entryName, bytes))
+                .setNeutralButton(I18n.tr("Выбрать слот", "Choose slot", "Elegir espacio"), (d, which) -> showSlotPicker(bytes, entryName + ".json"))
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
     }
 
@@ -451,12 +450,12 @@ public final class ModsSettingsScreen {
             labels[i] = slots.get(i).displayName;
         }
         String dialogTitle = sourceName != null && !sourceName.isEmpty()
-                ? t("Заменить раскладку (" + sourceName + ")", "Replace layout (" + sourceName + ")")
-                : t("Выберите раскладку для замены", "Choose layout to replace");
+                ? I18n.tr("Заменить раскладку (" + sourceName + ")", "Replace layout (" + sourceName + ")", "Sustituir distribución (" + sourceName + ")")
+                : I18n.tr("Выберите раскладку для замены", "Choose layout to replace", "Elige la distribución a sustituir");
         new AlertDialog.Builder(activity)
                 .setTitle(dialogTitle)
                 .setItems(labels, (d, which) -> applyImportedLayout(slots.get(which).entryName, bytes))
-                .setNegativeButton(t("Отмена", "Cancel"), null)
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
     }
 
@@ -466,12 +465,12 @@ public final class ModsSettingsScreen {
         if (ok) {
             String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
             Toast.makeText(activity,
-                    ru
-                            ? "Импортировано для «" + title + "». Переоткройте клавиатуру."
-                            : "Imported for " + title + ". Reopen keyboard to apply.",
+                    I18n.tr("Импортировано для «" + title + "». Переоткройте клавиатуру.",
+                            "Imported for " + title + ". Reopen keyboard to apply.",
+                            "Importado para «" + title + "». Vuelve a abrir el teclado."),
                     Toast.LENGTH_LONG).show();
         } else {
-            Toast.makeText(activity, t("Не удалось сохранить импортированную раскладку", "Failed to save imported layout"), Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, I18n.tr("Не удалось сохранить импортированную раскладку", "Failed to save imported layout", "No se pudo guardar la distribución importada"), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -480,7 +479,7 @@ public final class ModsSettingsScreen {
         importedLayoutsContainer.removeAllViews();
         List<String> overrides = CustomLayoutsRuntime.listOverrides(activity);
         if (overrides.isEmpty()) {
-            TextView empty = label(t("Импортированных раскладок нет", "No imported layouts"), 13, android.R.attr.textColorSecondary);
+            TextView empty = label(I18n.tr("Импортированных раскладок нет", "No imported layouts", "No hay distribuciones importadas"), 13, android.R.attr.textColorSecondary);
             empty.setPadding(dp(16), dp(2), dp(16), dp(8));
             importedLayoutsContainer.addView(empty);
             return;
@@ -499,14 +498,15 @@ public final class ModsSettingsScreen {
             row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             Button resetBtn = new Button(activity);
-            resetBtn.setText(t("Сбросить", "Reset"));
+            resetBtn.setText(I18n.tr("Сбросить", "Reset", "Restablecer"));
             resetBtn.setOnClickListener(v -> {
                 CustomLayoutsRuntime.deleteOverride(activity, entryName);
                 refreshImportedLayoutsList();
+                String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
                 Toast.makeText(activity,
-                        ru
-                                ? "Сброшено на встроенную: " + CustomLayoutsRuntime.displayNameForEntry(entryName)
-                                : "Reset " + CustomLayoutsRuntime.displayNameForEntry(entryName) + " to built-in",
+                        I18n.tr("Сброшено на встроенную: " + title,
+                                "Reset " + title + " to built-in",
+                                "Restablecido a la integrada: " + title),
                         Toast.LENGTH_SHORT).show();
             });
             row.addView(resetBtn);
@@ -556,7 +556,7 @@ public final class ModsSettingsScreen {
     }
 
     private void exportLogs() {
-        Toast.makeText(activity, t("Сбор логов…", "Collecting logs…"), Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, I18n.tr("Сбор логов…", "Collecting logs…", "Recopilando registros…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 File dir = activity.getExternalFilesDir(null);
@@ -572,11 +572,11 @@ public final class ModsSettingsScreen {
                     while ((line = input.readLine()) != null) writer.write(line + '\n');
                 }
                 process.waitFor();
-                String message = t("Лог сохранён: ", "Log saved: ") + out.getAbsolutePath();
+                String message = I18n.tr("Лог сохранён: ", "Log saved: ", "Registro guardado: ") + out.getAbsolutePath();
                 activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
-                        t("Не удалось собрать лог: ", "Failed to collect log: ") + e.getMessage(), Toast.LENGTH_LONG).show());
+                        I18n.tr("Не удалось собрать лог: ", "Could not collect the log: ", "No se pudo recopilar el registro: ") + e.getMessage(), Toast.LENGTH_LONG).show());
             }
         }).start();
     }

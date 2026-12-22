@@ -4,6 +4,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLa
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.smali.ExternalLabel
+import hooman.morphe.patches.swiftkey.Localized
+import hooman.morphe.patches.swiftkey.addLocalizedStrings
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import java.io.File
 
@@ -18,43 +20,23 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 
     execute {
         val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
-        document("res/values/strings.xml").use { doc ->
-            val root = doc.documentElement
-            for ((name, value) in mapOf(
-                "gigaam_voice_label" to "GigaAM Voice Input",
-                "gigaam_voice_title" to "GigaAM Voice Input (ONNX / GGUF)",
-                "gigaam_voice_summary" to "Offline dictation, models and engine mode",
-            )) {
-                val existing = (0 until root.childNodes.length).asSequence()
-                    .mapNotNull { root.childNodes.item(it) as? org.w3c.dom.Element }
-                    .firstOrNull { it.getAttribute("name") == name }
-                if (existing != null) {
-                    existing.textContent = value
-                } else {
-                    root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
-                }
-            }
-        }
-        val ruStrings = get("res/values-ru/strings.xml")
-        if (ruStrings.exists()) {
-            document("res/values-ru/strings.xml").use { doc ->
-                val root = doc.documentElement
-                for ((name, value) in mapOf(
-                    "gigaam_voice_label" to "Голосовой ввод GigaAM",
-                    "gigaam_voice_title" to "Голосовой ввод GigaAM (ONNX / GGUF)",
-                    "gigaam_voice_summary" to "Офлайн-диктовка, модели и режим работы",
-                )) {
-                    val existing = (0 until root.childNodes.length).asSequence()
-                        .mapNotNull { root.childNodes.item(it) as? org.w3c.dom.Element }
-                        .firstOrNull { it.getAttribute("name") == name }
-                    if (existing != null) {
-                        existing.textContent = value
-                    } else {
-                        root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
-                    }
-                }
-            }
-        }
+        addLocalizedStrings(mapOf(
+            "gigaam_voice_label" to Localized(
+                ru = "Голосовой ввод GigaAM",
+                en = "GigaAM voice input",
+                es = "Dictado por voz GigaAM",
+            ),
+            "gigaam_voice_title" to Localized(
+                ru = "Голосовой ввод GigaAM (ONNX / GGUF)",
+                en = "GigaAM voice input (ONNX / GGUF)",
+                es = "Dictado por voz GigaAM (ONNX / GGUF)",
+            ),
+            "gigaam_voice_summary" to Localized(
+                ru = "Офлайн-диктовка, модели и режим работы",
+                en = "Offline dictation, models and engine mode",
+                es = "Dictado sin conexión, modelos y modo",
+            ),
+        ))
 
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)

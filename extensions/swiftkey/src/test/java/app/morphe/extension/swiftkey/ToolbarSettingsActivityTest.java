@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.TextView;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -19,16 +20,22 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlertDialog;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE, sdk = 35)
 public class ToolbarSettingsActivityTest {
     private SharedPreferences prefs;
+    private final Locale defaultLocale = Locale.getDefault();
     @Before public void setup() {
+        Locale.setDefault(Locale.ENGLISH);
         Application app = RuntimeEnvironment.getApplication();
         prefs = app.getSharedPreferences(ToolbarHooks.PREFS, Context.MODE_PRIVATE);
         prefs.edit().clear().putString("order", "2,4,0").apply();
+    }
+    @After public void restoreLocale() {
+        Locale.setDefault(defaultLocale);
     }
     private List<View> flatten(View view) {
         List<View> result = new ArrayList<>(); result.add(view);
@@ -64,7 +71,7 @@ public class ToolbarSettingsActivityTest {
         try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
             ToolbarSettingsActivity activity = controller.get();
             flatten(activity.findViewById(android.R.id.content)).stream()
-                .filter(view -> "Move Settings earlier".equals(view.getContentDescription()))
+                .filter(view -> "Move Settings up".equals(view.getContentDescription()))
                 .findFirst().orElseThrow().performClick();
             find(activity, "Save changes").performClick();
             assertEquals("2,0,4", prefs.getString("order", ""));
@@ -123,7 +130,7 @@ public class ToolbarSettingsActivityTest {
                     .filter(view -> ("Hide: " + label).equals(view.getContentDescription()))
                     .findFirst().orElseThrow().performClick();
             }
-            find(activity, "Selected items: 2");
+            find(activity, "Items selected: 2");
             find(activity, "Save changes").performClick();
             assertEquals("2,4", prefs.getString("order", ""));
             assertTrue(prefs.getBoolean("enabled", false));
@@ -131,6 +138,18 @@ public class ToolbarSettingsActivityTest {
             for (int id : List.of(29, 44, 2, 10, 47, 4, 16)) available.put(id, String.valueOf(id));
             assertEquals(List.of("2", "4", "16"), ToolbarSelection.choose(available,
                 ToolbarSelection.parse(prefs.getString("order", "")), 7));
+        }
+    }
+    @Test public void editorFollowsTheDeviceLanguage() {
+        Locale.setDefault(new Locale("ru", "RU"));
+        try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
+            find(controller.get(), "Сохранить изменения");
+            find(controller.get(), "Темы");
+        }
+        Locale.setDefault(new Locale("es", "ES"));
+        try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
+            find(controller.get(), "Guardar cambios");
+            find(controller.get(), "Temas");
         }
     }
 }

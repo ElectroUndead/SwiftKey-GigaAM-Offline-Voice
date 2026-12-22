@@ -68,7 +68,7 @@ public final class ToolbarHooks {
                 if (id == ToolbarSelection.MORE) continue;
                 Object item = available.get(id);
                 String label = ToolbarBridge.caption(item);
-                if (id == 90) label = "Capital I"; else if (id == 91) label = "Two-finger input";
+                if (id == 90) label = I18n.tr("Заглавная I", "Capital I", "I mayúscula"); else if (id == 91) label = I18n.tr("Ввод двумя пальцами", "Two-thumb typing", "Escritura con dos pulgares");
                 if (label == null || label.isEmpty()) continue;
                 descriptors.put(id, new JSONObject().put("id", id).put("label", label)
                     .put("icon", ToolbarBridge.icon(item)));
@@ -99,7 +99,7 @@ public final class ToolbarHooks {
             if (micItem == null && cap != null) {
                 String lower = cap.toLowerCase();
                 // Keep Russian and English matches: SwiftKey may label the item in either language
-        if (lower.contains("voice") || lower.contains("mic") || lower.contains("голос") || lower.contains("микрофон")) {
+                if (lower.contains("voice") || lower.contains("voz") || lower.contains("mic") || lower.contains("голос") || lower.contains("микрофон")) {
                     micItem = item;
                     continue;
                 }

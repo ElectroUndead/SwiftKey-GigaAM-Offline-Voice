@@ -17,6 +17,8 @@ import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstructio
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import hooman.morphe.patches.swiftkey.Localized
+import hooman.morphe.patches.swiftkey.addLocalizedStrings
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import org.w3c.dom.Element
 
@@ -55,35 +57,18 @@ private val customToolbarResources = resourcePatch {
                     android:fillType="evenOdd"/>
             </vector>
         """.trimIndent())
-        document("res/values/strings.xml").use { doc ->
-            val root = doc.documentElement
-            for ((name, value) in mapOf("clean_toolbar_title" to "Toolbar settings",
-                "clean_toolbar_summary" to "Choose the items, their number and order on the toolbar")) {
-                if ((0 until root.childNodes.length).any {
-                    (root.childNodes.item(it) as? Element)?.getAttribute("name") == name
-                }) throw PatchException("Toolbar already patched: $name")
-                root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
-            }
-        }
-        val ruStrings = get("res/values-ru/strings.xml")
-        if (ruStrings.exists()) {
-            document("res/values-ru/strings.xml").use { doc ->
-                val root = doc.documentElement
-                for ((name, value) in mapOf(
-                    "clean_toolbar_title" to "Настройка панели",
-                    "clean_toolbar_summary" to "Выберите элементы, их количество и порядок на панели",
-                )) {
-                    val existing = (0 until root.childNodes.length).asSequence()
-                        .mapNotNull { root.childNodes.item(it) as? Element }
-                        .firstOrNull { it.getAttribute("name") == name }
-                    if (existing != null) {
-                        existing.textContent = value
-                    } else {
-                        root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
-                    }
-                }
-            }
-        }
+        addLocalizedStrings(mapOf(
+            "clean_toolbar_title" to Localized(
+                ru = "Настройка панели",
+                en = "Toolbar settings",
+                es = "Personalizar barra de herramientas",
+            ),
+            "clean_toolbar_summary" to Localized(
+                ru = "Выберите элементы, их количество и порядок на панели",
+                en = "Choose the items, their number and order on the toolbar",
+                es = "Elige los elementos de la barra, cuántos y en qué orden",
+            ),
+        ))
         document("AndroidManifest.xml").use { doc ->
             val apps = doc.getElementsByTagName("application")
             if (apps.length != 1) throw PatchException("Expected one SwiftKey application")

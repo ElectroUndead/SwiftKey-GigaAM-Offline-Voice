@@ -17,23 +17,15 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
-import java.util.Locale;
 
 /** Private activity, reached from SwiftKey settings, that pairs the keyboard with the Mac. */
 public final class MacClipboardSettingsActivity extends Activity {
     private boolean dark;
-    private boolean ru;
     private int textColor;
     private int mutedColor;
     private TextView status;
 
-    private String t(String ruText, String enText) {
-        return ru ? ruText : enText;
-    }
-
     @Override public void onCreate(Bundle state) {
-        Locale locale = getResources().getConfiguration().getLocales().get(0);
-        ru = locale != null && "ru".equalsIgnoreCase(locale.getLanguage());
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES;
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
@@ -79,40 +71,47 @@ public final class MacClipboardSettingsActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         Button back = button("‹", view -> finish());
-        back.setContentDescription(t("Назад", "Back"));
+        back.setContentDescription(I18n.tr("Назад", "Back", "Atrás"));
         header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text(t("Буфер обмена с Mac", "Clipboard with Mac"), 21, true), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(text(I18n.tr("Буфер обмена с Mac", "Mac clipboard", "Portapapeles con el Mac"), 21, true), new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        TextView intro = text(t(
-            "Текст, скопированный на телефоне, появится на Mac. Текст с Mac будет готов к вставке здесь при открытии клавиатуры. "
-                + "Конфиденциальные данные Android (например, пароли из менеджера паролей) остаются на телефоне. "
-                + "Работает в одной сети Wi-Fi или через Tailscale.",
-            "Text copied on this phone will appear on your Mac. Text copied on the Mac is ready to paste here when the keyboard opens. "
-                + "Items marked as sensitive by Android (for example passwords from a password manager) stay on the phone. "
-                + "Works on the same Wi-Fi network or through Tailscale."), 15, false);
+        TextView intro = text(I18n.tr(
+            "Текст, скопированный на этом телефоне, появится на вашем Mac. Текст, скопированный на Mac, готов к вставке сюда, когда откроется клавиатура. "
+                + "Элементы, помеченные Android как конфиденциальные (например, пароли из менеджера паролей), остаются на телефоне. "
+                + "Работает в одной Wi-Fi-сети или через Tailscale.",
+            "Text copied on this phone appears on your Mac. Text copied on the Mac is ready to paste here when the keyboard opens. "
+                + "Items Android marks as sensitive (such as passwords from a password manager) stay on the phone. "
+                + "Works on the same Wi-Fi network or over Tailscale.",
+            "Lo que copies en este móvil aparecerá en tu Mac. Lo que copies en el Mac estará listo para pegarlo aquí al abrir el teclado. "
+                + "Lo que Android marca como confidencial (por ejemplo, las contraseñas de un gestor de contraseñas) se queda en el móvil. "
+                + "Funciona en la misma red wifi o a través de Tailscale."), 15, false);
         intro.setTextColor(mutedColor);
         body.addView(intro);
         status = text("", 16, true);
         body.addView(status);
-        body.addView(button(t("Вставить код сопряжения", "Paste pairing code"), view -> pasteCode()));
-        body.addView(button(t("Проверить подключение", "Test connection"), view -> testConnection()));
-        body.addView(button(t("Отвязать Mac", "Unpair"), view -> new AlertDialog.Builder(this)
-            .setTitle(t("Отвязать Mac?", "Unpair Mac?"))
-            .setMessage(t("Синхронизация буфера остановится, пока вы снова не вставите код сопряжения.",
-                "Copying will stop syncing until you paste the pairing code again."))
-            .setNegativeButton(t("Отмена", "Cancel"), null)
-            .setPositiveButton(t("Отвязать", "Unpair"), (dialog, which) -> unpair())
+        body.addView(button(I18n.tr("Вставить код сопряжения", "Paste pairing code", "Pegar código de emparejamiento"), view -> pasteCode()));
+        body.addView(button(I18n.tr("Проверить соединение", "Test connection", "Probar conexión"), view -> testConnection()));
+        body.addView(button(I18n.tr("Отключить", "Disconnect", "Desconectar"), view -> new AlertDialog.Builder(this)
+            .setTitle(I18n.tr("Отключить Mac?", "Disconnect the Mac?", "¿Desconectar el Mac?"))
+            .setMessage(I18n.tr("Копирование перестанет синхронизироваться, пока вы снова не вставите код сопряжения.",
+                "Copied text stops syncing until you paste a pairing code again.",
+                "Lo que copies dejará de sincronizarse hasta que vuelvas a pegar un código de emparejamiento."))
+            .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+            .setPositiveButton(I18n.tr("Отключить", "Disconnect", "Desconectar"), (dialog, which) -> unpair())
             .show()));
-        TextView help = text(t(
-            "Для сопряжения откройте QR-код на Mac, отсканируйте его камерой телефона, "
-                + "скопируйте текст и нажмите «Вставить код сопряжения». После сопряжения телефон удалит код из буфера. "
-                + "Также удалите его из истории буфера SwiftKey.",
-            "To pair, open the pairing QR code on your Mac, scan it with the phone camera, "
-                + "copy the text and tap \"Paste pairing code\". The phone removes the code from the clipboard "
-                + "after pairing. Also remove it from the SwiftKey clipboard history."), 14, false);
+        TextView help = text(I18n.tr(
+            "Чтобы выполнить сопряжение, откройте QR-код сопряжения на Mac, отсканируйте его камерой телефона, "
+                + "скопируйте текст и нажмите «Вставить код сопряжения». Телефон удалит код из буфера обмена "
+                + "после сопряжения. Удалите его также из истории буфера SwiftKey.",
+            "To pair, open the pairing QR code on the Mac, scan it with the phone camera, "
+                + "copy the text and tap “Paste pairing code”. The phone removes the code from the clipboard "
+                + "after pairing. Remove it from the SwiftKey clipboard history too.",
+            "Para emparejar, abre el código QR de emparejamiento en el Mac, escanéalo con la cámara del móvil, "
+                + "copia el texto y pulsa «Pegar código de emparejamiento». El móvil borra el código del portapapeles "
+                + "después de emparejar. Bórralo también del historial del portapapeles de SwiftKey."), 14, false);
         help.setTextColor(mutedColor);
         body.addView(help);
         ScrollView scroll = new ScrollView(this);
@@ -132,7 +131,7 @@ public final class MacClipboardSettingsActivity extends Activity {
             status.setText(error.getMessage());
             return;
         } catch (IOException | GeneralSecurityException error) {
-            status.setText(t("Не удалось сохранить сопряжение на телефоне.", "Failed to save pairing on the phone."));
+            status.setText(I18n.tr("Не удалось сохранить сопряжение на телефоне.", "Could not save the pairing on the phone.", "No se pudo guardar el emparejamiento en el móvil."));
             return;
         }
         // The code holds the Mac password. Remove it from the clipboard now that it is stored.
@@ -144,28 +143,27 @@ public final class MacClipboardSettingsActivity extends Activity {
     private void unpair() {
         MacClipboardPairing.clear(this);
         MacClipboardSync.reload();
-        status.setText(t("Не подключено.", "Not paired."));
+        status.setText(I18n.tr("Не сопряжено.", "Not paired.", "Sin emparejar."));
     }
 
     private void testConnection() {
-        status.setText(t("Подключение к Mac…", "Connecting to Mac…"));
+        status.setText(I18n.tr("Подключение к Mac…", "Connecting to the Mac…", "Conectando con el Mac…"));
         new Thread(() -> {
             String result;
             try {
                 MacClipboardPairing pairing = MacClipboardPairing.load(this);
                 if (pairing == null) {
-                    result = t("Не подключено.", "Not paired.");
+                    result = I18n.tr("Не сопряжено.", "Not paired.", "Sin emparejar.");
                 } else {
                     MacClipboardClient client = new MacClipboardClient(pairing);
                     client.fetch();
-                    result = t("Подключено к Mac (" + client.currentHost() + ").",
-                        "Connected to Mac at " + client.currentHost() + ".");
+                    result = I18n.tr("Подключено к Mac по адресу ", "Connected to the Mac at ", "Conectado al Mac en ") + client.currentHost() + ".";
                 }
             } catch (IOException | GeneralSecurityException error) {
-                result = t("Нет связи с Mac: " + error.getMessage()
-                    + ". Проверьте, что Mac не спит и находится в той же сети Wi-Fi или включён Tailscale.",
-                    "Could not reach Mac: " + error.getMessage()
-                    + ". Check that the Mac is awake and on the same Wi-Fi, or that Tailscale is on.");
+                result = I18n.tr("Не удалось связаться с Mac: ", "Could not reach the Mac: ", "No se pudo conectar con el Mac: ") + error.getMessage()
+                    + I18n.tr(". Проверьте, что Mac не в спящем режиме и подключён к той же сети Wi-Fi или что включён Tailscale.",
+                    ". Check that the Mac is awake and on the same Wi-Fi, or that Tailscale is on.",
+                    ". Comprueba que el Mac no esté en reposo y esté en la misma red wifi, o que Tailscale esté activado.");
             }
             String message = result;
             runOnUiThread(() -> status.setText(message));
