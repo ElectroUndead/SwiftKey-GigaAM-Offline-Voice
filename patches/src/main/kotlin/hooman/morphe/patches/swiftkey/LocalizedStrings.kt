@@ -2,6 +2,7 @@ package hooman.morphe.patches.swiftkey
 
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.ResourcePatchContext
+import app.morphe.patcher.patch.listDecodableFiles
 import org.w3c.dom.Element
 
 /**
@@ -36,13 +37,14 @@ internal fun ResourcePatchContext.addLocalizedStrings(strings: Map<String, Local
             })
         }
     }
-    get("res").listFiles { file -> file.isDirectory && file.name.startsWith("values-") }
-        ?.filter { java.io.File(it, "strings.xml").exists() }
-        ?.forEach { dir ->
-            document("res/${dir.name}/strings.xml").use { doc ->
+    // Listed from the APK, not the disk: resources may be decoded only when first needed.
+    listDecodableFiles("res/values-*/strings.xml")
+        .map { it.removePrefix("res/").substringBefore('/') }
+        .forEach { dirName ->
+            document("res/$dirName/strings.xml").use { doc ->
                 val root = doc.documentElement
                 for ((name, text) in strings) {
-                    val value = text.forValuesDir(dir.name)
+                    val value = text.forValuesDir(dirName)
                     val existing = (0 until root.childNodes.length).asSequence()
                         .mapNotNull { root.childNodes.item(it) as? Element }
                         .firstOrNull { it.getAttribute("name") == name }
