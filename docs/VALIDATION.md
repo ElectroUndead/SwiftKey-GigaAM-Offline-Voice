@@ -1,8 +1,12 @@
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.19** (26 patches, SwiftKey 9.13.21.4) and **0.7.19-beta.1** (26 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.20** (26 patches, SwiftKey 9.13.21.4) and **0.7.20-beta.1** (26 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Current bundle 0.7.19 / 0.7.19-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Current bundle 0.7.20 / 0.7.20-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.19: lowered Text editing panel overlay height to `272dp` so SwiftKey's prediction/candidate strip stays fully visible above the panel; verified visually on physical Vivo V2419A.
+
+## Bundle 0.7.19 / 0.7.19-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Changes since 0.7.18: added separate Morphe patch **Text editing panel** (`default = true`, 5x6 D-pad overlay invoked by swipe down on spacebar with cursor, direct `setSelection` selection mode, word/line select, case toggle, clipboard actions, monochrome clipboard icon, haptic feedback & press highlight) and a live toggle in Mod settings.
 

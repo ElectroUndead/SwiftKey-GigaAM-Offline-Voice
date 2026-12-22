@@ -179,6 +179,11 @@
 
 # Changelog
 
+## 0.7.20 / 0.7.20-beta.1 (2026-12-22)
+
+- **Text editing panel height fix:** lowered the 5x6 text editing overlay to `272dp` so it sits cleanly below SwiftKey's prediction/candidate strip without clipping suggestions.
+- Built and verified on physical Vivo V2419A (Android 17, OriginOS 7): `standalone` (25/25), `clone` (26/26) and `beta` (25/25).
+
 ## 0.7.19 / 0.7.19-beta.1 (2026-12-22)
 
 - **New patch: Text editing panel (`default = true`)** — swipe down on the spacebar to open a 5x6 text-editing overlay right on top of the keyboard (3x3 D-pad cursor navigation with auto-repeat, `<···>` selection mode toggle via direct `InputConnection.setSelection`, home/end of line & text, word jump, select word `✎`, select line `≡`, case toggle `Aa`, delete word left/right `a←`/`→b`, Undo/Redo, Cut/Copy/Paste/Select All with monochrome clipboard icon, Tab/Enter/Space, haptic feedback and press highlight).
