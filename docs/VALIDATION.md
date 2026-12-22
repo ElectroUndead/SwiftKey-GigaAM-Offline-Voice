@@ -1,20 +1,21 @@
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.16** (25 patches, SwiftKey 9.13.21.4) and **0.7.16-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.17** (25 patches, SwiftKey 9.13.21.4) and **0.7.17-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Bundle 0.7.17-gigaam-mods (2026-12-22, SwiftKey 9.13.21.4, local build pending owner review)
+## Current bundle 0.7.17 / 0.7.17-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
-Changes since 0.7.16: single-language `Kirhe` layouts restored (29 layouts: 17 RU + 12 EN); full English translation of docs, patch names/descriptions and extension UI; "Not enough space" fix (`extractNativeLibs="false"` kept, `.so` stored uncompressed and 16 KB aligned).
+Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod settings; RU/EN/ES device-language UI localization (PR #2 by `50P15`, Closes #1); "Not enough space" fix (`extractNativeLibs="false"` kept, `.so` stored uncompressed and 16 KB aligned); single-language `Kirhe` layouts restored (29 layouts: 17 RU + 12 EN); full English translation of repo/docs and Morphe Manager author credits.
 
-- Earlier text/meta-only build: credit line `Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice` in the bundle description and in the "Offline GigaAM v4 voice input" and "Custom layouts" patch descriptions; stale "123 panel with BB-codes" mention removed from the manifest.
-- Morphe `--validate --bytecode-mode FULL`: **25/25** on stock 9.13.21.4 (`com.touchtype.swiftkey`), `success=true`, `failedPatches=[]`, PATCHING/REBUILDING/SIGNING steps succeeded; result `C:\tmp\swiftkey-0.7.16\result-017.txt`, log `C:\tmp\swiftkey-0.7.16\validate-all-017.log`.
-- `gradlew.bat buildAndroid --console=plain` — BUILD SUCCESSFUL; `patches-list.json` and the `.mpp` manifest: `Version: 0.7.17`, `Author`, `Source`, `License: GPLv3`. Description: `Offline GigaAM dictation (ONNX / GGUF / Ukrainian), 29 custom layouts, 67 themes, iOS key sounds and SwiftKey mods`.
-- Single-language `Kirhe` return: rebuilt `buildAndroid` — BUILD SUCCESSFUL, Morphe `--validate --bytecode-mode FULL` — **24/24** (standalone, without the clone), `failedPatches=[]`; APK built from the bundle, installed on the MuMu emulator (`127.0.0.1:16384`, Android 15) over the previous build — `Success`. Live check in portrait: Layouts list shows `Kirhe (RU)`/`Kirhe RU (arrows)` and `Kirhe (EN)`/`Kirhe EN (arrows)`; applied `Kirhe (RU)` (`ru_RU_layout=custom_ru_kirhe`, digit row 1–0 and Russian letters, no `En` button) and `Kirhe EN (arrows)` (`en_US_layout=custom_en_kirhe_arr`, QWERTY + `‹` `›` by the space bar).
-- English build (`SwiftKey-GigaAM-0.7.17-en.apk`, 171 092 631 B): `gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain` exit 0; Morphe CLI 24 patches `success=true applied=24 failed=[]`; repack with `.so`, `resources.arsc`, `res/raw/fx_*` stored → `zipalign -P 16 -f 4` → `zipalign -c -P 16 -v 4` Verification successful → `apksigner` debug keystore. Manifest `extractNativeLibs` = false (0), all 18 `lib/arm64-v8a/*.so` `compress_type == 0`; bundled GigaAM `.so` ELF `LOAD p_align` = 0x4000 (16 KB).
-- Install on the MuMu emulator in portrait (1080x1920): `adb install -r` — `Success`, `firstInstallTime` preserved (update over the previous build), `lastUpdateTime` 2026-12-22 15:43:54, versionName 9.13.21.4. The system did not unpack libraries into `/data` (free-space delta only reflects the APK file). Keyboard renders and types (screenshot `C:\tmp\swiftkey-0.7.16\en-kb.jpg`); GigaAM settings activity opens with the English UI (`Voice input engine in SwiftKey`, `Dictation mode`, download buttons; screenshot `en-gigaam.jpg`); recognition service registered; crash buffer and logcat free of `FATAL`/`UnsatisfiedLinkError`.
-- Not checked in this round: live GigaAM recognition (models are not downloaded on the emulator), physical Vivo phone, beta branch.
+- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.17`) and `beta` (`0.7.17-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
+- Morphe `--validate --bytecode-mode FULL`:
+  - `main` standalone (`com.touchtype.swiftkey`): **24/24**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
+  - `main` clone (`com.touchtype.swiftkey.modded`): **25/25**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
+  - `beta` (`com.touchtype.swiftkey.beta`, `9.13.22.5` lean): **24/24**, `success=true`, `failedPatches=[]`, `173 005 321 B`.
+- Packaging checks: `arm64-v8a` only, `assets/ggml-small-q4_1.bin` absent, `extractNativeLibs="false"`, all `.so`, `resources.arsc` and `res/raw/fx_*` stored (`ZIP_STORED`), `zipalign -P 16 -f 4`, signed with the same keystore.
+- Live check on MuMu emulator (Android 15, portrait 1080x1920): runtime `.json` and `.zip` layout import (`tufi_kirhe_arrows.zip`, RU + EN Kirhe arrows) imported in one tap, survived `force-stop` restart, typing + `< >` arrows + long-press hints verified, one-tap Reset restored built-in layout; all mod entries on home screen localized in Russian (`Настройки мода`, `Буфер обмена с Mac`, `Настройка панели`).
+- Live check on physical **Vivo V2419A** (Android 17, OriginOS 7, ADB): `standalone`, `clone` and `beta` installed via `adb install -r` (`Success`); Russian home screen and **"Звук и вибрация"** verified; `clone` and `beta` `GigaAmSettingsActivity` launch cleanly; both **GGUF** (`GigaAM-Dev`) and **ONNX** (`GigaAM v4`) open the dictation panel and actively listen (`Говорите сейчас` + Android mic indicator) with zero `AndroidRuntime` errors.
 
-## Current bundle 0.7.16 / 0.7.16-beta.1 (2026-12-21, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Bundle 0.7.16 / 0.7.16-beta.1 (2026-12-21, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Change 0.7.16 vs 0.7.15: `Kirhe` keeps only paired layouts — the regular RU+EN/EN+RU pair and the arrow pair; the four single-language Kirhe layouts were removed (25 custom layouts: RU15 + EN10). A separate pair with arrows at the top right of the digits (the former 0.7.17) was cancelled by the owner and never published.
 
