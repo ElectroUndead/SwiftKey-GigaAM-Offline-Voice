@@ -28,7 +28,7 @@ python scripts/bootstrap.py
 The result appears here:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.7.20.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.7.21.mpp
 ```
 
 ## Patch the original APK
@@ -37,7 +37,7 @@ For local validation you need the original standalone SwiftKey 9.13.21.4 APK. Th
 
 ```sh
 java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.20.mpp \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.21.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.21.4.apk
@@ -81,7 +81,7 @@ Compressed libraries in an earlier build (0.7.16 and before) were also what caus
 - JVM tests of the extension;
 - generation of the `patches-list.json` catalog from the built bundle.
 
-The current catalog contains **26 public patches** for SwiftKey 9.13.21.4.
+The current catalog contains **25 public patches** for SwiftKey 9.13.21.4.
 
 To verify the committed catalog matches the build output, run `git diff --exit-code -- patches-list.json`.
 

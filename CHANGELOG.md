@@ -179,6 +179,11 @@
 
 # Changelog
 
+## 0.7.21 / 0.7.21-beta.1 (2026-12-22)
+
+- **Cleaner Morphe patch list:** hid `Fix dash and hyphen spacing` from the public Morphe Manager list and wired it as an automatic internal dependency of `Custom layouts` (25 public patches, 10 enabled by default; `res/raw/punctuation_default.json` still receives the dash/hyphen spacing fix automatically).
+- Verified `--validate --bytecode-mode FULL` against stock SwiftKey 9.13.21.4 (`24/24` standalone, `25/25` clone) and Beta 9.13.22.5 (`24/24`).
+
 ## 0.7.20 / 0.7.20-beta.1 (2026-12-22)
 
 - **Text editing panel height fix:** lowered the 5x6 text editing overlay to `272dp` so it sits cleanly below SwiftKey's prediction/candidate strip without clipping suggestions.
