@@ -4,6 +4,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
@@ -192,7 +193,90 @@ val customLayoutsPatch = bytecodePatch(
         // to SwiftKey's native LANGUAGE_NEXT (-3) switch action, and scale down single-digit
         // labels (0-9) so top number rows look balanced next to letter rows.
         hookKirheLangSwitchAndDigitScale()
+
+        // 5. Hook SwiftKey's raw layout stream wrapper (Lbd0/e;.<init>(I, Resources)V) so
+        // user-imported layout JSON files from Mod settings override bundled resources at runtime.
+        hookLayoutResourceLoader()
     }
+}
+
+private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutResourceLoader() {
+    var targetClassType: String? = null
+    var targetCtorSig: String? = null
+    var intFieldRef: String? = null
+    var longFieldRef: String? = null
+
+    classDefForEach { cls ->
+        if (targetClassType != null) return@classDefForEach
+        if (!cls.interfaces.contains("Ljava/io/Closeable;")) return@classDefForEach
+        val fields = cls.instanceFields.toList()
+        if (fields.size != 3) return@classDefForEach
+        val intF = fields.singleOrNull { it.type == "I" } ?: return@classDefForEach
+        val longF = fields.singleOrNull { it.type == "J" } ?: return@classDefForEach
+        if (fields.none { it.type == "Ljava/io/InputStream;" }) return@classDefForEach
+
+        val ctor = cls.methods.singleOrNull { m ->
+            m.name == "<init>" &&
+                m.parameterTypes.map(CharSequence::toString) == listOf("I", "Landroid/content/res/Resources;") &&
+                m.implementation != null
+        } ?: return@classDefForEach
+
+        val insns = ctor.implementation!!.instructions.toList()
+        val hasOpenFd = insns.any {
+            (it as? ReferenceInstruction)?.reference?.toString() ==
+                "Landroid/content/res/Resources;->openRawResourceFd(I)Landroid/content/res/AssetFileDescriptor;"
+        }
+        val hasOpenStream = insns.any {
+            (it as? ReferenceInstruction)?.reference?.toString() ==
+                "Landroid/content/res/Resources;->openRawResource(I)Ljava/io/InputStream;"
+        }
+        if (hasOpenFd && hasOpenStream) {
+            targetClassType = cls.type
+            targetCtorSig = ctor.toString()
+            intFieldRef = "${cls.type}->${intF.name}:I"
+            longFieldRef = "${cls.type}->${longF.name}:J"
+        }
+    }
+
+    val clsType = targetClassType
+        ?: throw PatchException("Could not locate SwiftKey layout resource loader class")
+    val ctor = mutableClassDefBy(clsType).methods.single { it.toString() == targetCtorSig }
+    val insns = ctor.instructions.toList()
+
+    val openIdx = insns.indexOfLast {
+        (it as? ReferenceInstruction)?.reference?.toString() ==
+            "Landroid/content/res/Resources;->openRawResource(I)Ljava/io/InputStream;"
+    }
+    if (openIdx < 0) {
+        throw PatchException("Could not find openRawResource call in $ctor")
+    }
+    val openInsn = insns[openIdx] as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+    val resReg = openInsn.registerC
+    val idReg = openInsn.registerD
+
+    // Replace Resources.openRawResource(resId) with CustomLayoutsRuntime.openLayoutResource(res, resId)
+    ctor.replaceInstruction(
+        openIdx,
+        "invoke-static {v$resReg, v$idReg}, $RUNTIME_CLASS->openLayoutResource(Landroid/content/res/Resources;I)Ljava/io/InputStream;",
+    )
+
+    // Before return-void, override the cache key field (long) if a user-imported layout is active,
+    // so SwiftKey's layout caches immediately pick up newly imported or reset layouts.
+    val updatedInsns = ctor.instructions.toList()
+    val retIdx = updatedInsns.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+    if (retIdx < 0) {
+        throw PatchException("Could not find return-void in $ctor")
+    }
+    ctor.addInstructions(
+        retIdx,
+        """
+            iget v0, p0, $intFieldRef
+            iget-wide v2, p0, $longFieldRef
+            invoke-static {p2, v0, v2, v3}, $RUNTIME_CLASS->resolveLayoutCacheKey(Landroid/content/res/Resources;IJ)J
+            move-result-wide v0
+            iput-wide v0, p0, $longFieldRef
+        """.trimIndent(),
+    )
 }
 
 private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAndDigitScale() {

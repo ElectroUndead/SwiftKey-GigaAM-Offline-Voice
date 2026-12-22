@@ -3,10 +3,14 @@ package app.morphe.extension.swiftkey.mods.settings;
 
 import android.app.ActionBar;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.OpenableColumns;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.DisplayCutout;
@@ -22,15 +26,27 @@ import android.widget.Button;
 import android.widget.Toast;
 import android.widget.Toolbar;
 
+import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileWriter;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * The "Mods" settings screen, opened from SwiftKey's home settings. Built in code with
@@ -46,10 +62,14 @@ public final class ModsSettingsScreen {
     // setup and finishes at once. The Mods screen skips that onCreate after super.onCreate.
     private static final String HOST_ACTIVITY = "com.touchtype.installer.none.NoInstaller";
     private static final String EXTRA_MODS_SETTINGS = "app.morphe.swiftkey.MODS_SETTINGS";
+    private static final int REQUEST_IMPORT_LAYOUT = 0x534B;
+
+    private static WeakReference<ModsSettingsScreen> activeScreen = new WeakReference<>(null);
 
     private final Activity activity;
     private SharedPreferences preferences;
     private LinearLayout list;
+    private LinearLayout importedLayoutsContainer;
 
     private ModsSettingsScreen(Activity activity) {
         this.activity = activity;
@@ -84,8 +104,19 @@ public final class ModsSettingsScreen {
      */
     public static boolean onCreate(Activity activity) {
         if (!isModsScreen(activity)) return false;
-        new ModsSettingsScreen(activity).build();
+        ModsSettingsScreen screen = new ModsSettingsScreen(activity);
+        activeScreen = new WeakReference<>(screen);
+        screen.build();
         return true;
+    }
+
+    /** Called from the host activity's onActivityResult. */
+    public static void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+        if (!isModsScreen(activity)) return;
+        ModsSettingsScreen screen = activeScreen.get();
+        if (screen != null && screen.activity == activity) {
+            screen.handleActivityResult(requestCode, resultCode, data);
+        }
     }
 
     private void build() {
@@ -127,6 +158,26 @@ public final class ModsSettingsScreen {
                 ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
         toggle("Two-finger input mode", null,
                 ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
+
+        header("Custom layouts");
+        TextView layoutHint = label(
+                "Import a SwiftKey layout (.json or .zip) to replace a built-in layout without rebuilding the APK.",
+                13, android.R.attr.textColorSecondary);
+        layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+        list.addView(layoutHint);
+
+        Button importLayoutButton = new Button(activity);
+        importLayoutButton.setText("Import layout (.json / .zip)");
+        importLayoutButton.setOnClickListener(v -> startLayoutImport());
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        importParams.setMargins(dp(16), dp(4), dp(16), dp(8));
+        list.addView(importLayoutButton, importParams);
+
+        importedLayoutsContainer = new LinearLayout(activity);
+        importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
+        list.addView(importedLayoutsContainer);
+        refreshImportedLayoutsList();
 
         header("Debug");
         toggle("Debug log", null,
@@ -261,6 +312,230 @@ public final class ModsSettingsScreen {
         });
         row.addView(bar);
         return row;
+    }
+
+    private void startLayoutImport() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            activity.startActivityForResult(intent, REQUEST_IMPORT_LAYOUT);
+        } catch (Throwable t) {
+            Toast.makeText(activity, "Could not open file picker: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void handleActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_IMPORT_LAYOUT || resultCode != Activity.RESULT_OK || data == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        if (uri == null) return;
+        String fileName = resolveDisplayName(uri);
+        new Thread(() -> {
+            byte[] bytes = readUriBytes(uri);
+            if (bytes == null || bytes.length == 0) {
+                activity.runOnUiThread(() ->
+                        Toast.makeText(activity, "Failed to read selected file", Toast.LENGTH_LONG).show());
+                return;
+            }
+            if (isZipArchive(bytes)) {
+                handleZipImport(bytes);
+            } else if (CustomLayoutsRuntime.validateLayoutBytes(bytes)) {
+                String inferred = CustomLayoutsRuntime.inferEntryNameFromFileName(fileName);
+                activity.runOnUiThread(() -> {
+                    if (inferred != null) {
+                        confirmOrPickSlot(inferred, bytes);
+                    } else {
+                        showSlotPicker(bytes, fileName);
+                    }
+                });
+            } else {
+                activity.runOnUiThread(() -> Toast.makeText(
+                        activity,
+                        "Unsupported file: expected a SwiftKey zlib layout (.json) or .zip archive",
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void handleZipImport(byte[] zipBytes) {
+        Map<String, byte[]> matched = new LinkedHashMap<>();
+        List<byte[]> unmatched = new ArrayList<>();
+        List<String> unmatchedNames = new ArrayList<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (!entry.isDirectory() && name != null && !name.contains("__MACOSX")
+                        && name.toLowerCase(Locale.US).endsWith(".json")) {
+                    byte[] payload = readStreamBytes(zis, 2 * 1024 * 1024);
+                    if (CustomLayoutsRuntime.validateLayoutBytes(payload)) {
+                        String inferred = CustomLayoutsRuntime.inferEntryNameFromFileName(name);
+                        if (inferred != null) {
+                            matched.put(inferred, payload);
+                        } else {
+                            unmatched.add(payload);
+                            unmatchedNames.add(name);
+                        }
+                    }
+                }
+                zis.closeEntry();
+            }
+        } catch (Throwable t) {
+            activity.runOnUiThread(() ->
+                    Toast.makeText(activity, "Failed to read zip: " + t.getMessage(), Toast.LENGTH_LONG).show());
+            return;
+        }
+
+        if (!matched.isEmpty()) {
+            List<String> savedTitles = new ArrayList<>();
+            for (Map.Entry<String, byte[]> e : matched.entrySet()) {
+                if (CustomLayoutsRuntime.saveOverride(activity, e.getKey(), e.getValue())) {
+                    savedTitles.add(CustomLayoutsRuntime.displayNameForEntry(e.getKey()));
+                }
+            }
+            activity.runOnUiThread(() -> {
+                refreshImportedLayoutsList();
+                if (!savedTitles.isEmpty()) {
+                    Toast.makeText(activity,
+                            "Imported " + savedTitles.size() + " layout(s): " + String.join(", ", savedTitles)
+                                    + ". Reopen keyboard to apply.",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(activity, "Failed to save layouts from zip", Toast.LENGTH_LONG).show();
+                }
+            });
+            return;
+        }
+
+        if (unmatched.size() == 1) {
+            activity.runOnUiThread(() -> showSlotPicker(unmatched.get(0), unmatchedNames.get(0)));
+            return;
+        }
+
+        activity.runOnUiThread(() -> Toast.makeText(
+                activity,
+                "No valid SwiftKey layout .json files found in archive",
+                Toast.LENGTH_LONG).show());
+    }
+
+    private void confirmOrPickSlot(String entryName, byte[] bytes) {
+        String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
+        new AlertDialog.Builder(activity)
+                .setTitle("Import layout")
+                .setMessage("Replace \"" + title + "\" (" + entryName + ".json)?")
+                .setPositiveButton("Import", (d, which) -> applyImportedLayout(entryName, bytes))
+                .setNeutralButton("Choose slot", (d, which) -> showSlotPicker(bytes, entryName + ".json"))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showSlotPicker(byte[] bytes, String sourceName) {
+        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        CharSequence[] labels = new CharSequence[slots.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            labels[i] = slots.get(i).displayName;
+        }
+        String dialogTitle = sourceName != null && !sourceName.isEmpty()
+                ? "Replace layout (" + sourceName + ")"
+                : "Choose layout to replace";
+        new AlertDialog.Builder(activity)
+                .setTitle(dialogTitle)
+                .setItems(labels, (d, which) -> applyImportedLayout(slots.get(which).entryName, bytes))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void applyImportedLayout(String entryName, byte[] bytes) {
+        boolean ok = CustomLayoutsRuntime.saveOverride(activity, entryName, bytes);
+        refreshImportedLayoutsList();
+        if (ok) {
+            String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
+            Toast.makeText(activity,
+                    "Imported for " + title + ". Reopen keyboard to apply.",
+                    Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(activity, "Failed to save imported layout", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void refreshImportedLayoutsList() {
+        if (importedLayoutsContainer == null) return;
+        importedLayoutsContainer.removeAllViews();
+        List<String> overrides = CustomLayoutsRuntime.listOverrides(activity);
+        if (overrides.isEmpty()) {
+            TextView empty = label("No imported layouts", 13, android.R.attr.textColorSecondary);
+            empty.setPadding(dp(16), dp(2), dp(16), dp(8));
+            importedLayoutsContainer.addView(empty);
+            return;
+        }
+        for (String entryName : overrides) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(6), dp(16), dp(6));
+
+            LinearLayout textCol = new LinearLayout(activity);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.addView(label(CustomLayoutsRuntime.displayNameForEntry(entryName),
+                    15, android.R.attr.textColorPrimary));
+            textCol.addView(label(entryName + ".json", 12, android.R.attr.textColorSecondary));
+            row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Button resetBtn = new Button(activity);
+            resetBtn.setText("Reset");
+            resetBtn.setOnClickListener(v -> {
+                CustomLayoutsRuntime.deleteOverride(activity, entryName);
+                refreshImportedLayoutsList();
+                Toast.makeText(activity,
+                        "Reset " + CustomLayoutsRuntime.displayNameForEntry(entryName) + " to built-in",
+                        Toast.LENGTH_SHORT).show();
+            });
+            row.addView(resetBtn);
+            importedLayoutsContainer.addView(row);
+        }
+    }
+
+    private String resolveDisplayName(Uri uri) {
+        try (Cursor c = activity.getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && !n.isEmpty()) return n;
+            }
+        } catch (Throwable ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        return last != null ? last : "";
+    }
+
+    private byte[] readUriBytes(Uri uri) {
+        try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            return readStreamBytes(in, 4 * 1024 * 1024);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static byte[] readStreamBytes(InputStream in, int maxBytes) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > maxBytes) return null;
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private static boolean isZipArchive(byte[] data) {
+        return data != null && data.length >= 4
+                && data[0] == 0x50 && data[1] == 0x4B
+                && data[2] == 0x03 && data[3] == 0x04;
     }
 
     private void exportLogs() {
