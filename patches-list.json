@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.21",
+  "version": "0.7.22",
   "patches": [
     {
       "name": "Capital I",
@@ -84,116 +84,8 @@
       "options": []
     },
     {
-      "name": "Disable cloud sign-in prompt",
-      "description": "Prevents the optional Microsoft cloud sign-in onboarding from replacing the SwiftKey home screen: local keyboard and settings setup works without an account. This does not enable cloud sign-in or sync.",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Disable telemetry",
+      "name": "Disable telemetry and tracking",
       "description": "Stops first-level telemetry recording and upload, Adjust attribution, Crashlytics, Firebase Sessions, legacy Google Analytics and exception reports. Push notifications and the multi-purpose background service keep working.",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Disable tracking",
-      "description": "Disables Adjust attribution and Firebase Crashlytics reporting. Complements the Disable telemetry patch: Adjust and Crashlytics entry points return immediately on their own, so no code path can start them.",
-      "default": false,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Enable backups",
-      "description": "Allows Android to back up settings and learned words (Google backup, transfer to another device). Language packs and GigaAM models are excluded and are downloaded again after restore.",
-      "default": false,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "English (US) by default",
-      "description": "On a clean install, adds English (US) next to the phone language by default so you can switch immediately by swiping the space bar. The current layout stays stock (the phone language).",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -430,60 +322,6 @@
       "name": "Legacy Arabic 123 layout",
       "description": "Restores the legacy Arabic 123 layout: the letter و is third in the bottom row, and there is no separate ؤ key. Current layouts and the default selection are preserved. Select the restored layout in SwiftKey languages.",
       "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Microsoft sign-in without browser check",
-      "description": "Skips SwiftKey own MSAL browser whitelist check, which aborted Microsoft account sign-in before contacting Microsoft. After that, the Microsoft server decides.",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Mod settings screen",
-      "description": "Adds a mod settings screen to SwiftKey settings: toggles for rainbow swipe trail, key ripple, watermark hints, capital I and two-finger input.",
-      "default": false,
       "category": null,
       "compatiblePackages": [
         {

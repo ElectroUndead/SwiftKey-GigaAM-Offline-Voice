@@ -179,6 +179,13 @@
 
 # Changelog
 
+## 0.7.22 / 0.7.22-beta.1 (2026-12-22)
+
+- **Streamlined Morphe Manager patch list (19 public patches):**
+  - Hid 4 technical patches (`Mod settings screen`, `Microsoft sign-in without browser check`, `Enable backups`, `English (US) by default`) and wired them as automatic internal dependencies of `Offline GigaAM v4 voice input`.
+  - Merged `Disable telemetry`, `Disable tracking` and `Disable cloud sign-in prompt` into a single **Disable telemetry and tracking** patch.
+- Verified `--validate --bytecode-mode FULL` against stock SwiftKey 9.13.21.4 (`18/18` standalone, `19/19` clone) and Beta 9.13.22.5 (`18/18`).
+
 ## 0.7.21 / 0.7.21-beta.1 (2026-12-22)
 
 - **Cleaner Morphe patch list:** hid `Fix dash and hyphen spacing` from the public Morphe Manager list and wired it as an automatic internal dependency of `Custom layouts` (25 public patches, 10 enabled by default; `res/raw/punctuation_default.json` still receives the dash/hyphen spacing fix automatically).

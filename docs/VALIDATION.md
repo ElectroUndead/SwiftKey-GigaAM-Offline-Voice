@@ -1,8 +1,12 @@
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.21** (25 patches, SwiftKey 9.13.21.4) and **0.7.21-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.22** (19 patches, SwiftKey 9.13.21.4) and **0.7.22-beta.1** (19 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Current bundle 0.7.21 / 0.7.21-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Current bundle 0.7.22 / 0.7.22-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.21: streamlined Morphe Manager list to 19 public patches (hid 4 technical patches as internal dependencies of GigaAM, merged 3 privacy patches into `Disable telemetry and tracking`); verified `--validate --bytecode-mode FULL` (`18/18` standalone, `19/19` clone, `18/18` beta).
+
+## Bundle 0.7.21 / 0.7.21-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Changes since 0.7.20: hid `Fix dash and hyphen spacing` from the public Morphe list as an internal dependency of `Custom layouts`; verified `--validate --bytecode-mode FULL` (`24/24` standalone, `25/25` clone, `24/24` beta) and confirmed `res/raw/punctuation_default.json` rules applied automatically.
 

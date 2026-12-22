@@ -22,7 +22,6 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 // after the MSAL log string and match the instance-of against those.
 @Suppress("unused")
 val disableMsalBrowserPreflightPatch = bytecodePatch(
-    name = "Microsoft sign-in without browser check",
     description = "Skips SwiftKey own MSAL browser whitelist check, which aborted Microsoft account sign-in before contacting Microsoft. After that, the Microsoft server decides.",
 ) {
     compatibleWith(hooman.morphe.patches.swiftkey.swiftKeyCompatibility)

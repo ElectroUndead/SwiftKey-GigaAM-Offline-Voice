@@ -10,6 +10,7 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import hooman.morphe.patches.swiftkey.login.disableCloudSignInPromptPatch
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import org.w3c.dom.Element
 
@@ -93,11 +94,11 @@ private val disableTelemetryResourcesPatch = resourcePatch(
 
 @Suppress("unused")
 val disableTelemetryPatch = bytecodePatch(
-    name = "Disable telemetry",
+    name = "Disable telemetry and tracking",
     description = "Stops first-level telemetry recording and upload, Adjust attribution, Crashlytics, Firebase Sessions, legacy Google Analytics and exception reports. Push notifications and the multi-purpose background service keep working.",
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(disableTelemetryResourcesPatch)
+    dependsOn(disableTelemetryResourcesPatch, disableTrackingPatch, disableCloudSignInPromptPatch)
 
     execute {
         // Drop records before the telemetry sinks can persist or upload them.

@@ -6,6 +6,10 @@ import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.smali.ExternalLabel
 import hooman.morphe.patches.swiftkey.Localized
 import hooman.morphe.patches.swiftkey.addLocalizedStrings
+import hooman.morphe.patches.swiftkey.layout.defaultLanguagesPatch
+import hooman.morphe.patches.swiftkey.login.disableMsalBrowserPreflightPatch
+import hooman.morphe.patches.swiftkey.mods.modsSettingsScreenPatch
+import hooman.morphe.patches.swiftkey.privacy.enableBackupsPatch
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import java.io.File
 
@@ -114,7 +118,13 @@ val gigaAmVoiceInputPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(gigaAmVoiceResourcesPatch)
+    dependsOn(
+        gigaAmVoiceResourcesPatch,
+        modsSettingsScreenPatch,
+        disableMsalBrowserPreflightPatch,
+        enableBackupsPatch,
+        defaultLanguagesPatch,
+    )
     extendWith("extensions/swiftkey.mpe")
 
     execute {

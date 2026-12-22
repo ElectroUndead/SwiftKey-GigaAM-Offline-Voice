@@ -39,7 +39,6 @@ private val disableCloudSignInResourcePatch = resourcePatch(
 
 @Suppress("unused")
 val disableCloudSignInPromptPatch = bytecodePatch(
-    name = "Disable cloud sign-in prompt",
     description = "Prevents the optional Microsoft cloud sign-in onboarding from replacing the SwiftKey home screen: local keyboard and settings setup works without an account. This does not enable cloud sign-in or sync.",
 ) {
     compatibleWith(swiftKeyCompatibility)
