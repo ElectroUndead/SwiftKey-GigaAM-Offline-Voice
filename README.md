@@ -148,4 +148,12 @@ In Morphe you can enable only the items you want. Original patch authorship is p
 - [Changelog](CHANGELOG.md)
 - [Licenses and attribution](THIRD_PARTY_NOTICES.md)
 
+## Support / Поддержка
+
+If you find this project useful, you can support its development on Boosty:
+[boosty.to/electroundead](https://boosty.to/electroundead)
+
+Если проект оказался полезен, поддержать разработку можно на Boosty:
+[boosty.to/electroundead](https://boosty.to/electroundead)
+
 This project is not an official Microsoft, SwiftKey or Morphe product.
