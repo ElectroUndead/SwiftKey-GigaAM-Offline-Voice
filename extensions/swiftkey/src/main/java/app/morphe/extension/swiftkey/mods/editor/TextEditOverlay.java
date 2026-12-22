@@ -27,8 +27,10 @@ import android.widget.TextView;
 import java.lang.ref.WeakReference;
 
 /**
- * Native full-keyboard text editing overlay (cursor navigation, selection mode,
- * word deletion, Home/End, Undo/Redo, Cut/Copy/Paste/Select All).
+ * Native 5x6 text editing overlay inspired by My Keyboard:
+ * 3x3 cursor/selection D-pad on the right (with <···> select toggle in the center),
+ * wide spacebar on the bottom-left, Undo/Redo, Doc Start/End, Tab, Backspace,
+ * Cut/Copy/Paste/Select All, word delete (a← / →b), line select, case toggle, word select.
  * Triggered by a downward swipe on the spacebar zone.
  */
 public final class TextEditOverlay {
@@ -44,7 +46,6 @@ public final class TextEditOverlay {
     private static boolean trackingSwipe = false;
     private static float downX = 0f;
     private static float downY = 0f;
-    private static long downTime = 0L;
 
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
 
@@ -55,10 +56,6 @@ public final class TextEditOverlay {
         return visible && v != null && v.getParent() != null && v.getVisibility() == View.VISIBLE;
     }
 
-    /**
-     * Intercepts downward swipe in the spacebar area (bottom 24% of inputArea, middle 52% width).
-     * Returns true if the gesture triggered the overlay and consumed the event.
-     */
     public static boolean handleWindowTouch(InputMethodService ims, Window win, MotionEvent ev) {
         if (ims == null || win == null || ev == null) return false;
         if (isVisible()) {
@@ -86,7 +83,6 @@ public final class TextEditOverlay {
                 trackingSwipe = true;
                 downX = ev.getRawX();
                 downY = ev.getRawY();
-                downTime = SystemClock.uptimeMillis();
             } else {
                 trackingSwipe = false;
             }
@@ -99,7 +95,6 @@ public final class TextEditOverlay {
             float minDy = 36f * density;
             if (dy >= minDy && Math.abs(dy) > Math.abs(dx) * 1.5f) {
                 trackingSwipe = false;
-                // Cancel the ongoing touch in SwiftKey so spacebar does not fire
                 MotionEvent cancel = MotionEvent.obtain(ev);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                 try {
@@ -112,7 +107,6 @@ public final class TextEditOverlay {
                 return true;
             }
             if (Math.abs(dx) > 40f * density && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                // Horizontal swipe (language switch / cursor slide) -> stop tracking
                 trackingSwipe = false;
             }
             return false;
@@ -147,9 +141,9 @@ public final class TextEditOverlay {
                     View first = inputArea.getChildAt(0);
                     if (first != null) kbH = first.getHeight();
                 }
-                int minH = dp(ims, 220);
-                int maxH = dp(ims, 380);
-                int panelH = (kbH >= minH && kbH <= maxH) ? kbH : dp(ims, 276);
+                int minH = dp(ims, 250);
+                int maxH = dp(ims, 390);
+                int panelH = (kbH >= minH && kbH <= maxH) ? kbH : dp(ims, 300);
 
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, panelH);
@@ -157,7 +151,7 @@ public final class TextEditOverlay {
                 inputArea.addView(panel, lp);
                 overlayRef = new WeakReference<>(panel);
                 visible = true;
-                Log.i(TAG, "TextEditOverlay shown");
+                Log.i(TAG, "TextEditOverlay shown (5x6)");
             } catch (Throwable t) {
                 Log.e(TAG, "Failed to show TextEditOverlay", t);
             }
@@ -193,47 +187,67 @@ public final class TextEditOverlay {
         Context ctx = ims;
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#16181D"));
+        root.setBackgroundColor(Color.parseColor("#0B0C0F"));
         int pad = dp(ctx, 6);
-        root.setPadding(pad, pad, pad, dp(ctx, 46));
+        root.setPadding(pad, dp(ctx, 4), pad, dp(ctx, 46));
         root.setClickable(true);
         root.setFocusable(true);
 
-        // Row 1: Undo, Redo, Doc Start, Doc End, Paste, Select All
-        LinearLayout row1 = makeRow(ctx);
-        row1.addView(makeKey(ctx, "↶", false, false, () -> performUndo(ims)));
-        row1.addView(makeKey(ctx, "↷", false, false, () -> performRedo(ims)));
-        row1.addView(makeKey(ctx, "⤒", false, false, () -> moveToDocStart(ims)));
-        row1.addView(makeKey(ctx, "⤓", false, false, () -> moveToDocEnd(ims)));
-        row1.addView(makeKey(ctx, "Встав", false, false, () -> performContextMenu(ims, android.R.id.paste)));
-        row1.addView(makeKey(ctx, "Всё", false, false, () -> performContextMenu(ims, android.R.id.selectAll)));
-        root.addView(row1, rowLp(ctx));
+        // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Paste
+        LinearLayout r1 = makeRow(ctx);
+        r1.addView(makeKey(ctx, "↶", 1f, false, false, () -> performUndo(ims)));
+        r1.addView(makeKey(ctx, "↷", 1f, false, false, () -> performRedo(ims)));
+        r1.addView(makeKey(ctx, "⤒", 1f, false, false, () -> moveToDocStart(ims)));
+        r1.addView(makeKey(ctx, "⤓", 1f, false, false, () -> moveToDocEnd(ims)));
+        r1.addView(makeKey(ctx, "≡", 1f, false, false, () -> selectCurrentLine(ims)));
+        r1.addView(makeKey(ctx, "📋", 1f, false, false, () -> performContextMenu(ims, android.R.id.paste)));
+        root.addView(r1, rowLp(ctx));
 
-        // Row 2: Cut, Copy, Backspace, Del word left, Del word right, Home, End
-        LinearLayout row2 = makeRow(ctx);
-        row2.addView(makeKey(ctx, "Вырез", false, false, () -> performContextMenu(ims, android.R.id.cut)));
-        row2.addView(makeKey(ctx, "Копир", false, false, () -> performContextMenu(ims, android.R.id.copy)));
-        row2.addView(makeKey(ctx, "⌫", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, false)));
-        row2.addView(makeKey(ctx, "a←", true, false, () -> deleteWordLeft(ims)));
-        row2.addView(makeKey(ctx, "→b", true, false, () -> deleteWordRight(ims)));
-        row2.addView(makeKey(ctx, "|←", false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, selectMode)));
-        row2.addView(makeKey(ctx, "→|", false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_END, selectMode)));
-        root.addView(row2, rowLp(ctx));
+        // Row 2: Tab, Backspace, Cut, Paste, Select All, Copy
+        LinearLayout r2 = makeRow(ctx);
+        r2.addView(makeKey(ctx, "»", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_TAB, 0)));
+        r2.addView(makeKey(ctx, "⌫", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
+        r2.addView(makeKey(ctx, "✂", 1f, false, false, () -> performContextMenu(ims, android.R.id.cut)));
+        r2.addView(makeKey(ctx, "⎘", 1f, false, false, () -> performContextMenu(ims, android.R.id.paste)));
+        r2.addView(makeKey(ctx, "⛶", 1f, false, false, () -> performContextMenu(ims, android.R.id.selectAll)));
+        r2.addView(makeKey(ctx, "❐", 1f, false, false, () -> performContextMenu(ims, android.R.id.copy)));
+        root.addView(r2, rowLp(ctx));
 
-        // Row 3: ABC (close), Left, Up, Down, Right, Select toggle
-        LinearLayout row3 = makeRow(ctx);
-        row3.addView(makeKey(ctx, "АБВ", false, true, () -> hide(ims)));
-        row3.addView(makeKey(ctx, "←", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, selectMode)));
-        row3.addView(makeKey(ctx, "↑", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode)));
-        row3.addView(makeKey(ctx, "↓", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode)));
-        row3.addView(makeKey(ctx, "→", true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_RIGHT, selectMode)));
-        TextView selBtn = makeKey(ctx, "<···>", false, false, () -> {
+        // Row 3: Enter, Del Word Left, Del Word Right | Home, Up, End
+        LinearLayout r3 = makeRow(ctx);
+        r3.addView(makeKey(ctx, "↵", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_ENTER, 0)));
+        r3.addView(makeKey(ctx, "a←", 1f, true, false, () -> deleteWordLeft(ims)));
+        r3.addView(makeKey(ctx, "→b", 1f, true, false, () -> deleteWordRight(ims)));
+        r3.addView(makeKey(ctx, "|←", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r3.addView(makeKey(ctx, "∧", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r3.addView(makeKey(ctx, "→|", 1f, false, false, () -> sendKey(ims, KeyEvent.KEYCODE_MOVE_END, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        root.addView(r3, rowLp(ctx));
+
+        // Row 4: ABC, Case Toggle (Aa), Select Word (✎) | Left, Select Toggle (<···>), Right
+        LinearLayout r4 = makeRow(ctx);
+        r4.addView(makeKey(ctx, "АБВ", 1f, false, false, () -> hide(ims)));
+        r4.addView(makeKey(ctx, "Aa", 1f, false, false, () -> toggleCase(ims)));
+        r4.addView(makeKey(ctx, "✎", 1f, false, false, () -> selectCurrentWord(ims)));
+        r4.addView(makeKey(ctx, "‹", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        TextView selBtn = makeKey(ctx, "<···>", 1f, false, false, () -> {
             selectMode = !selectMode;
             updateSelectButtonStyle();
         });
         selectBtnRef = new WeakReference<>(selBtn);
-        row3.addView(selBtn);
-        root.addView(row3, rowLp(ctx));
+        r4.addView(selBtn);
+        r4.addView(makeKey(ctx, "›", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_RIGHT, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        root.addView(r4, rowLp(ctx));
+
+        // Row 5: Wide Spacebar (weight 3) | Word Left, Down, Word Right
+        LinearLayout r5 = makeRow(ctx);
+        r5.addView(makeKey(ctx, "␣", 3f, false, true, () -> {
+            InputConnection c = ic(ims);
+            if (c != null) c.commitText(" ", 1);
+        }));
+        r5.addView(makeKey(ctx, "←", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_CTRL_ON | (selectMode ? KeyEvent.META_SHIFT_ON : 0))));
+        r5.addView(makeKey(ctx, "∨", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
+        r5.addView(makeKey(ctx, "→", 1f, true, false, () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON | (selectMode ? KeyEvent.META_SHIFT_ON : 0))));
+        root.addView(r5, rowLp(ctx));
 
         return root;
     }
@@ -242,8 +256,13 @@ public final class TextEditOverlay {
         TextView btn = selectBtnRef.get();
         if (btn == null) return;
         Context ctx = btn.getContext();
-        btn.setBackground(makeKeyBg(ctx, selectMode ? "#3B82F6" : "#262A34", selectMode ? "#93C5FD" : "#3A4050"));
-        btn.setTextColor(selectMode ? Color.WHITE : Color.parseColor("#E5E7EB"));
+        if (selectMode) {
+            btn.setBackground(makeBorderBg(ctx, "#1E293B", "#60A5FA"));
+            btn.setTextColor(Color.parseColor("#93C5FD"));
+        } else {
+            btn.setBackground(null);
+            btn.setTextColor(Color.parseColor("#E5E7EB"));
+        }
     }
 
     private static LinearLayout makeRow(Context ctx) {
@@ -256,36 +275,39 @@ public final class TextEditOverlay {
     private static LinearLayout.LayoutParams rowLp(Context ctx) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        lp.topMargin = dp(ctx, 4);
+        lp.topMargin = dp(ctx, 2);
         return lp;
     }
 
-    private static TextView makeKey(Context ctx, String label, boolean repeatable, boolean accent, Runnable action) {
+    private static TextView makeKey(Context ctx, String label, float weight, boolean repeatable, boolean bordered, Runnable action) {
         TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
-        tv.setTextColor(accent ? Color.WHITE : Color.parseColor("#E5E7EB"));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, label.length() > 3 ? 13f : 17f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setBackground(makeKeyBg(ctx, accent ? "#334155" : "#262A34", "#3A4050"));
+        tv.setTextColor(Color.parseColor("#E5E7EB"));
+        float sp = label.length() >= 3 ? 15f : 20f;
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setTypeface(Typeface.DEFAULT);
+        if (bordered) {
+            tv.setBackground(makeBorderBg(ctx, "#111318", "#4B5563"));
+        }
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        int m = dp(ctx, 3);
-        lp.setMargins(m, 0, m, 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
+        int m = dp(ctx, 2);
+        lp.setMargins(m, m, m, m);
         tv.setLayoutParams(lp);
 
         if (repeatable) {
             final Runnable[] repeatTask = new Runnable[1];
             repeatTask[0] = () -> {
                 action.run();
-                HANDLER.postDelayed(repeatTask[0], 75L);
+                HANDLER.postDelayed(repeatTask[0], 70L);
             };
             tv.setOnTouchListener((v, ev) -> {
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
-                    v.setAlpha(0.65f);
+                    v.setAlpha(0.45f);
                     action.run();
-                    HANDLER.postDelayed(repeatTask[0], 350L);
+                    HANDLER.postDelayed(repeatTask[0], 320L);
                     return true;
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     v.setAlpha(1f);
@@ -295,12 +317,21 @@ public final class TextEditOverlay {
                 return false;
             });
         } else {
+            tv.setOnTouchListener((v, ev) -> {
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    v.setAlpha(0.45f);
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    v.setAlpha(1f);
+                }
+                return false;
+            });
             tv.setOnClickListener(v -> action.run());
         }
         return tv;
     }
 
-    private static GradientDrawable makeKeyBg(Context ctx, String fillHex, String strokeHex) {
+    private static GradientDrawable makeBorderBg(Context ctx, String fillHex, String strokeHex) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(Color.parseColor(fillHex));
         d.setCornerRadius(dp(ctx, 8));
@@ -312,11 +343,10 @@ public final class TextEditOverlay {
         return ims == null ? null : ims.getCurrentInputConnection();
     }
 
-    private static void sendKey(InputMethodService ims, int keyCode, boolean shift) {
+    private static void sendKey(InputMethodService ims, int keyCode, int meta) {
         InputConnection c = ic(ims);
         if (c == null) return;
         long now = SystemClock.uptimeMillis();
-        int meta = shift ? KeyEvent.META_SHIFT_ON : 0;
         c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta));
         c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta));
     }
@@ -331,9 +361,7 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.undo)) {
-            long now = SystemClock.uptimeMillis();
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, KeyEvent.META_CTRL_ON));
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, KeyEvent.META_CTRL_ON));
+            sendKey(ims, KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON);
         }
     }
 
@@ -341,10 +369,7 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.redo)) {
-            long now = SystemClock.uptimeMillis();
-            int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0, meta));
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Z, 0, meta));
+            sendKey(ims, KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON);
         }
     }
 
@@ -352,10 +377,7 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (selectMode) {
-            long now = SystemClock.uptimeMillis();
-            int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_HOME, 0, meta));
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_HOME, 0, meta));
+            sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON);
         } else {
             c.setSelection(0, 0);
         }
@@ -365,21 +387,58 @@ public final class TextEditOverlay {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (selectMode) {
-            long now = SystemClock.uptimeMillis();
-            int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON;
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END, 0, meta));
-            c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END, 0, meta));
+            sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON);
         } else {
             ExtractedText et = c.getExtractedText(new ExtractedTextRequest(), 0);
             if (et != null && et.text != null) {
                 int len = et.text.length();
                 c.setSelection(len, len);
             } else {
-                long now = SystemClock.uptimeMillis();
-                c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END, 0, KeyEvent.META_CTRL_ON));
-                c.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END, 0, KeyEvent.META_CTRL_ON));
+                sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_CTRL_ON);
             }
         }
+    }
+
+    private static void selectCurrentLine(InputMethodService ims) {
+        sendKey(ims, KeyEvent.KEYCODE_MOVE_HOME, 0);
+        sendKey(ims, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_SHIFT_ON);
+    }
+
+    private static void selectCurrentWord(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        ExtractedText et = c.getExtractedText(new ExtractedTextRequest(), 0);
+        if (et == null || et.text == null) return;
+        String s = et.text.toString();
+        int pos = Math.max(0, Math.min(et.selectionStart, s.length()));
+        int start = pos;
+        while (start > 0 && !Character.isWhitespace(s.charAt(start - 1))) start--;
+        int end = pos;
+        while (end < s.length() && !Character.isWhitespace(s.charAt(end))) end++;
+        if (end > start) {
+            c.setSelection(start, end);
+        }
+    }
+
+    private static void toggleCase(InputMethodService ims) {
+        InputConnection c = ic(ims);
+        if (c == null) return;
+        CharSequence sel = c.getSelectedText(0);
+        if (sel == null || sel.length() == 0) {
+            selectCurrentWord(ims);
+            sel = c.getSelectedText(0);
+        }
+        if (sel == null || sel.length() == 0) return;
+        String s = sel.toString();
+        String next;
+        if (s.equals(s.toLowerCase())) {
+            next = Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase();
+        } else if (s.equals(s.toUpperCase())) {
+            next = s.toLowerCase();
+        } else {
+            next = s.toUpperCase();
+        }
+        c.commitText(next, 1);
     }
 
     private static void deleteWordLeft(InputMethodService ims) {
