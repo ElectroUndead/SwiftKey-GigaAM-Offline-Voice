@@ -1,6 +1,6 @@
 # SwiftKey + GigaAM + mods: offline dictation and UI
 
-A Morphe patch bundle for **Microsoft SwiftKey 9.13.21.4**. It adds offline dictation with three GigaAM models (Russian/English ONNX, technical GGUF and Ukrainian ONNX CTC) with RU/EN ↔ UK auto-switching by the keyboard layout, plus a set of optional UI and privacy mods from the `swiftkey-clipboard-patches` and `swiftkey-mods` projects. Morphe applies the changes to the keyboard's installation file (APK). Current bundle: **v0.7.17-gigaam-mods** (build pending owner review; the published version is 0.7.16) with **25 public patches** (10 enabled by default: the `En`/`Ru` button in the `Kirhe` layouts is fixed, digits `0–9` are scaled down while `-` keeps its size, a spacing patch for the em dash `—`/en dash `–` and hyphen `-` is added, 67 extra themes including the tight black glossy **`Black Glossy Tight`**, and the stock 153 MB Microsoft Whisper model is stripped — a compact APK instead of 278 MB). The previous branch for SwiftKey 9.13.19.3 (bundle 0.6.0, 21 patches) is kept in `legacy/swiftkey-9.13.19.3`.
+A Morphe patch bundle for **Microsoft SwiftKey 9.13.21.4**. It adds offline dictation with three GigaAM models (Russian/English ONNX, technical GGUF and Ukrainian ONNX CTC) with RU/EN ↔ UK auto-switching by the keyboard layout, plus a set of optional UI and privacy mods from the `swiftkey-clipboard-patches` and `swiftkey-mods` projects. Morphe applies the changes to the keyboard's installation file (APK). Current bundle: **v0.7.17-gigaam-mods** (and **v0.7.17-beta.1** for Beta `9.13.22.5`) with **25 public patches** (10 enabled by default: runtime `.json`/`.zip` custom layout import in Mod settings, RU/EN/ES device-language mod UI, stored `.so` + `extractNativeLibs=false` install fix, fixed `En`/`Ru` button in `Kirhe`, scaled-down digits `0–9`, dash/hyphen spacing patch, 67 extra themes including **`Black Glossy Tight`**, and the stock 153 MB Microsoft Whisper model stripped). The previous branch for SwiftKey 9.13.19.3 (bundle 0.6.0, 21 patches) is kept in `legacy/swiftkey-9.13.19.3`.
 
 > **Author:** ElectroUndead — [github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice). Mods are taken from [M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/swiftkey-clipboard-patches) and [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods); layouts and themes are by Tanh and 4PDA. The full credits list is in the "Attribution" section below.
 
@@ -17,7 +17,7 @@ A Morphe patch bundle for **Microsoft SwiftKey 9.13.21.4**. It adds offline dict
 - hold-to-talk dictation;
 - the microphone button on the right side of the default toolbar;
 - GigaAM settings inside **SwiftKey Settings**, no separate shortcut;
-- a **Mods** screen in SwiftKey settings with visual and input toggles;
+- a **Mods** screen in SwiftKey settings with visual/input toggles, **runtime custom layout import (`.json` / `.zip`)** without rebuilding the APK, and RU/EN/ES device-language localization;
 - Flow rainbow swipe trail, key press ripple and numeric hint watermarks on keys;
 - **29 custom layouts as separate entries in the layout list** (they do not replace the stock ones; they are native 9.x files from **`Tanh`**'s mod and 4PDA): 17 Russian (`Jazzuri`, `Kureichyk (9 keys)`, `Llerik (8 keys, 4 rows)`, `4-row (RU)`, `Kirhe (RU)`, `Kirhe (RU+EN)`, `Symbols row (RU)`, `PC layout (RU)` + 9 variants with `<` and `>` cursor arrows flanking the space bar, including `Russian (arrows)`, `Russian compact (arrows)`, `Kirhe RU (arrows)` and `Kirhe RU+EN (arrows)` with a separate `En` button) and 12 English (`Kureichyk (EN)`, `Llerik (EN)`, `Kirhe (EN)`, `Kirhe (EN+RU)`, `Symbols Row (EN)`, `Full PC (EN)` + 6 variants with `<` `>` arrows by the space bar, including `QWERTY (arrows)`, `Kirhe EN (arrows)` and `Kirhe EN+RU (arrows)`). `Kirhe` comes both as single-language variants (`Kirhe (RU)`, `Kirhe (EN)`) and paired ones (`RU+EN`/`EN+RU`): paired layouts have working `En`/`Ru` buttons, single ones have a fixed language;
 - **iOS key sounds** (optional patch, replaces the "Blip" profile in *Settings → Sound & vibration → Sound profile*, from `mihz`'s mod on 4PDA);
@@ -49,7 +49,7 @@ A Morphe patch bundle for **Microsoft SwiftKey 9.13.21.4**. It adds offline dict
 6. Open **SwiftKey Settings → GigaAM Voice Input (SwiftKey)**.
 7. Download the model you need and select it in the settings.
 
-Ready-made `.mpp` files are available in GitHub releases ([v0.7.16-gigaam-mods](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.16-gigaam-mods) for release `9.13.21.4` — version 0.7.17 with the author credits is pending owner review — and [v0.7.16-beta.1](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.16-beta.1) for beta `9.13.22.5`), or you can connect them directly as remote sources in Morphe Manager.
+Ready-made `.mpp` files are available in GitHub releases ([v0.7.17-gigaam-mods](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.17-gigaam-mods) for release `9.13.21.4` and [v0.7.17-beta.1](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.17-beta.1) for beta `9.13.22.5`), or you can connect them directly as remote sources in Morphe Manager.
 
 Ready-made APKs (release, clone and beta `9.13.22.5`, slim `arm64-v8a`, no stock Whisper and no extra language packs) and both `.mpp` files are on Yandex Disk ([folder with current builds](https://yadi.sk/d/JdJRbO2WQrChTQ)). The regular `com.touchtype.swiftkey` package is signed with its own key, so the official store version has to be removed before installing; the clone and the beta install alongside the original. x86 and x86_64 builds for emulators do not contain the GigaAM libraries (they are arm64 only), so offline dictation does not work in them.
 
@@ -109,7 +109,7 @@ The base project is [M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/
 - privacy: disable telemetry and disable the cloud sign-in prompt (both enabled by default);
 - legacy Arabic 123 layout as a separate choice in Languages (enabled by default).
 
-The v0.7.x release line (currently **v0.7.16-gigaam-mods**) also ports features from [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods) (GPL-3.0, adapted to Morphe and SwiftKey 9.13.21.4):
+The v0.7.x release line (currently **v0.7.17-gigaam-mods**) also ports features from [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods) (GPL-3.0, adapted to Morphe and SwiftKey 9.13.21.4):
 
 - visuals: rainbow swipe trail, key press ripple, watermark key hints, hide space bar logo;
 - input: two-finger swipe (Nintype, English only), the Capital I button;

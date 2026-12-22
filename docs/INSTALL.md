@@ -48,6 +48,7 @@ x86 and x86_64 builds in the same folder are meant for emulators: they have no G
 
 In Morphe every patch is enabled separately. The most common:
 
+- **Custom layouts** — 29 extra layouts (including `Kirhe`, `Jazzuri`, `Kureichyk`, `Llerik`, `4-row`) plus runtime `.json`/`.zip` layout import in *SwiftKey Settings → Mod settings*;
 - **Extra symbols on layouts** — «», —, –, /, …, apostrophe and other symbols on long-press on Russian and English layouts;
 - **Clipboard with Mac** — clipboard sync with macOS (needs the server on the Mac);
 - **Two-finger input** — Nintype-style two-finger swipe (English layout only);
