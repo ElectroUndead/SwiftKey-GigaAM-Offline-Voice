@@ -19,7 +19,7 @@ In total the bundle has **19 public patches** (5 enabled by default):
 - extra long-press symbols on Russian and English layouts (RU: С → «», П → — and so on; EN similarly);
 - visuals and input: rainbow swipe trail, press ripple, numeric hint watermarks, Capital I, two-finger input (EN only), legacy Arabic 123 layout, install alongside the original (clone).
 
-Device-language mod UI (Russian for RU/UK/BE, Spanish for ES, English for all other locales). The current `main` branch builds bundle **0.7.23** for SwiftKey 9.13.21.4, and `beta` builds **0.7.23-beta.1** for SwiftKey Beta 9.13.22.5; bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
+Device-language mod UI (Russian for RU/UK/BE, Spanish for ES, English for all other locales). The current `main` branch builds bundle **0.7.24** for SwiftKey 9.13.21.4, and `beta` builds **0.7.24-beta.1** for SwiftKey Beta 9.13.22.5; bundle 0.6.0 for 9.13.19.3 is kept in branch `legacy/swiftkey-9.13.19.3`.
 
 Morphe Manager source (Remote source → URL):
 
