@@ -204,8 +204,9 @@ public final class TextEditOverlay {
     }
 
     private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea) {
-        // 272dp sits cleanly below SwiftKey's toolbar + prediction/candidate strip
-        return dp(ims, 272);
+        // 282dp aligns right at the top boundary of the key area, completely covering
+        // the top row of keys while leaving SwiftKey's toolbar and prediction strip untouched.
+        return dp(ims, 282);
     }
 
     private static View buildPanel(InputMethodService ims) {
