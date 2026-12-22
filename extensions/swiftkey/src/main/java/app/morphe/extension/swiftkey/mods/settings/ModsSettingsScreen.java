@@ -31,6 +31,7 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -167,6 +168,13 @@ public final class ModsSettingsScreen {
                 ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
         toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
                 ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
+        if (TextEditOverlay.isPatchEnabled()) {
+            toggle(I18n.tr("Панель редактирования текста", "Text editing panel", "Panel de edición de texto"),
+                    I18n.tr("Свайп вниз по пробелу открывает панель курсора, выделения и буфера обмена.",
+                            "Swipe down on the spacebar to open the cursor, selection, and clipboard panel.",
+                            "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
+                    ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
+        }
 
         header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
         TextView layoutHint = label(

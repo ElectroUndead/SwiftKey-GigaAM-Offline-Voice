@@ -34,6 +34,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+
 import java.lang.ref.WeakReference;
 
 /**
@@ -62,6 +64,13 @@ public final class TextEditOverlay {
 
     private TextEditOverlay() {}
 
+    /**
+     * Patched to return true by TextEditingPanelPatch when the Morphe patch is enabled.
+     */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     public static boolean isVisible() {
         View v = overlayRef.get();
         return visible && v != null && v.getParent() != null && v.getVisibility() == View.VISIBLE;
@@ -69,6 +78,10 @@ public final class TextEditOverlay {
 
     public static boolean handleWindowTouch(InputMethodService ims, Window win, MotionEvent ev) {
         if (ims == null || win == null || ev == null) return false;
+        if (!isPatchEnabled() || !ModSettings.textEditPanel()) {
+            trackingSwipe = false;
+            return false;
+        }
         if (isVisible()) {
             trackingSwipe = false;
             return false;
