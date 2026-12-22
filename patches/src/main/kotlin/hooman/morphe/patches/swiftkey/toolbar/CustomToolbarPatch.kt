@@ -65,36 +65,25 @@ private val customToolbarResources = resourcePatch {
                 root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
             }
         }
-        get("res").listFiles { file -> file.isDirectory && file.name.startsWith("values") && file.name != "values" }
-            ?.forEach { dir ->
-                if (java.io.File(dir, "strings.xml").exists()) {
-                    val isRu = dir.name == "values-ru" || dir.name.startsWith("values-ru-")
-                    val localized = if (isRu) {
-                        mapOf(
-                            "clean_toolbar_title" to "Настройка панели",
-                            "clean_toolbar_summary" to "Выберите элементы, их количество и порядок на панели",
-                        )
+        val ruStrings = get("res/values-ru/strings.xml")
+        if (ruStrings.exists()) {
+            document("res/values-ru/strings.xml").use { doc ->
+                val root = doc.documentElement
+                for ((name, value) in mapOf(
+                    "clean_toolbar_title" to "Настройка панели",
+                    "clean_toolbar_summary" to "Выберите элементы, их количество и порядок на панели",
+                )) {
+                    val existing = (0 until root.childNodes.length).asSequence()
+                        .mapNotNull { root.childNodes.item(it) as? Element }
+                        .firstOrNull { it.getAttribute("name") == name }
+                    if (existing != null) {
+                        existing.textContent = value
                     } else {
-                        mapOf(
-                            "clean_toolbar_title" to "Toolbar settings",
-                            "clean_toolbar_summary" to "Choose the items, their number and order on the toolbar",
-                        )
-                    }
-                    document("res/${dir.name}/strings.xml").use { doc ->
-                        val root = doc.documentElement
-                        for ((name, value) in localized) {
-                            val existing = (0 until root.childNodes.length).asSequence()
-                                .mapNotNull { root.childNodes.item(it) as? Element }
-                                .firstOrNull { it.getAttribute("name") == name }
-                            if (existing != null) {
-                                existing.textContent = value
-                            } else {
-                                root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
-                            }
-                        }
+                        root.appendChild(doc.createElement("string").apply { setAttribute("name", name); textContent = value })
                     }
                 }
             }
+        }
         document("AndroidManifest.xml").use { doc ->
             val apps = doc.getElementsByTagName("application")
             if (apps.length != 1) throw PatchException("Expected one SwiftKey application")
