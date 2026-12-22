@@ -32,6 +32,8 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
+import app.morphe.extension.swiftkey.I18n;
+
 /**
  * The "Mods" settings screen, opened from SwiftKey's home settings. Built in code with
  * platform widgets so it doesn't depend on SwiftKey's (obfuscated) settings framework.
@@ -89,7 +91,7 @@ public final class ModsSettingsScreen {
     }
 
     private void build() {
-        activity.setTitle("Настройки мода");
+        activity.setTitle(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
 
         preferences = ModSettings.preferences(activity);
 
@@ -97,24 +99,24 @@ public final class ModsSettingsScreen {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
-        header("Визуальные эффекты");
-        toggle("Радужный след свайпа", "След свайпа переливается всеми цветами радуги.",
+        header(I18n.tr("Визуальные эффекты", "Visual effects", "Efectos visuales"));
+        toggle(I18n.tr("Радужный след свайпа", "Rainbow swipe trail", "Rastro arcoíris al deslizar"), I18n.tr("След свайпа переливается всеми цветами радуги.", "The swipe trail cycles through every colour of the rainbow.", "El rastro al deslizar pasa por todos los colores del arcoíris."),
                 ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
-        View rippleOpacity = slider("Прозрачность ряби под клавишами", ModSettings.RIPPLE_OVER_KEYS_OPACITY,
+        View rippleOpacity = slider(I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                 0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-        toggle("Рябь при нажатии клавиш", null,
+        toggle(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
                 ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
         list.addView(rippleOpacity);
 
-        View hintOpacity = slider("Прозрачность подсказок", ModSettings.WATERMARK_OPACITY,
+        View hintOpacity = slider(I18n.tr("Прозрачность подсказок", "Hint opacity", "Opacidad de las marcas"), ModSettings.WATERMARK_OPACITY,
                 1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
-        View hintSize = slider("Размер подсказок", ModSettings.WATERMARK_SIZE,
+        View hintSize = slider(I18n.tr("Размер подсказок", "Hint size", "Tamaño de las marcas"), ModSettings.WATERMARK_SIZE,
                 100, 800, 10, ModSettings.WATERMARK_SIZE_DEFAULT, "%.1f×", 100f);
-        View hintOffsetX = slider("Смещение подсказок от правого края", ModSettings.WATERMARK_OFFSET_X,
+        View hintOffsetX = slider(I18n.tr("Смещение подсказок от правого края", "Hint offset from the right edge", "Distancia de las marcas al borde derecho"), ModSettings.WATERMARK_OFFSET_X,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
-        View hintOffsetY = slider("Смещение подсказок от верхнего края", ModSettings.WATERMARK_OFFSET_Y,
+        View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
                 -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-        toggle("Водяные знаки подсказок", null,
+        toggle(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
                 ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                 hintOpacity, hintSize, hintOffsetX, hintOffsetY);
         list.addView(hintOpacity);
@@ -122,18 +124,18 @@ public final class ModsSettingsScreen {
         list.addView(hintOffsetX);
         list.addView(hintOffsetY);
 
-        header("Ввод");
-        toggle("Автоматическая заглавная I", null,
+        header(I18n.tr("Ввод", "Typing", "Escritura"));
+        toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
                 ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
-        toggle("Режим ввода двумя пальцами", null,
+        toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
                 ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
 
-        header("Отладка");
-        toggle("Журнал отладки", null,
+        header(I18n.tr("Отладка", "Debugging", "Depuración"));
+        toggle(I18n.tr("Журнал отладки", "Debug log", "Registro de depuración"), null,
                 ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
 
         Button exportLogsButton = new Button(activity);
-        exportLogsButton.setText("Экспорт логов");
+        exportLogsButton.setText(I18n.tr("Экспорт логов", "Export logs", "Exportar registros"));
         exportLogsButton.setOnClickListener(v -> exportLogs());
         LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -171,7 +173,7 @@ public final class ModsSettingsScreen {
         activity.setActionBar(toolbar);
         ActionBar bar = activity.getActionBar();
         if (bar != null) {
-            bar.setTitle("Настройки мода");
+            bar.setTitle(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
             bar.setDisplayHomeAsUpEnabled(true);
         }
         // The host has no up handling of its own. Set after setActionBar, which sets its own listener.
@@ -264,7 +266,7 @@ public final class ModsSettingsScreen {
     }
 
     private void exportLogs() {
-        Toast.makeText(activity, "Сбор логов…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, I18n.tr("Сбор логов…", "Collecting logs…", "Recopilando registros…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 File dir = activity.getExternalFilesDir(null);
@@ -280,11 +282,11 @@ public final class ModsSettingsScreen {
                     while ((line = input.readLine()) != null) writer.write(line + '\n');
                 }
                 process.waitFor();
-                String message = "Лог сохранён: " + out.getAbsolutePath();
+                String message = I18n.tr("Лог сохранён: ", "Log saved: ", "Registro guardado: ") + out.getAbsolutePath();
                 activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
-                        "Не удалось собрать лог: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                        I18n.tr("Не удалось собрать лог: ", "Could not collect the log: ", "No se pudo recopilar el registro: ") + e.getMessage(), Toast.LENGTH_LONG).show());
             }
         }).start();
     }

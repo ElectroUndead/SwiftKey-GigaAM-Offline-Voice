@@ -113,7 +113,7 @@ public final class GigaAmVoiceHook {
         CharSequence desc = root.getContentDescription();
         if (desc != null) {
             String s = desc.toString().toLowerCase();
-            if (s.contains("микрофон") || s.contains("голос") || s.contains("voice") || s.contains("mic")) {
+            if (s.contains("микрофон") || s.contains("голос") || s.contains("voice") || s.contains("voz") || s.contains("mic")) {
                 return root;
             }
         }

@@ -4,6 +4,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLa
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.smali.ExternalLabel
+import hooman.morphe.patches.swiftkey.Localized
+import hooman.morphe.patches.swiftkey.addLocalizedStrings
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import java.io.File
 
@@ -18,6 +20,23 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
 
     execute {
         val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
+        addLocalizedStrings(mapOf(
+            "gigaam_voice_label" to Localized(
+                ru = "Голосовой ввод GigaAM",
+                en = "GigaAM voice input",
+                es = "Dictado por voz GigaAM",
+            ),
+            "gigaam_voice_settings_title" to Localized(
+                ru = "Голосовой ввод GigaAM (ONNX / GGUF)",
+                en = "GigaAM voice input (ONNX / GGUF)",
+                es = "Dictado por voz GigaAM (ONNX / GGUF)",
+            ),
+            "gigaam_voice_settings_summary" to Localized(
+                ru = "Офлайн-диктовка, модели и режим работы",
+                en = "Offline dictation, models and mode",
+                es = "Dictado sin conexión, modelos y modo",
+            ),
+        ))
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
@@ -39,7 +58,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val activity = doc.createElement("activity")
             activity.setAttribute("android:name", SETTINGS_CLASS)
             activity.setAttribute("android:exported", "true")
-            activity.setAttribute("android:label", "Голосовой ввод GigaAM")
+            activity.setAttribute("android:label", "@string/gigaam_voice_label")
             app.appendChild(activity)
         }
 
@@ -47,8 +66,8 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             val screen = doc.documentElement
             val pref = doc.createElement("Preference")
             pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "Голосовой ввод GigaAM (ONNX / GGUF)")
-            pref.setAttribute("android:summary", "Офлайн-диктовка, модели и режим работы")
+            pref.setAttribute("android:title", "@string/gigaam_voice_settings_title")
+            pref.setAttribute("android:summary", "@string/gigaam_voice_settings_summary")
             val intent = doc.createElement("intent")
             intent.setAttribute("android:targetPackage", packageName)
             intent.setAttribute("android:targetClass", SETTINGS_CLASS)
