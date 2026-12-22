@@ -273,33 +273,6 @@
       "options": []
     },
     {
-      "name": "Fix dash and hyphen spacing",
-      "description": "Fixes automatic spacing in SwiftKey: dashes (— and –) get spaces on both sides without a double space, and a hyphen (-) sticks to words without extra spaces (removing the auto-space after a word).",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.touchtype.swiftkey",
-          "name": "Microsoft SwiftKey",
-          "description": null,
-          "apkFileType": null,
-          "appIconColor": "#00A4EF",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "9.13.21.4",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
       "name": "Hide space bar logo",
       "description": "Removes the Microsoft SwiftKey wordmark on the space bar when fewer than two languages are installed (the usual case). The space bar stays empty; the language name on the space bar with two or more languages is untouched.",
       "default": false,
