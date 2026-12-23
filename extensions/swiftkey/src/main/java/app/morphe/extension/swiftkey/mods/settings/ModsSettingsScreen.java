@@ -33,6 +33,7 @@ import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects;
 import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
@@ -220,6 +221,52 @@ public final class ModsSettingsScreen {
                                 "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
                         ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
             }
+        }
+
+        if (KeysCafeEffects.isPatchEnabled()) {
+            header(I18n.tr("Эффекты Keys Cafe", "Keys Cafe effects", "Efectos Keys Cafe"));
+            toggle(I18n.tr("Анимация касаний и свайпов", "Touch and swipe effects", "Efectos de toque y deslizamiento"),
+                    I18n.tr("Рисуется поверх любой темы без перехвата нажатий.",
+                            "Draws above any theme without intercepting touches.",
+                            "Se dibuja sobre cualquier tema sin bloquear toques."),
+                    ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT);
+
+            Button effectPicker = new Button(activity);
+            String[] labels = {
+                    I18n.tr("Искры", "Sparks", "Chispas"),
+                    I18n.tr("Волна (рябь)", "Ripple", "Onda"),
+                    I18n.tr("Пузырьки", "Bubbles", "Burbujas"),
+                    I18n.tr("Комета (шлейф)", "Comet trail", "Cometa"),
+                    I18n.tr("Неоновое свечение", "Neon glow", "Brillo neón")
+            };
+            String[] values = {
+                    KeysCafeEffects.EFFECT_SPARKS,
+                    KeysCafeEffects.EFFECT_RIPPLE,
+                    KeysCafeEffects.EFFECT_BUBBLES,
+                    KeysCafeEffects.EFFECT_COMET,
+                    KeysCafeEffects.EFFECT_NEON_GLOW
+            };
+            String cur = ModSettings.keysCafeEffect();
+            String curLabel = labels[0];
+            for (int i = 0; i < values.length; i++) {
+                if (values[i].equals(cur)) curLabel = labels[i];
+            }
+            effectPicker.setText(I18n.tr("Стиль эффекта: ", "Effect style: ", "Estilo: ") + curLabel);
+            ModUiStyle.styleSecondaryButton(effectPicker, activity, 12);
+            effectPicker.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
+                    .setTitle(I18n.tr("Стиль эффекта Keys Cafe", "Keys Cafe effect style", "Estilo Keys Cafe"))
+                    .setItems(labels, (d, which) -> {
+                        ModSettings.preferences(activity).edit()
+                                .putString(ModSettings.KEYS_CAFE_EFFECT, values[which])
+                                .apply();
+                        effectPicker.setText(I18n.tr("Стиль эффекта: ", "Effect style: ", "Estilo: ") + labels[which]);
+                    })
+                    .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                    .show());
+            LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            epLp.setMargins(dp(16), dp(4), dp(16), dp(10));
+            list.addView(effectPicker, epLp);
         }
 
         if (ThemeStudioRuntime.isPatchEnabled()) {
