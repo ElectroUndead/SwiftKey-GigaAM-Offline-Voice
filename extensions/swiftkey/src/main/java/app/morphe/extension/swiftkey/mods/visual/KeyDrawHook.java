@@ -3,6 +3,9 @@ package app.morphe.extension.swiftkey.mods.visual;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
@@ -18,6 +21,7 @@ import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Locale;
 
 /**
  * Sits in the draw call of SwiftKey's key drawable (a LayerDrawable: layer 0 is the theme's
@@ -83,7 +87,23 @@ public final class KeyDrawHook {
         // Owned by KeyHintWatermark.
         Drawable hint;
         Object watermark;
+
+        // Cached language/custom PNG icon rule matching for Theme Studio.
+        boolean langChecked;
+        int langCheckVersion;
+        Drawable langCheckedDrawable;
+        Bitmap customIcon;
+        int langTextColor;
+
+        // Cached non-key (candidate strip / toolbar) classification so label transforms skip it.
+        boolean stripChecked;
+        Object stripCallback;
+        boolean isStripItem;
     }
+
+    private static final Paint langIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private static final RectF langIconDst = new RectF();
+    private static final LabelTextProbe langTextProbe = new LabelTextProbe();
 
     /** Where the theme visibly paints inside a drawable's bounds. Insets are in px. */
     static final class Shape {
@@ -120,7 +140,8 @@ public final class KeyDrawHook {
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
-                    if (ThemeStudioRuntime.hasLiveLabelTransforms() && drawable.getNumberOfLayers() > 1) {
+                    if (ThemeStudioRuntime.hasLiveLabelTransforms() && drawable.getNumberOfLayers() > 1
+                            && !isCandidateOrToolbarDrawable(drawable, state)) {
                         Drawable bg = drawable.getDrawable(0);
                         if (bg != null) bg.draw(canvas);
                         drawTransformedLabelLayers(drawable, canvas);
@@ -159,18 +180,27 @@ public final class KeyDrawHook {
 
         Drawable mainLayer = layers > 1 ? drawable.getDrawable(1) : null;
         if (mainLayer != null) {
-            if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
-                int save = canvas.save();
-                if (mainDx != 0f || mainDy != 0f) canvas.translate(mainDx, mainDy);
-                if (mainScale != 1f) canvas.scale(mainScale, mainScale, cx, cy);
-                mainLayer.draw(canvas);
-                canvas.restoreToCount(save);
-            } else {
-                mainLayer.draw(canvas);
+            boolean replaced = false;
+            if (ThemeStudioRuntime.hasCustomKeyIcons()) {
+                State state = stateOf(drawable, true);
+                if (state != null) {
+                    replaced = drawCustomKeyIcon(drawable, mainLayer, state, canvas, cx, cy, mainScale, mainDx, mainDy);
+                }
+            }
+            if (!replaced) {
+                if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
+                    int save = canvas.save();
+                    if (mainDx != 0f || mainDy != 0f) canvas.translate(mainDx, mainDy);
+                    if (mainScale != 1f) canvas.scale(mainScale, mainScale, cx, cy);
+                    mainLayer.draw(canvas);
+                    canvas.restoreToCount(save);
+                } else {
+                    mainLayer.draw(canvas);
+                }
             }
         }
 
-        if (layers > 2) {
+        if (layers > 2 && !ThemeStudioRuntime.hideSecondary()) {
             boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f);
             int save = -1;
             if (transformSec) {
@@ -183,6 +213,169 @@ public final class KeyDrawHook {
                 if (layer != null) layer.draw(canvas);
             }
             if (save >= 0) canvas.restoreToCount(save);
+        }
+    }
+
+    /**
+     * Returns true when this drawable is hosted by the prediction/candidate strip or toolbar
+     * rather than a keyboard key, so Theme Studio font scale and X/Y offsets never shift words
+     * in the suggestion bar.
+     */
+    private static boolean isCandidateOrToolbarDrawable(LayerDrawable drawable, State state) {
+        if (state != null && state.hint != null) return false;
+        Drawable.Callback cb = drawable.getCallback();
+        if (state != null && state.stripChecked && state.stripCallback == cb) {
+            return state.isStripItem;
+        }
+        boolean strip = false;
+        if (cb instanceof android.view.View) {
+            android.view.View v = (android.view.View) cb;
+            int depth = 0;
+            while (v != null && depth < 4) {
+                String cls = v.getClass().getName().toLowerCase(Locale.US);
+                if (cls.contains("candidate") || cls.contains("prediction") || cls.contains("suggestion")
+                        || cls.contains("toolbar") || cls.contains("ribbon")) {
+                    strip = true;
+                    break;
+                }
+                int id = v.getId();
+                if (id != android.view.View.NO_ID) {
+                    try {
+                        String entry = v.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                        if (entry.contains("candidate") || entry.contains("prediction")
+                                || entry.contains("suggestion") || entry.contains("toolbar")
+                                || entry.contains("ribbon") || entry.contains("strip")) {
+                            strip = true;
+                            break;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                android.view.ViewParent p = v.getParent();
+                v = p instanceof android.view.View ? (android.view.View) p : null;
+                depth++;
+            }
+        }
+        if (state != null) {
+            state.stripChecked = true;
+            state.stripCallback = cb;
+            state.isStripItem = strip;
+        }
+        return strip;
+    }
+
+    private static boolean drawCustomKeyIcon(
+            LayerDrawable drawable, Drawable mainLayer, State state, Canvas canvas,
+            float cx, float cy, float mainScale, float mainDx, float mainDy) {
+        int ver = ThemeStudioRuntime.langKeyIconVersion();
+        if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer) {
+            state.langChecked = true;
+            state.langCheckVersion = ver;
+            state.langCheckedDrawable = mainLayer;
+            state.customIcon = null;
+            langTextProbe.reset();
+            try {
+                mainLayer.draw(langTextProbe);
+                Bitmap matched = ThemeStudioRuntime.findKeyIconForLabel(langTextProbe.text);
+                if (matched != null) {
+                    state.customIcon = matched;
+                    state.langTextColor = langTextProbe.color;
+                }
+            } catch (Throwable ignored) {
+                state.customIcon = null;
+            }
+        }
+        Bitmap icon = state.customIcon;
+        if (icon == null || icon.isRecycled()) return false;
+
+        Rect area = mainLayer.getBounds();
+        if (area.isEmpty()) area = drawable.getBounds();
+        float maxSide = Math.min(area.width(), area.height()) * ThemeStudioRuntime.keyIconScale() * mainScale;
+        if (maxSide <= 1f) return false;
+
+        float iw = icon.getWidth();
+        float ih = icon.getHeight();
+        if (iw <= 0f || ih <= 0f) return false;
+        float fit = Math.min(maxSide / iw, maxSide / ih);
+        float dw = iw * fit;
+        float dh = ih * fit;
+        float centerX = cx + mainDx;
+        float centerY = cy + mainDy;
+        langIconDst.set(centerX - dw / 2f, centerY - dh / 2f, centerX + dw / 2f, centerY + dh / 2f);
+
+        if (ThemeStudioRuntime.tintLangKeyIcon()) {
+            langIconPaint.setColorFilter(new PorterDuffColorFilter(state.langTextColor, PorterDuff.Mode.SRC_IN));
+        } else {
+            langIconPaint.setColorFilter(null);
+        }
+        canvas.drawBitmap(icon, null, langIconDst, langIconPaint);
+        return true;
+    }
+
+    static boolean isLanguageSwitchLabel(String raw) {
+        if (raw == null) return false;
+        String s = raw.trim().toUpperCase(Locale.US);
+        if (s.isEmpty() || s.length() > 10) return false;
+        String compact = s.replace(" ", "").replace("/", "").replace("-", "")
+                .replace("·", "").replace("•", "").replace(".", "")
+                .replace(",", "").replace("|", "").replace("\\", "")
+                .replace("\n", "").replace("\r", "");
+        return "EN".equals(compact)
+                || "RU".equals(compact)
+                || "ENRU".equals(compact)
+                || "RUEN".equals(compact)
+                || "ENG".equals(compact)
+                || "RUS".equals(compact)
+                || "РУС".equals(compact)
+                || "АНГ".equals(compact);
+    }
+
+    /** Records the first drawn text string and its paint color without drawing pixels. */
+    private static final class LabelTextProbe extends Canvas {
+        String text;
+        int color = 0xFFFFFFFF;
+
+        void reset() {
+            text = null;
+            color = 0xFFFFFFFF;
+        }
+
+        private void capture(CharSequence drawn, Paint drawnWith) {
+            if (text != null || drawn == null || drawn.length() == 0) return;
+            text = drawn.toString();
+            if (drawnWith != null) color = drawnWith.getColor();
+        }
+
+        @Override
+        public void drawText(String text, float x, float y, Paint paint) {
+            capture(text, paint);
+        }
+
+        @Override
+        public void drawText(String text, int start, int end, float x, float y, Paint paint) {
+            capture(text.substring(start, end), paint);
+        }
+
+        @Override
+        public void drawText(char[] text, int index, int count, float x, float y, Paint paint) {
+            capture(new String(text, index, count), paint);
+        }
+
+        @Override
+        public void drawText(CharSequence text, int start, int end, float x, float y, Paint paint) {
+            capture(text.subSequence(start, end), paint);
+        }
+
+        @Override
+        public void drawTextRun(char[] text, int index, int count, int contextIndex, int contextCount,
+                                float x, float y, boolean isRtl, Paint paint) {
+            capture(new String(text, index, count), paint);
+        }
+
+        @Override
+        public void drawTextRun(CharSequence text, int start, int end, int contextStart, int contextEnd,
+                                float x, float y, boolean isRtl, Paint paint) {
+            capture(text.subSequence(start, end), paint);
         }
     }
 

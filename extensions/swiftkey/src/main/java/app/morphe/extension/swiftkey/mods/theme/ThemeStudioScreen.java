@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -24,6 +25,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -59,6 +61,7 @@ public final class ThemeStudioScreen {
 
     private static final int REQUEST_IMPORT_THEME = 0x5453;
     private static final int REQUEST_EXPORT_THEME = 0x5454;
+    private static final int REQUEST_PICK_LANG_ICON = 0x5455;
 
     private static final int TAB_FONT = 0;
     private static final int TAB_SPACING = 1;
@@ -80,6 +83,7 @@ public final class ThemeStudioScreen {
     private boolean darkPreview = true;
     private boolean simulatePressed = false;
     private boolean dirty = false;
+    private String pendingIconRuleLabel = "En / Ru";
 
     private LinearLayout previewHost;
     private LinearLayout tabsRow;
@@ -817,6 +821,107 @@ public final class ThemeStudioScreen {
                 }));
 
         controlsHost.addView(sectionCard(
+                I18n.tr("Свои иконки (PNG)", "Custom icons (PNG)", "Iconos personalizados (PNG)"),
+                card -> {
+                    java.util.List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listKeyIconRules(activity);
+
+                    TextView info = label(
+                            I18n.tr("Заменяет надпись любой клавиши (En/Ru, 123, ABC и др.) на свой PNG поверх темы.",
+                                    "Replaces any key text label (En/Ru, 123, ABC, etc.) with a custom PNG on top of any theme.",
+                                    "Reemplaza la etiqueta de cualquier tecla por un PNG."),
+                            12, android.R.attr.textColorSecondary);
+                    info.setPadding(0, 0, 0, dp(8));
+                    card.addView(info);
+
+                    // Active rules list
+                    for (ThemeStudioRuntime.KeyIconRule rule : rules) {
+                        LinearLayout row = new LinearLayout(activity);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
+                        row.setPadding(dp(8), dp(6), dp(8), dp(6));
+                        row.setBackground(roundRect(
+                                isSystemDark() ? 0xFF23252D : 0xFFF4F6F9,
+                                dp(10), dp(1), isSystemDark() ? 0xFF343742 : 0xFFDCE1E8));
+                        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        rlp.setMargins(0, 0, 0, dp(6));
+
+                        ImageView preview = new ImageView(activity);
+                        preview.setImageBitmap(rule.bitmap);
+                        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        preview.setPadding(dp(4), dp(4), dp(4), dp(4));
+                        preview.setBackground(roundRect(
+                                isSystemDark() ? 0xFF2B2D36 : 0xFFFFFFFF,
+                                dp(8), dp(1), isSystemDark() ? 0xFF3E424D : 0xFFCFD4DC));
+                        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(38), dp(38));
+                        ilp.setMargins(0, 0, dp(10), 0);
+                        row.addView(preview, ilp);
+
+                        LinearLayout txtCol = new LinearLayout(activity);
+                        txtCol.setOrientation(LinearLayout.VERTICAL);
+                        TextView lblTv = label(rule.label, 14, android.R.attr.textColorPrimary);
+                        lblTv.setTypeface(Typeface.DEFAULT_BOLD);
+                        txtCol.addView(lblTv);
+                        txtCol.addView(label(
+                                rule.matchLangFamily
+                                        ? I18n.tr("Клавиша языка (En / Ru)", "Language key (En / Ru)", "Tecla de idioma")
+                                        : I18n.tr("Подпись клавиши → PNG", "Key label → PNG", "Etiqueta → PNG"),
+                                11, android.R.attr.textColorSecondary));
+                        row.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                        Button delBtn = pillButton("×");
+                        delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                        delBtn.setTextColor(0xFFE53935);
+                        delBtn.setPadding(0, 0, 0, 0);
+                        delBtn.setBackground(roundRect(
+                                isSystemDark() ? 0xFF2A1C1E : 0xFFFFEBEE,
+                                dp(8), dp(1), 0x80E53935));
+                        final String ruleId = rule.id;
+                        final String ruleLabel = rule.label;
+                        delBtn.setOnClickListener(v -> {
+                            ThemeStudioRuntime.removeKeyIconRule(activity, ruleId);
+                            Toast.makeText(activity,
+                                    I18n.tr("Удалено правило: " + ruleLabel,
+                                            "Removed rule: " + ruleLabel,
+                                            "Regla eliminada: " + ruleLabel),
+                                    Toast.LENGTH_SHORT).show();
+                            renderCurrentTab();
+                        });
+                        row.addView(delBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+                        card.addView(row, rlp);
+                    }
+
+                    Button addBtn = fullWidthButton(I18n.tr(
+                            "+ Добавить правило (подпись → PNG)",
+                            "+ Add rule (label → PNG)",
+                            "+ Añadir regla (etiqueta → PNG)"));
+                    addBtn.setOnClickListener(v -> showAddIconRuleDialog());
+                    card.addView(addBtn);
+
+                    card.addView(intSlider(
+                            I18n.tr("Размер иконок", "Icon size", "Tamaño de iconos"),
+                            40, 100, 2, ThemeStudioRuntime.keyIconScalePercent(), "%d%%",
+                            val -> ThemeStudioRuntime.setKeyIconScalePercent(activity, val)));
+
+                    LinearLayout tintRow = new LinearLayout(activity);
+                    tintRow.setOrientation(LinearLayout.HORIZONTAL);
+                    tintRow.setGravity(Gravity.CENTER_VERTICAL);
+                    tintRow.setPadding(0, dp(2), 0, dp(2));
+                    tintRow.addView(label(
+                            I18n.tr("Подкрашивать в цвет текста темы",
+                                    "Tint icons to match theme text",
+                                    "Teñir según el color del tema"),
+                            13, android.R.attr.textColorPrimary),
+                            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    Switch tintSw = new Switch(activity);
+                    tintSw.setChecked(ThemeStudioRuntime.tintLangKeyIcon());
+                    tintSw.setOnCheckedChangeListener((btn, checked) ->
+                            ThemeStudioRuntime.setTintLangKeyIcon(activity, checked));
+                    tintRow.addView(tintSw);
+                    card.addView(tintRow);
+                }));
+
+        controlsHost.addView(sectionCard(
                 I18n.tr("Импорт и экспорт тем (style.json / .zip)", "Import & export (style.json / .zip)", "Importar y exportar"),
                 card -> {
                     TextView info = label(currentThemeLabel(), 13, android.R.attr.textColorSecondary);
@@ -912,6 +1017,73 @@ public final class ThemeStudioScreen {
                 .show();
     }
 
+    private void showAddIconRuleDialog() {
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(18), dp(12), dp(18), dp(6));
+
+        TextView hint = label(
+                I18n.tr("Введите текст клавиши (например, 123, ABC, ё или En / Ru) или выберите готовый вариант:",
+                        "Enter key label (e.g. 123, ABC, or En / Ru) or pick a preset:",
+                        "Introduce la etiqueta de la tecla o elige una:"),
+                12, android.R.attr.textColorSecondary);
+        hint.setPadding(0, 0, 0, dp(8));
+        body.addView(hint);
+
+        EditText et = new EditText(activity);
+        et.setSingleLine(true);
+        et.setHint("En / Ru");
+        et.setText("En / Ru");
+        body.addView(et);
+
+        String[] presets = new String[]{"En / Ru", "123", "АБВ", "ABC", "?123"};
+        LinearLayout chipsRow = new LinearLayout(activity);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams crp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        crp.setMargins(0, dp(10), 0, dp(4));
+        for (int i = 0; i < presets.length; i++) {
+            final String p = presets[i];
+            TextView chip = new TextView(activity);
+            chip.setText(p);
+            chip.setGravity(Gravity.CENTER);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            chip.setTextColor(themeColor(android.R.attr.textColorPrimary));
+            chip.setPadding(dp(6), dp(7), dp(6), dp(7));
+            chip.setBackground(roundRect(
+                    isSystemDark() ? 0xFF2B2D36 : 0xFFEAECEF,
+                    dp(8), 0, 0));
+            chip.setOnClickListener(v -> et.setText(p));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(i == 0 ? 0 : dp(4), 0, 0, 0);
+            chipsRow.addView(chip, lp);
+        }
+        body.addView(chipsRow, crp);
+
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Новое правило (подпись → PNG)", "New rule (label → PNG)", "Nueva regla"))
+                .setView(body)
+                .setPositiveButton(I18n.tr("Выбрать PNG", "Pick PNG", "Elegir PNG"), (d, w) -> {
+                    String val = et.getText().toString().trim();
+                    if (val.isEmpty()) val = "En / Ru";
+                    pendingIconRuleLabel = val;
+                    startPickLangIcon();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void startPickLangIcon() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            activity.startActivityForResult(intent, REQUEST_PICK_LANG_ICON);
+        } catch (Throwable t) {
+            Toast.makeText(activity, I18n.tr("Не удалось открыть выбор картинки: ", "Image picker error: ", "Error: ") + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void startImport() {
         try {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -978,6 +1150,33 @@ public final class ThemeStudioScreen {
                                 "Imported theme: " + name + ". Reopen keyboard.",
                                 "Tema importado: " + name);
                         Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }).start();
+        } else if (requestCode == REQUEST_PICK_LANG_ICON) {
+            final String targetLabel = pendingIconRuleLabel != null ? pendingIconRuleLabel : "En / Ru";
+            new Thread(() -> {
+                byte[] bytes = readUriBytes(uri);
+                boolean ok = ThemeStudioRuntime.addKeyIconRule(activity, targetLabel, bytes);
+                activity.runOnUiThread(() -> {
+                    if (ok) {
+                        config.enabled = true;
+                        enabledSwitch.setChecked(true);
+                        ThemeStudioRuntime.saveConfig(activity, config);
+                        dirty = false;
+                        updateStatusBadge();
+                        renderCurrentTab();
+                        Toast.makeText(activity,
+                                I18n.tr("Иконка сохранена для «" + targetLabel + "». Переоткройте клавиатуру.",
+                                        "Icon saved for \"" + targetLabel + "\". Reopen the keyboard.",
+                                        "Icono guardado."),
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(activity,
+                                I18n.tr("Не удалось прочитать картинку (нужен PNG/WebP/JPG до 4 МБ)",
+                                        "Could not decode image (expected PNG/WebP/JPG up to 4 MB)",
+                                        "Imagen inválida"),
+                                Toast.LENGTH_LONG).show();
                     }
                 });
             }).start();

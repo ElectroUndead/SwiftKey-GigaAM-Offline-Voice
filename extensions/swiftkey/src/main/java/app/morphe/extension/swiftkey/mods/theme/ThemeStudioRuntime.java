@@ -3,9 +3,14 @@ package app.morphe.extension.swiftkey.mods.theme;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.util.Log;
 
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -14,6 +19,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
  * Runtime hook and persistent storage for Theme Studio.
@@ -29,9 +40,34 @@ public final class ThemeStudioRuntime {
     private static final String CONFIG_FILE = "config.json";
     private static final String CUSTOM_STYLE_FILE = "custom_style.json";
     private static final String CUSTOM_ASSETS_DIR = "custom_assets";
-    private static final String LAST_RAW_STYLE_FILE = "last_raw_style.json";
+    private static final String CUSTOM_ICONS_DIR = "custom_icons";
+    private static final String ICON_RULES_FILE = "rules.json";
+    private static final String ICON_SCALE_FILE = "icon_scale";
+    private static final String LANG_KEY_ICON_FILE = "lang_key.png";
+    private static final String LANG_KEY_TINT_FILE = "lang_key_tint";
+    private static final int DEFAULT_ICON_SCALE_PERCENT = 62;
     private static final int MAX_STYLE_BYTES = 2 * 1024 * 1024;
     private static final int MAX_ASSET_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_ICON_DIM = 256;
+
+    /** Single custom icon rule mapping one or more key text labels to a PNG bitmap. */
+    public static final class KeyIconRule {
+        public final String id;
+        public final String label;
+        public final String fileName;
+        public final String[] matchKeys;
+        public final boolean matchLangFamily;
+        public final Bitmap bitmap;
+
+        KeyIconRule(String id, String label, String fileName, String[] matchKeys, boolean matchLangFamily, Bitmap bitmap) {
+            this.id = id;
+            this.label = label;
+            this.fileName = fileName;
+            this.matchKeys = matchKeys;
+            this.matchLangFamily = matchLangFamily;
+            this.bitmap = bitmap;
+        }
+    }
 
     private static volatile boolean initialized = false;
     private static volatile File studioDir;
@@ -44,7 +80,14 @@ public final class ThemeStudioRuntime {
     private static volatile float cachedSecondaryOffsetX = 0.0f;
     private static volatile float cachedSecondaryOffsetY = 0.0f;
     private static volatile boolean cachedHideSecondary = false;
+    private static volatile Bitmap cachedLangKeyIcon = null;
+    private static volatile KeyIconRule[] cachedIconRules = new KeyIconRule[0];
+    private static volatile int cachedIconScalePercent = DEFAULT_ICON_SCALE_PERCENT;
+    private static volatile float cachedIconScale = DEFAULT_ICON_SCALE_PERCENT / 100f;
+    private static volatile int langKeyIconVersion = 0;
+    private static volatile boolean cachedLangKeyTint = false;
     private static volatile String lastThemeName = "";
+    private static final String LAST_RAW_STYLE_FILE = "last_raw_style.json";
 
     private ThemeStudioRuntime() {
     }
@@ -84,14 +127,84 @@ public final class ThemeStudioRuntime {
         return cachedSecondaryOffsetY;
     }
 
-    /** Returns true when any live label scale or offset tweak is active. */
+    /** Returns true when any live label scale, offset, hideSecondary, or custom key icon override is active. */
     public static boolean hasLiveLabelTransforms() {
         return cachedFontScale != 1.0f
                 || cachedMainOffsetX != 0.0f
                 || cachedMainOffsetY != 0.0f
                 || cachedSecondaryFontScale != 1.0f
                 || cachedSecondaryOffsetX != 0.0f
-                || cachedSecondaryOffsetY != 0.0f;
+                || cachedSecondaryOffsetY != 0.0f
+                || cachedHideSecondary
+                || (cachedConfig.enabled && cachedIconRules.length > 0);
+    }
+
+    public static boolean hasCustomKeyIcons() {
+        return cachedConfig.enabled && cachedIconRules.length > 0;
+    }
+
+    public static float keyIconScale() {
+        return cachedIconScale;
+    }
+
+    public static int keyIconScalePercent() {
+        return cachedIconScalePercent;
+    }
+
+    /** Matches a drawn key label string against all active custom PNG rules. */
+    public static Bitmap findKeyIconForLabel(String drawnText) {
+        if (!cachedConfig.enabled) return null;
+        KeyIconRule[] rules = cachedIconRules;
+        if (rules.length == 0 || drawnText == null) return null;
+        String compact = compactLabel(drawnText);
+        if (compact.isEmpty() || compact.length() > 12) return null;
+        for (int i = 0; i < rules.length; i++) {
+            KeyIconRule r = rules[i];
+            if (r.bitmap == null || r.bitmap.isRecycled()) continue;
+            if (r.matchLangFamily && isLangFamilyKey(compact)) {
+                return r.bitmap;
+            }
+            for (int j = 0; j < r.matchKeys.length; j++) {
+                if (compact.equals(r.matchKeys[j])) {
+                    return r.bitmap;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String compactLabel(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().toUpperCase(Locale.US);
+        if (s.isEmpty()) return "";
+        return s.replace(" ", "").replace("/", "").replace("-", "")
+                .replace("·", "").replace("•", "").replace(".", "")
+                .replace(",", "").replace("|", "").replace("\\", "")
+                .replace("\n", "").replace("\r", "");
+    }
+
+    private static boolean isLangFamilyKey(String compact) {
+        return "EN".equals(compact)
+                || "RU".equals(compact)
+                || "ENRU".equals(compact)
+                || "RUEN".equals(compact)
+                || "ENG".equals(compact)
+                || "RUS".equals(compact)
+                || "РУС".equals(compact)
+                || "АНГ".equals(compact);
+    }
+
+    /** Fast zero-allocation getter for the custom PNG icon replacing the En/Ru language key. */
+    public static Bitmap langKeyIcon() {
+        return cachedConfig.enabled ? cachedLangKeyIcon : null;
+    }
+
+    public static int langKeyIconVersion() {
+        return langKeyIconVersion;
+    }
+
+    public static boolean tintLangKeyIcon() {
+        return cachedLangKeyTint;
     }
 
     /** Fast zero-allocation getter for secondary hint visibility. */
@@ -166,6 +279,273 @@ public final class ThemeStudioRuntime {
         } else {
             cachedCustomStyle = null;
         }
+
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        String tintRaw = readTextFile(new File(iconsDir, LANG_KEY_TINT_FILE));
+        cachedLangKeyTint = "1".equals(tintRaw != null ? tintRaw.trim() : "");
+
+        String scaleRaw = readTextFile(new File(iconsDir, ICON_SCALE_FILE));
+        int parsedScale = DEFAULT_ICON_SCALE_PERCENT;
+        if (scaleRaw != null) {
+            try {
+                parsedScale = Integer.parseInt(scaleRaw.trim());
+            } catch (Throwable ignored) {
+            }
+        }
+        cachedIconScalePercent = Math.max(40, Math.min(100, parsedScale));
+        cachedIconScale = cachedIconScalePercent / 100f;
+
+        reloadIconRulesLocked(iconsDir);
+        langKeyIconVersion++;
+    }
+
+    private static void reloadIconRulesLocked(File iconsDir) {
+        List<KeyIconRule> list = new ArrayList<>();
+        File rulesFile = new File(iconsDir, ICON_RULES_FILE);
+        String json = readTextFile(rulesFile);
+        if (json != null && !json.trim().isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(json);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String id = o.optString("id", "").trim();
+                    String label = o.optString("label", "").trim();
+                    String fileName = o.optString("file", "").trim();
+                    if (id.isEmpty() || label.isEmpty() || fileName.isEmpty() || fileName.contains("..") || fileName.contains("/")) {
+                        continue;
+                    }
+                    File f = new File(iconsDir, fileName);
+                    if (!f.isFile() || f.length() == 0 || f.length() > MAX_ASSET_BYTES) continue;
+                    Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+                    if (bmp == null) continue;
+                    list.add(buildRule(id, label, fileName, bmp));
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to parse custom icon rules", t);
+            }
+        } else {
+            // Backward compatibility: auto-pick up legacy lang_key.png if rules.json does not exist yet.
+            File langIconFile = new File(iconsDir, LANG_KEY_ICON_FILE);
+            if (langIconFile.isFile() && langIconFile.length() > 0 && langIconFile.length() <= MAX_ASSET_BYTES) {
+                Bitmap bmp = BitmapFactory.decodeFile(langIconFile.getAbsolutePath());
+                if (bmp != null) {
+                    list.add(buildRule("lang", "En / Ru", LANG_KEY_ICON_FILE, bmp));
+                }
+            }
+        }
+        cachedIconRules = list.toArray(new KeyIconRule[0]);
+        cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
+    }
+
+    private static KeyIconRule buildRule(String id, String label, String fileName, Bitmap bmp) {
+        String[] parts = label.split(",");
+        List<String> keys = new ArrayList<>();
+        boolean langFamily = false;
+        for (String p : parts) {
+            String c = compactLabel(p);
+            if (c.isEmpty()) continue;
+            if (isLangFamilyKey(c)) langFamily = true;
+            keys.add(c);
+        }
+        return new KeyIconRule(id, label, fileName, keys.toArray(new String[0]), langFamily, bmp);
+    }
+
+    private static Bitmap findFirstLangBitmap(KeyIconRule[] rules) {
+        for (KeyIconRule r : rules) {
+            if (r.matchLangFamily && r.bitmap != null) return r.bitmap;
+        }
+        return null;
+    }
+
+    private static boolean persistIconRulesLocked(File iconsDir, List<KeyIconRule> rules) {
+        try {
+            if (!iconsDir.exists()) iconsDir.mkdirs();
+            JSONArray arr = new JSONArray();
+            for (KeyIconRule r : rules) {
+                JSONObject o = new JSONObject();
+                o.put("id", r.id);
+                o.put("label", r.label);
+                o.put("file", r.fileName);
+                arr.put(o);
+            }
+            return writeTextFileAtomic(new File(iconsDir, ICON_RULES_FILE), arr.toString(2));
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to persist icon rules", t);
+            return false;
+        }
+    }
+
+    public static synchronized List<KeyIconRule> listKeyIconRules(Context context) {
+        ensureInitialized(context);
+        if (cachedIconRules.length == 0) return Collections.emptyList();
+        return new ArrayList<>(Arrays.asList(cachedIconRules));
+    }
+
+    public static synchronized boolean setKeyIconScalePercent(Context context, int percent) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        int clamped = Math.max(40, Math.min(100, percent));
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        if (!iconsDir.exists()) iconsDir.mkdirs();
+        boolean ok = writeTextFileAtomic(new File(iconsDir, ICON_SCALE_FILE), String.valueOf(clamped));
+        if (ok) {
+            cachedIconScalePercent = clamped;
+            cachedIconScale = clamped / 100f;
+            langKeyIconVersion++;
+        }
+        return ok;
+    }
+
+    public static synchronized boolean addKeyIconRule(Context context, String label, byte[] imageBytes) {
+        ensureInitialized(context);
+        if (studioDir == null || imageBytes == null || imageBytes.length == 0 || imageBytes.length > MAX_ASSET_BYTES) {
+            return false;
+        }
+        String cleanLabel = label != null ? label.trim() : "";
+        if (cleanLabel.isEmpty()) cleanLabel = "En / Ru";
+        try {
+            Bitmap finalBmp = decodeAndResizeIcon(imageBytes);
+            if (finalBmp == null) return false;
+
+            File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+            if (!iconsDir.exists()) iconsDir.mkdirs();
+
+            List<KeyIconRule> current = new ArrayList<>(Arrays.asList(cachedIconRules));
+            // Replace existing rule with the exact same normalized label, or add a new one.
+            String targetCompact = compactLabel(cleanLabel);
+            String ruleId = null;
+            String fileName = null;
+            int replaceIdx = -1;
+            for (int i = 0; i < current.size(); i++) {
+                KeyIconRule existing = current.get(i);
+                if (compactLabel(existing.label).equals(targetCompact)
+                        || (isLangFamilyKey(targetCompact) && existing.matchLangFamily)) {
+                    ruleId = existing.id;
+                    fileName = existing.fileName;
+                    replaceIdx = i;
+                    break;
+                }
+            }
+            if (ruleId == null) {
+                ruleId = isLangFamilyKey(targetCompact) ? "lang" : UUID.randomUUID().toString().substring(0, 8);
+                fileName = "lang".equals(ruleId) ? LANG_KEY_ICON_FILE : ("icon_" + ruleId + ".png");
+            }
+
+            File target = new File(iconsDir, fileName);
+            File tmp = new File(iconsDir, fileName + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                if (!finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    tmp.delete();
+                    return false;
+                }
+                out.flush();
+            }
+            if (target.exists() && !target.delete()) {
+                tmp.delete();
+                return false;
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.delete();
+                return false;
+            }
+
+            KeyIconRule newRule = buildRule(ruleId, cleanLabel, fileName, finalBmp);
+            if (replaceIdx >= 0) {
+                current.set(replaceIdx, newRule);
+            } else {
+                current.add(newRule);
+            }
+            persistIconRulesLocked(iconsDir, current);
+            cachedIconRules = current.toArray(new KeyIconRule[0]);
+            cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
+            langKeyIconVersion++;
+            Log.i(TAG, "Saved key icon rule: '" + cleanLabel + "' (" + finalBmp.getWidth() + "x" + finalBmp.getHeight() + ")");
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to save key icon rule", t);
+            return false;
+        }
+    }
+
+    public static synchronized boolean removeKeyIconRule(Context context, String id) {
+        ensureInitialized(context);
+        if (studioDir == null || id == null || id.isEmpty()) return false;
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        List<KeyIconRule> current = new ArrayList<>(Arrays.asList(cachedIconRules));
+        KeyIconRule removed = null;
+        for (int i = 0; i < current.size(); i++) {
+            if (id.equals(current.get(i).id)) {
+                removed = current.remove(i);
+                break;
+            }
+        }
+        if (removed == null) return false;
+        File f = new File(iconsDir, removed.fileName);
+        if (f.exists()) f.delete();
+        persistIconRulesLocked(iconsDir, current);
+        cachedIconRules = current.toArray(new KeyIconRule[0]);
+        cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
+        langKeyIconVersion++;
+        return true;
+    }
+
+    private static Bitmap decodeAndResizeIcon(byte[] imageBytes) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+        int sample = 1;
+        while (bounds.outWidth / sample > MAX_ICON_DIM * 2 || bounds.outHeight / sample > MAX_ICON_DIM * 2) {
+            sample *= 2;
+        }
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        Bitmap decoded = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, opts);
+        if (decoded == null) return null;
+
+        int maxDim = Math.max(decoded.getWidth(), decoded.getHeight());
+        if (maxDim > MAX_ICON_DIM) {
+            float scale = (float) MAX_ICON_DIM / maxDim;
+            int w = Math.max(1, Math.round(decoded.getWidth() * scale));
+            int h = Math.max(1, Math.round(decoded.getHeight() * scale));
+            Bitmap scaled = Bitmap.createScaledBitmap(decoded, w, h, true);
+            if (scaled != decoded) decoded.recycle();
+            return scaled;
+        }
+        return decoded;
+    }
+
+    public static synchronized boolean hasCustomLangKeyIcon(Context context) {
+        ensureInitialized(context);
+        return cachedLangKeyIcon != null;
+    }
+
+    public static synchronized boolean saveCustomLangKeyIcon(Context context, byte[] imageBytes) {
+        return addKeyIconRule(context, "En / Ru", imageBytes);
+    }
+
+    public static synchronized boolean clearCustomLangKeyIcon(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        boolean ok = removeKeyIconRule(context, "lang");
+        File legacy = new File(new File(studioDir, CUSTOM_ICONS_DIR), LANG_KEY_ICON_FILE);
+        if (legacy.exists()) legacy.delete();
+        return ok;
+    }
+
+    public static synchronized boolean setTintLangKeyIcon(Context context, boolean tint) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        if (!iconsDir.exists()) iconsDir.mkdirs();
+        boolean ok = writeTextFileAtomic(new File(iconsDir, LANG_KEY_TINT_FILE), tint ? "1" : "0");
+        if (ok) {
+            cachedLangKeyTint = tint;
+            langKeyIconVersion++;
+        }
+        return ok;
     }
 
     private static void updateFastCaches(ThemeStudioEngine.ThemeConfig cfg) {
@@ -208,19 +588,67 @@ public final class ThemeStudioRuntime {
         return ok;
     }
 
+    private static final String PREF_WM_BACKUP_ACTIVE = "theme_studio_wm_backup_active";
+    private static final String PREF_WM_BACKUP_HINTS = "theme_studio_wm_backup_hints";
+    private static final String PREF_WM_BACKUP_OX = "theme_studio_wm_backup_ox";
+    private static final String PREF_WM_BACKUP_OY = "theme_studio_wm_backup_oy";
+
     /**
      * Syncs secondary hint offset/hide settings into ModSettings so KeyHintWatermark reflects
      * Theme Studio changes instantaneously on the live keyboard without even reloading the theme.
+     * Backs up the user's original watermark preferences once and restores them when
+     * {@code hideSecondary} or Theme Studio itself is turned off.
      */
     private static void syncWatermarkPrefs(Context context, ThemeStudioEngine.ThemeConfig cfg) {
-        if (context == null || cfg == null || !cfg.enabled) return;
+        if (context == null || cfg == null) return;
         try {
             SharedPreferences p = ModSettings.preferences(context);
             SharedPreferences.Editor ed = p.edit();
-            ed.putInt(ModSettings.WATERMARK_OFFSET_X, cfg.secondaryOffsetX);
-            ed.putInt(ModSettings.WATERMARK_OFFSET_Y, cfg.secondaryOffsetY);
+            boolean hasBackup = p.getBoolean(PREF_WM_BACKUP_ACTIVE, false);
+
+            if (!cfg.enabled) {
+                if (hasBackup) {
+                    ed.putBoolean(ModSettings.WATERMARK_HINTS, p.getBoolean(PREF_WM_BACKUP_HINTS, false));
+                    ed.putInt(ModSettings.WATERMARK_OFFSET_X, p.getInt(PREF_WM_BACKUP_OX, 0));
+                    ed.putInt(ModSettings.WATERMARK_OFFSET_Y, p.getInt(PREF_WM_BACKUP_OY, 0));
+                    ed.remove(PREF_WM_BACKUP_ACTIVE)
+                            .remove(PREF_WM_BACKUP_HINTS)
+                            .remove(PREF_WM_BACKUP_OX)
+                            .remove(PREF_WM_BACKUP_OY);
+                }
+                ed.apply();
+                return;
+            }
+
+            boolean origHints;
+            int origOx;
+            int origOy;
+            if (!hasBackup) {
+                origHints = p.getBoolean(ModSettings.WATERMARK_HINTS, false);
+                origOx = p.getInt(ModSettings.WATERMARK_OFFSET_X, 0);
+                origOy = p.getInt(ModSettings.WATERMARK_OFFSET_Y, 0);
+                ed.putBoolean(PREF_WM_BACKUP_ACTIVE, true)
+                        .putBoolean(PREF_WM_BACKUP_HINTS, origHints)
+                        .putInt(PREF_WM_BACKUP_OX, origOx)
+                        .putInt(PREF_WM_BACKUP_OY, origOy);
+            } else {
+                origHints = p.getBoolean(PREF_WM_BACKUP_HINTS, false);
+                origOx = p.getInt(PREF_WM_BACKUP_OX, 0);
+                origOy = p.getInt(PREF_WM_BACKUP_OY, 0);
+            }
+
             if (cfg.hideSecondary) {
                 ed.putBoolean(ModSettings.WATERMARK_HINTS, false);
+            } else {
+                ed.putBoolean(ModSettings.WATERMARK_HINTS, origHints);
+            }
+
+            if (cfg.secondaryOffsetX != 0 || cfg.secondaryOffsetY != 0) {
+                ed.putInt(ModSettings.WATERMARK_OFFSET_X, cfg.secondaryOffsetX);
+                ed.putInt(ModSettings.WATERMARK_OFFSET_Y, cfg.secondaryOffsetY);
+            } else {
+                ed.putInt(ModSettings.WATERMARK_OFFSET_X, origOx);
+                ed.putInt(ModSettings.WATERMARK_OFFSET_Y, origOy);
             }
             ed.apply();
         } catch (Throwable ignored) {
@@ -260,7 +688,7 @@ public final class ThemeStudioRuntime {
     public static BufferedInputStream openCustomThemeAsset(String relativePath) {
         if (relativePath == null || relativePath.isEmpty()) return null;
         try {
-            if (!cachedConfig.enabled || cachedCustomStyle == null) return null;
+            if (!cachedConfig.enabled) return null;
             String normalized = normalizeRelativeAssetPath(relativePath);
             if (normalized == null) return null;
             // style.json is handled by transformStyleJson() so Studio tweaks apply on top.
