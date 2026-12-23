@@ -1491,6 +1491,7 @@ public final class LayoutStudioScreen {
                 {"keyboard_layout_symbols_alt", "#+="},
                 {"keyboard_layout_phone", I18n.tr("Цифровой блок", "Number pad", "Numérico")}
         };
+        float[] weights = new float[]{1.0f, 0.72f, 0.72f, 1.56f};
         for (int i = 0; i < layers.length; i++) {
             final String target = layers[i][0];
             final String label = layers[i][1];
@@ -1498,7 +1499,7 @@ public final class LayoutStudioScreen {
             TextView chip = makeText(label, 12, active ? Color.WHITE : primaryTextColor(), active);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setPadding(dp(8), dp(6), dp(8), dp(6));
+            chip.setPadding(dp(6), dp(6), dp(6), dp(6));
             chip.setBackground(roundedRect(
                     active ? accentColor() : keyBgColor(),
                     active ? accentColor() : strokeColor(),
@@ -1508,7 +1509,7 @@ public final class LayoutStudioScreen {
                     loadLayout(target);
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weights[i]);
             if (i < layers.length - 1) lp.rightMargin = dp(5);
             layerBarContainer.addView(chip, lp);
         }
