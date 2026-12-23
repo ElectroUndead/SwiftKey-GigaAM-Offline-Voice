@@ -104,6 +104,9 @@ public final class CustomLayoutsRuntime {
     private static volatile File overridesDir;
     private static volatile Set<String> overrideEntryNames = Collections.emptySet();
     private static volatile boolean overridesInitialized = false;
+    private static volatile String previewEntryName = null;
+    private static volatile byte[] previewBytes = null;
+    private static volatile long previewStamp = 0L;
 
     private static final List<Object> ruLayouts = new ArrayList<>();
     private static final List<Object> enLayouts = new ArrayList<>();
@@ -362,12 +365,69 @@ public final class CustomLayoutsRuntime {
     }
 
     /**
+     * Temporarily binds SwiftKey's layout loader to the given layout bytes while
+     * the Layout Studio test field is active, without changing user settings.
+     */
+    public static synchronized void setTestPreview(String entryName, byte[] bytes) {
+        if (entryName == null || entryName.isEmpty() || bytes == null || bytes.length == 0) {
+            clearTestPreview();
+            return;
+        }
+        previewEntryName = entryName;
+        previewBytes = bytes;
+        previewStamp = System.nanoTime();
+    }
+
+    public static synchronized void clearTestPreview() {
+        previewEntryName = null;
+        previewBytes = null;
+        previewStamp = System.nanoTime();
+    }
+
+    private static boolean isSpecialLayoutEntry(String entryName) {
+        return entryName.startsWith("keyboard_layout_symbols")
+                || entryName.startsWith("keyboard_layout_phone");
+    }
+
+    private static boolean shouldSubstitutePreview(String entryName) {
+        String target = previewEntryName;
+        byte[] bytes = previewBytes;
+        if (target == null || bytes == null || entryName == null) {
+            return false;
+        }
+        if (!entryName.startsWith("keyboard_layout_")) {
+            return false;
+        }
+        boolean targetSpecial = isSpecialLayoutEntry(target);
+        boolean reqSpecial = isSpecialLayoutEntry(entryName);
+        if (targetSpecial || reqSpecial) {
+            return entryName.equals(target) || entryName.startsWith(target + "_");
+        }
+        return true;
+    }
+
+    private static String safeEntryName(Resources res, int resId) {
+        if (res == null || resId == 0) return null;
+        try {
+            return res.getResourceEntryName(resId);
+        } catch (Resources.NotFoundException e) {
+            return null;
+        }
+    }
+
+    /**
      * Hooked into SwiftKey's raw layout stream wrapper (<init>(int, Resources)).
-     * Returns the user-imported layout file if present, otherwise falls back to
-     * Resources.openRawResource(resId).
+     * Returns the active Layout Studio test preview if bound, otherwise a user-imported
+     * layout file if present, otherwise falls back to Resources.openRawResource(resId).
      */
     public static InputStream openLayoutResource(Resources res, int resId) {
         try {
+            String entryName = safeEntryName(res, resId);
+            byte[] pBytes = previewBytes;
+            if (pBytes != null && shouldSubstitutePreview(entryName)) {
+                Log.i(TAG, "Serving Layout Studio test preview: " + previewEntryName + " for " + entryName);
+                return new ByteArrayInputStream(pBytes);
+            }
             File overrideFile = findOverrideFileForResId(res, resId);
             if (overrideFile != null) {
                 Log.i(TAG, "Loading user layout override: " + overrideFile.getName());
@@ -381,11 +441,21 @@ public final class CustomLayoutsRuntime {
 
     /**
      * Hooked at the end of SwiftKey's raw layout stream wrapper (<init>).
-     * When a user override is active for resId, returns a distinct cache key that changes
-     * whenever the override file is updated so SwiftKey's layout caches reload it immediately.
+     * When a Layout Studio test preview or user override is active for resId, returns a
+     * distinct cache key that changes whenever the content changes so SwiftKey reloads it immediately.
      */
     public static long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
         try {
+            String entryName = safeEntryName(res, resId);
+            String pName = previewEntryName;
+            byte[] pBytes = previewBytes;
+            if (pName != null && pBytes != null && shouldSubstitutePreview(entryName)) {
+                long hash = 0x4C53505600000000L; // "LSPV"
+                hash ^= ((long) pName.hashCode() & 0xffffffffL) << 16;
+                hash ^= previewStamp * 131L;
+                hash ^= pBytes.length * 31L;
+                return hash == stockKey ? hash ^ 1L : hash;
+            }
             File overrideFile = findOverrideFileForResId(res, resId);
             if (overrideFile != null) {
                 long hash = 0x4C4F565200000000L; // "LOVR"

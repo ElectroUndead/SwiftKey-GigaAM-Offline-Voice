@@ -119,6 +119,7 @@ public final class LayoutStudioScreen {
     private EditText testKeyboardEt;
     private Button clearTestBtn;
     private TextView pickOnPressToggle;
+    private TextView testTargetHintView;
     private int highlightedRowIndex = -1;
     private int highlightedKeyIndex = -1;
     private final Runnable clearHighlightRunnable = () -> {
@@ -840,6 +841,19 @@ public final class LayoutStudioScreen {
         testKeyboardEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         testKeyboardEt.setBackgroundColor(Color.TRANSPARENT);
         testKeyboardEt.setPadding(dp(2), dp(6), dp(4), dp(6));
+        testKeyboardEt.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                bindTestPreview();
+            } else {
+                CustomLayoutsRuntime.clearTestPreview();
+            }
+        });
+        testKeyboardEt.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                CustomLayoutsRuntime.clearTestPreview();
+            }
+        });
         testKeyboardEt.addTextChangedListener(new TextWatcher() {
             private String lastInserted = null;
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -904,6 +918,15 @@ public final class LayoutStudioScreen {
         });
         updatePickOnPressChip();
         toggleRow.addView(pickOnPressToggle);
+
+        testTargetHintView = makeText("", 11, secondaryTextColor(), false);
+        testTargetHintView.setSingleLine(true);
+        testTargetHintView.setEllipsize(TextUtils.TruncateAt.END);
+        testTargetHintView.setGravity(Gravity.END);
+        LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        thLp.leftMargin = dp(8);
+        toggleRow.addView(testTargetHintView, thLp);
         card.addView(toggleRow);
 
         return card;
@@ -1178,14 +1201,24 @@ public final class LayoutStudioScreen {
         }
     }
 
+    private void bindTestPreview() {
+        if (currentLayout == null) {
+            CustomLayoutsRuntime.clearTestPreview();
+            return;
+        }
+        try {
+            byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
+            CustomLayoutsRuntime.setTestPreview(currentEntryName, encoded);
+        } catch (Throwable t) {
+            CustomLayoutsRuntime.clearTestPreview();
+        }
+    }
+
     private void openLiveKeyboardTest() {
-        if (dirty && currentLayout != null) {
-            saveLayout(false);
-            Toast.makeText(activity,
-                    I18n.tr("Применено — проверьте долгое нажатие",
-                            "Applied — test long-press now",
-                            "Aplicado — prueba la pulsación larga"),
-                    Toast.LENGTH_SHORT).show();
+        bindTestPreview();
+        String hint = currentTestLayoutHint();
+        if (!hint.isEmpty()) {
+            Toast.makeText(activity, hint, Toast.LENGTH_SHORT).show();
         }
         if (testKeyboardEt == null) return;
         testKeyboardEt.requestFocus();
@@ -1347,11 +1380,31 @@ public final class LayoutStudioScreen {
         saveButton.setAlpha(currentLayout != null ? 1f : 0.45f);
 
         renderLayerBar();
+        updateTestTargetHint();
         renderRowTabs();
         renderKeyboardPreview();
         renderRowInfo();
         renderInlineEditor();
         updateHistoryButtons();
+    }
+
+    private String currentTestLayoutHint() {
+        if ("keyboard_layout_symbols".equals(currentEntryName)) {
+            return I18n.tr("В клавиатуре нажмите 123", "Switch keyboard to 123", "Cambia el teclado a 123");
+        }
+        if ("keyboard_layout_symbols_alt".equals(currentEntryName)) {
+            return I18n.tr("В клавиатуре откройте #+=", "Switch keyboard to #+=", "Cambia el teclado a #+=");
+        }
+        if ("keyboard_layout_phone".equals(currentEntryName)) {
+            return I18n.tr("Нужно поле номера телефона", "Needs a phone number field", "Requiere campo de teléfono");
+        }
+        String name = CustomLayoutsRuntime.displayNameForEntry(currentEntryName);
+        return I18n.tr("Превью: ", "Preview: ", "Vista previa: ") + name;
+    }
+
+    private void updateTestTargetHint() {
+        if (testTargetHintView == null) return;
+        testTargetHintView.setText(currentTestLayoutHint());
     }
 
     private void renderLayerBar() {
@@ -2149,6 +2202,7 @@ public final class LayoutStudioScreen {
     }
 
     private void handleClose() {
+        CustomLayoutsRuntime.clearTestPreview();
         if (!dirty) {
             activity.finish();
             return;
