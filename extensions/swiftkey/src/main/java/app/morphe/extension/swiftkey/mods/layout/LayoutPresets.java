@@ -24,6 +24,7 @@ public final class LayoutPresets {
     public enum Preset {
         ARROWS_TOP_RIGHT,
         COMPACT_CLASSIC_RU,
+        LANDSCAPE_COMPACT,
         TERMINAL_CODE,
         TYPOGRAPHY_TEXT,
         PASSWORD_RU_EN
@@ -98,6 +99,8 @@ public final class LayoutPresets {
                 return applyArrowsTopRight(layout);
             case COMPACT_CLASSIC_RU:
                 return applyCompactClassicRu(layout);
+            case LANDSCAPE_COMPACT:
+                return applyLandscapeCompact(layout);
             case TERMINAL_CODE:
                 return applyTerminalCode(layout);
             case TYPOGRAPHY_TEXT:
@@ -216,6 +219,19 @@ public final class LayoutPresets {
             }
         }
         return new ApplyResult(modifiedKeys, modifiedRows, "compact_classic_ru");
+    }
+
+    private static ApplyResult applyLandscapeCompact(SwiftKeyLayoutCodec.Layout layout) {
+        int modifiedRows = 0;
+        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+            double base = row.height > 0.05 ? row.height : 1.0;
+            double next = Math.round(Math.max(0.65, Math.min(0.85, base * 0.82)) * 100.0) / 100.0;
+            if (base > 0.86 && Math.abs(base - next) > 0.005) {
+                row.height = next;
+                modifiedRows++;
+            }
+        }
+        return new ApplyResult(0, modifiedRows, "landscape_compact: rows=" + modifiedRows);
     }
 
     private static ApplyResult applyTerminalCode(SwiftKeyLayoutCodec.Layout layout) {
@@ -596,6 +612,16 @@ public final class LayoutPresets {
             List<SwiftKeyLayoutCodec.Key> bKeys = before.rows.get(r).keys;
             List<SwiftKeyLayoutCodec.Key> aKeys = after.rows.get(r).keys;
             List<String> rowChanges = new ArrayList<>();
+
+            double bH = before.rows.get(r).height;
+            double aH = after.rows.get(r).height;
+            if (Math.abs(bH - aH) > 0.005) {
+                rowChanges.add(String.format(
+                        Locale.ROOT,
+                        ru ? "высота ряда: %.2f → %.2f" : "row height: %.2f → %.2f",
+                        bH, aH
+                ));
+            }
 
             // Track added/removed labels
             List<String> removed = new ArrayList<>();

@@ -1893,6 +1893,7 @@ public final class LayoutStudioScreen {
         String[] items = {
                 I18n.tr("Стрелки справа от цифр (сверху)", "Arrows right of digits (top)", "Flechas arriba junto a números"),
                 I18n.tr("Компактная 3-рядная (ё/ъ в попапах)", "Compact 3-row (ё/ъ in popups)", "Compacta 3 filas"),
+                I18n.tr("Альбомный компакт (высота рядов 82%)", "Landscape compact (82% row height)", "Compacto horizontal (82%)"),
                 I18n.tr("Терминал / Код (~ ` | \\ / { } [ ])", "Terminal / Code (~ ` | \\ / { } [ ])", "Terminal / Código"),
                 I18n.tr("Текст / Типографика («» — … № ₽ €)", "Typography («» — … № ₽ €)", "Tipografía («» — …)"),
                 I18n.tr("Пароли RU→EN (латинские подсказки)", "Passwords RU→EN (Latin hints)", "Contraseñas RU→EN")
@@ -1900,6 +1901,7 @@ public final class LayoutStudioScreen {
         LayoutPresets.Preset[] presets = {
                 LayoutPresets.Preset.ARROWS_TOP_RIGHT,
                 LayoutPresets.Preset.COMPACT_CLASSIC_RU,
+                LayoutPresets.Preset.LANDSCAPE_COMPACT,
                 LayoutPresets.Preset.TERMINAL_CODE,
                 LayoutPresets.Preset.TYPOGRAPHY_TEXT,
                 LayoutPresets.Preset.PASSWORD_RU_EN
