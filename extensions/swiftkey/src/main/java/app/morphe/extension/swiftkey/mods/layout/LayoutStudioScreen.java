@@ -2194,7 +2194,19 @@ public final class LayoutStudioScreen {
             if (ok) {
                 dirty = false;
                 typingBatchActive = false;
+                boolean testing = (testKeyboardEt != null && testKeyboardEt.hasFocus());
+                if (testing) {
+                    CustomLayoutsRuntime.setTestPreview(currentEntryName, encoded);
+                } else {
+                    CustomLayoutsRuntime.clearTestPreview();
+                }
                 CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                if (testing) {
+                    InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.restartInput(testKeyboardEt);
+                    }
+                }
                 updateTitle();
                 renderAll();
                 if (showToast) {
