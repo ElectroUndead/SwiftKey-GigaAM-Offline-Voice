@@ -339,7 +339,10 @@ public final class SwiftKeyLayoutCodec {
                     String trimmed = lbl.substring(5);
                     return trimmed.length() > 4 ? trimmed.substring(0, 4) : trimmed;
                 }
-                return lbl.isEmpty() ? key.altLabel : lbl;
+                if (key.altLabel != null && !key.altLabel.isEmpty()) {
+                    return key.altLabel;
+                }
+                return lbl;
         }
     }
 
