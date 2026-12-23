@@ -38,6 +38,11 @@ public final class ThemeStudioRuntime {
     private static volatile ThemeStudioEngine.ThemeConfig cachedConfig = new ThemeStudioEngine.ThemeConfig();
     private static volatile String cachedCustomStyle = null;
     private static volatile float cachedFontScale = 1.0f;
+    private static volatile float cachedMainOffsetX = 0.0f;
+    private static volatile float cachedMainOffsetY = 0.0f;
+    private static volatile float cachedSecondaryFontScale = 1.0f;
+    private static volatile float cachedSecondaryOffsetX = 0.0f;
+    private static volatile float cachedSecondaryOffsetY = 0.0f;
     private static volatile boolean cachedHideSecondary = false;
     private static volatile String lastThemeName = "";
 
@@ -52,6 +57,41 @@ public final class ThemeStudioRuntime {
     /** Fast zero-allocation getter used by KeyDrawHook when drawing key label layers. */
     public static float fontScale() {
         return cachedFontScale;
+    }
+
+    /** Horizontal shift fraction (-0.30..0.30) for main key label layer. */
+    public static float mainOffsetX() {
+        return cachedMainOffsetX;
+    }
+
+    /** Vertical shift fraction (-0.30..0.30) for main key label layer. */
+    public static float mainOffsetY() {
+        return cachedMainOffsetY;
+    }
+
+    /** Scale multiplier (0.50..2.00) for secondary hint label layers. */
+    public static float secondaryFontScale() {
+        return cachedSecondaryFontScale;
+    }
+
+    /** Horizontal shift fraction (-0.30..0.50) for secondary hint label layers. */
+    public static float secondaryOffsetX() {
+        return cachedSecondaryOffsetX;
+    }
+
+    /** Vertical shift fraction (-0.30..0.50) for secondary hint label layers. */
+    public static float secondaryOffsetY() {
+        return cachedSecondaryOffsetY;
+    }
+
+    /** Returns true when any live label scale or offset tweak is active. */
+    public static boolean hasLiveLabelTransforms() {
+        return cachedFontScale != 1.0f
+                || cachedMainOffsetX != 0.0f
+                || cachedMainOffsetY != 0.0f
+                || cachedSecondaryFontScale != 1.0f
+                || cachedSecondaryOffsetX != 0.0f
+                || cachedSecondaryOffsetY != 0.0f;
     }
 
     /** Fast zero-allocation getter for secondary hint visibility. */
@@ -131,9 +171,19 @@ public final class ThemeStudioRuntime {
     private static void updateFastCaches(ThemeStudioEngine.ThemeConfig cfg) {
         if (cfg != null && cfg.enabled) {
             cachedFontScale = Math.max(0.7f, Math.min(1.4f, cfg.fontScalePercent / 100f));
+            cachedMainOffsetX = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetX / 100f));
+            cachedMainOffsetY = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetY / 100f));
+            cachedSecondaryFontScale = Math.max(0.5f, Math.min(2.0f, cfg.secondaryFontScalePercent / 100f));
+            cachedSecondaryOffsetX = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetX / 100f));
+            cachedSecondaryOffsetY = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetY / 100f));
             cachedHideSecondary = cfg.hideSecondary;
         } else {
             cachedFontScale = 1.0f;
+            cachedMainOffsetX = 0.0f;
+            cachedMainOffsetY = 0.0f;
+            cachedSecondaryFontScale = 1.0f;
+            cachedSecondaryOffsetX = 0.0f;
+            cachedSecondaryOffsetY = 0.0f;
             cachedHideSecondary = false;
         }
     }

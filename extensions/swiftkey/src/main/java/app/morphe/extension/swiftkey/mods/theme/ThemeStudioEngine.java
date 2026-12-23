@@ -29,6 +29,10 @@ public final class ThemeStudioEngine {
         // Typography
         /** 70..140 percent; applied live to key label drawables via KeyDrawHook. */
         public int fontScalePercent = 100;
+        /** -30..30 percent of key width; applied live to main label layer via KeyDrawHook. */
+        public int mainOffsetX = 0;
+        /** -30..30 percent of key height; applied live to main label layer via KeyDrawHook. */
+        public int mainOffsetY = 0;
         public int bold = DEFAULT_MODE;   // -1 default, 0 false, 1 true
         public int italic = DEFAULT_MODE; // -1 default, 0 false, 1 true
         public int light = DEFAULT_MODE;  // -1 default, 0 false, 1 true
@@ -53,12 +57,14 @@ public final class ThemeStudioEngine {
 
         // Secondary characters (top hints)
         public boolean hideSecondary = false;
+        /** 50..200 percent; applied live to secondary label layers via KeyDrawHook. */
+        public int secondaryFontScalePercent = 100;
         /** "", "RIGHT", or "CENTER". */
         public String secondaryAlign = "";
-        /** -30..50 percent (synced to KeyHintWatermark when enabled). */
+        /** -30..50 percent (applied to layer 2+ and synced to KeyHintWatermark when enabled). */
         public int secondaryOffsetX = 0;
-        /** -30..50 percent (synced to KeyHintWatermark when enabled). */
-        public int secondaryOffsetY = 10;
+        /** -30..50 percent (applied to layer 2+ and synced to KeyHintWatermark when enabled). */
+        public int secondaryOffsetY = 0;
         /** 1..100 percent alpha applied to secondary character palette colors. */
         public int secondaryOpacityPercent = 100;
 
@@ -84,13 +90,21 @@ public final class ThemeStudioEngine {
         }
 
         public boolean hasAnyEffect() {
-            return enabled && (fontScalePercent != 100 || hasStyleJsonOverrides());
+            return enabled && (fontScalePercent != 100
+                    || mainOffsetX != 0
+                    || mainOffsetY != 0
+                    || secondaryFontScalePercent != 100
+                    || secondaryOffsetX != 0
+                    || secondaryOffsetY != 0
+                    || hasStyleJsonOverrides());
         }
 
         public ThemeConfig copy() {
             ThemeConfig c = new ThemeConfig();
             c.enabled = enabled;
             c.fontScalePercent = fontScalePercent;
+            c.mainOffsetX = mainOffsetX;
+            c.mainOffsetY = mainOffsetY;
             c.bold = bold;
             c.italic = italic;
             c.light = light;
@@ -109,6 +123,7 @@ public final class ThemeStudioEngine {
             c.spacebarBrandColor = spacebarBrandColor;
             c.showSpacebarBrand = showSpacebarBrand;
             c.hideSecondary = hideSecondary;
+            c.secondaryFontScalePercent = secondaryFontScalePercent;
             c.secondaryAlign = secondaryAlign != null ? secondaryAlign : "";
             c.secondaryOffsetX = secondaryOffsetX;
             c.secondaryOffsetY = secondaryOffsetY;
@@ -118,6 +133,8 @@ public final class ThemeStudioEngine {
 
         public void resetTypography() {
             fontScalePercent = 100;
+            mainOffsetX = 0;
+            mainOffsetY = 0;
             bold = DEFAULT_MODE;
             italic = DEFAULT_MODE;
             light = DEFAULT_MODE;
@@ -145,9 +162,10 @@ public final class ThemeStudioEngine {
 
         public void resetSecondary() {
             hideSecondary = false;
+            secondaryFontScalePercent = 100;
             secondaryAlign = "";
             secondaryOffsetX = 0;
-            secondaryOffsetY = 10;
+            secondaryOffsetY = 0;
             secondaryOpacityPercent = 100;
         }
 
@@ -165,6 +183,8 @@ public final class ThemeStudioEngine {
             JSONObject o = new JSONObject();
             o.put("enabled", cfg.enabled);
             o.put("fontScalePercent", clamp(cfg.fontScalePercent, 70, 140));
+            o.put("mainOffsetX", clamp(cfg.mainOffsetX, -30, 30));
+            o.put("mainOffsetY", clamp(cfg.mainOffsetY, -30, 30));
             o.put("bold", cfg.bold);
             o.put("italic", cfg.italic);
             o.put("light", cfg.light);
@@ -183,6 +203,7 @@ public final class ThemeStudioEngine {
             putNullableInt(o, "spacebarBrandColor", cfg.spacebarBrandColor);
             o.put("showSpacebarBrand", cfg.showSpacebarBrand);
             o.put("hideSecondary", cfg.hideSecondary);
+            o.put("secondaryFontScalePercent", clamp(cfg.secondaryFontScalePercent, 50, 200));
             o.put("secondaryAlign", cfg.secondaryAlign != null ? cfg.secondaryAlign : "");
             o.put("secondaryOffsetX", clamp(cfg.secondaryOffsetX, -30, 50));
             o.put("secondaryOffsetY", clamp(cfg.secondaryOffsetY, -30, 50));
@@ -200,6 +221,8 @@ public final class ThemeStudioEngine {
             JSONObject o = new JSONObject(json);
             cfg.enabled = o.optBoolean("enabled", false);
             cfg.fontScalePercent = clamp(o.optInt("fontScalePercent", 100), 70, 140);
+            cfg.mainOffsetX = clamp(o.optInt("mainOffsetX", 0), -30, 30);
+            cfg.mainOffsetY = clamp(o.optInt("mainOffsetY", 0), -30, 30);
             cfg.bold = clamp(o.optInt("bold", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.italic = clamp(o.optInt("italic", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.light = clamp(o.optInt("light", DEFAULT_MODE), DEFAULT_MODE, ON);
@@ -218,10 +241,11 @@ public final class ThemeStudioEngine {
             cfg.spacebarBrandColor = optNullableInt(o, "spacebarBrandColor");
             cfg.showSpacebarBrand = clamp(o.optInt("showSpacebarBrand", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.hideSecondary = o.optBoolean("hideSecondary", false);
+            cfg.secondaryFontScalePercent = clamp(o.optInt("secondaryFontScalePercent", 100), 50, 200);
             String align = o.optString("secondaryAlign", "");
             cfg.secondaryAlign = ("RIGHT".equals(align) || "CENTER".equals(align)) ? align : "";
             cfg.secondaryOffsetX = clamp(o.optInt("secondaryOffsetX", 0), -30, 50);
-            cfg.secondaryOffsetY = clamp(o.optInt("secondaryOffsetY", 10), -30, 50);
+            cfg.secondaryOffsetY = clamp(o.optInt("secondaryOffsetY", 0), -30, 50);
             cfg.secondaryOpacityPercent = clamp(o.optInt("secondaryOpacityPercent", 100), 0, 100);
         } catch (Throwable ignored) {
         }

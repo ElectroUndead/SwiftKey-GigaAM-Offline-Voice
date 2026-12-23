@@ -6,14 +6,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PixelFormat;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -30,7 +24,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -163,23 +156,6 @@ public final class ThemeStudioScreen {
         titleCol.addView(statusBadge);
         topStrip.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        ImageView themeToggleBtn = new ImageView(activity);
-        themeToggleBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        themeToggleBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
-        themeToggleBtn.setBackground(roundRect(isSystemDark() ? 0xFF2B2D36 : 0xFFE9ECEF, dp(12), 0, 0));
-        int iconTint = themeColor(android.R.attr.textColorPrimary);
-        themeToggleBtn.setImageDrawable(new SunMoonDrawable(darkPreview, iconTint));
-        themeToggleBtn.setContentDescription(previewToggleLabel());
-        themeToggleBtn.setOnClickListener(v -> {
-            darkPreview = !darkPreview;
-            themeToggleBtn.setImageDrawable(new SunMoonDrawable(darkPreview, iconTint));
-            themeToggleBtn.setContentDescription(previewToggleLabel());
-            renderPreview();
-        });
-        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(34), dp(34));
-        toggleLp.setMargins(0, 0, dp(8), 0);
-        topStrip.addView(themeToggleBtn, toggleLp);
-
         enabledSwitch = new Switch(activity);
         enabledSwitch.setChecked(config.enabled);
         enabledSwitch.setOnCheckedChangeListener((btn, checked) -> {
@@ -304,72 +280,6 @@ public final class ThemeStudioScreen {
         updateStatusBadge();
     }
 
-    private String previewToggleLabel() {
-        return darkPreview
-                ? I18n.tr("Тёмный предпросмотр", "Dark preview", "Vista previa oscura")
-                : I18n.tr("Светлый предпросмотр", "Light preview", "Vista previa clara");
-    }
-
-    /** Crisp monochrome vector sun (show when dark -> tap for light) / moon (show when light -> tap for dark). */
-    private static final class SunMoonDrawable extends Drawable {
-        private final boolean showSun;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path moonPath = new Path();
-
-        SunMoonDrawable(boolean showSun, int color) {
-            this.showSun = showSun;
-            paint.setColor(color);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            android.graphics.Rect b = getBounds();
-            float w = b.width();
-            float h = b.height();
-            float cx = b.exactCenterX();
-            float cy = b.exactCenterY();
-            float s = Math.min(w, h);
-            if (showSun) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(s * 0.10f);
-                canvas.drawCircle(cx, cy, s * 0.21f, paint);
-                float rIn = s * 0.33f;
-                float rOut = s * 0.44f;
-                for (int i = 0; i < 8; i++) {
-                    double ang = i * (Math.PI / 4.0);
-                    float cos = (float) Math.cos(ang);
-                    float sin = (float) Math.sin(ang);
-                    canvas.drawLine(cx + cos * rIn, cy + sin * rIn, cx + cos * rOut, cy + sin * rOut, paint);
-                }
-            } else {
-                paint.setStyle(Paint.Style.FILL);
-                moonPath.reset();
-                float r = s * 0.36f;
-                moonPath.addCircle(cx, cy, r, Path.Direction.CW);
-                Path cut = new Path();
-                cut.addCircle(cx + r * 0.42f, cy - r * 0.28f, r * 0.80f, Path.Direction.CW);
-                moonPath.op(cut, Path.Op.DIFFERENCE);
-                canvas.drawPath(moonPath, paint);
-            }
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter colorFilter) {
-            paint.setColorFilter(colorFilter);
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
-        }
-    }
-
     private void renderTabs() {
         tabsRow.removeAllViews();
         String[] titles = new String[]{
@@ -444,8 +354,9 @@ public final class ThemeStudioScreen {
         Typeface tf = Typeface.create(config.light == ThemeStudioEngine.ON ? "sans-serif-light" : "sans-serif", tfStyle);
 
         float scale = config.fontScalePercent / 100f;
+        float secScale = config.secondaryFontScalePercent / 100f;
         float mainSp = Math.max(11f, Math.min(24f, 16f * scale));
-        float hintSp = Math.max(7f, Math.min(13f, 9f * scale));
+        float hintSp = Math.max(6f, Math.min(16f, 9f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -528,6 +439,8 @@ public final class ThemeStudioScreen {
         mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
         mainTv.setTextColor(textColor);
         mainTv.setGravity(Gravity.CENTER);
+        mainTv.setTranslationX(dp(Math.round(config.mainOffsetX / 3f)));
+        mainTv.setTranslationY(dp(Math.round(config.mainOffsetY / 3f)));
         if (centeredHint) {
             mainTv.setPadding(0, dp(8), 0, 0);
         }
@@ -537,14 +450,14 @@ public final class ThemeStudioScreen {
         if (showHint) {
             TextView hintTv = new TextView(activity);
             hintTv.setText(hint);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.min(hintSp, 10.5f));
+            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
             hintTv.setTextColor(secColor);
             int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
             FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
-            int ox = centeredHint ? 0 : dp(Math.round(config.secondaryOffsetX / 6f));
-            int oy = dp(Math.round(config.secondaryOffsetY / 10f));
-            hlp.setMargins(dp(2), Math.max(0, dp(1) + oy), Math.max(0, dp(3) + ox), 0);
+            hlp.setMargins(dp(2), dp(1), dp(3), 0);
+            hintTv.setTranslationX(dp(Math.round(config.secondaryOffsetX / 4f)));
+            hintTv.setTranslationY(dp(Math.round(config.secondaryOffsetY / 5f)));
             cell.addView(hintTv, hlp);
         }
 
@@ -584,10 +497,30 @@ public final class ThemeStudioScreen {
                 I18n.tr("Размер и начертание шрифта", "Font size & weight", "Tamaño y grosor de fuente"),
                 card -> {
                     card.addView(intSlider(
-                            I18n.tr("Размер надписей", "Label size", "Tamaño de etiquetas"),
+                            I18n.tr("Размер основных символов", "Main label size", "Tamaño de etiquetas"),
                             70, 140, 2, config.fontScalePercent, "%d%%",
                             val -> {
                                 config.fontScalePercent = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
+                            I18n.tr("Сдвиг основных X (влево/вправо)", "Main label offset X", "Desplazamiento X principal"),
+                            -30, 30, 1, config.mainOffsetX, "%d%%",
+                            val -> {
+                                config.mainOffsetX = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
+                            I18n.tr("Сдвиг основных Y (вверх/вниз)", "Main label offset Y", "Desplazamiento Y principal"),
+                            -30, 30, 1, config.mainOffsetY, "%d%%",
+                            val -> {
+                                config.mainOffsetY = val;
                                 config.enabled = true;
                                 enabledSwitch.setChecked(true);
                                 markDirty();
@@ -793,6 +726,16 @@ public final class ThemeStudioScreen {
                     card.addView(alignSelector());
 
                     card.addView(intSlider(
+                            I18n.tr("Размер допсимволов", "Secondary hint size", "Tamaño de símbolos"),
+                            50, 200, 5, config.secondaryFontScalePercent, "%d%%",
+                            val -> {
+                                config.secondaryFontScalePercent = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
                             I18n.tr("Прозрачность допсимволов", "Hint opacity", "Opacidad de símbolos"),
                             0, 100, 5, config.secondaryOpacityPercent, "%d%%",
                             val -> {
@@ -803,7 +746,7 @@ public final class ThemeStudioScreen {
                                 renderPreview();
                             }));
                     card.addView(intSlider(
-                            I18n.tr("Смещение X (водяные знаки)", "Offset X (watermark hints)", "Desplazamiento X"),
+                            I18n.tr("Сдвиг допсимволов X (влево/вправо)", "Hint offset X", "Desplazamiento X"),
                             -30, 50, 1, config.secondaryOffsetX, "%d%%",
                             val -> {
                                 config.secondaryOffsetX = val;
@@ -813,7 +756,7 @@ public final class ThemeStudioScreen {
                                 renderPreview();
                             }));
                     card.addView(intSlider(
-                            I18n.tr("Смещение Y (водяные знаки)", "Offset Y (watermark hints)", "Desplazamiento Y"),
+                            I18n.tr("Сдвиг допсимволов Y (вверх/вниз)", "Hint offset Y", "Desplazamiento Y"),
                             -30, 50, 1, config.secondaryOffsetY, "%d%%",
                             val -> {
                                 config.secondaryOffsetY = val;
@@ -841,7 +784,6 @@ public final class ThemeStudioScreen {
                         config.secondaryTextColor = 0xFF8C8C8C;
                         config.toolbarBgColor = 0xFF000000;
                         config.accentColor = 0xFF1A73E8;
-                        darkPreview = true;
                         onPresetApplied();
                     }), equalLp(dp(6)));
                     row1.addView(presetBtn(I18n.tr("Компактная", "Compact", "Compacto"), () -> {

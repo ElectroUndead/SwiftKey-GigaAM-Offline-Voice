@@ -120,20 +120,10 @@ public final class KeyDrawHook {
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
-                    float fontScale = ThemeStudioRuntime.fontScale();
-                    if (fontScale != 1f && drawable.getNumberOfLayers() > 1) {
+                    if (ThemeStudioRuntime.hasLiveLabelTransforms() && drawable.getNumberOfLayers() > 1) {
                         Drawable bg = drawable.getDrawable(0);
                         if (bg != null) bg.draw(canvas);
-                        Rect b = drawable.getBounds();
-                        float cx = b.exactCenterX();
-                        float cy = b.exactCenterY();
-                        int save = canvas.save();
-                        canvas.scale(fontScale, fontScale, cx, cy);
-                        for (int i = 1; i < drawable.getNumberOfLayers(); i++) {
-                            Drawable layer = drawable.getDrawable(i);
-                            if (layer != null) layer.draw(canvas);
-                        }
-                        canvas.restoreToCount(save);
+                        drawTransformedLabelLayers(drawable, canvas);
                         return;
                     }
                 }
@@ -145,6 +135,55 @@ public final class KeyDrawHook {
             }
         }
         ((KeyDrawable) drawable).patch_drawLayers(canvas);
+    }
+
+    /**
+     * Draws key label layers (1 = main label, 2+ = secondary hints) with Theme Studio
+     * live scale and X/Y shift transforms.
+     */
+    public static void drawTransformedLabelLayers(LayerDrawable drawable, Canvas canvas) {
+        int layers = drawable.getNumberOfLayers();
+        Rect b = drawable.getBounds();
+        float cx = b.exactCenterX();
+        float cy = b.exactCenterY();
+        float w = b.width();
+        float h = b.height();
+
+        float mainScale = ThemeStudioRuntime.fontScale();
+        float mainDx = w * ThemeStudioRuntime.mainOffsetX();
+        float mainDy = h * ThemeStudioRuntime.mainOffsetY();
+
+        float secScale = ThemeStudioRuntime.secondaryFontScale();
+        float secDx = w * ThemeStudioRuntime.secondaryOffsetX();
+        float secDy = h * ThemeStudioRuntime.secondaryOffsetY();
+
+        Drawable mainLayer = layers > 1 ? drawable.getDrawable(1) : null;
+        if (mainLayer != null) {
+            if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
+                int save = canvas.save();
+                if (mainDx != 0f || mainDy != 0f) canvas.translate(mainDx, mainDy);
+                if (mainScale != 1f) canvas.scale(mainScale, mainScale, cx, cy);
+                mainLayer.draw(canvas);
+                canvas.restoreToCount(save);
+            } else {
+                mainLayer.draw(canvas);
+            }
+        }
+
+        if (layers > 2) {
+            boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f);
+            int save = -1;
+            if (transformSec) {
+                save = canvas.save();
+                if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
+                if (secScale != 1f) canvas.scale(secScale, secScale, cx, cy);
+            }
+            for (int i = 2; i < layers; i++) {
+                Drawable layer = drawable.getDrawable(i);
+                if (layer != null) layer.draw(canvas);
+            }
+            if (save >= 0) canvas.restoreToCount(save);
+        }
     }
 
     static State stateOf(Drawable drawable, boolean create) {

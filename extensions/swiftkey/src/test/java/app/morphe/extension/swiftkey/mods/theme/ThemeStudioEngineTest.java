@@ -58,6 +58,8 @@ public class ThemeStudioEngineTest {
         ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
         cfg.enabled = true;
         cfg.fontScalePercent = 122;
+        cfg.mainOffsetX = -8;
+        cfg.mainOffsetY = 6;
         cfg.bold = ThemeStudioEngine.ON;
         cfg.italic = ThemeStudioEngine.OFF;
         cfg.light = ThemeStudioEngine.DEFAULT_MODE;
@@ -69,6 +71,7 @@ public class ThemeStudioEngineTest {
         cfg.keyBgColor = 0xFF1A1A1A;
         cfg.accentColor = 0xFF00BFA5;
         cfg.hideSecondary = true;
+        cfg.secondaryFontScalePercent = 135;
         cfg.secondaryAlign = "CENTER";
         cfg.secondaryOffsetX = 12;
         cfg.secondaryOffsetY = -5;
@@ -80,6 +83,8 @@ public class ThemeStudioEngineTest {
 
         assertTrue(restored.enabled);
         assertEquals(122, restored.fontScalePercent);
+        assertEquals(-8, restored.mainOffsetX);
+        assertEquals(6, restored.mainOffsetY);
         assertEquals(ThemeStudioEngine.ON, restored.bold);
         assertEquals(ThemeStudioEngine.OFF, restored.italic);
         assertEquals(ThemeStudioEngine.DEFAULT_MODE, restored.light);
@@ -91,6 +96,7 @@ public class ThemeStudioEngineTest {
         assertEquals(Integer.valueOf(0xFF1A1A1A), restored.keyBgColor);
         assertEquals(Integer.valueOf(0xFF00BFA5), restored.accentColor);
         assertTrue(restored.hideSecondary);
+        assertEquals(135, restored.secondaryFontScalePercent);
         assertEquals("CENTER", restored.secondaryAlign);
         assertEquals(12, restored.secondaryOffsetX);
         assertEquals(-5, restored.secondaryOffsetY);
@@ -111,6 +117,7 @@ public class ThemeStudioEngineTest {
         cfg.backgroundColor = 0xFF000000;
         cfg.accentColor = 0xFFE91E63;
         cfg.hideSecondary = true;
+        cfg.secondaryFontScalePercent = 135;
         cfg.secondaryAlign = "CENTER";
         cfg.showSpacebarBrand = ThemeStudioEngine.OFF;
 
