@@ -32,12 +32,39 @@ public final class LayoutPresets {
     public static final class ApplyResult {
         public final int modifiedKeys;
         public final int modifiedRows;
+        public final int parsedKeys;
+        public final int skippedKeys;
+        public final String sourceName;
         public final String summary;
 
         public ApplyResult(int modifiedKeys, int modifiedRows, String summary) {
+            this(modifiedKeys, modifiedRows, 0, 0, null, summary);
+        }
+
+        public ApplyResult(
+                int modifiedKeys,
+                int modifiedRows,
+                int parsedKeys,
+                int skippedKeys,
+                String sourceName,
+                String summary
+        ) {
             this.modifiedKeys = modifiedKeys;
             this.modifiedRows = modifiedRows;
+            this.parsedKeys = parsedKeys;
+            this.skippedKeys = skippedKeys;
+            this.sourceName = sourceName;
             this.summary = summary;
+        }
+    }
+
+    public static final class ZipXmlEntry {
+        public final String name;
+        public final byte[] bytes;
+
+        public ZipXmlEntry(String name, byte[] bytes) {
+            this.name = name;
+            this.bytes = bytes;
         }
     }
 
@@ -278,20 +305,73 @@ public final class LayoutPresets {
     }
 
     /**
-     * Parses a JBak2 XML layout (or a ZIP archive containing one) and overlays
+     * Lists all XML layout entries inside a ZIP archive (ignoring macOS metadata).
+     */
+    public static List<ZipXmlEntry> listZipXmlEntries(byte[] raw) {
+        List<ZipXmlEntry> entries = new ArrayList<>();
+        if (!isZip(raw)) return entries;
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(raw))) {
+            ZipEntry e;
+            while ((e = zis.getNextEntry()) != null) {
+                String name = e.getName();
+                if (e.isDirectory() || name == null) continue;
+                String lower = name.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("__macosx/") || !lower.endsWith(".xml")) continue;
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = zis.read(buf)) > 0) {
+                    if (out.size() + n > 1024 * 1024) break;
+                    out.write(buf, 0, n);
+                }
+                entries.add(new ZipXmlEntry(name, out.toByteArray()));
+                if (entries.size() >= 64) break;
+            }
+        } catch (Exception ignored) {
+            return entries;
+        }
+        return entries;
+    }
+
+    public static boolean isZip(byte[] raw) {
+        return raw != null && raw.length >= 4
+                && raw[0] == 'P' && raw[1] == 'K' && raw[2] == 3 && raw[3] == 4;
+    }
+
+    /**
+     * Parses a JBak2 XML layout (or first XML inside a ZIP archive) and overlays
      * matching key popups/hints onto the current SwiftKey layout.
      */
     public static ApplyResult importJbak2IntoLayout(SwiftKeyLayoutCodec.Layout target, byte[] bytes) {
+        return importJbak2IntoLayout(target, bytes, null);
+    }
+
+    public static ApplyResult importJbak2IntoLayout(
+            SwiftKeyLayoutCodec.Layout target,
+            byte[] bytes,
+            String sourceName
+    ) {
         if (target == null || bytes == null || bytes.length == 0) {
-            return new ApplyResult(0, 0, "empty");
+            return new ApplyResult(0, 0, 0, 0, sourceName, "empty");
         }
-        String xml = extractXmlText(bytes);
+        byte[] xmlBytes = bytes;
+        String resolvedName = sourceName;
+        if (isZip(bytes)) {
+            List<ZipXmlEntry> entries = listZipXmlEntries(bytes);
+            if (entries.isEmpty()) {
+                throw new IllegalArgumentException("No .xml layout found in ZIP");
+            }
+            ZipXmlEntry chosen = entries.get(0);
+            xmlBytes = chosen.bytes;
+            resolvedName = chosen.name;
+        }
+        String xml = decodeXmlBytes(xmlBytes);
         if (xml == null || xml.isEmpty()) {
-            throw new IllegalArgumentException("No JBak2 XML found");
+            throw new IllegalArgumentException("Empty JBak2 XML");
         }
-        Map<String, String[]> byLabel = parseJbak2KeySpecs(xml);
-        if (byLabel.isEmpty()) {
-            throw new IllegalArgumentException("No <Key> entries found in JBak2 XML");
+        ParsedJbak2 parsed = parseJbak2KeySpecs(xml);
+        if (parsed.byLabel.isEmpty()) {
+            throw new IllegalArgumentException("No usable <Key> entries found in JBak2 XML");
         }
 
         int matched = 0;
@@ -300,18 +380,18 @@ public final class LayoutPresets {
             boolean rowChanged = false;
             for (SwiftKeyLayoutCodec.Key key : row.keys) {
                 String lbl = key.label != null ? key.label.trim().toLowerCase(Locale.ROOT) : "";
-                String[] spec = byLabel.get(lbl);
+                String[] spec = parsed.byLabel.get(lbl);
                 if (spec == null) continue;
                 String hint = spec[0];
                 String popup = spec[1];
                 boolean keyChanged = false;
                 if (hint != null && !hint.isEmpty()) {
+                    String prevHint = key.hint;
                     setHintSafe(key, hint);
-                    keyChanged = true;
+                    if (key.hint != null && !key.hint.equals(prevHint)) keyChanged = true;
                 }
                 if (popup != null && !popup.isEmpty()) {
-                    for (int i = popup.length() - 1; i >= 0; i--) {
-                        String ch = String.valueOf(popup.charAt(i)).trim();
+                    for (String ch : splitCodePointsReverse(popup)) {
                         if (!ch.isEmpty()) keyChanged |= prependLongPress(key, ch);
                     }
                 }
@@ -322,82 +402,161 @@ public final class LayoutPresets {
             }
             if (rowChanged) rowsTouched++;
         }
-        return new ApplyResult(matched, rowsTouched,
-                "jbak2_import: parsed=" + byLabel.size() + ", matched=" + matched);
+        return new ApplyResult(matched, rowsTouched, parsed.totalParsed, parsed.skipped, resolvedName,
+                "jbak2_import: parsed=" + parsed.totalParsed + ", matched=" + matched + ", skipped=" + parsed.skipped);
     }
 
     public static boolean looksLikeJbak2OrZip(byte[] raw) {
         if (raw == null || raw.length < 4) return false;
-        // ZIP signature PK\x03\x04
-        if (raw[0] == 'P' && raw[1] == 'K' && raw[2] == 3 && raw[3] == 4) return true;
-        String head = new String(raw, 0, Math.min(raw.length, 256), StandardCharsets.UTF_8).trim();
+        if (isZip(raw)) return true;
+        String head = decodeXmlBytes(raw).trim();
         return head.startsWith("<?xml") || head.startsWith("<Keyboard") || head.contains("<Key ");
     }
 
-    private static String extractXmlText(byte[] raw) {
-        if (raw.length >= 4 && raw[0] == 'P' && raw[1] == 'K' && raw[2] == 3 && raw[3] == 4) {
-            try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(raw))) {
-                ZipEntry e;
-                while ((e = zis.getNextEntry()) != null) {
-                    if (!e.isDirectory() && e.getName().toLowerCase(Locale.ROOT).endsWith(".xml")) {
-                        ByteArrayOutputStream out = new ByteArrayOutputStream();
-                        byte[] buf = new byte[4096];
-                        int n;
-                        while ((n = zis.read(buf)) > 0) {
-                            if (out.size() + n > 1024 * 1024) break;
-                            out.write(buf, 0, n);
-                        }
-                        return out.toString("UTF-8");
-                    }
-                }
-            } catch (Exception ignored) {
-                return null;
-            }
-            return null;
+    static String decodeXmlBytes(byte[] raw) {
+        if (raw == null || raw.length == 0) return "";
+        int offset = 0;
+        // Strip UTF-8 BOM
+        if (raw.length >= 3 && (raw[0] & 0xFF) == 0xEF && (raw[1] & 0xFF) == 0xBB && (raw[2] & 0xFF) == 0xBF) {
+            offset = 3;
         }
-        return new String(raw, StandardCharsets.UTF_8);
+        String asciiHead = new String(raw, offset, Math.min(raw.length - offset, 256), StandardCharsets.ISO_8859_1);
+        Matcher em = Pattern.compile("encoding\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE).matcher(asciiHead);
+        if (em.find()) {
+            String enc = em.group(1).trim().toLowerCase(Locale.ROOT);
+            if (enc.contains("1251") || enc.contains("cp1251")) {
+                return new String(raw, offset, raw.length - offset, java.nio.charset.Charset.forName("windows-1251"));
+            }
+        }
+        String utf8 = new String(raw, offset, raw.length - offset, StandardCharsets.UTF_8);
+        // If replacement chars appear, fall back to windows-1251 (common in older Russian 4PDA JBak2 XMLs)
+        if (utf8.indexOf('\uFFFD') >= 0) {
+            return new String(raw, offset, raw.length - offset, java.nio.charset.Charset.forName("windows-1251"));
+        }
+        return utf8;
     }
 
-    private static Map<String, String[]> parseJbak2KeySpecs(String xml) {
+    private static final class ParsedJbak2 {
+        final Map<String, String[]> byLabel;
+        final int totalParsed;
+        final int skipped;
+
+        ParsedJbak2(Map<String, String[]> byLabel, int totalParsed, int skipped) {
+            this.byLabel = byLabel;
+            this.totalParsed = totalParsed;
+            this.skipped = skipped;
+        }
+    }
+
+    private static ParsedJbak2 parseJbak2KeySpecs(String xml) {
         Map<String, String[]> map = new HashMap<>();
+        int totalParsed = 0;
+        int skipped = 0;
         Matcher km = KEY_TAG.matcher(xml);
         while (km.find()) {
+            totalParsed++;
             String attrs = km.group(1);
             String label = null;
             String smallLabel = null;
             String popup = null;
+            String codes = null;
+            String longCode = null;
             Matcher am = ATTR.matcher(attrs);
             while (am.find()) {
                 String k = am.group(1);
                 String v = unescapeXml(am.group(2));
                 if (k.endsWith("keyLabel")) label = v;
                 else if (k.endsWith("smallLabel")) smallLabel = v;
-                else if (k.endsWith("popupCharacters")) popup = v;
+                else if (k.endsWith("popupCharacters") || k.endsWith("popupChars")) popup = v;
+                else if (k.endsWith("codes")) codes = v;
+                else if (k.endsWith("longCode")) longCode = v;
             }
-            if (label == null || label.trim().isEmpty()) continue;
+            if ((label == null || label.trim().isEmpty()) && codes != null) {
+                label = decodeSinglePrintableCode(codes);
+            }
+            if (label == null || label.trim().isEmpty()) {
+                skipped++;
+                continue;
+            }
+            // Ignore JBak2 boolean smallLabel="true"/"false" flags
+            String hint = null;
+            if (smallLabel != null) {
+                String sl = smallLabel.trim();
+                if (!"true".equalsIgnoreCase(sl) && !"false".equalsIgnoreCase(sl) && !sl.isEmpty()) {
+                    hint = sl;
+                }
+            }
             // JBak2 often encodes "primary\nhint" in keyLabel
             String primary = label;
-            String hint = smallLabel;
             if (label.contains("\\n")) {
                 String[] parts = label.split("\\\\n", 2);
                 primary = parts[0].trim();
-                if (hint == null || hint.isEmpty()) hint = parts[1].trim();
+                if (hint == null && parts[1] != null && !parts[1].trim().isEmpty()) {
+                    hint = parts[1].trim();
+                }
+            } else if (label.contains("\n")) {
+                String[] parts = label.split("\\n", 2);
+                primary = parts[0].trim();
+                if (hint == null && parts[1] != null && !parts[1].trim().isEmpty()) {
+                    hint = parts[1].trim();
+                }
             }
             primary = primary.trim().toLowerCase(Locale.ROOT);
-            if (primary.isEmpty()) continue;
-            if ((hint != null && !hint.isEmpty()) || (popup != null && !popup.isEmpty())) {
-                map.put(primary, new String[]{hint != null ? hint : "", popup != null ? popup : ""});
+            if (primary.isEmpty()) {
+                skipped++;
+                continue;
+            }
+            StringBuilder combinedPopup = new StringBuilder();
+            if (longCode != null && !longCode.trim().isEmpty()) {
+                String lc = decodeSinglePrintableCode(longCode);
+                if (lc != null && !lc.isEmpty()) combinedPopup.append(lc);
+            }
+            if (popup != null && !popup.trim().isEmpty()) {
+                for (String ch : splitCodePoints(popup.trim())) {
+                    if (!ch.trim().isEmpty()) combinedPopup.append(ch);
+                }
+            }
+            String finalPopup = combinedPopup.toString();
+            if ((hint != null && !hint.isEmpty()) || !finalPopup.isEmpty()) {
+                map.put(primary, new String[]{hint != null ? hint : "", finalPopup});
+            } else {
+                skipped++;
             }
         }
-        return map;
+        return new ParsedJbak2(map, totalParsed, skipped);
+    }
+
+    private static String decodeSinglePrintableCode(String rawCodes) {
+        if (rawCodes == null || rawCodes.trim().isEmpty()) return null;
+        String first = rawCodes.trim().split("[,\\s]+", 2)[0];
+        try {
+            int code = Integer.parseInt(first);
+            if (code >= 32 && code <= 0x10FFFF) {
+                return new String(Character.toChars(code));
+            }
+            return null;
+        } catch (NumberFormatException ignored) {
+            return first.length() == 1 ? first : null;
+        }
+    }
+
+    private static List<String> splitCodePointsReverse(String s) {
+        List<String> list = splitCodePoints(s);
+        List<String> rev = new ArrayList<>(list.size());
+        for (int i = list.size() - 1; i >= 0; i--) rev.add(list.get(i));
+        return rev;
     }
 
     private static String unescapeXml(String s) {
-        return s.replace("&quot;", "\"")
+        String out = s.replace("&quot;", "\"")
                 .replace("&apos;", "'")
                 .replace("&lt;", "<")
                 .replace("&gt;", ">")
+                .replace("&#10;", "\n")
+                .replace("&#x0a;", "\n")
+                .replace("&#x0A;", "\n")
                 .replace("&amp;", "&");
+        return out;
     }
 
     private static void setHintSafe(SwiftKeyLayoutCodec.Key key, String newHint) {

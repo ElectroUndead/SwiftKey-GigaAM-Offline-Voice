@@ -87,4 +87,58 @@ public class LayoutPresetsTest {
         assertTrue(typoDiff.contains("№"));
         assertTrue(typoDiff.contains("удержание +"));
     }
+
+    @Test
+    public void jbak2ImportHandlesCp1251BooleanSmallLabelCodesLongCodeAndIconGuard() throws Exception {
+        SwiftKeyLayoutCodec.Layout l = sampleRuLayout();
+        l.rows.get(2).keys.get(1).hint = "icon_CommaKey";
+
+        String cp1251Xml = "<?xml version=\"1.0\" encoding=\"windows-1251\"?>"
+                + "<Keyboard>"
+                + "<Row>"
+                + "<Key android:keyLabel=\"е\" android:smallLabel=\"true\" android:longCode=\"1105\" android:popupCharacters=\"€\"/>"
+                + "<Key android:codes=\"1088\" android:keyLabel=\"р&#10;№\" android:popupCharacters=\"№®\"/>"
+                + "<Key android:keyLabel=\",\" android:smallLabel=\"«»\" android:popupCharacters=\"«»\"/>"
+                + "<Key android:codes=\"-5111\" android:keyLabel=\"\"/>"
+                + "</Row>"
+                + "</Keyboard>";
+        byte[] cpBytes = cp1251Xml.getBytes(java.nio.charset.Charset.forName("windows-1251"));
+        assertTrue(LayoutPresets.looksLikeJbak2OrZip(cpBytes));
+
+        LayoutPresets.ApplyResult res = LayoutPresets.importJbak2IntoLayout(l, cpBytes, "ru_cp1251.xml");
+        assertEquals(3, res.modifiedKeys);
+        assertEquals(4, res.parsedKeys);
+        assertEquals(1, res.skippedKeys);
+        // Boolean smallLabel="true" must not overwrite hint
+        assertTrue(l.rows.get(1).keys.get(1).hint == null || !"true".equals(l.rows.get(1).keys.get(1).hint));
+        // longCode 1105 is 'ё'
+        assertTrue(l.rows.get(1).keys.get(1).longPress.contains("ё"));
+        assertTrue(l.rows.get(1).keys.get(1).longPress.contains("€"));
+        // &#10; newline hint parsed
+        assertEquals("№", l.rows.get(1).keys.get(3).hint);
+        // SwiftKey icon_CommaKey hint MUST remain protected
+        assertEquals("icon_CommaKey", l.rows.get(2).keys.get(1).hint);
+    }
+
+    @Test
+    public void listZipXmlEntriesFindsMultipleXmlAndSkipsMacMetadata() throws Exception {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(bos)) {
+            zos.putNextEntry(new java.util.zip.ZipEntry("__MACOSX/._ru.xml"));
+            zos.write("<Key/>".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new java.util.zip.ZipEntry("keyboards/ru_custom.xml"));
+            zos.write("<Keyboard><Row><Key android:keyLabel=\"е\" android:smallLabel=\"ё\"/></Row></Keyboard>".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new java.util.zip.ZipEntry("keyboards/en_custom.xml"));
+            zos.write("<Keyboard><Row><Key android:keyLabel=\"e\" android:smallLabel=\"é\"/></Row></Keyboard>".getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        java.util.List<LayoutPresets.ZipXmlEntry> entries = LayoutPresets.listZipXmlEntries(bos.toByteArray());
+        assertEquals(2, entries.size());
+        assertEquals("keyboards/ru_custom.xml", entries.get(0).name);
+        assertEquals("keyboards/en_custom.xml", entries.get(1).name);
+    }
 }

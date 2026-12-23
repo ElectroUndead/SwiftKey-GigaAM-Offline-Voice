@@ -1920,11 +1920,63 @@ public final class LayoutStudioScreen {
                 .show();
     }
 
+    private void showJbak2ZipPicker(List<LayoutPresets.ZipXmlEntry> entries) {
+        String[] names = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            names[i] = entries.get(i).name;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Выберите XML из архива JBak2", "Pick XML from JBak2 ZIP", "Elige XML del ZIP"))
+                .setItems(names, (d, which) -> {
+                    LayoutPresets.ZipXmlEntry chosen = entries.get(which);
+                    new Thread(() -> {
+                        try {
+                            applyJbak2BytesAndShowSummary(chosen.bytes, chosen.name);
+                        } catch (Throwable t) {
+                            activity.runOnUiThread(() -> Toast.makeText(activity,
+                                    I18n.tr("Ошибка импорта: ", "Import error: ", "Error al importar: ") + t.getMessage(),
+                                    Toast.LENGTH_LONG).show());
+                        }
+                    }).start();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void applyJbak2BytesAndShowSummary(byte[] xmlOrZipBytes, String sourceName) {
+        SwiftKeyLayoutCodec.Layout before = currentLayout.copy();
+        SwiftKeyLayoutCodec.Layout target = currentLayout.copy();
+        LayoutPresets.ApplyResult res = LayoutPresets.importJbak2IntoLayout(target, xmlOrZipBytes, sourceName);
+        String title = res.sourceName != null && !res.sourceName.isEmpty()
+                ? I18n.tr("JBak2: ", "JBak2: ", "JBak2: ") + res.sourceName
+                : I18n.tr("Импорт JBak2", "JBak2 import", "Importar JBak2");
+        activity.runOnUiThread(() -> {
+            pushUndoSnapshot();
+            typingBatchActive = false;
+            currentLayout = target;
+            selectedKeyIndex = -1;
+            markDirty();
+            renderAll();
+            showChangeSummaryDialog(title, before, target, res.modifiedKeys, res.parsedKeys, res.skippedKeys);
+        });
+    }
+
     private void showChangeSummaryDialog(
             String title,
             SwiftKeyLayoutCodec.Layout before,
             SwiftKeyLayoutCodec.Layout after,
             int modifiedKeys
+    ) {
+        showChangeSummaryDialog(title, before, after, modifiedKeys, 0, 0);
+    }
+
+    private void showChangeSummaryDialog(
+            String title,
+            SwiftKeyLayoutCodec.Layout before,
+            SwiftKeyLayoutCodec.Layout after,
+            int modifiedKeys,
+            int parsedKeys,
+            int skippedKeys
     ) {
         boolean ru = isRussian();
         List<String> lines = LayoutPresets.buildDiffLines(before, after, ru);
@@ -1937,7 +1989,15 @@ public final class LayoutStudioScreen {
         } else {
             StringBuilder sb = new StringBuilder();
             sb.append(I18n.tr("Обновлено клавиш: ", "Updated keys: ", "Teclas actualizadas: "))
-                    .append(modifiedKeys).append("\n\n");
+                    .append(modifiedKeys);
+            if (parsedKeys > 0) {
+                sb.append("\n")
+                        .append(I18n.tr("Прочитано <Key>: ", "Parsed <Key>: ", "<Key> leídas: "))
+                        .append(parsedKeys)
+                        .append(I18n.tr(" (пропущено служебных: ", " (skipped special: ", " (omitidas: "))
+                        .append(skippedKeys).append(")");
+            }
+            sb.append("\n\n");
             int limit = Math.min(lines.size(), 12);
             for (int i = 0; i < limit; i++) {
                 sb.append(lines.get(i)).append("\n\n");
@@ -1971,20 +2031,14 @@ public final class LayoutStudioScreen {
                 }
                 byte[] raw = out.toByteArray();
                 if (LayoutPresets.looksLikeJbak2OrZip(raw) && currentLayout != null) {
-                    SwiftKeyLayoutCodec.Layout before = currentLayout.copy();
-                    SwiftKeyLayoutCodec.Layout target = currentLayout.copy();
-                    LayoutPresets.ApplyResult res = LayoutPresets.importJbak2IntoLayout(target, raw);
-                    activity.runOnUiThread(() -> {
-                        pushUndoSnapshot();
-                        typingBatchActive = false;
-                        currentLayout = target;
-                        selectedKeyIndex = -1;
-                        markDirty();
-                        renderAll();
-                        showChangeSummaryDialog(
-                                I18n.tr("Импорт JBak2", "JBak2 import", "Importar JBak2"),
-                                before, target, res.modifiedKeys);
-                    });
+                    if (LayoutPresets.isZip(raw)) {
+                        List<LayoutPresets.ZipXmlEntry> xmlEntries = LayoutPresets.listZipXmlEntries(raw);
+                        if (xmlEntries.size() > 1) {
+                            activity.runOnUiThread(() -> showJbak2ZipPicker(xmlEntries));
+                            return;
+                        }
+                    }
+                    applyJbak2BytesAndShowSummary(raw, null);
                     return;
                 }
                 SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(raw);
