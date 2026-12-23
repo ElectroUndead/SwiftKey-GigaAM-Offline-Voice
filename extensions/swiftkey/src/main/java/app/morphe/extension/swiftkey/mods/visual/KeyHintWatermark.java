@@ -91,12 +91,13 @@ public final class KeyHintWatermark {
      * @return false, so the key draws only its main label, centred as usual.
      */
     public static boolean showStockTopText(boolean original) {
+        if (ThemeStudioRuntime.hideSecondary()) return false;
         return !ModSettings.watermarkHints() && original;
     }
 
     /** Injected at the start of the top-and-bottom content's render. */
     public static void onRenderHintContent(Object content, Object renderer, Object style) {
-        if (!ModSettings.watermarkHints() || !(content instanceof HintContent)) return;
+        if (!ModSettings.watermarkHints() || ThemeStudioRuntime.hideSecondary() || !(content instanceof HintContent)) return;
         try {
             pendingHint = ((HintContent) content).patch_buildHint(renderer, style);
         } catch (Throwable t) {
@@ -125,7 +126,7 @@ public final class KeyHintWatermark {
      * @return false to let the key draw stock.
      */
     static boolean drawLayers(LayerDrawable drawable, Canvas canvas, KeyDrawHook.State state) {
-        if (!ModSettings.watermarkHints()) return false;
+        if (!ModSettings.watermarkHints() || ThemeStudioRuntime.hideSecondary()) return false;
 
         int layers = drawable.getNumberOfLayers();
         Drawable background = drawable.getDrawable(0);

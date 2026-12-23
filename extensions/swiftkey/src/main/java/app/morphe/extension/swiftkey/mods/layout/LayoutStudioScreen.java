@@ -1489,7 +1489,7 @@ public final class LayoutStudioScreen {
                 {lastLetterEntryName, I18n.tr("Буквы", "Letters", "Letras")},
                 {"keyboard_layout_symbols", "123"},
                 {"keyboard_layout_symbols_alt", "#+="},
-                {"keyboard_layout_phone", I18n.tr("Телефон", "Phone", "Tel.")}
+                {"keyboard_layout_phone", I18n.tr("Цифровой блок", "Number pad", "Numérico")}
         };
         for (int i = 0; i < layers.length; i++) {
             final String target = layers[i][0];

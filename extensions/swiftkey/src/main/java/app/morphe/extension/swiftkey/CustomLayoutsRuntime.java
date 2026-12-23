@@ -620,7 +620,7 @@ public final class CustomLayoutsRuntime {
         slots.add(new LayoutSlot("keyboard_layout_standard_qwerty", "QWERTY (stock)"));
         slots.add(new LayoutSlot("keyboard_layout_symbols", "123 (symbols & digits)"));
         slots.add(new LayoutSlot("keyboard_layout_symbols_alt", "#+= (extra symbols)"));
-        slots.add(new LayoutSlot("keyboard_layout_phone", "Phone (dial pad)"));
+        slots.add(new LayoutSlot("keyboard_layout_phone", I18n.tr("Цифровой блок", "Number pad", "Bloque numérico")));
         return slots;
     }
 
