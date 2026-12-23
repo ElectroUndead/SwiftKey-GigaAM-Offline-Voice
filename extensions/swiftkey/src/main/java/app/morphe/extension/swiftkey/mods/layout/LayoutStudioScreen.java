@@ -368,30 +368,36 @@ public final class LayoutStudioScreen {
         tools.setOrientation(LinearLayout.HORIZONTAL);
 
         moveLeftBtn = new Button(activity);
-        moveLeftBtn.setText("←");
+        moveLeftBtn.setText(I18n.tr("◀ Сдвинуть", "◀ Move", "◀ Mover"));
+        moveLeftBtn.setAllCaps(false);
+        moveLeftBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         moveLeftBtn.setSingleLine(true);
         moveLeftBtn.setOnClickListener(v -> moveSelectedKey(-1));
-        tools.addView(moveLeftBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        tools.addView(moveLeftBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
 
         moveRightBtn = new Button(activity);
-        moveRightBtn.setText("→");
+        moveRightBtn.setText(I18n.tr("Сдвинуть ▶", "Move ▶", "Mover ▶"));
+        moveRightBtn.setAllCaps(false);
+        moveRightBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         moveRightBtn.setSingleLine(true);
         moveRightBtn.setOnClickListener(v -> moveSelectedKey(1));
-        tools.addView(moveRightBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        tools.addView(moveRightBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
 
         Button dupBtn = new Button(activity);
         dupBtn.setText(I18n.tr("Дубль", "Clone", "Clonar"));
         dupBtn.setAllCaps(false);
+        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         dupBtn.setSingleLine(true);
         dupBtn.setOnClickListener(v -> cloneSelectedKey());
-        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
+        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
 
         deleteKeyBtn = new Button(activity);
         deleteKeyBtn.setText(I18n.tr("Удалить", "Delete", "Borrar"));
         deleteKeyBtn.setAllCaps(false);
+        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         deleteKeyBtn.setSingleLine(true);
         deleteKeyBtn.setOnClickListener(v -> deleteSelectedKey());
-        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
+        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
 
         card.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -401,35 +407,45 @@ public final class LayoutStudioScreen {
         pair1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout col1 = new LinearLayout(activity);
         col1.setOrientation(LinearLayout.VERTICAL);
-        labelEt = addCompactField(col1, I18n.tr("Основной символ", "Main label", "Principal"), InputType.TYPE_CLASS_TEXT);
+        labelEt = addCompactField(col1, I18n.tr("Символ клавиши", "Key symbol", "Símbolo de tecla"), InputType.TYPE_CLASS_TEXT);
         LinearLayout.LayoutParams p1a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         p1a.rightMargin = dp(8);
         pair1.addView(col1, p1a);
 
         LinearLayout col2 = new LinearLayout(activity);
         col2.setOrientation(LinearLayout.VERTICAL);
-        hintEt = addCompactField(col2, I18n.tr("Подсказка в углу", "Corner hint", "Marca esquina"), InputType.TYPE_CLASS_TEXT);
-        pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hintEt = addCompactField(col2, I18n.tr("Подсказка на клавише (визуально)", "Key hint (visual only)", "Marca en tecla (visual)"), InputType.TYPE_CLASS_TEXT);
+        pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
         card.addView(pair1);
 
-        // Full-width: Long-press popups
-        longPressEt = addCompactField(card,
-                I18n.tr("Допсимволы (долгое нажатие, через пробел)", "Long-press popups (space-separated)", "Extras (por espacios)"),
-                InputType.TYPE_CLASS_TEXT);
+        // Full-width: Long-press popups with amber legend like the reference editor
+        TextView popupCaption = makeText(
+                I18n.tr("Попап: долгое нажатие — 1-й = фокус, 2-й = влево, 3-й = вправо",
+                        "Long-press popup — 1st = focus, 2nd = left, 3rd = right",
+                        "Popup: pulsación larga — 1.º = foco, 2.º = izq., 3.º = der."),
+                11, Color.parseColor(darkMode ? "#F59E0B" : "#B45309"), true);
+        popupCaption.setPadding(0, dp(6), 0, 0);
+        card.addView(popupCaption);
+        longPressEt = new EditText(activity);
+        longPressEt.setInputType(InputType.TYPE_CLASS_TEXT);
+        longPressEt.setSingleLine(true);
+        longPressEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        longPressEt.setHint(I18n.tr("Через пробел, например: Q X Y", "Space-separated, e.g. Q X Y", "Separados por espacio"));
+        card.addView(longPressEt);
 
         // Compact 2-column row: Alt label | Width (%)
         LinearLayout pair2 = new LinearLayout(activity);
         pair2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout col3 = new LinearLayout(activity);
         col3.setOrientation(LinearLayout.VERTICAL);
-        altEt = addCompactField(col3, I18n.tr("Альт. символ (необяз.)", "Alt label (optional)", "Alt (opcional)"), InputType.TYPE_CLASS_TEXT);
+        altEt = addCompactField(col3, I18n.tr("Альт. подпись (необяз.)", "Alt label (optional)", "Alt (opcional)"), InputType.TYPE_CLASS_TEXT);
         LinearLayout.LayoutParams p2a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
         p2a.rightMargin = dp(8);
         pair2.addView(col3, p2a);
 
         LinearLayout col4 = new LinearLayout(activity);
         col4.setOrientation(LinearLayout.VERTICAL);
-        widthEt = addCompactField(col4, I18n.tr("Ширина (%)", "Width (%)", "Ancho (%)"),
+        widthEt = addCompactField(col4, I18n.tr("Ширина, % ряда", "Width, % of row", "Ancho, % fila"),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         pair2.addView(col4, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(pair2);
@@ -768,27 +784,47 @@ public final class LayoutStudioScreen {
 
         popupPreviewRow.removeAllViews();
         if (key.longPress != null && !key.longPress.trim().isEmpty()) {
-            TextView lbl = makeText(I18n.tr("По долгому: ", "Popups: ", "Extras: "), 11, secondaryTextColor(), false);
-            lbl.setGravity(Gravity.CENTER_VERTICAL);
-            popupPreviewRow.addView(lbl);
             String[] parts = key.longPress.trim().split("\\s+");
-            int maxShow = Math.min(9, parts.length);
-            for (int i = 0; i < maxShow; i++) {
-                TextView chip = new TextView(activity);
-                chip.setText(parts[i]);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                chip.setTextColor(primaryTextColor());
-                chip.setPadding(dp(6), dp(2), dp(6), dp(2));
-                chip.setBackground(roundedRect(keyboardBgColor(), strokeColor(), dp(5), dp(1)));
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                clp.rightMargin = dp(4);
-                popupPreviewRow.addView(chip, clp);
+            String focus = parts[0];
+            String left = parts.length >= 2 ? parts[1] : null;
+            String right = parts.length >= 3 ? parts[2] : null;
+            int extra = Math.max(0, parts.length - 3);
+
+            // Show in physical finger-slide order: left | FOCUS | right (+ more)
+            if (left != null) {
+                addPopupBadge(left, I18n.tr("влево", "left", "izq."), false);
+            }
+            addPopupBadge(focus, I18n.tr("фокус", "focus", "foco"), true);
+            if (right != null) {
+                addPopupBadge(right, I18n.tr("вправо", "right", "der."), false);
+            }
+            if (extra > 0) {
+                TextView more = makeText(
+                        I18n.tr(" + ещё " + extra, " + " + extra + " more", " + " + extra + " más"),
+                        11, secondaryTextColor(), false);
+                more.setGravity(Gravity.CENTER_VERTICAL);
+                popupPreviewRow.addView(more);
             }
             popupPreviewRow.setVisibility(View.VISIBLE);
         } else {
             popupPreviewRow.setVisibility(View.GONE);
         }
+    }
+
+    private void addPopupBadge(String symbol, String role, boolean primary) {
+        TextView chip = new TextView(activity);
+        chip.setText(symbol + " · " + role);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        chip.setTextColor(primary ? Color.WHITE : primaryTextColor());
+        chip.setTypeface(null, primary ? Typeface.BOLD : Typeface.NORMAL);
+        chip.setPadding(dp(7), dp(2), dp(7), dp(2));
+        int bg = primary ? Color.parseColor(darkMode ? "#B45309" : "#D97706") : keyboardBgColor();
+        int border = primary ? Color.parseColor("#F59E0B") : strokeColor();
+        chip.setBackground(roundedRect(bg, border, dp(5), dp(1)));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.rightMargin = dp(5);
+        popupPreviewRow.addView(chip, clp);
     }
 
     private static void setTextIfDifferent(EditText et, String value) {
