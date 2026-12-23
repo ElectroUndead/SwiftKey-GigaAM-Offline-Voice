@@ -1753,10 +1753,19 @@ public final class LayoutStudioScreen {
         SwiftKeyLayoutCodec.Row dst = currentLayout.rows.get(targetRowIdx);
         int insertAt = Math.min(selectedKeyIndex, dst.keys.size());
         dst.keys.add(insertAt, moved);
+        if (!src.keys.isEmpty()) {
+            src.normalizeWidths();
+        }
+        dst.normalizeWidths();
         selectedRowIndex = targetRowIdx;
         selectedKeyIndex = insertAt;
         markDirty();
         renderAll();
+        Toast.makeText(activity,
+                I18n.tr("Клавиша перенесена, ширина рядов выровнена до 100%",
+                        "Key moved, row widths normalized to 100%",
+                        "Tecla movida, anchos ajustados al 100%"),
+                Toast.LENGTH_SHORT).show();
     }
 
     private void startStudioImport() {
@@ -2237,6 +2246,20 @@ public final class LayoutStudioScreen {
                 .setPositiveButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (d, which) -> {
                     CustomLayoutsRuntime.deleteOverride(activity, currentEntryName);
                     loadLayout(currentEntryName);
+                    if (testKeyboardEt != null) {
+                        testKeyboardEt.postDelayed(() -> {
+                            if (testKeyboardEt.hasFocus() && currentLayout != null) {
+                                bindTestPreview();
+                            } else {
+                                CustomLayoutsRuntime.clearTestPreview();
+                            }
+                            CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                            if (imm != null) {
+                                imm.restartInput(testKeyboardEt);
+                            }
+                        }, 120);
+                    }
                     Toast.makeText(activity,
                             I18n.tr("Сброшено на встроенную версию", "Reset to built-in layout", "Restablecida a la integrada"),
                             Toast.LENGTH_SHORT).show();
