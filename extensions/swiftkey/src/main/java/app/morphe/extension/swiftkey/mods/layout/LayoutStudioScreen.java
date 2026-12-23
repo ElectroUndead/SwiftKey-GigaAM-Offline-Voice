@@ -9,6 +9,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
@@ -36,7 +37,13 @@ import android.widget.Toolbar;
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -55,6 +62,9 @@ public final class LayoutStudioScreen {
     public static final String EXTRA_ENTRY_NAME = "app.morphe.swiftkey.LAYOUT_ENTRY_NAME";
 
     private static final int MAX_HISTORY = 40;
+    private static final int REQUEST_STUDIO_IMPORT = 0x534D;
+    private static final int REQUEST_STUDIO_EXPORT = 0x534E;
+    private static WeakReference<LayoutStudioScreen> activeScreen = new WeakReference<>(null);
 
     private static final class HistoryEntry {
         final SwiftKeyLayoutCodec.Layout layout;
@@ -73,6 +83,7 @@ public final class LayoutStudioScreen {
     private final Activity activity;
     private String currentEntryName;
     private SwiftKeyLayoutCodec.Layout currentLayout;
+    private SwiftKeyLayoutCodec.Layout baseLayout;
     private int selectedRowIndex = 1;
     private int selectedKeyIndex = -1;
     private boolean dirty = false;
@@ -80,6 +91,8 @@ public final class LayoutStudioScreen {
     private boolean suppressFieldWatcher = false;
     private boolean typingBatchActive = false;
     private boolean selectKeyOnTestPress = false;
+    private boolean showAllRows = false;
+    private boolean showRawPopupText = false;
     private final ArrayDeque<HistoryEntry> undoStack = new ArrayDeque<>();
     private final ArrayDeque<HistoryEntry> redoStack = new ArrayDeque<>();
 
@@ -91,6 +104,7 @@ public final class LayoutStudioScreen {
     private LinearLayout rowTabsContainer;
     private LinearLayout previewContainer;
     private TextView rowInfoView;
+    private TextView showAllRowsToggle;
     private LinearLayout inlineEditorCard;
     private LinearLayout rowSectionContainer;
     private Button saveButton;
@@ -110,15 +124,19 @@ public final class LayoutStudioScreen {
     private TextView editorTitleView;
     private EditText labelEt;
     private EditText longPressEt;
+    private TextView rawPopupToggle;
+    private LinearLayout popupChipsContainer;
     private EditText hintEt;
     private Button syncHintBtn;
     private EditText altEt;
     private EditText widthEt;
     private TextView editorWidthSumView;
     private Button editorNormalizeBtn;
-    private LinearLayout popupPreviewRow;
     private Button moveLeftBtn;
     private Button moveRightBtn;
+    private Button moveUpBtn;
+    private Button moveDownBtn;
+    private Button resetKeyBtn;
     private Button deleteKeyBtn;
 
     private LayoutStudioScreen(Activity activity, String entryName) {
@@ -155,8 +173,19 @@ public final class LayoutStudioScreen {
             entryName = slots.isEmpty() ? "keyboard_layout_custom_ru_kirhe_arr" : slots.get(0).entryName;
         }
         LayoutStudioScreen screen = new LayoutStudioScreen(activity, entryName);
+        activeScreen = new WeakReference<>(screen);
         screen.build();
         return true;
+    }
+
+    public static boolean onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+        if (!isLayoutStudioIntent(activity)) return false;
+        LayoutStudioScreen screen = activeScreen.get();
+        if (screen != null && screen.activity == activity) {
+            screen.handleActivityResult(requestCode, resultCode, data);
+            return true;
+        }
+        return false;
     }
 
     private void build() {
@@ -237,8 +266,36 @@ public final class LayoutStudioScreen {
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.bottomMargin = dp(8);
+        cardLp.bottomMargin = dp(6);
         content.addView(slotCard, cardLp);
+
+        // 1a. Compact Import / Export bar directly inside Layout Studio
+        LinearLayout ioBar = new LinearLayout(activity);
+        ioBar.setOrientation(LinearLayout.HORIZONTAL);
+        ioBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button importBtn = new Button(activity);
+        importBtn.setText(I18n.tr("Импорт .json", "Import .json", "Importar .json"));
+        importBtn.setAllCaps(false);
+        importBtn.setSingleLine(true);
+        importBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        importBtn.setOnClickListener(v -> startStudioImport());
+        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        impLp.rightMargin = dp(6);
+        ioBar.addView(importBtn, impLp);
+
+        Button exportBtn = new Button(activity);
+        exportBtn.setText(I18n.tr("Экспорт .json", "Export .json", "Exportar .json"));
+        exportBtn.setAllCaps(false);
+        exportBtn.setSingleLine(true);
+        exportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        exportBtn.setOnClickListener(v -> startStudioExport());
+        ioBar.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(36), 1f));
+
+        LinearLayout.LayoutParams ioLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ioLp.bottomMargin = dp(8);
+        content.addView(ioBar, ioLp);
 
         // 1b. Built-in live keyboard test widget (always above the soft keyboard)
         LinearLayout testCard = buildKeyboardTestCard();
@@ -277,11 +334,29 @@ public final class LayoutStudioScreen {
         tapHint.setPadding(dp(2), 0, dp(2), dp(6));
         rowSectionContainer.addView(tapHint);
 
+        LinearLayout rowsHeader = new LinearLayout(activity);
+        rowsHeader.setOrientation(LinearLayout.HORIZONTAL);
+        rowsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        rowsHeader.setPadding(dp(2), dp(2), dp(2), dp(6));
+
         TextView rowsLabel = makeText(
                 I18n.tr("Ряды раскладки", "Layout rows", "Filas de la distribución"),
                 13, accentColor(), true);
-        rowsLabel.setPadding(dp(2), dp(2), dp(2), dp(6));
-        rowSectionContainer.addView(rowsLabel);
+        rowsHeader.addView(rowsLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        showAllRowsToggle = new TextView(activity);
+        showAllRowsToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        showAllRowsToggle.setPadding(dp(9), dp(4), dp(9), dp(4));
+        showAllRowsToggle.setOnClickListener(v -> {
+            showAllRows = !showAllRows;
+            updateShowAllRowsChip();
+            renderKeyboardPreview();
+        });
+        updateShowAllRowsChip();
+        rowsHeader.addView(showAllRowsToggle);
+        rowSectionContainer.addView(rowsHeader, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         HorizontalScrollView rowScroll = new HorizontalScrollView(activity);
         rowScroll.setHorizontalScrollBarEnabled(false);
@@ -388,12 +463,31 @@ public final class LayoutStudioScreen {
         card.setPadding(dp(12), dp(10), dp(12), dp(10));
         card.setBackground(roundedRect(cardColor(), accentSoftStrokeColor(), dp(12), dp(1)));
 
-        // Header row: selected key title + Done button
+        // Header row: selected key title + Reset key (when modified) + Done button
         LinearLayout hdr = new LinearLayout(activity);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
         editorTitleView = makeText("", 15, primaryTextColor(), true);
         hdr.addView(editorTitleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        resetKeyBtn = new Button(activity);
+        resetKeyBtn.setText(I18n.tr("Сброс кл.", "Reset key", "Rest. tecla"));
+        resetKeyBtn.setContentDescription(I18n.tr(
+                "Сбросить эту клавишу к встроенному виду",
+                "Reset this key to built-in default",
+                "Restablecer esta tecla"));
+        resetKeyBtn.setAllCaps(false);
+        resetKeyBtn.setSingleLine(true);
+        resetKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        resetKeyBtn.setPadding(dp(8), 0, dp(8), 0);
+        resetKeyBtn.setMinWidth(0);
+        resetKeyBtn.setMinimumWidth(0);
+        resetKeyBtn.setVisibility(View.GONE);
+        resetKeyBtn.setOnClickListener(v -> resetSelectedKey());
+        LinearLayout.LayoutParams rkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        rkLp.rightMargin = dp(4);
+        hdr.addView(resetKeyBtn, rkLp);
 
         Button doneBtn = new Button(activity);
         doneBtn.setText(I18n.tr("Готово", "Done", "Listo"));
@@ -401,22 +495,17 @@ public final class LayoutStudioScreen {
         doneBtn.setSingleLine(true);
         doneBtn.setOnClickListener(v -> {
             selectedKeyIndex = -1;
+            typingBatchActive = false;
             renderAll();
         });
         hdr.addView(doneBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
         card.addView(hdr);
 
-        // Live popup preview strip
-        popupPreviewRow = new LinearLayout(activity);
-        popupPreviewRow.setOrientation(LinearLayout.HORIZONTAL);
-        popupPreviewRow.setGravity(Gravity.START);
-        popupPreviewRow.setPadding(0, dp(2), 0, dp(4));
-        card.addView(popupPreviewRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Move / Clone / Delete toolbar
+        // Move / Row jump / Clone / Delete toolbar
         TextView moveCaption = makeText(
-                I18n.tr("Сдвиг в ряду и действия:", "Move in row & actions:", "Mover en fila y acciones:"),
+                I18n.tr("Позиция в ряду, между рядами и действия:",
+                        "Move in row, across rows & actions:",
+                        "Posición, entre filas y acciones:"),
                 11, secondaryTextColor(), false);
         moveCaption.setPadding(0, dp(2), 0, dp(2));
         card.addView(moveCaption);
@@ -425,36 +514,70 @@ public final class LayoutStudioScreen {
         tools.setOrientation(LinearLayout.HORIZONTAL);
 
         moveLeftBtn = new Button(activity);
-        moveLeftBtn.setText(I18n.tr("◀ Сдвинуть", "◀ Move", "◀ Mover"));
+        moveLeftBtn.setText("◀");
+        moveLeftBtn.setContentDescription(I18n.tr("Сдвинуть влево", "Move left", "Mover izq."));
         moveLeftBtn.setAllCaps(false);
-        moveLeftBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        moveLeftBtn.setSingleLine(true);
+        moveLeftBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        moveLeftBtn.setPadding(0, 0, 0, 0);
+        moveLeftBtn.setMinWidth(0);
+        moveLeftBtn.setMinimumWidth(0);
         moveLeftBtn.setOnClickListener(v -> moveSelectedKey(-1));
-        tools.addView(moveLeftBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
+        tools.addView(moveLeftBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
 
         moveRightBtn = new Button(activity);
-        moveRightBtn.setText(I18n.tr("Сдвинуть ▶", "Move ▶", "Mover ▶"));
+        moveRightBtn.setText("▶");
+        moveRightBtn.setContentDescription(I18n.tr("Сдвинуть вправо", "Move right", "Mover der."));
         moveRightBtn.setAllCaps(false);
-        moveRightBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        moveRightBtn.setSingleLine(true);
+        moveRightBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        moveRightBtn.setPadding(0, 0, 0, 0);
+        moveRightBtn.setMinWidth(0);
+        moveRightBtn.setMinimumWidth(0);
         moveRightBtn.setOnClickListener(v -> moveSelectedKey(1));
-        tools.addView(moveRightBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
+        tools.addView(moveRightBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+
+        moveUpBtn = new Button(activity);
+        moveUpBtn.setText("▲");
+        moveUpBtn.setContentDescription(I18n.tr("Перенести на ряд выше", "Move to row above", "Mover fila arriba"));
+        moveUpBtn.setAllCaps(false);
+        moveUpBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        moveUpBtn.setPadding(0, 0, 0, 0);
+        moveUpBtn.setMinWidth(0);
+        moveUpBtn.setMinimumWidth(0);
+        moveUpBtn.setOnClickListener(v -> moveSelectedKeyToRow(-1));
+        tools.addView(moveUpBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+
+        moveDownBtn = new Button(activity);
+        moveDownBtn.setText("▼");
+        moveDownBtn.setContentDescription(I18n.tr("Перенести на ряд ниже", "Move to row below", "Mover fila abajo"));
+        moveDownBtn.setAllCaps(false);
+        moveDownBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        moveDownBtn.setPadding(0, 0, 0, 0);
+        moveDownBtn.setMinWidth(0);
+        moveDownBtn.setMinimumWidth(0);
+        moveDownBtn.setOnClickListener(v -> moveSelectedKeyToRow(1));
+        tools.addView(moveDownBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
 
         Button dupBtn = new Button(activity);
         dupBtn.setText(I18n.tr("Дубль", "Clone", "Clonar"));
         dupBtn.setAllCaps(false);
-        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         dupBtn.setSingleLine(true);
+        dupBtn.setPadding(dp(2), 0, dp(2), 0);
+        dupBtn.setMinWidth(0);
+        dupBtn.setMinimumWidth(0);
         dupBtn.setOnClickListener(v -> cloneSelectedKey());
-        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, dp(38), 1.35f));
 
         deleteKeyBtn = new Button(activity);
         deleteKeyBtn.setText(I18n.tr("Удалить", "Delete", "Borrar"));
         deleteKeyBtn.setAllCaps(false);
-        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         deleteKeyBtn.setSingleLine(true);
+        deleteKeyBtn.setPadding(dp(2), 0, dp(2), 0);
+        deleteKeyBtn.setMinWidth(0);
+        deleteKeyBtn.setMinimumWidth(0);
         deleteKeyBtn.setOnClickListener(v -> deleteSelectedKey());
-        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(38), 1.45f));
 
         card.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -506,20 +629,47 @@ public final class LayoutStudioScreen {
         pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f));
         card.addView(pair1);
 
-        // Full-width: Long-press popups with amber legend like the reference editor
+        // Full-width: Interactive popup chip editor (1st = focus, 2nd = left, 3rd = right) + optional raw text toggle
+        LinearLayout popupHdr = new LinearLayout(activity);
+        popupHdr.setOrientation(LinearLayout.HORIZONTAL);
+        popupHdr.setGravity(Gravity.CENTER_VERTICAL);
+        popupHdr.setPadding(0, dp(6), 0, dp(2));
+
         TextView popupCaption = makeText(
-                I18n.tr("Попап: долгое нажатие — 1-й = фокус, 2-й = влево, 3-й = вправо",
-                        "Long-press popup — 1st = focus, 2nd = left, 3rd = right",
-                        "Popup: pulsación larga — 1.º = foco, 2.º = izq., 3.º = der."),
+                I18n.tr("Попап: 1-й = фокус, 2-й = влево, 3-й = вправо",
+                        "Popup: 1st = focus, 2nd = left, 3rd = right",
+                        "Popup: 1.º = foco, 2.º = izq., 3.º = der."),
                 11, Color.parseColor(darkMode ? "#F59E0B" : "#B45309"), true);
-        popupCaption.setPadding(0, dp(6), 0, 0);
-        card.addView(popupCaption);
+        popupHdr.addView(popupCaption, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        rawPopupToggle = new TextView(activity);
+        rawPopupToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        rawPopupToggle.setPadding(dp(7), dp(2), dp(7), dp(2));
+        rawPopupToggle.setOnClickListener(v -> {
+            showRawPopupText = !showRawPopupText;
+            updateRawPopupToggle();
+        });
+        popupHdr.addView(rawPopupToggle);
+        card.addView(popupHdr);
+
+        HorizontalScrollView chipsScroll = new HorizontalScrollView(activity);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        popupChipsContainer = new LinearLayout(activity);
+        popupChipsContainer.setOrientation(LinearLayout.HORIZONTAL);
+        popupChipsContainer.setGravity(Gravity.CENTER_VERTICAL);
+        popupChipsContainer.setPadding(0, dp(2), 0, dp(4));
+        chipsScroll.addView(popupChipsContainer);
+        card.addView(chipsScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         longPressEt = new EditText(activity);
         longPressEt.setInputType(InputType.TYPE_CLASS_TEXT);
         longPressEt.setSingleLine(true);
         longPressEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         longPressEt.setHint(I18n.tr("Через пробел, например: Q X Y", "Space-separated, e.g. Q X Y", "Separados por espacio"));
         card.addView(longPressEt);
+        updateRawPopupToggle();
 
         // Compact 2-column row: Alt label | Width (%) with -0.5 / +0.5 steppers
         LinearLayout pair2 = new LinearLayout(activity);
@@ -998,6 +1148,17 @@ public final class LayoutStudioScreen {
         clearHistory();
         updateTitle();
 
+        byte[] baseBytes = CustomLayoutsRuntime.readBuiltInLayoutBytes(activity, entryName);
+        if (baseBytes != null && baseBytes.length > 0) {
+            try {
+                baseLayout = SwiftKeyLayoutCodec.parseZlib(baseBytes);
+            } catch (Throwable ignored) {
+                baseLayout = null;
+            }
+        } else {
+            baseLayout = null;
+        }
+
         byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, entryName);
         if (bytes == null || bytes.length == 0) {
             Toast.makeText(activity,
@@ -1078,8 +1239,18 @@ public final class LayoutStudioScreen {
         moveLeftBtn.setAlpha(selectedKeyIndex > 0 ? 1f : 0.4f);
         moveRightBtn.setEnabled(selectedKeyIndex < row.keys.size() - 1);
         moveRightBtn.setAlpha(selectedKeyIndex < row.keys.size() - 1 ? 1f : 0.4f);
+        boolean canMoveUp = selectedRowIndex > 0;
+        boolean canMoveDown = selectedRowIndex < currentLayout.rows.size() - 1;
+        moveUpBtn.setEnabled(canMoveUp);
+        moveUpBtn.setAlpha(canMoveUp ? 1f : 0.4f);
+        moveDownBtn.setEnabled(canMoveDown);
+        moveDownBtn.setAlpha(canMoveDown ? 1f : 0.4f);
         deleteKeyBtn.setEnabled(row.keys.size() > 1);
         deleteKeyBtn.setAlpha(row.keys.size() > 1 ? 1f : 0.4f);
+        if (resetKeyBtn != null) {
+            boolean modified = isKeyModified(selectedRowIndex, selectedKeyIndex);
+            resetKeyBtn.setVisibility(modified ? View.VISIBLE : View.GONE);
+        }
 
         updateEditorTitleAndPopups(key);
         renderEditorWidthSum();
@@ -1106,50 +1277,333 @@ public final class LayoutStudioScreen {
             syncHintBtn.setEnabled(hasPopup);
             syncHintBtn.setAlpha(hasPopup ? 1f : 0.4f);
         }
+        if (resetKeyBtn != null) {
+            boolean modified = isKeyModified(selectedRowIndex, selectedKeyIndex);
+            resetKeyBtn.setVisibility(modified ? View.VISIBLE : View.GONE);
+        }
 
-        popupPreviewRow.removeAllViews();
-        if (hasPopup) {
-            String[] parts = key.longPress.trim().split("\\s+");
-            String focus = parts[0];
-            String left = parts.length >= 2 ? parts[1] : null;
-            String right = parts.length >= 3 ? parts[2] : null;
-            int extra = Math.max(0, parts.length - 3);
+        renderPopupChips(key);
+    }
 
-            // Show in physical finger-slide order: left | FOCUS | right (+ more)
-            if (left != null) {
-                addPopupBadge(left, I18n.tr("влево", "left", "izq."), false);
+    private List<String> getPopupTokens(SwiftKeyLayoutCodec.Key key) {
+        List<String> list = new ArrayList<>();
+        if (key == null || key.longPress == null) return list;
+        String trimmed = key.longPress.trim();
+        if (trimmed.isEmpty()) return list;
+        list.addAll(Arrays.asList(trimmed.split("\\s+")));
+        return list;
+    }
+
+    private void setPopupTokens(SwiftKeyLayoutCodec.Key key, List<String> tokens) {
+        if (key == null) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < tokens.size(); i++) {
+            String t = tokens.get(i).trim();
+            if (t.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(t);
+        }
+        key.longPress = sb.toString();
+        markDirty();
+        suppressFieldWatcher = true;
+        try {
+            setTextIfDifferent(longPressEt, key.longPress);
+        } finally {
+            suppressFieldWatcher = false;
+        }
+        updateEditorTitleAndPopups(key);
+        renderKeyboardPreview();
+    }
+
+    private void renderPopupChips(SwiftKeyLayoutCodec.Key key) {
+        if (popupChipsContainer == null) return;
+        popupChipsContainer.removeAllViews();
+        List<String> tokens = getPopupTokens(key);
+        for (int i = 0; i < tokens.size(); i++) {
+            final int idx = i;
+            String sym = tokens.get(i);
+            String role;
+            if (i == 0) {
+                role = I18n.tr("фокус", "focus", "foco");
+            } else if (i == 1) {
+                role = I18n.tr("влево", "left", "izq.");
+            } else if (i == 2) {
+                role = I18n.tr("вправо", "right", "der.");
+            } else {
+                role = "#" + (i + 1);
             }
-            addPopupBadge(focus, I18n.tr("фокус", "focus", "foco"), true);
-            if (right != null) {
-                addPopupBadge(right, I18n.tr("вправо", "right", "der."), false);
+            boolean primary = (i == 0);
+            LinearLayout chip = new LinearLayout(activity);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(6), dp(3), dp(3), dp(3));
+            int bg = primary ? Color.parseColor(darkMode ? "#B45309" : "#D97706") : keyboardBgColor();
+            int border = primary ? Color.parseColor("#F59E0B") : strokeColor();
+            chip.setBackground(roundedRect(bg, border, dp(8), dp(1)));
+
+            TextView lbl = makeText(sym + " · " + role, 11, primary ? Color.WHITE : primaryTextColor(), primary);
+            chip.addView(lbl);
+
+            if (idx > 0) {
+                TextView left = makeChipAction("◀", primary ? Color.WHITE : secondaryTextColor());
+                left.setOnClickListener(v -> {
+                    List<String> cur = getPopupTokens(key);
+                    if (idx < cur.size()) {
+                        String tmp = cur.get(idx - 1);
+                        cur.set(idx - 1, cur.get(idx));
+                        cur.set(idx, tmp);
+                        setPopupTokens(key, cur);
+                    }
+                });
+                chip.addView(left);
             }
-            if (extra > 0) {
-                TextView more = makeText(
-                        I18n.tr(" + ещё " + extra, " + " + extra + " more", " + " + extra + " más"),
-                        11, secondaryTextColor(), false);
-                more.setGravity(Gravity.CENTER_VERTICAL);
-                popupPreviewRow.addView(more);
+            if (idx < tokens.size() - 1) {
+                TextView right = makeChipAction("▶", primary ? Color.WHITE : secondaryTextColor());
+                right.setOnClickListener(v -> {
+                    List<String> cur = getPopupTokens(key);
+                    if (idx + 1 < cur.size()) {
+                        String tmp = cur.get(idx + 1);
+                        cur.set(idx + 1, cur.get(idx));
+                        cur.set(idx, tmp);
+                        setPopupTokens(key, cur);
+                    }
+                });
+                chip.addView(right);
             }
-            popupPreviewRow.setVisibility(View.VISIBLE);
-        } else {
-            popupPreviewRow.setVisibility(View.GONE);
+            TextView del = makeChipAction("×", primary ? Color.WHITE : Color.parseColor("#DC2626"));
+            del.setOnClickListener(v -> {
+                List<String> cur = getPopupTokens(key);
+                if (idx < cur.size()) {
+                    cur.remove(idx);
+                    setPopupTokens(key, cur);
+                }
+            });
+            chip.addView(del);
+
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = dp(5);
+            popupChipsContainer.addView(chip, clp);
+        }
+
+        // Add popup symbol button
+        TextView addChip = makeText(I18n.tr("+ Символ", "+ Symbol", "+ Símbolo"), 11, accentColor(), true);
+        addChip.setPadding(dp(9), dp(5), dp(9), dp(5));
+        addChip.setBackground(roundedRect(keyboardBgColor(), accentSoftStrokeColor(), dp(8), dp(1)));
+        addChip.setOnClickListener(v -> showAddPopupSymbolDialog(key));
+        popupChipsContainer.addView(addChip);
+    }
+
+    private TextView makeChipAction(String text, int color) {
+        TextView tv = makeText(text, 12, color, true);
+        tv.setPadding(dp(5), dp(1), dp(4), dp(1));
+        return tv;
+    }
+
+    private void showAddPopupSymbolDialog(final SwiftKeyLayoutCodec.Key key) {
+        final EditText et = new EditText(activity);
+        et.setSingleLine(true);
+        et.setHint(I18n.tr("Например: @ или «", "e.g. @ or «", "p. ej. @"));
+        LinearLayout box = new LinearLayout(activity);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        box.addView(et, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Добавить символ в попап", "Add popup symbol", "Añadir símbolo al popup"))
+                .setView(box)
+                .setPositiveButton(I18n.tr("Добавить", "Add", "Añadir"), (d, w) -> {
+                    String val = et.getText().toString().trim();
+                    if (val.isEmpty()) return;
+                    List<String> cur = getPopupTokens(key);
+                    for (String tok : val.split("\\s+")) {
+                        if (!tok.isEmpty()) cur.add(tok);
+                    }
+                    setPopupTokens(key, cur);
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void updateRawPopupToggle() {
+        if (rawPopupToggle == null || longPressEt == null) return;
+        rawPopupToggle.setText(showRawPopupText
+                ? I18n.tr("Скрыть текст", "Hide text", "Ocultar texto")
+                : I18n.tr("Текст", "Text", "Texto"));
+        rawPopupToggle.setTextColor(showRawPopupText ? Color.WHITE : secondaryTextColor());
+        rawPopupToggle.setBackground(roundedRect(
+                showRawPopupText ? accentColor() : keyboardBgColor(),
+                showRawPopupText ? accentColor() : strokeColor(),
+                dp(10), dp(1)));
+        longPressEt.setVisibility(showRawPopupText ? View.VISIBLE : View.GONE);
+    }
+
+    private void updateShowAllRowsChip() {
+        if (showAllRowsToggle == null) return;
+        showAllRowsToggle.setText(showAllRows
+                ? I18n.tr("Свернуть (4)", "Collapse (4)", "Contraer (4)")
+                : I18n.tr("Показать все", "Show all", "Mostrar todo"));
+        showAllRowsToggle.setTextColor(showAllRows ? Color.WHITE : secondaryTextColor());
+        showAllRowsToggle.setBackground(roundedRect(
+                showAllRows ? accentColor() : keyboardBgColor(),
+                showAllRows ? accentColor() : strokeColor(),
+                dp(12), dp(1)));
+    }
+
+    private boolean isKeyModified(int rowIdx, int keyIdx) {
+        if (baseLayout == null || currentLayout == null) return false;
+        if (rowIdx < 0 || rowIdx >= currentLayout.rows.size() || rowIdx >= baseLayout.rows.size()) {
+            return true;
+        }
+        SwiftKeyLayoutCodec.Row curRow = currentLayout.rows.get(rowIdx);
+        SwiftKeyLayoutCodec.Row baseRow = baseLayout.rows.get(rowIdx);
+        if (keyIdx < 0 || keyIdx >= curRow.keys.size() || keyIdx >= baseRow.keys.size()) {
+            return true;
+        }
+        SwiftKeyLayoutCodec.Key a = curRow.keys.get(keyIdx);
+        SwiftKeyLayoutCodec.Key b = baseRow.keys.get(keyIdx);
+        return !eq(a.label, b.label)
+                || !eq(a.longPress, b.longPress)
+                || !eq(a.hint, b.hint)
+                || !eq(a.altLabel, b.altLabel)
+                || Math.abs(a.width - b.width) > 0.01;
+    }
+
+    private static boolean eq(String a, String b) {
+        return (a == null ? "" : a).equals(b == null ? "" : b);
+    }
+
+    private void resetSelectedKey() {
+        if (baseLayout == null || currentLayout == null) return;
+        if (selectedRowIndex < 0 || selectedRowIndex >= baseLayout.rows.size()) return;
+        SwiftKeyLayoutCodec.Row baseRow = baseLayout.rows.get(selectedRowIndex);
+        if (selectedKeyIndex < 0 || selectedKeyIndex >= baseRow.keys.size()) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
+        currentLayout.rows.get(selectedRowIndex).keys.set(
+                selectedKeyIndex, baseRow.keys.get(selectedKeyIndex).copy());
+        markDirty();
+        renderAll();
+        Toast.makeText(activity,
+                I18n.tr("Клавиша сброшена", "Key reset to built-in", "Tecla restablecida"),
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void moveSelectedKeyToRow(int rowDelta) {
+        if (currentLayout == null) return;
+        int targetRowIdx = selectedRowIndex + rowDelta;
+        if (selectedRowIndex < 0 || targetRowIdx < 0 || targetRowIdx >= currentLayout.rows.size()) return;
+        SwiftKeyLayoutCodec.Row src = currentLayout.rows.get(selectedRowIndex);
+        if (src.keys.size() <= 1 || selectedKeyIndex < 0 || selectedKeyIndex >= src.keys.size()) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
+        SwiftKeyLayoutCodec.Key moved = src.keys.remove(selectedKeyIndex);
+        SwiftKeyLayoutCodec.Row dst = currentLayout.rows.get(targetRowIdx);
+        int insertAt = Math.min(selectedKeyIndex, dst.keys.size());
+        dst.keys.add(insertAt, moved);
+        selectedRowIndex = targetRowIdx;
+        selectedKeyIndex = insertAt;
+        markDirty();
+        renderAll();
+    }
+
+    private void startStudioImport() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            activity.startActivityForResult(intent, REQUEST_STUDIO_IMPORT);
+        } catch (Throwable t) {
+            Toast.makeText(activity,
+                    I18n.tr("Не удалось открыть выбор файла: ", "Could not open file picker: ", "Error al abrir selector: ") + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
         }
     }
 
-    private void addPopupBadge(String symbol, String role, boolean primary) {
-        TextView chip = new TextView(activity);
-        chip.setText(symbol + " · " + role);
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        chip.setTextColor(primary ? Color.WHITE : primaryTextColor());
-        chip.setTypeface(null, primary ? Typeface.BOLD : Typeface.NORMAL);
-        chip.setPadding(dp(7), dp(2), dp(7), dp(2));
-        int bg = primary ? Color.parseColor(darkMode ? "#B45309" : "#D97706") : keyboardBgColor();
-        int border = primary ? Color.parseColor("#F59E0B") : strokeColor();
-        chip.setBackground(roundedRect(bg, border, dp(5), dp(1)));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.rightMargin = dp(5);
-        popupPreviewRow.addView(chip, clp);
+    private void startStudioExport() {
+        if (currentLayout == null) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_TITLE, currentEntryName + ".json");
+            activity.startActivityForResult(intent, REQUEST_STUDIO_EXPORT);
+        } catch (Throwable t) {
+            Toast.makeText(activity,
+                    I18n.tr("Не удалось открыть сохранение файла: ", "Could not open save dialog: ", "Error al guardar: ") + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void handleActivityResult(int requestCode, int resultCode, Intent data) {
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (requestCode == REQUEST_STUDIO_EXPORT) {
+            exportCurrentLayoutToUri(uri);
+        } else if (requestCode == REQUEST_STUDIO_IMPORT) {
+            importLayoutFromUri(uri);
+        }
+    }
+
+    private void exportCurrentLayoutToUri(Uri uri) {
+        if (currentLayout == null) return;
+        new Thread(() -> {
+            try {
+                byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
+                try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IllegalStateException("openOutputStream returned null");
+                    out.write(encoded);
+                    out.flush();
+                }
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Экспортировано (" + encoded.length + " байт)",
+                                "Exported (" + encoded.length + " bytes)",
+                                "Exportado (" + encoded.length + " bytes)"),
+                        Toast.LENGTH_SHORT).show());
+            } catch (Throwable t) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Ошибка экспорта: ", "Export error: ", "Error al exportar: ") + t.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void importLayoutFromUri(Uri uri) {
+        new Thread(() -> {
+            try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IllegalStateException("openInputStream returned null");
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    if (out.size() + n > 2 * 1024 * 1024) {
+                        throw new IllegalArgumentException("File too large");
+                    }
+                    out.write(buf, 0, n);
+                }
+                byte[] raw = out.toByteArray();
+                SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(raw);
+                activity.runOnUiThread(() -> {
+                    pushUndoSnapshot();
+                    typingBatchActive = false;
+                    currentLayout = parsed;
+                    selectedRowIndex = Math.min(selectedRowIndex, Math.max(0, parsed.rows.size() - 1));
+                    selectedKeyIndex = -1;
+                    markDirty();
+                    renderAll();
+                    Toast.makeText(activity,
+                            I18n.tr("Импортировано в студию — нажмите «Применить сейчас»",
+                                    "Imported into studio — tap Apply now to save",
+                                    "Importado — pulsa Aplicar ahora"),
+                            Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable t) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Ошибка импорта: ", "Import error: ", "Error al importar: ") + t.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private static void setTextIfDifferent(EditText et, String value) {
@@ -1200,14 +1654,20 @@ public final class LayoutStudioScreen {
             return;
         }
 
-        int maxMain = Math.min(4, currentLayout.rows.size());
-        for (int r = 0; r < maxMain; r++) {
-            previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
-        }
-        if (selectedRowIndex >= maxMain && selectedRowIndex < currentLayout.rows.size()) {
-            previewContainer.addView(buildPreviewRow(selectedRowIndex, currentLayout.rows.get(selectedRowIndex)));
-        } else if (currentLayout.rows.size() > maxMain) {
-            previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain)));
+        if (showAllRows) {
+            for (int r = 0; r < currentLayout.rows.size(); r++) {
+                previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
+            }
+        } else {
+            int maxMain = Math.min(4, currentLayout.rows.size());
+            for (int r = 0; r < maxMain; r++) {
+                previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
+            }
+            if (selectedRowIndex >= maxMain && selectedRowIndex < currentLayout.rows.size()) {
+                previewContainer.addView(buildPreviewRow(selectedRowIndex, currentLayout.rows.get(selectedRowIndex)));
+            } else if (currentLayout.rows.size() > maxMain) {
+                previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain)));
+            }
         }
     }
 
@@ -1297,6 +1757,18 @@ public final class LayoutStudioScreen {
                         Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
                 dlp.bottomMargin = dp(3);
                 tile.addView(dot, dlp);
+            }
+
+            // Amber diff dot (top-left) when key differs from built-in APK layout
+            if (isKeyModified(rowIdx, keyIdx)) {
+                View diffDot = new View(activity);
+                int diffColor = Color.parseColor(darkMode ? "#F59E0B" : "#D97706");
+                diffDot.setBackground(roundedRect(diffColor, diffColor, dp(3), 0));
+                FrameLayout.LayoutParams ddlp = new FrameLayout.LayoutParams(dp(5), dp(5),
+                        Gravity.TOP | Gravity.START);
+                ddlp.topMargin = dp(2);
+                ddlp.leftMargin = dp(2);
+                tile.addView(diffDot, ddlp);
             }
 
             tile.setOnClickListener(v -> {

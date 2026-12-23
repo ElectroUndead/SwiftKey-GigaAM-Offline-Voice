@@ -625,6 +625,14 @@ public final class CustomLayoutsRuntime {
                 }
             }
         }
+        return readBuiltInLayoutBytes(ctx, entryName);
+    }
+
+    /** Reads the original built-in raw layout resource from the APK (ignoring user overrides). */
+    public static byte[] readBuiltInLayoutBytes(Context context, String entryName) {
+        if (entryName == null || entryName.isEmpty()) return null;
+        Context ctx = context != null ? context : getCurrentApplication();
+        if (ctx == null) return null;
         try {
             Resources res = ctx.getResources();
             int resId = res.getIdentifier(entryName, "raw", ctx.getPackageName());

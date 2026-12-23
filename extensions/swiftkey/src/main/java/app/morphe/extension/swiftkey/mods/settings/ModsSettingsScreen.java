@@ -132,6 +132,10 @@ public final class ModsSettingsScreen {
 
     /** Called from the host activity's onActivityResult. */
     public static void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+        if (LayoutStudioScreen.isLayoutStudioIntent(activity)) {
+            LayoutStudioScreen.onActivityResult(activity, requestCode, resultCode, data);
+            return;
+        }
         if (!isModsScreen(activity)) return;
         ModsSettingsScreen screen = activeScreen.get();
         if (screen != null && screen.activity == activity) {
