@@ -32,6 +32,7 @@ import android.widget.Toolbar;
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbSwipe;
@@ -107,6 +108,10 @@ public final class ModsSettingsScreen {
             ThemeStudioScreen.beforeCreate(activity);
             return;
         }
+        if (LayoutStudioScreen.isLayoutStudioIntent(activity)) {
+            LayoutStudioScreen.beforeCreate(activity);
+            return;
+        }
         if (!isModsScreen(activity)) return;
         // DayNight follows the system dark mode; it needs API 29.
         activity.setTheme(Build.VERSION.SDK_INT >= 29
@@ -124,6 +129,7 @@ public final class ModsSettingsScreen {
      */
     public static boolean onCreate(Activity activity) {
         if (ThemeStudioScreen.onCreate(activity)) return true;
+        if (LayoutStudioScreen.onCreate(activity)) return true;
         if (!isModsScreen(activity)) return false;
         ModsSettingsScreen screen = new ModsSettingsScreen(activity);
         activeScreen = new WeakReference<>(screen);
@@ -135,6 +141,10 @@ public final class ModsSettingsScreen {
     public static void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
         if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
             ThemeStudioScreen.onActivityResult(activity, requestCode, resultCode, data);
+            return;
+        }
+        if (LayoutStudioScreen.isLayoutStudioIntent(activity)) {
+            LayoutStudioScreen.onActivityResult(activity, requestCode, resultCode, data);
             return;
         }
         if (!isModsScreen(activity)) return;
@@ -239,6 +249,14 @@ public final class ModsSettingsScreen {
                     13, android.R.attr.textColorSecondary);
             layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
             list.addView(layoutHint);
+
+            Button studioButton = new Button(activity);
+            studioButton.setText(I18n.tr("Открыть редактор раскладок (Layout Studio)", "Open Layout Studio", "Abrir Layout Studio"));
+            studioButton.setOnClickListener(v -> activity.startActivity(LayoutStudioScreen.intent(activity, null)));
+            LinearLayout.LayoutParams studioParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            studioParams.setMargins(dp(16), dp(4), dp(16), dp(4));
+            list.addView(studioButton, studioParams);
 
             Button importLayoutButton = new Button(activity);
             importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
