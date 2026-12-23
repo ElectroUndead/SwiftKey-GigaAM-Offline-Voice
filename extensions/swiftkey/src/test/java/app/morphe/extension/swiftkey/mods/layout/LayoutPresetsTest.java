@@ -143,19 +143,20 @@ public class LayoutPresetsTest {
     }
 
     @Test
-    public void landscapeCompactLowersRowHeightAndReportsInDiff() {
+    public void landscapeCompactLowersTopRowHeightOnlyAndReportsInDiff() {
         SwiftKeyLayoutCodec.Layout before = sampleRuLayout();
         SwiftKeyLayoutCodec.Layout after = before.copy();
         LayoutPresets.ApplyResult res = LayoutPresets.apply(after, LayoutPresets.Preset.LANDSCAPE_COMPACT);
-        assertEquals(3, res.modifiedRows);
-        assertEquals(0.82, after.rows.get(0).height, 0.001);
-        assertEquals(0.82, after.rows.get(2).height, 0.001);
+        assertEquals(1, res.modifiedRows);
+        assertEquals(0.78, after.rows.get(0).height, 0.001);
+        assertEquals(1.00, after.rows.get(1).height, 0.001);
+        assertEquals(1.00, after.rows.get(2).height, 0.001);
 
         // Idempotent on second apply
         LayoutPresets.ApplyResult second = LayoutPresets.apply(after, LayoutPresets.Preset.LANDSCAPE_COMPACT);
         assertEquals(0, second.modifiedRows);
 
         String diff = String.join("\n", LayoutPresets.buildDiffLines(before, after, true));
-        assertTrue(diff.contains("высота ряда: 1.00 → 0.82"));
+        assertTrue(diff.contains("высота ряда: 1.00 → 0.78"));
     }
 }

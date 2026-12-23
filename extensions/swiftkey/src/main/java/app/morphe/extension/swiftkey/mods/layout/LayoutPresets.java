@@ -223,15 +223,15 @@ public final class LayoutPresets {
 
     private static ApplyResult applyLandscapeCompact(SwiftKeyLayoutCodec.Layout layout) {
         int modifiedRows = 0;
-        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
-            double base = row.height > 0.05 ? row.height : 1.0;
-            double next = Math.round(Math.max(0.65, Math.min(0.85, base * 0.82)) * 100.0) / 100.0;
-            if (base > 0.86 && Math.abs(base - next) > 0.005) {
-                row.height = next;
+        for (int r = 0; r < layout.rows.size(); r++) {
+            SwiftKeyLayoutCodec.Row row = layout.rows.get(r);
+            double target = (r == 0) ? 0.78 : 1.00;
+            if (Math.abs(row.height - target) > 0.005) {
+                row.height = target;
                 modifiedRows++;
             }
         }
-        return new ApplyResult(0, modifiedRows, "landscape_compact: rows=" + modifiedRows);
+        return new ApplyResult(0, modifiedRows, "landscape_compact: top=0.78, rows=" + modifiedRows);
     }
 
     private static ApplyResult applyTerminalCode(SwiftKeyLayoutCodec.Layout layout) {
