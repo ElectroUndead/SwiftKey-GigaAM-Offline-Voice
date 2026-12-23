@@ -315,20 +315,32 @@ public final class LayoutStudioScreen {
         cardLp.bottomMargin = dp(6);
         content.addView(slotCard, cardLp);
 
-        // 1a. Compact Import / Export bar directly inside Layout Studio
+        // 1a. Compact Presets / Import / Export bar directly inside Layout Studio
         LinearLayout ioBar = new LinearLayout(activity);
         ioBar.setOrientation(LinearLayout.HORIZONTAL);
         ioBar.setGravity(Gravity.CENTER_VERTICAL);
 
+        Button presetsBtn = new Button(activity);
+        presetsBtn.setText(I18n.tr("Пресеты", "Presets", "Ajustes"));
+        presetsBtn.setSingleLine(true);
+        presetsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        presetsBtn.setGravity(Gravity.CENTER);
+        presetsBtn.setMinHeight(0);
+        presetsBtn.setMinimumHeight(0);
+        ModUiStyle.styleSecondaryButton(presetsBtn, activity, 10);
+        presetsBtn.setOnClickListener(v -> showPresetsDialog());
+        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        prLp.rightMargin = dp(6);
+        ioBar.addView(presetsBtn, prLp);
+
         Button importBtn = new Button(activity);
-        importBtn.setText(I18n.tr("Импорт .json", "Import .json", "Importar .json"));
-        importBtn.setAllCaps(false);
+        importBtn.setText(I18n.tr("Импорт", "Import", "Importar"));
         importBtn.setSingleLine(true);
         importBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         importBtn.setGravity(Gravity.CENTER);
         importBtn.setMinHeight(0);
         importBtn.setMinimumHeight(0);
-        stylePillButton(importBtn, cardColor(), strokeColor(), primaryTextColor(), 8);
+        ModUiStyle.styleSecondaryButton(importBtn, activity, 10);
         importBtn.setOnClickListener(v -> startStudioImport());
         LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         impLp.rightMargin = dp(6);
@@ -336,13 +348,12 @@ public final class LayoutStudioScreen {
 
         Button exportBtn = new Button(activity);
         exportBtn.setText(I18n.tr("Экспорт .json", "Export .json", "Exportar .json"));
-        exportBtn.setAllCaps(false);
         exportBtn.setSingleLine(true);
         exportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         exportBtn.setGravity(Gravity.CENTER);
         exportBtn.setMinHeight(0);
         exportBtn.setMinimumHeight(0);
-        stylePillButton(exportBtn, cardColor(), strokeColor(), primaryTextColor(), 8);
+        ModUiStyle.styleSecondaryButton(exportBtn, activity, 10);
         exportBtn.setOnClickListener(v -> startStudioExport());
         ioBar.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(36), 1f));
 
@@ -1899,6 +1910,41 @@ public final class LayoutStudioScreen {
         }).start();
     }
 
+    private void showPresetsDialog() {
+        if (currentLayout == null) return;
+        String[] items = {
+                I18n.tr("Стрелки справа от цифр (сверху)", "Arrows right of digits (top)", "Flechas arriba junto a números"),
+                I18n.tr("Компактная 3-рядная (ё/ъ в попапах)", "Compact 3-row (ё/ъ in popups)", "Compacta 3 filas"),
+                I18n.tr("Терминал / Код (~ ` | \\ / { } [ ])", "Terminal / Code (~ ` | \\ / { } [ ])", "Terminal / Código"),
+                I18n.tr("Текст / Типографика («» — … № ₽ €)", "Typography («» — … № ₽ €)", "Tipografía («» — …)"),
+                I18n.tr("Пароли RU→EN (латинские подсказки)", "Passwords RU→EN (Latin hints)", "Contraseñas RU→EN")
+        };
+        LayoutPresets.Preset[] presets = {
+                LayoutPresets.Preset.ARROWS_TOP_RIGHT,
+                LayoutPresets.Preset.COMPACT_CLASSIC_RU,
+                LayoutPresets.Preset.TERMINAL_CODE,
+                LayoutPresets.Preset.TYPOGRAPHY_TEXT,
+                LayoutPresets.Preset.PASSWORD_RU_EN
+        };
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Пресеты раскладки (4PDA)", "Layout presets (4PDA)", "Ajustes predefinidos"))
+                .setItems(items, (d, which) -> {
+                    pushUndoSnapshot();
+                    typingBatchActive = false;
+                    LayoutPresets.ApplyResult res = LayoutPresets.apply(currentLayout, presets[which]);
+                    selectedKeyIndex = -1;
+                    markDirty();
+                    renderAll();
+                    Toast.makeText(activity,
+                            I18n.tr("Готово: обновлено клавиш — " + res.modifiedKeys + ". Нажмите «Применить сейчас»",
+                                    "Done: " + res.modifiedKeys + " keys updated. Tap Apply now",
+                                    "Listo: " + res.modifiedKeys + " teclas actualizadas"),
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
     private void importLayoutFromUri(Uri uri) {
         new Thread(() -> {
             try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
@@ -1913,6 +1959,24 @@ public final class LayoutStudioScreen {
                     out.write(buf, 0, n);
                 }
                 byte[] raw = out.toByteArray();
+                if (LayoutPresets.looksLikeJbak2OrZip(raw) && currentLayout != null) {
+                    SwiftKeyLayoutCodec.Layout target = currentLayout.copy();
+                    LayoutPresets.ApplyResult res = LayoutPresets.importJbak2IntoLayout(target, raw);
+                    activity.runOnUiThread(() -> {
+                        pushUndoSnapshot();
+                        typingBatchActive = false;
+                        currentLayout = target;
+                        selectedKeyIndex = -1;
+                        markDirty();
+                        renderAll();
+                        Toast.makeText(activity,
+                                I18n.tr("JBak2 импортировано: обновлено клавиш — " + res.modifiedKeys,
+                                        "JBak2 imported: " + res.modifiedKeys + " keys updated",
+                                        "JBak2 importado: " + res.modifiedKeys + " teclas"),
+                                Toast.LENGTH_LONG).show();
+                    });
+                    return;
+                }
                 SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(raw);
                 activity.runOnUiThread(() -> {
                     pushUndoSnapshot();
