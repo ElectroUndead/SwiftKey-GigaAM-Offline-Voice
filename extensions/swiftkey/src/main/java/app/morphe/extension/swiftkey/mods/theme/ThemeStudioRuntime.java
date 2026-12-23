@@ -928,6 +928,31 @@ public final class ThemeStudioRuntime {
         return ok;
     }
 
+    /** Inspects the currently selected theme's style.json (.9.png backgrounds, dynamic palette). */
+    public static synchronized ThemeStudioEngine.ThemeCapabilities inspectSelectedTheme(Context context) {
+        ensureInitialized(context);
+        String json = null;
+        String selId = cachedSelectedThemeId;
+        if (!GLOBAL_THEME_ID.equals(selId)) {
+            Context app = context != null ? context : getCurrentApplication();
+            if (app != null) {
+                for (ThemeSlot slot : listThemes(app)) {
+                    if (selId.equals(slot.id) && slot.assetDir != null && !slot.assetDir.isEmpty()) {
+                        try (java.io.InputStream in = app.getAssets().open("themes/" + slot.assetDir + "/style.json")) {
+                            json = readAssetText(in, 512 * 1024);
+                        } catch (Throwable ignored) {
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        if (json == null || json.isEmpty()) {
+            json = readBaseStyleJson(context);
+        }
+        return ThemeStudioEngine.inspectTheme(json);
+    }
+
     /**
      * Returns the base style.json (imported custom style if active, otherwise last loaded theme).
      */

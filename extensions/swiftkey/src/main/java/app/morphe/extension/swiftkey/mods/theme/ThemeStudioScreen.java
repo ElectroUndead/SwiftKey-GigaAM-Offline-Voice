@@ -763,6 +763,62 @@ public final class ThemeStudioScreen {
     }
 
     private void renderColorsTab() {
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
+        controlsHost.addView(sectionCard(
+                I18n.tr("Совместимость темы", "Theme compatibility", "Compatibilidad del tema"),
+                card -> {
+                    String badge;
+                    if (caps.hasNinePatchBackgrounds()) {
+                        badge = I18n.tr(
+                                "Обнаружено .9.png-фонов: " + caps.ninePatchAssetCount
+                                        + " (можно перевести в плоский цвет: " + caps.flattenableAssetCount + ").",
+                                "Detected " + caps.ninePatchAssetCount
+                                        + " .9.png texture background(s) (" + caps.flattenableAssetCount + " flattenable).",
+                                "Detectados " + caps.ninePatchAssetCount + " fondos .9.png.");
+                    } else if (caps.isDynamicAdaptive) {
+                        badge = I18n.tr(
+                                "Динамическая тема (Adaptive): без явного выбора часть цветов берётся из системы.",
+                                "Dynamic theme (Adaptive): unset colors follow system palette.",
+                                "Tema dinámico (Adaptive): sigue los colores del sistema.");
+                    } else {
+                        badge = I18n.tr(
+                                "Плоская тема: все цвета из палитры редактируются напрямую.",
+                                "Flat color theme: palette colors apply directly.",
+                                "Tema plano: los colores se aplican directamente.");
+                    }
+                    TextView badgeTv = label(badge, 12, android.R.attr.textColorSecondary);
+                    badgeTv.setPadding(0, 0, 0, dp(caps.hasNinePatchBackgrounds() ? 8 : 2));
+                    card.addView(badgeTv);
+
+                    if (caps.hasNinePatchBackgrounds()) {
+                        if (caps.isDynamicAdaptive) {
+                            TextView dynNote = label(
+                                    I18n.tr("Также использует динамические цвета Android — заданный цвет перекроет системный.",
+                                            "Also uses dynamic Android colors — explicit colors override system values.",
+                                            "También usa colores dinámicos de Android."),
+                                    11, android.R.attr.textColorSecondary);
+                            dynNote.setPadding(0, 0, 0, dp(8));
+                            card.addView(dynNote);
+                        }
+                        LinearLayout flatRow = new LinearLayout(activity);
+                        flatRow.setOrientation(LinearLayout.HORIZONTAL);
+                        flatRow.setGravity(Gravity.CENTER_VERTICAL);
+                        flatRow.addView(label(
+                                I18n.tr("Переключить на плоский цвет", "Switch to flat colors", "Usar colores planos"),
+                                13, android.R.attr.textColorPrimary),
+                                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        Switch flatSw = new Switch(activity);
+                        flatSw.setChecked(config.forceFlatColors);
+                        flatSw.setOnCheckedChangeListener((btn, checked) -> {
+                            config.forceFlatColors = checked;
+                            markDirty();
+                            renderPreview();
+                        });
+                        flatRow.addView(flatSw);
+                        card.addView(flatRow);
+                    }
+                }));
+
         controlsHost.addView(sectionCard(
                 I18n.tr("Палитра темы (palette)", "Theme palette", "Paleta del tema"),
                 card -> {

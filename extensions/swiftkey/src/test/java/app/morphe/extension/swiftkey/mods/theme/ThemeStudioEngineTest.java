@@ -198,4 +198,41 @@ public class ThemeStudioEngineTest {
         assertEquals(-16051413, root.getJSONObject("palette").getInt("background_color"));
         assertEquals(-16777216, root.getJSONObject("palette").getInt("main_text"));
     }
+
+    @Test
+    public void inspectThemeDetectsNinePatchAndAdaptiveAndFlattensSafely() throws Exception {
+        String textured = "{\n"
+                + "  \"name\": \"Fluent Adaptive\",\n"
+                + "  \"palette\": {\"dark_primary_key_background\": -14000000},\n"
+                + "  \"assets\": {\n"
+                + "    \"D Key BG\": {\"fallback_color\": {\"color\": \"dark_primary_key_background\"}, \"resolutions\": {\"xhdpi\": {\"path\": \"default/xhdpi/key.9.png\"}}},\n"
+                + "    \"D Func BG\": {\"fallback_color\": {\"color\": \"Fallback Transparency\"}, \"resolutions\": {\"xhdpi\": {\"path\": \"default/xhdpi/func.9.png\"}}},\n"
+                + "    \"Enter Icon\": {\"fallback_color\": {\"color\": \"Fallback Transparency\"}, \"resolutions\": {\"xhdpi\": {\"path\": \"default/xhdpi/enter.png\"}}}\n"
+                + "  }\n"
+                + "}";
+
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioEngine.inspectTheme(textured);
+        assertTrue(caps.hasNinePatchBackgrounds());
+        assertEquals(2, caps.ninePatchAssetCount);
+        assertEquals(1, caps.flattenableAssetCount);
+        assertTrue(caps.isDynamicAdaptive);
+        assertTrue(caps.hasPalette);
+
+        ThemeStudioEngine.ThemeCapabilities flatCaps = ThemeStudioEngine.inspectTheme(SAMPLE_STYLE);
+        assertFalse(flatCaps.hasNinePatchBackgrounds());
+        assertEquals(0, flatCaps.ninePatchAssetCount);
+        assertFalse(flatCaps.isDynamicAdaptive);
+
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.enabled = true;
+        cfg.forceFlatColors = true;
+        String roundTrip = ThemeStudioEngine.configToJson(cfg);
+        assertTrue(ThemeStudioEngine.configFromJson(roundTrip).forceFlatColors);
+
+        String out = ThemeStudioEngine.applyTweaks(textured, cfg);
+        JSONObject assets = new JSONObject(out).getJSONObject("assets");
+        assertEquals(0, assets.getJSONObject("D Key BG").getJSONObject("resolutions").length());
+        assertEquals(1, assets.getJSONObject("D Func BG").getJSONObject("resolutions").length());
+        assertEquals(1, assets.getJSONObject("Enter Icon").getJSONObject("resolutions").length());
+    }
 }

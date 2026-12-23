@@ -54,6 +54,8 @@ public final class ThemeStudioEngine {
         public Integer toolbarBgColor;
         public Integer spacebarBrandColor;
         public int showSpacebarBrand = DEFAULT_MODE; // -1 default, 0 hide, 1 show
+        /** Strips .9.png resolution maps on assets with non-transparent fallback_color so palette colors apply cleanly. */
+        public boolean forceFlatColors = false;
 
         // Secondary characters (top hints)
         public boolean hideSecondary = false;
@@ -84,6 +86,7 @@ public final class ThemeStudioEngine {
                     || toolbarBgColor != null
                     || spacebarBrandColor != null
                     || showSpacebarBrand != DEFAULT_MODE
+                    || forceFlatColors
                     || hideSecondary
                     || (secondaryAlign != null && !secondaryAlign.isEmpty())
                     || secondaryOpacityPercent < 100;
@@ -122,6 +125,7 @@ public final class ThemeStudioEngine {
             c.toolbarBgColor = toolbarBgColor;
             c.spacebarBrandColor = spacebarBrandColor;
             c.showSpacebarBrand = showSpacebarBrand;
+            c.forceFlatColors = forceFlatColors;
             c.hideSecondary = hideSecondary;
             c.secondaryFontScalePercent = secondaryFontScalePercent;
             c.secondaryAlign = secondaryAlign != null ? secondaryAlign : "";
@@ -158,6 +162,7 @@ public final class ThemeStudioEngine {
             toolbarBgColor = null;
             spacebarBrandColor = null;
             showSpacebarBrand = DEFAULT_MODE;
+            forceFlatColors = false;
         }
 
         public void resetSecondary() {
@@ -202,6 +207,7 @@ public final class ThemeStudioEngine {
             putNullableInt(o, "toolbarBgColor", cfg.toolbarBgColor);
             putNullableInt(o, "spacebarBrandColor", cfg.spacebarBrandColor);
             o.put("showSpacebarBrand", cfg.showSpacebarBrand);
+            o.put("forceFlatColors", cfg.forceFlatColors);
             o.put("hideSecondary", cfg.hideSecondary);
             o.put("secondaryFontScalePercent", clamp(cfg.secondaryFontScalePercent, 50, 200));
             o.put("secondaryAlign", cfg.secondaryAlign != null ? cfg.secondaryAlign : "");
@@ -240,6 +246,7 @@ public final class ThemeStudioEngine {
             cfg.toolbarBgColor = optNullableInt(o, "toolbarBgColor");
             cfg.spacebarBrandColor = optNullableInt(o, "spacebarBrandColor");
             cfg.showSpacebarBrand = clamp(o.optInt("showSpacebarBrand", DEFAULT_MODE), DEFAULT_MODE, ON);
+            cfg.forceFlatColors = o.optBoolean("forceFlatColors", false);
             cfg.hideSecondary = o.optBoolean("hideSecondary", false);
             cfg.secondaryFontScalePercent = clamp(o.optInt("secondaryFontScalePercent", 100), 50, 200);
             String align = o.optString("secondaryAlign", "");
@@ -250,6 +257,71 @@ public final class ThemeStudioEngine {
         } catch (Throwable ignored) {
         }
         return cfg;
+    }
+
+    /** Capability snapshot detected automatically from a SwiftKey {@code style.json}. */
+    public static final class ThemeCapabilities {
+        public final String themeName;
+        public final int ninePatchAssetCount;
+        public final int flattenableAssetCount;
+        public final boolean isDynamicAdaptive;
+        public final boolean hasPalette;
+
+        public ThemeCapabilities(String themeName, int ninePatchAssetCount, int flattenableAssetCount,
+                                 boolean isDynamicAdaptive, boolean hasPalette) {
+            this.themeName = themeName;
+            this.ninePatchAssetCount = ninePatchAssetCount;
+            this.flattenableAssetCount = flattenableAssetCount;
+            this.isDynamicAdaptive = isDynamicAdaptive;
+            this.hasPalette = hasPalette;
+        }
+
+        public boolean hasNinePatchBackgrounds() {
+            return ninePatchAssetCount > 0;
+        }
+    }
+
+    /** Automatically inspects {@code style.json} to detect .9.png backgrounds and adaptive palettes. */
+    public static ThemeCapabilities inspectTheme(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) {
+            return new ThemeCapabilities("", 0, 0, false, false);
+        }
+        try {
+            JSONObject root = new JSONObject(rawJson);
+            String name = root.optString("name", "").trim();
+            JSONObject palette = root.optJSONObject("palette");
+            boolean hasPalette = palette != null && palette.length() > 0;
+            boolean dynamic = name.toLowerCase(Locale.US).contains("adaptive")
+                    || (palette != null && palette.toString().toLowerCase(Locale.US).contains("dynamic"));
+
+            int nineCount = 0;
+            int flatCount = 0;
+            JSONObject assets = root.optJSONObject("assets");
+            if (assets != null) {
+                Iterator<String> it = assets.keys();
+                while (it.hasNext()) {
+                    JSONObject asset = assets.optJSONObject(it.next());
+                    if (asset == null) continue;
+                    JSONObject res = asset.optJSONObject("resolutions");
+                    if (res != null && res.toString().toLowerCase(Locale.US).contains(".9.png")) {
+                        nineCount++;
+                        if (hasNonTransparentFallback(asset)) {
+                            flatCount++;
+                        }
+                    }
+                }
+            }
+            return new ThemeCapabilities(name, nineCount, flatCount, dynamic, hasPalette);
+        } catch (Throwable t) {
+            return new ThemeCapabilities("", 0, 0, false, false);
+        }
+    }
+
+    private static boolean hasNonTransparentFallback(JSONObject asset) {
+        JSONObject fb = asset.optJSONObject("fallback_color");
+        if (fb == null) return false;
+        String colorName = fb.optString("color", "").trim().toLowerCase(Locale.US);
+        return !colorName.isEmpty() && !colorName.contains("transparen");
     }
 
     /**
@@ -358,6 +430,24 @@ public final class ThemeStudioEngine {
                         if (cfg.italic != DEFAULT_MODE) ts.put("italic", cfg.italic == ON);
                         if (cfg.light != DEFAULT_MODE) ts.put("light", cfg.light == ON);
                         modified = true;
+                    }
+                }
+            }
+
+            // 1.5. Force flat colors: strip .9.png resolution maps on assets with non-transparent fallback_color.
+            if (cfg.forceFlatColors) {
+                JSONObject assets = root.optJSONObject("assets");
+                if (assets != null) {
+                    Iterator<String> aIt = assets.keys();
+                    while (aIt.hasNext()) {
+                        JSONObject asset = assets.optJSONObject(aIt.next());
+                        if (asset == null) continue;
+                        JSONObject res = asset.optJSONObject("resolutions");
+                        if (res != null && res.toString().toLowerCase(Locale.US).contains(".9.png")
+                                && hasNonTransparentFallback(asset)) {
+                            asset.put("resolutions", new JSONObject());
+                            modified = true;
+                        }
                     }
                 }
             }
