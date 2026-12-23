@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.26",
+  "version": "0.7.27",
   "patches": [
     {
       "name": "Capital I",
