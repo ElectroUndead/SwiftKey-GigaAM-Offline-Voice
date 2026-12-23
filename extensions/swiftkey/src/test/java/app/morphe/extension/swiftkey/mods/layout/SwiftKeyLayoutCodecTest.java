@@ -86,6 +86,20 @@ public class SwiftKeyLayoutCodecTest {
         assertEquals("⇧", SwiftKeyLayoutCodec.keyDisplayText(shift));
         assertEquals("⌫", SwiftKeyLayoutCodec.keyDisplayText(del));
         assertEquals("‹", SwiftKeyLayoutCodec.keyDisplayText(left));
+
+        SwiftKeyLayoutCodec.Key ques = new SwiftKeyLayoutCodec.Key(null, "", null, "", "label_Question", "", 9.0, (byte) 1, "label_Num1Extras", null);
+        SwiftKeyLayoutCodec.Key excla = new SwiftKeyLayoutCodec.Key(null, "", null, "", "label_Exclamation2", "", 9.0, (byte) 1, null, null);
+        SwiftKeyLayoutCodec.Key abc = new SwiftKeyLayoutCodec.Key(null, "", null, "", "label_ABC", "", 15.0, (byte) 1, null, null);
+        SwiftKeyLayoutCodec.Key comma = new SwiftKeyLayoutCodec.Key(null, "", null, "", "label_Comma", "", 9.0, (byte) 1, null, null);
+        SwiftKeyLayoutCodec.Key num7 = new SwiftKeyLayoutCodec.Key(null, "", null, "", "label_Num7", "", 9.0, (byte) 1, null, null);
+        SwiftKeyLayoutCodec.Key semi = new SwiftKeyLayoutCodec.Key(null, "", null, "", "label_Semicolon", "", 9.0, (byte) 1, null, null);
+        assertEquals("?", SwiftKeyLayoutCodec.keyDisplayText(ques));
+        assertEquals("", SwiftKeyLayoutCodec.hintPreviewText(ques));
+        assertEquals("!", SwiftKeyLayoutCodec.keyDisplayText(excla));
+        assertEquals("ABC", SwiftKeyLayoutCodec.keyDisplayText(abc));
+        assertEquals(",", SwiftKeyLayoutCodec.keyDisplayText(comma));
+        assertEquals("7", SwiftKeyLayoutCodec.keyDisplayText(num7));
+        assertEquals(";", SwiftKeyLayoutCodec.keyDisplayText(semi));
     }
 
     private static File findCustomLayoutsZip() {

@@ -321,12 +321,52 @@ public final class SwiftKeyLayoutCodec {
         if (key == null) return "";
         if (key.isSpacebar()) return "␣";
         String lbl = key.label != null ? key.label : "";
-        switch (lbl) {
+        String mapped = mapSystemToken(lbl);
+        if (mapped != null) return mapped;
+        if (lbl.startsWith("icon_")) {
+            String trimmed = lbl.substring(5);
+            return trimmed.length() > 4 ? trimmed.substring(0, 4) : trimmed;
+        }
+        if (lbl.startsWith("label_")) {
+            String trimmed = lbl.substring(6);
+            if (trimmed.length() == 4 && trimmed.startsWith("Num") && Character.isDigit(trimmed.charAt(3))) {
+                return String.valueOf(trimmed.charAt(3));
+            }
+            return trimmed.length() > 4 ? trimmed.substring(0, 4) : trimmed;
+        }
+        if (key.altLabel != null && !key.altLabel.isEmpty()) {
+            return key.altLabel;
+        }
+        return lbl;
+    }
+
+    /** Compact hint preview text (hides internal icon/extras resource names). */
+    public static String hintPreviewText(Key key) {
+        if (key == null || key.hint == null || key.hint.isEmpty()) return "";
+        if (key.hint.startsWith("icon_")) return "";
+        String mapped = mapSystemToken(key.hint);
+        if (mapped != null) return mapped;
+        if (key.hint.startsWith("label_")) {
+            if (key.hint.endsWith("Extras")) return "";
+            String trimmed = key.hint.substring(6);
+            if (trimmed.length() == 4 && trimmed.startsWith("Num") && Character.isDigit(trimmed.charAt(3))) {
+                return String.valueOf(trimmed.charAt(3));
+            }
+            return trimmed.length() > 4 ? trimmed.substring(0, 4) : trimmed;
+        }
+        return key.hint;
+    }
+
+    private static String mapSystemToken(String token) {
+        switch (token) {
             case "icon_ShiftKey": return "⇧";
             case "icon_DeleteKey": return "⌫";
             case "icon_leftArrow": return "‹";
             case "icon_rightArrow": return "›";
+            case "icon_upArrow": return "↑";
+            case "icon_downArrow": return "↓";
             case "icon_IMEGoKey":
+            case "icon_IMEGoKeyTop":
             case "icon_EnterKey": return "↵";
             case "icon_SettingsKey": return "⚙";
             case "icon_smiley": return "☺";
@@ -334,23 +374,20 @@ public final class SwiftKeyLayoutCodec {
             case "icon_VoiceKey":
             case "icon_MicrophoneKey": return "🎤";
             case "icon_TabKey": return "⇥";
-            default:
-                if (lbl.startsWith("icon_")) {
-                    String trimmed = lbl.substring(5);
-                    return trimmed.length() > 4 ? trimmed.substring(0, 4) : trimmed;
-                }
-                if (key.altLabel != null && !key.altLabel.isEmpty()) {
-                    return key.altLabel;
-                }
-                return lbl;
+            case "icon_SpaceKey":
+            case "icon_SpaceKey_OpenBox": return "␣";
+            case "icon_CommaKey":
+            case "label_Comma":
+            case "label_Comma2": return ",";
+            case "label_ABC": return "ABC";
+            case "label_Question":
+            case "label_Question2": return "?";
+            case "label_Exclamation":
+            case "label_Exclamation2": return "!";
+            case "label_Semicolon":
+            case "label_Semicolon2": return ";";
+            default: return null;
         }
-    }
-
-    /** Compact hint preview text (hides internal icon resource names). */
-    public static String hintPreviewText(Key key) {
-        if (key == null || key.hint == null || key.hint.isEmpty()) return "";
-        if (key.hint.startsWith("icon_")) return "";
-        return key.hint;
     }
 
     /** Returns a friendly short descriptor for a key inside dialogs and tooltips. */
