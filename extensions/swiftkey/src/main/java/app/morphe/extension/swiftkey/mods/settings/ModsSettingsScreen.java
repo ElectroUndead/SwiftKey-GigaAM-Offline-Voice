@@ -280,6 +280,9 @@ public final class ModsSettingsScreen {
             importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
             list.addView(importedLayoutsContainer);
             refreshImportedLayoutsList();
+            list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+                if (hasFocus) refreshImportedLayoutsList();
+            });
         }
 
         header(I18n.tr("Отладка", "Debugging", "Depuración"));

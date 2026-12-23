@@ -357,6 +357,19 @@ public final class ThemeStudioRuntime {
         updateFastCaches(cfg);
     }
 
+    private static String readAssetText(java.io.InputStream in, int maxBytes) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) return null;
+            out.write(buf, 0, n);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
     public static synchronized List<ThemeSlot> listThemes(Context context) {
         ensureInitialized(context);
         List<ThemeSlot> out = new ArrayList<>();
@@ -375,11 +388,10 @@ public final class ThemeStudioRuntime {
                         if (dir == null || dir.isEmpty()) continue;
                         String stylePath = "themes/" + dir + "/style.json";
                         try (java.io.InputStream in = am.open(stylePath)) {
-                            byte[] buf = new byte[Math.min(16384, Math.max(4096, in.available() + 1024))];
-                            int n = in.read(buf);
-                            if (n <= 0) continue;
-                            String snippet = new String(buf, 0, n, StandardCharsets.UTF_8);
-                            String name = ThemeStudioEngine.extractThemeName(snippet, dir);
+                            String fullJson = readAssetText(in, 512 * 1024);
+                            if (fullJson == null || fullJson.isEmpty()) continue;
+                            String name = ThemeStudioEngine.extractThemeName(fullJson, "").trim();
+                            if (name.isEmpty()) name = dir;
                             String id = normalizeThemeId(name);
                             if (GLOBAL_THEME_ID.equals(id)) id = normalizeThemeId(dir);
                             if (!seen.containsKey(id)) {
