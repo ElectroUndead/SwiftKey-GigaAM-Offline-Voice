@@ -242,6 +242,60 @@ public final class ThemeStudioEngine {
     }
 
     /**
+     * Returns true when {@code json} appears to be a complete SwiftKey {@code style.json}
+     * containing the structural sections SwiftKey's parser expects.
+     */
+    public static boolean isCompleteStyleJson(String json) {
+        if (json == null || json.length() < 16) return false;
+        try {
+            JSONObject root = new JSONObject(json);
+            if (!root.has("assets") || !root.has("icons") || !root.has("palette")) {
+                return false;
+            }
+            JSONObject primary = root.optJSONObject("primary_layout");
+            return primary != null && primary.has("background") && primary.has("keyboard_keys");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Merges a partial imported theme JSON on top of a complete base {@code style.json}
+     * so SwiftKey never fails with "No theme loaded" when a user imports only colors/padding/text styles.
+     * Complete imported themes are returned directly.
+     */
+    public static String mergeStyleJson(String baseRawJson, String importedJson) {
+        if (importedJson == null || importedJson.trim().isEmpty()) {
+            return baseRawJson;
+        }
+        if (isCompleteStyleJson(importedJson) || baseRawJson == null || baseRawJson.trim().isEmpty()) {
+            return importedJson;
+        }
+        try {
+            JSONObject base = new JSONObject(baseRawJson);
+            JSONObject overlay = new JSONObject(importedJson);
+            deepMerge(base, overlay);
+            return base.toString();
+        } catch (Throwable t) {
+            return baseRawJson;
+        }
+    }
+
+    private static void deepMerge(JSONObject target, JSONObject source) throws JSONException {
+        Iterator<String> it = source.keys();
+        while (it.hasNext()) {
+            String key = it.next();
+            Object srcVal = source.get(key);
+            Object dstVal = target.opt(key);
+            if (srcVal instanceof JSONObject && dstVal instanceof JSONObject) {
+                deepMerge((JSONObject) dstVal, (JSONObject) srcVal);
+            } else {
+                target.put(key, srcVal);
+            }
+        }
+    }
+
+    /**
      * Extracts theme display name from {@code style.json}, or returns fallback.
      */
     public static String extractThemeName(String json, String fallback) {

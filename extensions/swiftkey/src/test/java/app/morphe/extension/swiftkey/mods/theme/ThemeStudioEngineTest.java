@@ -164,4 +164,31 @@ public class ThemeStudioEngineTest {
         assertEquals("Duo Light", ThemeStudioEngine.extractThemeName(SAMPLE_STYLE, "Fallback"));
         assertNotNull(ThemeStudioEngine.extractThemeName("{}", "Fallback"));
     }
+
+    @Test
+    public void mergeStyleJsonPreservesRequiredSectionsForPartialTheme() throws Exception {
+        String completeBase = "{\n"
+                + "  \"name\": \"Base Theme\",\n"
+                + "  \"assets\": {\"Key BG\": {\"shape\": \"RECTANGLE\"}},\n"
+                + "  \"icons\": {\"backspace\": \"icon\"},\n"
+                + "  \"palette\": {\"background_color\": -1, \"main_text\": -16777216},\n"
+                + "  \"primary_layout\": {\"background\": {\"color\": \"background_color\"}, \"keyboard_keys\": {\"base\": {\"seamless\": false}}}\n"
+                + "}";
+        String partialOverlay = "{\n"
+                + "  \"name\": \"Navy Amber\",\n"
+                + "  \"palette\": {\"background_color\": -16051413}\n"
+                + "}";
+
+        assertTrue(ThemeStudioEngine.isCompleteStyleJson(completeBase));
+        assertFalse(ThemeStudioEngine.isCompleteStyleJson(partialOverlay));
+
+        String merged = ThemeStudioEngine.mergeStyleJson(completeBase, partialOverlay);
+        JSONObject root = new JSONObject(merged);
+        assertEquals("Navy Amber", root.getString("name"));
+        assertTrue(root.has("assets"));
+        assertTrue(root.has("icons"));
+        assertTrue(root.getJSONObject("primary_layout").has("background"));
+        assertEquals(-16051413, root.getJSONObject("palette").getInt("background_color"));
+        assertEquals(-16777216, root.getJSONObject("palette").getInt("main_text"));
+    }
 }

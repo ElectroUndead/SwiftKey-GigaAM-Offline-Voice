@@ -78,7 +78,9 @@ public final class ThemeStudioRuntime {
             ThemeStudioEngine.ThemeConfig cfg = cachedConfig;
             String custom = cachedCustomStyle;
 
-            String base = (custom != null && !custom.isEmpty() && cfg.enabled) ? custom : rawJson;
+            String base = (custom != null && !custom.isEmpty() && cfg.enabled)
+                    ? ThemeStudioEngine.mergeStyleJson(rawJson, custom)
+                    : rawJson;
             if (!cfg.enabled || !cfg.hasStyleJsonOverrides()) {
                 return base;
             }
@@ -307,9 +309,12 @@ public final class ThemeStudioRuntime {
      * Returns the full style.json with current Theme Studio tweaks applied (ready for export).
      */
     public static synchronized String buildExportStyleJson(Context context, ThemeStudioEngine.ThemeConfig cfg) {
-        String base = readBaseStyleJson(context);
-        if (base == null || base.isEmpty()) {
-            base = defaultFallbackStyleJson();
+        String lastRaw = studioDir != null ? readTextFile(new File(studioDir, LAST_RAW_STYLE_FILE)) : null;
+        String base;
+        if (cachedCustomStyle != null && !cachedCustomStyle.isEmpty()) {
+            base = ThemeStudioEngine.mergeStyleJson(lastRaw != null ? lastRaw : defaultFallbackStyleJson(), cachedCustomStyle);
+        } else {
+            base = lastRaw != null && !lastRaw.isEmpty() ? lastRaw : defaultFallbackStyleJson();
         }
         ThemeStudioEngine.ThemeConfig effective = cfg != null ? cfg.copy() : cachedConfig.copy();
         effective.enabled = true;
