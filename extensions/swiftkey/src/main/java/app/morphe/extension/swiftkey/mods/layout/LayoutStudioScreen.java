@@ -41,8 +41,9 @@ import java.util.Locale;
  * Built-in visual keyboard layout editor ("Layout Studio") hosted inside the existing
  * {@code com.touchtype.installer.none.NoInstaller} activity alongside {@code ModsSettingsScreen}.
  * <p>
- * Edits SwiftKey's zlib-compressed binary layout files losslessly via {@link SwiftKeyLayoutCodec}
- * and saves overrides directly via {@link CustomLayoutsRuntime#saveOverride}.
+ * Keeps the full keyboard preview visible at all times with an inline key editor panel
+ * right underneath so moving keys ({@code ←} / {@code →}) and editing labels, popups, hints,
+ * or widths updates the live keyboard immediately.
  */
 @SuppressWarnings({"unused", "deprecation"})
 public final class LayoutStudioScreen {
@@ -54,8 +55,10 @@ public final class LayoutStudioScreen {
     private String currentEntryName;
     private SwiftKeyLayoutCodec.Layout currentLayout;
     private int selectedRowIndex = 1;
+    private int selectedKeyIndex = -1;
     private boolean dirty = false;
     private boolean darkMode = false;
+    private boolean suppressFieldWatcher = false;
 
     private Toolbar toolbar;
     private TextView slotTitleView;
@@ -63,8 +66,22 @@ public final class LayoutStudioScreen {
     private LinearLayout rowTabsContainer;
     private LinearLayout previewContainer;
     private TextView rowInfoView;
+    private LinearLayout inlineEditorCard;
+    private LinearLayout rowSectionContainer;
     private Button saveButton;
     private Button resetButton;
+
+    // Inline editor widgets (kept alive so typing never steals focus)
+    private TextView editorTitleView;
+    private EditText labelEt;
+    private EditText longPressEt;
+    private EditText hintEt;
+    private EditText altEt;
+    private EditText widthEt;
+    private LinearLayout popupPreviewRow;
+    private Button moveLeftBtn;
+    private Button moveRightBtn;
+    private Button deleteKeyBtn;
 
     private LayoutStudioScreen(Activity activity, String entryName) {
         this.activity = activity;
@@ -119,19 +136,19 @@ public final class LayoutStudioScreen {
 
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12), dp(8), dp(12), dp(16));
+        content.setPadding(dp(12), dp(6), dp(12), dp(16));
 
-        // 1. Slot selector card
+        // 1. Slot selector card (compact)
         LinearLayout slotCard = new LinearLayout(activity);
         slotCard.setOrientation(LinearLayout.HORIZONTAL);
         slotCard.setGravity(Gravity.CENTER_VERTICAL);
-        slotCard.setPadding(dp(14), dp(10), dp(10), dp(10));
+        slotCard.setPadding(dp(12), dp(8), dp(8), dp(8));
         slotCard.setBackground(roundedRect(cardColor(), strokeColor(), dp(12), dp(1)));
 
         LinearLayout slotTextCol = new LinearLayout(activity);
         slotTextCol.setOrientation(LinearLayout.VERTICAL);
-        slotTitleView = makeText("", 16, primaryTextColor(), true);
-        slotSubtitleView = makeText("", 12, secondaryTextColor(), false);
+        slotTitleView = makeText("", 15, primaryTextColor(), true);
+        slotSubtitleView = makeText("", 11, secondaryTextColor(), false);
         slotTextCol.addView(slotTitleView);
         slotTextCol.addView(slotSubtitleView);
         slotCard.addView(slotTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -139,39 +156,50 @@ public final class LayoutStudioScreen {
         Button pickSlotBtn = new Button(activity);
         pickSlotBtn.setText(I18n.tr("Выбрать", "Choose", "Elegir"));
         pickSlotBtn.setAllCaps(false);
+        pickSlotBtn.setSingleLine(true);
         pickSlotBtn.setOnClickListener(v -> showSlotPicker());
         slotCard.addView(pickSlotBtn);
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.bottomMargin = dp(10);
+        cardLp.bottomMargin = dp(8);
         content.addView(slotCard, cardLp);
 
-        // 2. Hint text
-        TextView hintView = makeText(
-                I18n.tr("Нажмите на любую клавишу на схеме, чтобы изменить символ, допсимволы, подсказку, ширину или порядок.",
-                        "Tap any key in the preview to edit its label, long-press popups, corner hint, width, or order.",
-                        "Toca cualquier tecla en la vista previa para editar su símbolo, extras, marca, ancho u orden."),
-                12, secondaryTextColor(), false);
-        hintView.setPadding(dp(2), 0, dp(2), dp(8));
-        content.addView(hintView);
-
-        // 3. Interactive keyboard preview frame
+        // 2. Interactive FULL keyboard preview (always visible!)
         previewContainer = new LinearLayout(activity);
         previewContainer.setOrientation(LinearLayout.VERTICAL);
-        previewContainer.setPadding(dp(4), dp(8), dp(4), dp(8));
+        previewContainer.setPadding(dp(4), dp(6), dp(4), dp(6));
         previewContainer.setBackground(roundedRect(keyboardBgColor(), strokeColor(), dp(12), dp(1)));
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        previewLp.bottomMargin = dp(10);
+        previewLp.bottomMargin = dp(8);
         content.addView(previewContainer, previewLp);
 
-        // 4. Row selector strip
+        // 3. Inline real-time Key Editor panel (shown below the keyboard when a key is selected)
+        inlineEditorCard = buildInlineEditorCard();
+        inlineEditorCard.setVisibility(View.GONE);
+        LinearLayout.LayoutParams edLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        edLp.bottomMargin = dp(8);
+        content.addView(inlineEditorCard, edLp);
+
+        // 4. Row selector + row actions section
+        rowSectionContainer = new LinearLayout(activity);
+        rowSectionContainer.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tapHint = makeText(
+                I18n.tr("Нажмите на любую клавишу на схеме, чтобы редактировать её прямо здесь.",
+                        "Tap any key in the preview to edit it right below the keyboard.",
+                        "Toca cualquier tecla para editarla justo debajo del teclado."),
+                12, secondaryTextColor(), false);
+        tapHint.setPadding(dp(2), 0, dp(2), dp(6));
+        rowSectionContainer.addView(tapHint);
+
         TextView rowsLabel = makeText(
                 I18n.tr("Ряды раскладки", "Layout rows", "Filas de la distribución"),
                 13, accentColor(), true);
         rowsLabel.setPadding(dp(2), dp(2), dp(2), dp(6));
-        content.addView(rowsLabel);
+        rowSectionContainer.addView(rowsLabel);
 
         HorizontalScrollView rowScroll = new HorizontalScrollView(activity);
         rowScroll.setHorizontalScrollBarEnabled(false);
@@ -179,13 +207,12 @@ public final class LayoutStudioScreen {
         rowTabsContainer.setOrientation(LinearLayout.HORIZONTAL);
         rowTabsContainer.setPadding(0, 0, 0, dp(4));
         rowScroll.addView(rowTabsContainer);
-        content.addView(rowScroll, new LinearLayout.LayoutParams(
+        rowSectionContainer.addView(rowScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 5. Selected row info + quick actions
-        rowInfoView = makeText("", 13, secondaryTextColor(), false);
-        rowInfoView.setPadding(dp(2), dp(8), dp(2), dp(6));
-        content.addView(rowInfoView);
+        rowInfoView = makeText("", 12, secondaryTextColor(), false);
+        rowInfoView.setPadding(dp(2), dp(6), dp(2), dp(6));
+        rowSectionContainer.addView(rowInfoView);
 
         LinearLayout rowActions = new LinearLayout(activity);
         rowActions.setOrientation(LinearLayout.HORIZONTAL);
@@ -211,14 +238,17 @@ public final class LayoutStudioScreen {
         normalizeBtn.setOnClickListener(v -> normalizeSelectedRow());
         rowActions.addView(normalizeBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
-        content.addView(rowActions, new LinearLayout.LayoutParams(
+        rowSectionContainer.addView(rowActions, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        content.addView(rowSectionContainer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 6. Sticky bottom Save / Reset bar
+        // 5. Sticky bottom Save / Reset bar
         LinearLayout bottomBar = new LinearLayout(activity);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setPadding(dp(12), dp(8), dp(12), dp(10));
@@ -228,7 +258,7 @@ public final class LayoutStudioScreen {
         resetButton.setText(I18n.tr("Сбросить", "Reset", "Restablecer"));
         resetButton.setAllCaps(false);
         resetButton.setOnClickListener(v -> confirmReset());
-        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
         resetLp.rightMargin = dp(8);
         bottomBar.addView(resetButton, resetLp);
 
@@ -270,8 +300,212 @@ public final class LayoutStudioScreen {
         loadLayout(currentEntryName);
     }
 
+    private LinearLayout buildInlineEditorCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackground(roundedRect(cardColor(), accentSoftStrokeColor(), dp(12), dp(1)));
+
+        // Header row: selected key title + Done button
+        LinearLayout hdr = new LinearLayout(activity);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        editorTitleView = makeText("", 15, primaryTextColor(), true);
+        hdr.addView(editorTitleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button doneBtn = new Button(activity);
+        doneBtn.setText(I18n.tr("Готово", "Done", "Listo"));
+        doneBtn.setAllCaps(false);
+        doneBtn.setSingleLine(true);
+        doneBtn.setOnClickListener(v -> {
+            selectedKeyIndex = -1;
+            renderAll();
+        });
+        hdr.addView(doneBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+        card.addView(hdr);
+
+        // Live popup preview strip
+        popupPreviewRow = new LinearLayout(activity);
+        popupPreviewRow.setOrientation(LinearLayout.HORIZONTAL);
+        popupPreviewRow.setGravity(Gravity.START);
+        popupPreviewRow.setPadding(0, dp(2), 0, dp(4));
+        card.addView(popupPreviewRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Move / Clone / Delete toolbar
+        TextView moveCaption = makeText(
+                I18n.tr("Сдвиг в ряду и действия:", "Move in row & actions:", "Mover en fila y acciones:"),
+                11, secondaryTextColor(), false);
+        moveCaption.setPadding(0, dp(2), 0, dp(2));
+        card.addView(moveCaption);
+
+        LinearLayout tools = new LinearLayout(activity);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+
+        moveLeftBtn = new Button(activity);
+        moveLeftBtn.setText("←");
+        moveLeftBtn.setSingleLine(true);
+        moveLeftBtn.setOnClickListener(v -> moveSelectedKey(-1));
+        tools.addView(moveLeftBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        moveRightBtn = new Button(activity);
+        moveRightBtn.setText("→");
+        moveRightBtn.setSingleLine(true);
+        moveRightBtn.setOnClickListener(v -> moveSelectedKey(1));
+        tools.addView(moveRightBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        Button dupBtn = new Button(activity);
+        dupBtn.setText(I18n.tr("Дубль", "Clone", "Clonar"));
+        dupBtn.setAllCaps(false);
+        dupBtn.setSingleLine(true);
+        dupBtn.setOnClickListener(v -> cloneSelectedKey());
+        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
+
+        deleteKeyBtn = new Button(activity);
+        deleteKeyBtn.setText(I18n.tr("Удалить", "Delete", "Borrar"));
+        deleteKeyBtn.setAllCaps(false);
+        deleteKeyBtn.setSingleLine(true);
+        deleteKeyBtn.setOnClickListener(v -> deleteSelectedKey());
+        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(40), 1.3f));
+
+        card.addView(tools, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Compact 2-column row: Main label | Corner hint
+        LinearLayout pair1 = new LinearLayout(activity);
+        pair1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout col1 = new LinearLayout(activity);
+        col1.setOrientation(LinearLayout.VERTICAL);
+        labelEt = addCompactField(col1, I18n.tr("Основной символ", "Main label", "Principal"), InputType.TYPE_CLASS_TEXT);
+        LinearLayout.LayoutParams p1a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        p1a.rightMargin = dp(8);
+        pair1.addView(col1, p1a);
+
+        LinearLayout col2 = new LinearLayout(activity);
+        col2.setOrientation(LinearLayout.VERTICAL);
+        hintEt = addCompactField(col2, I18n.tr("Подсказка в углу", "Corner hint", "Marca esquina"), InputType.TYPE_CLASS_TEXT);
+        pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(pair1);
+
+        // Full-width: Long-press popups
+        longPressEt = addCompactField(card,
+                I18n.tr("Допсимволы (долгое нажатие, через пробел)", "Long-press popups (space-separated)", "Extras (por espacios)"),
+                InputType.TYPE_CLASS_TEXT);
+
+        // Compact 2-column row: Alt label | Width (%)
+        LinearLayout pair2 = new LinearLayout(activity);
+        pair2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout col3 = new LinearLayout(activity);
+        col3.setOrientation(LinearLayout.VERTICAL);
+        altEt = addCompactField(col3, I18n.tr("Альт. символ (необяз.)", "Alt label (optional)", "Alt (opcional)"), InputType.TYPE_CLASS_TEXT);
+        LinearLayout.LayoutParams p2a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
+        p2a.rightMargin = dp(8);
+        pair2.addView(col3, p2a);
+
+        LinearLayout col4 = new LinearLayout(activity);
+        col4.setOrientation(LinearLayout.VERTICAL);
+        widthEt = addCompactField(col4, I18n.tr("Ширина (%)", "Width (%)", "Ancho (%)"),
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        pair2.addView(col4, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(pair2);
+
+        TextWatcher watcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (!suppressFieldWatcher) {
+                    applyInlineFieldsToSelectedKey();
+                }
+            }
+        };
+        labelEt.addTextChangedListener(watcher);
+        longPressEt.addTextChangedListener(watcher);
+        hintEt.addTextChangedListener(watcher);
+        altEt.addTextChangedListener(watcher);
+        widthEt.addTextChangedListener(watcher);
+
+        return card;
+    }
+
+    private EditText addCompactField(LinearLayout parent, String caption, int inputType) {
+        TextView tv = makeText(caption, 11, secondaryTextColor(), false);
+        tv.setPadding(0, dp(6), 0, 0);
+        parent.addView(tv);
+        EditText et = new EditText(activity);
+        et.setInputType(inputType);
+        et.setSingleLine(true);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        parent.addView(et);
+        return et;
+    }
+
+    private SwiftKeyLayoutCodec.Key getSelectedKey() {
+        if (currentLayout == null) return null;
+        if (selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) return null;
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        if (selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size()) return null;
+        return row.keys.get(selectedKeyIndex);
+    }
+
+    private void applyInlineFieldsToSelectedKey() {
+        SwiftKeyLayoutCodec.Key key = getSelectedKey();
+        if (key == null) return;
+        key.label = labelEt.getText().toString();
+        key.longPress = longPressEt.getText().toString();
+        String h = hintEt.getText().toString();
+        key.hint = h.isEmpty() ? null : h;
+        key.altLabel = altEt.getText().toString();
+        try {
+            double parsedW = Double.parseDouble(widthEt.getText().toString().trim().replace(',', '.'));
+            if (parsedW >= 1.0 && parsedW <= 100.0) {
+                key.width = parsedW;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        markDirty();
+        updateEditorTitleAndPopups(key);
+        renderKeyboardPreview();
+        renderRowInfo();
+    }
+
+    private void moveSelectedKey(int delta) {
+        if (currentLayout == null) return;
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        int next = selectedKeyIndex + delta;
+        if (selectedKeyIndex < 0 || next < 0 || next >= row.keys.size()) return;
+        SwiftKeyLayoutCodec.Key cur = row.keys.get(selectedKeyIndex);
+        row.keys.set(selectedKeyIndex, row.keys.get(next));
+        row.keys.set(next, cur);
+        selectedKeyIndex = next;
+        markDirty();
+        renderAll();
+    }
+
+    private void cloneSelectedKey() {
+        if (currentLayout == null) return;
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        if (selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size()) return;
+        row.keys.add(selectedKeyIndex + 1, row.keys.get(selectedKeyIndex).copy());
+        selectedKeyIndex = selectedKeyIndex + 1;
+        markDirty();
+        renderAll();
+    }
+
+    private void deleteSelectedKey() {
+        if (currentLayout == null) return;
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        if (row.keys.size() <= 1 || selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size()) return;
+        row.keys.remove(selectedKeyIndex);
+        if (selectedKeyIndex >= row.keys.size()) {
+            selectedKeyIndex = row.keys.size() - 1;
+        }
+        markDirty();
+        renderAll();
+    }
+
     private void loadLayout(String entryName) {
         currentEntryName = entryName;
+        selectedKeyIndex = -1;
         dirty = false;
         updateTitle();
 
@@ -312,6 +546,77 @@ public final class LayoutStudioScreen {
         renderRowTabs();
         renderKeyboardPreview();
         renderRowInfo();
+        renderInlineEditor();
+    }
+
+    private void renderInlineEditor() {
+        SwiftKeyLayoutCodec.Key key = getSelectedKey();
+        if (key == null) {
+            inlineEditorCard.setVisibility(View.GONE);
+            rowSectionContainer.setVisibility(View.VISIBLE);
+            return;
+        }
+        inlineEditorCard.setVisibility(View.VISIBLE);
+        rowSectionContainer.setVisibility(View.GONE);
+
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        moveLeftBtn.setEnabled(selectedKeyIndex > 0);
+        moveLeftBtn.setAlpha(selectedKeyIndex > 0 ? 1f : 0.4f);
+        moveRightBtn.setEnabled(selectedKeyIndex < row.keys.size() - 1);
+        moveRightBtn.setAlpha(selectedKeyIndex < row.keys.size() - 1 ? 1f : 0.4f);
+        deleteKeyBtn.setEnabled(row.keys.size() > 1);
+        deleteKeyBtn.setAlpha(row.keys.size() > 1 ? 1f : 0.4f);
+
+        updateEditorTitleAndPopups(key);
+
+        suppressFieldWatcher = true;
+        try {
+            setTextIfDifferent(labelEt, key.label);
+            setTextIfDifferent(longPressEt, key.longPress);
+            setTextIfDifferent(hintEt, key.hint != null ? key.hint : "");
+            setTextIfDifferent(altEt, key.altLabel);
+            setTextIfDifferent(widthEt, String.format(Locale.US, "%.2f", key.width));
+        } finally {
+            suppressFieldWatcher = false;
+        }
+    }
+
+    private void updateEditorTitleAndPopups(SwiftKeyLayoutCodec.Key key) {
+        editorTitleView.setText(I18n.tr("Клавиша: ", "Key: ", "Tecla: ")
+                + SwiftKeyLayoutCodec.keyDisplayText(key)
+                + " (" + (selectedRowIndex + 1) + ":" + (selectedKeyIndex + 1) + ")");
+
+        popupPreviewRow.removeAllViews();
+        if (key.longPress != null && !key.longPress.trim().isEmpty()) {
+            TextView lbl = makeText(I18n.tr("По долгому: ", "Popups: ", "Extras: "), 11, secondaryTextColor(), false);
+            lbl.setGravity(Gravity.CENTER_VERTICAL);
+            popupPreviewRow.addView(lbl);
+            String[] parts = key.longPress.trim().split("\\s+");
+            int maxShow = Math.min(9, parts.length);
+            for (int i = 0; i < maxShow; i++) {
+                TextView chip = new TextView(activity);
+                chip.setText(parts[i]);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                chip.setTextColor(primaryTextColor());
+                chip.setPadding(dp(6), dp(2), dp(6), dp(2));
+                chip.setBackground(roundedRect(keyboardBgColor(), strokeColor(), dp(5), dp(1)));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.rightMargin = dp(4);
+                popupPreviewRow.addView(chip, clp);
+            }
+            popupPreviewRow.setVisibility(View.VISIBLE);
+        } else {
+            popupPreviewRow.setVisibility(View.GONE);
+        }
+    }
+
+    private static void setTextIfDifferent(EditText et, String value) {
+        String target = value != null ? value : "";
+        if (!target.equals(et.getText().toString())) {
+            et.setText(target);
+            et.setSelection(target.length());
+        }
     }
 
     private void renderRowTabs() {
@@ -331,6 +636,7 @@ public final class LayoutStudioScreen {
             chip.setBackground(roundedRect(active ? accentColor() : cardColor(), active ? accentColor() : strokeColor(), dp(16), dp(1)));
             chip.setOnClickListener(v -> {
                 selectedRowIndex = rowIdx;
+                selectedKeyIndex = -1;
                 renderAll();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -352,7 +658,6 @@ public final class LayoutStudioScreen {
             return;
         }
 
-        // Show primary block (rows 0..3) plus either row 4 (if selected is <=4) or the selected row.
         int maxMain = Math.min(4, currentLayout.rows.size());
         for (int r = 0; r < maxMain; r++) {
             previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
@@ -370,7 +675,7 @@ public final class LayoutStudioScreen {
         rowView.setGravity(Gravity.CENTER_VERTICAL);
         boolean isSelectedRow = (rowIdx == selectedRowIndex);
 
-        int heightPx = Math.max(dp(34), Math.min(dp(72), Math.round(dp(46) * (float) Math.max(0.5, row.height))));
+        int heightPx = Math.max(dp(32), Math.min(dp(64), Math.round(dp(42) * (float) Math.max(0.5, row.height))));
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, heightPx);
         rowLp.topMargin = dp(2);
@@ -378,7 +683,7 @@ public final class LayoutStudioScreen {
         rowView.setLayoutParams(rowLp);
 
         if (isSelectedRow) {
-            rowView.setBackground(roundedRect(selectedRowBgColor(), accentColor(), dp(8), dp(1)));
+            rowView.setBackground(roundedRect(selectedRowBgColor(), accentSoftStrokeColor(), dp(8), dp(1)));
             rowView.setPadding(dp(2), dp(2), dp(2), dp(2));
         } else {
             rowView.setPadding(dp(2), 0, dp(2), 0);
@@ -387,13 +692,14 @@ public final class LayoutStudioScreen {
         for (int k = 0; k < row.keys.size(); k++) {
             final int keyIdx = k;
             final SwiftKeyLayoutCodec.Key key = row.keys.get(k);
+            boolean isSelectedKey = isSelectedRow && (keyIdx == selectedKeyIndex);
             float weight = (float) Math.max(2.0, key.width);
 
             FrameLayout tile = new FrameLayout(activity);
             tile.setBackground(roundedRect(
-                    isSelectedRow ? keyBgSelectedColor() : keyBgColor(),
-                    isSelectedRow ? accentSoftStrokeColor() : strokeColor(),
-                    dp(6), dp(1)));
+                    isSelectedKey ? accentColor() : (isSelectedRow ? keyBgSelectedColor() : keyBgColor()),
+                    isSelectedKey ? Color.WHITE : (isSelectedRow ? accentSoftStrokeColor() : strokeColor()),
+                    dp(6), isSelectedKey ? dp(2) : dp(1)));
 
             // Corner hint preview (top-right)
             String hint = SwiftKeyLayoutCodec.hintPreviewText(key);
@@ -401,7 +707,7 @@ public final class LayoutStudioScreen {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
-                hintTv.setTextColor(secondaryTextColor());
+                hintTv.setTextColor(isSelectedKey ? Color.parseColor("#E2E8F0") : secondaryTextColor());
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
@@ -416,11 +722,11 @@ public final class LayoutStudioScreen {
             TextView mainTv = new TextView(activity);
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
-            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, display.length() > 2 ? 10 : 14);
-            mainTv.setTextColor(primaryTextColor());
+            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, display.length() > 2 ? 9 : 13);
+            mainTv.setTextColor(isSelectedKey ? Color.WHITE : primaryTextColor());
             mainTv.setSingleLine(true);
             mainTv.setGravity(Gravity.CENTER);
-            mainTv.setTypeface(null, Typeface.NORMAL);
+            mainTv.setTypeface(null, isSelectedKey ? Typeface.BOLD : Typeface.NORMAL);
             FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                     Gravity.CENTER);
@@ -429,7 +735,8 @@ public final class LayoutStudioScreen {
             // Subtle dot indicator if long-press popups exist
             if (key.longPress != null && !key.longPress.isEmpty()) {
                 View dot = new View(activity);
-                dot.setBackground(roundedRect(accentColor(), accentColor(), dp(2), 0));
+                int dotColor = isSelectedKey ? Color.WHITE : accentColor();
+                dot.setBackground(roundedRect(dotColor, dotColor, dp(2), 0));
                 FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(4), dp(4),
                         Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
                 dlp.bottomMargin = dp(3);
@@ -438,7 +745,8 @@ public final class LayoutStudioScreen {
 
             tile.setOnClickListener(v -> {
                 selectedRowIndex = rowIdx;
-                showKeyEditor(rowIdx, keyIdx);
+                selectedKeyIndex = keyIdx;
+                renderAll();
             });
 
             LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(
@@ -465,263 +773,6 @@ public final class LayoutStudioScreen {
                 selectedRowIndex + 1, row.keys.size(), row.totalWidth(), row.height));
     }
 
-    private void showKeyEditor(final int rowIdx, final int keyIdx) {
-        if (currentLayout == null) return;
-        final SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(rowIdx);
-        final SwiftKeyLayoutCodec.Key key = row.keys.get(keyIdx);
-
-        ScrollView scroller = new ScrollView(activity);
-        LinearLayout form = new LinearLayout(activity);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(10), dp(20), dp(8));
-
-        // Real-time interactive key preview panel at the top of the editor dialog
-        LinearLayout previewBox = new LinearLayout(activity);
-        previewBox.setOrientation(LinearLayout.VERTICAL);
-        previewBox.setGravity(Gravity.CENTER_HORIZONTAL);
-        previewBox.setPadding(dp(12), dp(12), dp(12), dp(10));
-        previewBox.setBackground(roundedRect(keyboardBgColor(), strokeColor(), dp(12), dp(1)));
-
-        final FrameLayout liveTile = new FrameLayout(activity);
-        liveTile.setBackground(roundedRect(keyBgSelectedColor(), accentColor(), dp(10), dp(2)));
-        final TextView liveHintTv = new TextView(activity);
-        liveHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        liveHintTv.setTextColor(secondaryTextColor());
-        liveHintTv.setSingleLine(true);
-        liveHintTv.setEllipsize(TextUtils.TruncateAt.END);
-        FrameLayout.LayoutParams liveHintLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END);
-        liveHintLp.topMargin = dp(4);
-        liveHintLp.rightMargin = dp(6);
-        liveTile.addView(liveHintTv, liveHintLp);
-
-        final TextView liveMainTv = new TextView(activity);
-        liveMainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        liveMainTv.setTextColor(primaryTextColor());
-        liveMainTv.setSingleLine(true);
-        liveMainTv.setGravity(Gravity.CENTER);
-        liveTile.addView(liveMainTv, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-
-        final View liveDot = new View(activity);
-        liveDot.setBackground(roundedRect(accentColor(), accentColor(), dp(3), 0));
-        FrameLayout.LayoutParams liveDotLp = new FrameLayout.LayoutParams(dp(6), dp(6),
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        liveDotLp.bottomMargin = dp(5);
-        liveTile.addView(liveDot, liveDotLp);
-
-        final LinearLayout.LayoutParams liveTileLp = new LinearLayout.LayoutParams(dp(64), dp(60));
-        previewBox.addView(liveTile, liveTileLp);
-
-        final TextView liveMetaTv = makeText("", 11, secondaryTextColor(), false);
-        liveMetaTv.setGravity(Gravity.CENTER_HORIZONTAL);
-        liveMetaTv.setPadding(0, dp(6), 0, dp(2));
-        previewBox.addView(liveMetaTv);
-
-        final LinearLayout popupRow = new LinearLayout(activity);
-        popupRow.setOrientation(LinearLayout.HORIZONTAL);
-        popupRow.setGravity(Gravity.CENTER);
-        previewBox.addView(popupRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout.LayoutParams previewBoxLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        previewBoxLp.bottomMargin = dp(8);
-        form.addView(previewBox, previewBoxLp);
-
-        final EditText labelEt = addField(form,
-                I18n.tr("Основной символ", "Main label", "Símbolo principal"),
-                key.label, InputType.TYPE_CLASS_TEXT);
-        final EditText longPressEt = addField(form,
-                I18n.tr("Допсимволы (долгое нажатие, через пробел)", "Long-press popups (space-separated)", "Extras (pulsación larga, por espacios)"),
-                key.longPress, InputType.TYPE_CLASS_TEXT);
-        final EditText hintEt = addField(form,
-                I18n.tr("Подсказка в углу (пусто = скрыть)", "Corner hint (empty = none)", "Marca en la esquina (vacío = ocultar)"),
-                key.hint != null ? key.hint : "", InputType.TYPE_CLASS_TEXT);
-        final EditText altEt = addField(form,
-                I18n.tr("Альтернативный символ (необяз.)", "Alternate label (optional)", "Símbolo alternativo (opcional)"),
-                key.altLabel, InputType.TYPE_CLASS_TEXT);
-        final EditText widthEt = addField(form,
-                I18n.tr("Ширина клавиши (%)", "Key width (%)", "Ancho de tecla (%)"),
-                String.format(Locale.US, "%.2f", key.width),
-                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-
-        final Runnable updatePreview = () -> {
-            SwiftKeyLayoutCodec.Key temp = key.copy();
-            temp.label = labelEt.getText().toString();
-            temp.longPress = longPressEt.getText().toString();
-            String hText = hintEt.getText().toString();
-            temp.hint = hText.isEmpty() ? null : hText;
-            temp.altLabel = altEt.getText().toString();
-            double wVal = key.width;
-            try {
-                double parsedW = Double.parseDouble(widthEt.getText().toString().trim().replace(',', '.'));
-                if (parsedW >= 1.0 && parsedW <= 100.0) wVal = parsedW;
-            } catch (NumberFormatException ignored) {
-            }
-            temp.width = wVal;
-
-            String disp = SwiftKeyLayoutCodec.keyDisplayText(temp);
-            liveMainTv.setText(disp);
-            liveMainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, disp.length() > 2 ? 15 : 22);
-            String hintPrev = SwiftKeyLayoutCodec.hintPreviewText(temp);
-            liveHintTv.setText(hintPrev);
-            liveHintTv.setVisibility(hintPrev.isEmpty() ? View.GONE : View.VISIBLE);
-
-            boolean hasPopups = temp.longPress != null && !temp.longPress.trim().isEmpty();
-            liveDot.setVisibility(hasPopups ? View.VISIBLE : View.GONE);
-
-            // Scale live key tile width proportionally (clamped for comfort inside dialog)
-            int wDp = (int) Math.max(46, Math.min(180, Math.round(wVal * 6.8)));
-            liveTileLp.width = dp(wDp);
-            liveTile.setLayoutParams(liveTileLp);
-
-            liveMetaTv.setText(String.format(Locale.US,
-                    I18n.tr("Предпросмотр · ширина %.2f%%", "Live preview · width %.2f%%", "Vista previa · ancho %.2f%%"),
-                    wVal));
-
-            popupRow.removeAllViews();
-            if (hasPopups) {
-                String[] parts = temp.longPress.trim().split("\\s+");
-                int maxShow = Math.min(8, parts.length);
-                for (int i = 0; i < maxShow; i++) {
-                    TextView chip = new TextView(activity);
-                    chip.setText(parts[i]);
-                    chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                    chip.setTextColor(primaryTextColor());
-                    chip.setPadding(dp(7), dp(2), dp(7), dp(2));
-                    chip.setBackground(roundedRect(cardColor(), strokeColor(), dp(6), dp(1)));
-                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    clp.leftMargin = dp(2);
-                    clp.rightMargin = dp(2);
-                    popupRow.addView(chip, clp);
-                }
-            }
-        };
-        updatePreview.run();
-
-        TextWatcher watcher = new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) {
-                updatePreview.run();
-            }
-        };
-        labelEt.addTextChangedListener(watcher);
-        longPressEt.addTextChangedListener(watcher);
-        hintEt.addTextChangedListener(watcher);
-        altEt.addTextChangedListener(watcher);
-        widthEt.addTextChangedListener(watcher);
-
-        // Quick reorder / duplicate / delete bar
-        LinearLayout tools = new LinearLayout(activity);
-        tools.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        toolsLp.topMargin = dp(10);
-
-        final AlertDialog[] holder = new AlertDialog[1];
-
-        Button leftBtn = new Button(activity);
-        leftBtn.setText("←");
-        leftBtn.setEnabled(keyIdx > 0);
-        leftBtn.setOnClickListener(v -> {
-            if (keyIdx > 0) {
-                SwiftKeyLayoutCodec.Key tmp = row.keys.get(keyIdx - 1);
-                row.keys.set(keyIdx - 1, key);
-                row.keys.set(keyIdx, tmp);
-                markDirty();
-                if (holder[0] != null) holder[0].dismiss();
-                renderAll();
-            }
-        });
-        tools.addView(leftBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button rightBtn = new Button(activity);
-        rightBtn.setText("→");
-        rightBtn.setEnabled(keyIdx < row.keys.size() - 1);
-        rightBtn.setOnClickListener(v -> {
-            if (keyIdx < row.keys.size() - 1) {
-                SwiftKeyLayoutCodec.Key tmp = row.keys.get(keyIdx + 1);
-                row.keys.set(keyIdx + 1, key);
-                row.keys.set(keyIdx, tmp);
-                markDirty();
-                if (holder[0] != null) holder[0].dismiss();
-                renderAll();
-            }
-        });
-        tools.addView(rightBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button dupBtn = new Button(activity);
-        dupBtn.setText(I18n.tr("Дубль", "Clone", "Clonar"));
-        dupBtn.setAllCaps(false);
-        dupBtn.setOnClickListener(v -> {
-            row.keys.add(keyIdx + 1, key.copy());
-            markDirty();
-            if (holder[0] != null) holder[0].dismiss();
-            renderAll();
-        });
-        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
-
-        Button delBtn = new Button(activity);
-        delBtn.setText(I18n.tr("Удалить", "Delete", "Borrar"));
-        delBtn.setAllCaps(false);
-        delBtn.setEnabled(row.keys.size() > 1);
-        delBtn.setOnClickListener(v -> {
-            if (row.keys.size() > 1) {
-                row.keys.remove(keyIdx);
-                markDirty();
-                if (holder[0] != null) holder[0].dismiss();
-                renderAll();
-            }
-        });
-        tools.addView(delBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
-
-        form.addView(tools, toolsLp);
-        scroller.addView(form);
-
-        String dlgTitle = I18n.tr("Клавиша: ", "Key: ", "Tecla: ") + SwiftKeyLayoutCodec.keyDisplayText(key)
-                + " (" + (rowIdx + 1) + ":" + (keyIdx + 1) + ")";
-
-        AlertDialog dlg = new AlertDialog.Builder(activity)
-                .setTitle(dlgTitle)
-                .setView(scroller)
-                .setPositiveButton(I18n.tr("OK", "OK", "OK"), (d, which) -> {
-                    key.label = labelEt.getText().toString();
-                    key.longPress = longPressEt.getText().toString();
-                    String h = hintEt.getText().toString();
-                    key.hint = h.isEmpty() ? null : h;
-                    key.altLabel = altEt.getText().toString();
-                    try {
-                        double parsedW = Double.parseDouble(widthEt.getText().toString().trim().replace(',', '.'));
-                        if (parsedW >= 1.0 && parsedW <= 100.0) {
-                            key.width = parsedW;
-                        }
-                    } catch (NumberFormatException ignored) {
-                    }
-                    markDirty();
-                    renderAll();
-                })
-                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
-                .create();
-        holder[0] = dlg;
-        dlg.show();
-    }
-
-    private EditText addField(LinearLayout parent, String caption, String initial, int inputType) {
-        TextView tv = makeText(caption, 12, secondaryTextColor(), false);
-        tv.setPadding(0, dp(8), 0, dp(2));
-        parent.addView(tv);
-        EditText et = new EditText(activity);
-        et.setText(initial != null ? initial : "");
-        et.setInputType(inputType);
-        et.setSingleLine(true);
-        parent.addView(et);
-        return et;
-    }
-
     private void addKeyToSelectedRow() {
         if (currentLayout == null || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) return;
         SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
@@ -743,9 +794,9 @@ public final class LayoutStudioScreen {
         created.longPress = "";
         created.hint = null;
         row.keys.add(created);
+        selectedKeyIndex = row.keys.size() - 1;
         markDirty();
         renderAll();
-        showKeyEditor(selectedRowIndex, row.keys.size() - 1);
     }
 
     private void showRowHeightDialog() {
@@ -760,7 +811,6 @@ public final class LayoutStudioScreen {
         box.addView(valueLabel);
 
         final SeekBar bar = new SeekBar(activity);
-        // Range: 0.50 .. 1.60 in steps of 0.05 (22 steps)
         bar.setMax(22);
         int cur = (int) Math.round((row.height - 0.50) / 0.05);
         bar.setProgress(Math.max(0, Math.min(22, cur)));
