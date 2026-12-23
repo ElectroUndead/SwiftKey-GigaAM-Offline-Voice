@@ -232,12 +232,16 @@ public final class LayoutStudioScreen {
         helpBtn.setContentDescription(I18n.tr("Справка", "Help", "Ayuda"));
         helpBtn.setAllCaps(false);
         helpBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        helpBtn.setGravity(Gravity.CENTER);
         helpBtn.setPadding(0, 0, 0, 0);
         helpBtn.setMinWidth(0);
         helpBtn.setMinimumWidth(0);
+        helpBtn.setMinHeight(0);
+        helpBtn.setMinimumHeight(0);
+        stylePillButton(helpBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         helpBtn.setOnClickListener(v -> showHelpDialog());
-        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(dp(36), dp(38));
-        helpLp.rightMargin = dp(2);
+        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        helpLp.rightMargin = dp(4);
         slotCard.addView(helpBtn, helpLp);
 
         undoBtn = new Button(activity);
@@ -245,14 +249,18 @@ public final class LayoutStudioScreen {
         undoBtn.setContentDescription(I18n.tr("Отменить", "Undo", "Deshacer"));
         undoBtn.setAllCaps(false);
         undoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        undoBtn.setGravity(Gravity.CENTER);
         undoBtn.setPadding(0, 0, 0, 0);
         undoBtn.setMinWidth(0);
         undoBtn.setMinimumWidth(0);
+        undoBtn.setMinHeight(0);
+        undoBtn.setMinimumHeight(0);
+        stylePillButton(undoBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         undoBtn.setEnabled(false);
         undoBtn.setAlpha(0.35f);
         undoBtn.setOnClickListener(v -> undo());
-        LinearLayout.LayoutParams undoLp = new LinearLayout.LayoutParams(dp(38), dp(38));
-        undoLp.rightMargin = dp(2);
+        LinearLayout.LayoutParams undoLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        undoLp.rightMargin = dp(4);
         slotCard.addView(undoBtn, undoLp);
 
         redoBtn = new Button(activity);
@@ -260,13 +268,17 @@ public final class LayoutStudioScreen {
         redoBtn.setContentDescription(I18n.tr("Повторить", "Redo", "Rehacer"));
         redoBtn.setAllCaps(false);
         redoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        redoBtn.setGravity(Gravity.CENTER);
         redoBtn.setPadding(0, 0, 0, 0);
         redoBtn.setMinWidth(0);
         redoBtn.setMinimumWidth(0);
+        redoBtn.setMinHeight(0);
+        redoBtn.setMinimumHeight(0);
+        stylePillButton(redoBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         redoBtn.setEnabled(false);
         redoBtn.setAlpha(0.35f);
         redoBtn.setOnClickListener(v -> redo());
-        LinearLayout.LayoutParams redoLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        LinearLayout.LayoutParams redoLp = new LinearLayout.LayoutParams(dp(36), dp(36));
         redoLp.rightMargin = dp(4);
         slotCard.addView(redoBtn, redoLp);
 
@@ -274,8 +286,17 @@ public final class LayoutStudioScreen {
         pickSlotBtn.setText(I18n.tr("Выбрать", "Choose", "Elegir"));
         pickSlotBtn.setAllCaps(false);
         pickSlotBtn.setSingleLine(true);
+        pickSlotBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pickSlotBtn.setGravity(Gravity.CENTER);
+        pickSlotBtn.setPadding(dp(12), 0, dp(12), 0);
+        pickSlotBtn.setMinWidth(0);
+        pickSlotBtn.setMinimumWidth(0);
+        pickSlotBtn.setMinHeight(0);
+        pickSlotBtn.setMinimumHeight(0);
+        stylePillButton(pickSlotBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         pickSlotBtn.setOnClickListener(v -> showSlotPicker());
-        slotCard.addView(pickSlotBtn);
+        slotCard.addView(pickSlotBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -292,6 +313,10 @@ public final class LayoutStudioScreen {
         importBtn.setAllCaps(false);
         importBtn.setSingleLine(true);
         importBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        importBtn.setGravity(Gravity.CENTER);
+        importBtn.setMinHeight(0);
+        importBtn.setMinimumHeight(0);
+        stylePillButton(importBtn, cardColor(), strokeColor(), primaryTextColor(), 8);
         importBtn.setOnClickListener(v -> startStudioImport());
         LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         impLp.rightMargin = dp(6);
@@ -302,6 +327,10 @@ public final class LayoutStudioScreen {
         exportBtn.setAllCaps(false);
         exportBtn.setSingleLine(true);
         exportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        exportBtn.setGravity(Gravity.CENTER);
+        exportBtn.setMinHeight(0);
+        exportBtn.setMinimumHeight(0);
+        stylePillButton(exportBtn, cardColor(), strokeColor(), primaryTextColor(), 8);
         exportBtn.setOnClickListener(v -> startStudioExport());
         ioBar.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(36), 1f));
 
@@ -491,27 +520,39 @@ public final class LayoutStudioScreen {
                 "Restablecer esta tecla"));
         resetKeyBtn.setAllCaps(false);
         resetKeyBtn.setSingleLine(true);
-        resetKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        resetKeyBtn.setPadding(dp(8), 0, dp(8), 0);
+        resetKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        resetKeyBtn.setGravity(Gravity.CENTER);
+        resetKeyBtn.setPadding(dp(10), 0, dp(10), 0);
         resetKeyBtn.setMinWidth(0);
         resetKeyBtn.setMinimumWidth(0);
+        resetKeyBtn.setMinHeight(0);
+        resetKeyBtn.setMinimumHeight(0);
+        stylePillButton(resetKeyBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         resetKeyBtn.setVisibility(View.GONE);
         resetKeyBtn.setOnClickListener(v -> resetSelectedKey());
         LinearLayout.LayoutParams rkLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-        rkLp.rightMargin = dp(4);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+        rkLp.rightMargin = dp(6);
         hdr.addView(resetKeyBtn, rkLp);
 
         Button doneBtn = new Button(activity);
         doneBtn.setText(I18n.tr("Готово", "Done", "Listo"));
         doneBtn.setAllCaps(false);
         doneBtn.setSingleLine(true);
+        doneBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        doneBtn.setGravity(Gravity.CENTER);
+        doneBtn.setPadding(dp(12), 0, dp(12), 0);
+        doneBtn.setMinWidth(0);
+        doneBtn.setMinimumWidth(0);
+        doneBtn.setMinHeight(0);
+        doneBtn.setMinimumHeight(0);
+        stylePillButton(doneBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         doneBtn.setOnClickListener(v -> {
             selectedKeyIndex = -1;
             typingBatchActive = false;
             renderAll();
         });
-        hdr.addView(doneBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+        hdr.addView(doneBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
         card.addView(hdr);
 
         // Move / Row jump / Clone / Delete toolbar
@@ -520,77 +561,73 @@ public final class LayoutStudioScreen {
                         "Move in row, across rows & actions:",
                         "Posición, entre filas y acciones:"),
                 11, secondaryTextColor(), false);
-        moveCaption.setPadding(0, dp(2), 0, dp(2));
+        moveCaption.setPadding(0, dp(4), 0, dp(4));
         card.addView(moveCaption);
 
         LinearLayout tools = new LinearLayout(activity);
         tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
 
-        moveLeftBtn = new Button(activity);
-        moveLeftBtn.setText("◀");
-        moveLeftBtn.setContentDescription(I18n.tr("Сдвинуть влево", "Move left", "Mover izq."));
-        moveLeftBtn.setAllCaps(false);
-        moveLeftBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        moveLeftBtn.setPadding(0, 0, 0, 0);
-        moveLeftBtn.setMinWidth(0);
-        moveLeftBtn.setMinimumWidth(0);
+        moveLeftBtn = makeToolIconButton("◀", I18n.tr("Сдвинуть влево", "Move left", "Mover izq."));
         moveLeftBtn.setOnClickListener(v -> moveSelectedKey(-1));
-        tools.addView(moveLeftBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        t1.rightMargin = dp(4);
+        tools.addView(moveLeftBtn, t1);
 
-        moveRightBtn = new Button(activity);
-        moveRightBtn.setText("▶");
-        moveRightBtn.setContentDescription(I18n.tr("Сдвинуть вправо", "Move right", "Mover der."));
-        moveRightBtn.setAllCaps(false);
-        moveRightBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        moveRightBtn.setPadding(0, 0, 0, 0);
-        moveRightBtn.setMinWidth(0);
-        moveRightBtn.setMinimumWidth(0);
+        moveRightBtn = makeToolIconButton("▶", I18n.tr("Сдвинуть вправо", "Move right", "Mover der."));
         moveRightBtn.setOnClickListener(v -> moveSelectedKey(1));
-        tools.addView(moveRightBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        t2.rightMargin = dp(4);
+        tools.addView(moveRightBtn, t2);
 
-        moveUpBtn = new Button(activity);
-        moveUpBtn.setText("▲");
-        moveUpBtn.setContentDescription(I18n.tr("Перенести на ряд выше", "Move to row above", "Mover fila arriba"));
-        moveUpBtn.setAllCaps(false);
-        moveUpBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        moveUpBtn.setPadding(0, 0, 0, 0);
-        moveUpBtn.setMinWidth(0);
-        moveUpBtn.setMinimumWidth(0);
+        moveUpBtn = makeToolIconButton("▲", I18n.tr("Перенести на ряд выше", "Move to row above", "Mover fila arriba"));
         moveUpBtn.setOnClickListener(v -> moveSelectedKeyToRow(-1));
-        tools.addView(moveUpBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        t3.rightMargin = dp(4);
+        tools.addView(moveUpBtn, t3);
 
-        moveDownBtn = new Button(activity);
-        moveDownBtn.setText("▼");
-        moveDownBtn.setContentDescription(I18n.tr("Перенести на ряд ниже", "Move to row below", "Mover fila abajo"));
-        moveDownBtn.setAllCaps(false);
-        moveDownBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        moveDownBtn.setPadding(0, 0, 0, 0);
-        moveDownBtn.setMinWidth(0);
-        moveDownBtn.setMinimumWidth(0);
+        moveDownBtn = makeToolIconButton("▼", I18n.tr("Перенести на ряд ниже", "Move to row below", "Mover fila abajo"));
         moveDownBtn.setOnClickListener(v -> moveSelectedKeyToRow(1));
-        tools.addView(moveDownBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams t4 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        t4.rightMargin = dp(4);
+        tools.addView(moveDownBtn, t4);
 
         Button dupBtn = new Button(activity);
         dupBtn.setText(I18n.tr("Дубль", "Clone", "Clonar"));
         dupBtn.setAllCaps(false);
-        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         dupBtn.setSingleLine(true);
-        dupBtn.setPadding(dp(2), 0, dp(2), 0);
+        dupBtn.setGravity(Gravity.CENTER);
+        dupBtn.setPadding(dp(4), 0, dp(4), 0);
         dupBtn.setMinWidth(0);
         dupBtn.setMinimumWidth(0);
+        dupBtn.setMinHeight(0);
+        dupBtn.setMinimumHeight(0);
+        stylePillButton(dupBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         dupBtn.setOnClickListener(v -> cloneSelectedKey());
-        tools.addView(dupBtn, new LinearLayout.LayoutParams(0, dp(38), 1.35f));
+        LinearLayout.LayoutParams t5 = new LinearLayout.LayoutParams(0, dp(36), 1.4f);
+        t5.rightMargin = dp(4);
+        tools.addView(dupBtn, t5);
 
         deleteKeyBtn = new Button(activity);
         deleteKeyBtn.setText(I18n.tr("Удалить", "Delete", "Borrar"));
         deleteKeyBtn.setAllCaps(false);
-        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         deleteKeyBtn.setSingleLine(true);
-        deleteKeyBtn.setPadding(dp(2), 0, dp(2), 0);
+        deleteKeyBtn.setGravity(Gravity.CENTER);
+        deleteKeyBtn.setPadding(dp(4), 0, dp(4), 0);
         deleteKeyBtn.setMinWidth(0);
         deleteKeyBtn.setMinimumWidth(0);
+        deleteKeyBtn.setMinHeight(0);
+        deleteKeyBtn.setMinimumHeight(0);
+        stylePillButton(
+                deleteKeyBtn,
+                darkMode ? Color.parseColor("#3B1D26") : Color.parseColor("#FEE2E2"),
+                darkMode ? Color.parseColor("#991B1B") : Color.parseColor("#FCA5A5"),
+                darkMode ? Color.parseColor("#FCA5A5") : Color.parseColor("#B91C1C"),
+                8);
         deleteKeyBtn.setOnClickListener(v -> deleteSelectedKey());
-        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(38), 1.45f));
+        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(36), 1.4f));
 
         card.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -630,13 +667,17 @@ public final class LayoutStudioScreen {
         syncHintBtn.setAllCaps(false);
         syncHintBtn.setSingleLine(true);
         syncHintBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        syncHintBtn.setPadding(dp(8), 0, dp(8), 0);
+        syncHintBtn.setGravity(Gravity.CENTER);
+        syncHintBtn.setPadding(dp(10), 0, dp(10), 0);
         syncHintBtn.setMinWidth(0);
         syncHintBtn.setMinimumWidth(0);
+        syncHintBtn.setMinHeight(0);
+        syncHintBtn.setMinimumHeight(0);
+        stylePillButton(syncHintBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         syncHintBtn.setOnClickListener(v -> syncHintFromFirstPopup());
         LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
-        shLp.leftMargin = dp(4);
+        shLp.leftMargin = dp(6);
         hintRow.addView(syncHintBtn, shLp);
         col2.addView(hintRow);
         pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f));
@@ -937,14 +978,40 @@ public final class LayoutStudioScreen {
                 dp(12), dp(1)));
     }
 
+    private Button makeToolIconButton(String symbol, String desc) {
+        Button b = new Button(activity);
+        b.setText(symbol);
+        b.setContentDescription(desc);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        stylePillButton(b, keyBgColor(), strokeColor(), primaryTextColor(), 8);
+        return b;
+    }
+
+    private void stylePillButton(Button b, int fill, int stroke, int textColor, int radiusDp) {
+        b.setTextColor(textColor);
+        b.setBackground(roundedRect(fill, stroke, dp(radiusDp), dp(1)));
+        b.setStateListAnimator(null);
+    }
+
     private Button makeStepButton(String text, double delta) {
         Button b = new Button(activity);
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setGravity(Gravity.CENTER);
         b.setPadding(0, 0, 0, 0);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        stylePillButton(b, keyBgColor(), strokeColor(), primaryTextColor(), 8);
         b.setOnClickListener(v -> adjustSelectedKeyWidth(delta));
         return b;
     }
