@@ -20,6 +20,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -70,6 +72,8 @@ public final class LayoutStudioScreen {
     private LinearLayout rowSectionContainer;
     private Button saveButton;
     private Button resetButton;
+    private EditText testKeyboardEt;
+    private Button clearTestBtn;
 
     // Inline editor widgets (kept alive so typing never steals focus)
     private TextView editorTitleView;
@@ -126,8 +130,15 @@ public final class LayoutStudioScreen {
         darkMode = (night == Configuration.UI_MODE_NIGHT_YES);
 
         toolbar = new Toolbar(activity);
+        if (activity.getWindow() != null) {
+            activity.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                            | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        }
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setFocusable(true);
+        root.setFocusableInTouchMode(true);
         root.addView(toolbar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -164,6 +175,13 @@ public final class LayoutStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cardLp.bottomMargin = dp(8);
         content.addView(slotCard, cardLp);
+
+        // 1b. Built-in live keyboard test widget (always above the soft keyboard)
+        LinearLayout testCard = buildKeyboardTestCard();
+        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        testLp.bottomMargin = dp(8);
+        content.addView(testCard, testLp);
 
         // 2. Interactive FULL keyboard preview (always visible!)
         previewContainer = new LinearLayout(activity);
@@ -425,6 +443,87 @@ public final class LayoutStudioScreen {
         widthEt.addTextChangedListener(watcher);
 
         return card;
+    }
+
+    private LinearLayout buildKeyboardTestCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(10), dp(4), dp(6), dp(4));
+        card.setBackground(roundedRect(cardColor(), strokeColor(), dp(12), dp(1)));
+
+        testKeyboardEt = new EditText(activity);
+        testKeyboardEt.setHint(I18n.tr(
+                "Поле проверки (долгий тап)...",
+                "Test field (long-press)...",
+                "Campo de prueba (pulsación larga)..."));
+        testKeyboardEt.setHintTextColor(secondaryTextColor());
+        testKeyboardEt.setTextColor(primaryTextColor());
+        testKeyboardEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        testKeyboardEt.setSingleLine(true);
+        testKeyboardEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        testKeyboardEt.setBackgroundColor(Color.TRANSPARENT);
+        testKeyboardEt.setPadding(dp(2), dp(6), dp(4), dp(6));
+        testKeyboardEt.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (clearTestBtn != null) {
+                    clearTestBtn.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
+                }
+            }
+        });
+        card.addView(testKeyboardEt, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        clearTestBtn = new Button(activity);
+        clearTestBtn.setText("×");
+        clearTestBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        clearTestBtn.setTextColor(secondaryTextColor());
+        clearTestBtn.setBackgroundColor(Color.TRANSPARENT);
+        clearTestBtn.setAllCaps(false);
+        clearTestBtn.setVisibility(View.GONE);
+        clearTestBtn.setPadding(0, 0, 0, 0);
+        clearTestBtn.setMinWidth(0);
+        clearTestBtn.setMinimumWidth(0);
+        clearTestBtn.setOnClickListener(v -> testKeyboardEt.setText(""));
+        card.addView(clearTestBtn, new LinearLayout.LayoutParams(dp(32), dp(34)));
+
+        Button openKbBtn = new Button(activity);
+        openKbBtn.setText(I18n.tr("Тест", "Test", "Probar"));
+        openKbBtn.setAllCaps(false);
+        openKbBtn.setSingleLine(true);
+        openKbBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        openKbBtn.setTextColor(Color.WHITE);
+        openKbBtn.setBackground(roundedRect(accentColor(), accentColor(), dp(8), 0));
+        openKbBtn.setPadding(dp(10), 0, dp(10), 0);
+        openKbBtn.setOnClickListener(v -> openLiveKeyboardTest());
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+        btnLp.leftMargin = dp(4);
+        card.addView(openKbBtn, btnLp);
+
+        return card;
+    }
+
+    private void openLiveKeyboardTest() {
+        if (dirty && currentLayout != null) {
+            saveLayout(false);
+            Toast.makeText(activity,
+                    I18n.tr("Применено — проверьте долгое нажатие",
+                            "Applied — test long-press now",
+                            "Aplicado — prueba la pulsación larga"),
+                    Toast.LENGTH_SHORT).show();
+        }
+        if (testKeyboardEt == null) return;
+        testKeyboardEt.requestFocus();
+        testKeyboardEt.postDelayed(() -> {
+            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.restartInput(testKeyboardEt);
+                imm.showSoftInput(testKeyboardEt, InputMethodManager.SHOW_IMPLICIT);
+            }
+        }, 80);
     }
 
     private EditText addCompactField(LinearLayout parent, String caption, int inputType) {
@@ -878,6 +977,10 @@ public final class LayoutStudioScreen {
     }
 
     private void saveLayout() {
+        saveLayout(true);
+    }
+
+    private void saveLayout(boolean showToast) {
         if (currentLayout == null) return;
         try {
             byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
@@ -886,11 +989,13 @@ public final class LayoutStudioScreen {
                 dirty = false;
                 updateTitle();
                 renderAll();
-                Toast.makeText(activity,
-                        I18n.tr("Сохранено и применено! Переоткройте клавиатуру.",
-                                "Saved and applied! Reopen the keyboard to see changes.",
-                                "¡Guardado y aplicado! Vuelve a abrir el teclado."),
-                        Toast.LENGTH_LONG).show();
+                if (showToast) {
+                    Toast.makeText(activity,
+                            I18n.tr("Сохранено и применено! Переоткройте клавиатуру.",
+                                    "Saved and applied! Reopen the keyboard to see changes.",
+                                    "¡Guardado y aplicado! Vuelve a abrir el teclado."),
+                            Toast.LENGTH_LONG).show();
+                }
             } else {
                 Toast.makeText(activity,
                         I18n.tr("Не удалось сохранить раскладку", "Failed to save layout", "No se pudo guardar la distribución"),
