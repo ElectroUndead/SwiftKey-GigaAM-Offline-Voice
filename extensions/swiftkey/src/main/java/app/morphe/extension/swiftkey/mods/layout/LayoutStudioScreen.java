@@ -36,6 +36,7 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 
 import java.io.ByteArrayOutputStream;
@@ -438,24 +439,31 @@ public final class LayoutStudioScreen {
 
         Button addKeyBtn = new Button(activity);
         addKeyBtn.setText(I18n.tr("+ Клавиша", "+ Key", "+ Tecla"));
-        addKeyBtn.setAllCaps(false);
         addKeyBtn.setSingleLine(true);
+        addKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        ModUiStyle.styleSecondaryButton(addKeyBtn, activity, 12);
         addKeyBtn.setOnClickListener(v -> addKeyToSelectedRow());
-        rowActions.addView(addKeyBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams addKeyLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        addKeyLp.rightMargin = dp(6);
+        rowActions.addView(addKeyBtn, addKeyLp);
 
         Button rowHeightBtn = new Button(activity);
         rowHeightBtn.setText(I18n.tr("Высота ряда", "Row height", "Altura fila"));
-        rowHeightBtn.setAllCaps(false);
         rowHeightBtn.setSingleLine(true);
+        rowHeightBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        ModUiStyle.styleSecondaryButton(rowHeightBtn, activity, 12);
         rowHeightBtn.setOnClickListener(v -> showRowHeightDialog());
-        rowActions.addView(rowHeightBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams rowHeightLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        rowHeightLp.rightMargin = dp(6);
+        rowActions.addView(rowHeightBtn, rowHeightLp);
 
         Button normalizeBtn = new Button(activity);
         normalizeBtn.setText(I18n.tr("Выровнять", "Normalize", "Normalizar"));
-        normalizeBtn.setAllCaps(false);
         normalizeBtn.setSingleLine(true);
+        normalizeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        ModUiStyle.styleSecondaryButton(normalizeBtn, activity, 12);
         normalizeBtn.setOnClickListener(v -> normalizeSelectedRow());
-        rowActions.addView(normalizeBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        rowActions.addView(normalizeBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
 
         rowSectionContainer.addView(rowActions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -475,19 +483,19 @@ public final class LayoutStudioScreen {
 
         resetButton = new Button(activity);
         resetButton.setText(I18n.tr("Сбросить", "Reset", "Restablecer"));
-        resetButton.setAllCaps(false);
+        resetButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        ModUiStyle.styleSecondaryButton(resetButton, activity, 12);
         resetButton.setOnClickListener(v -> confirmReset());
-        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         resetLp.rightMargin = dp(8);
         bottomBar.addView(resetButton, resetLp);
 
         saveButton = new Button(activity);
         saveButton.setText(I18n.tr("Применить сейчас", "Apply now", "Aplicar ahora"));
-        saveButton.setAllCaps(false);
-        saveButton.setTextColor(Color.WHITE);
-        saveButton.setBackground(roundedRect(accentColor(), accentColor(), dp(8), 0));
+        saveButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        ModUiStyle.stylePrimaryButton(saveButton, activity, 12);
         saveButton.setOnClickListener(v -> saveLayout());
-        bottomBar.addView(saveButton, new LinearLayout.LayoutParams(0, dp(42), 1.6f));
+        bottomBar.addView(saveButton, new LinearLayout.LayoutParams(0, dp(44), 1.6f));
 
         root.addView(bottomBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -793,12 +801,14 @@ public final class LayoutStudioScreen {
 
         editorNormalizeBtn = new Button(activity);
         editorNormalizeBtn.setText(I18n.tr("Выровнять 100%", "Normalize 100%", "Ajustar 100%"));
-        editorNormalizeBtn.setAllCaps(false);
         editorNormalizeBtn.setSingleLine(true);
         editorNormalizeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        editorNormalizeBtn.setPadding(dp(8), 0, dp(8), 0);
+        editorNormalizeBtn.setPadding(dp(10), 0, dp(10), 0);
         editorNormalizeBtn.setMinWidth(0);
         editorNormalizeBtn.setMinimumWidth(0);
+        editorNormalizeBtn.setMinHeight(0);
+        editorNormalizeBtn.setMinimumHeight(0);
+        ModUiStyle.styleSecondaryButton(editorNormalizeBtn, activity, 8);
         editorNormalizeBtn.setOnClickListener(v -> normalizeSelectedRow());
         widthSumBar.addView(editorNormalizeBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
@@ -894,12 +904,10 @@ public final class LayoutStudioScreen {
 
         Button openKbBtn = new Button(activity);
         openKbBtn.setText(I18n.tr("Тест", "Test", "Probar"));
-        openKbBtn.setAllCaps(false);
         openKbBtn.setSingleLine(true);
         openKbBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        openKbBtn.setTextColor(Color.WHITE);
-        openKbBtn.setBackground(roundedRect(accentColor(), accentColor(), dp(8), 0));
-        openKbBtn.setPadding(dp(10), 0, dp(10), 0);
+        ModUiStyle.stylePrimaryButton(openKbBtn, activity, 10);
+        openKbBtn.setPadding(dp(12), 0, dp(12), 0);
         openKbBtn.setOnClickListener(v -> openLiveKeyboardTest());
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
@@ -1009,8 +1017,8 @@ public final class LayoutStudioScreen {
     private void updatePickOnPressChip() {
         if (pickOnPressToggle == null) return;
         String label = selectKeyOnTestPress
-                ? I18n.tr("✓ Выбирать нажатую", "✓ Pick on press", "✓ Elegir al pulsar")
-                : I18n.tr("Выбирать нажатую", "Pick on press", "Elegir al pulsar");
+                ? I18n.tr("✓ Выбор нажатием", "✓ Pick on press", "✓ Elegir al pulsar")
+                : I18n.tr("Выбор нажатием", "Pick on press", "Elegir al pulsar");
         pickOnPressToggle.setText(label);
         pickOnPressToggle.setTextColor(selectKeyOnTestPress ? Color.WHITE : secondaryTextColor());
         pickOnPressToggle.setTypeface(null, selectKeyOnTestPress ? Typeface.BOLD : Typeface.NORMAL);
@@ -1037,9 +1045,7 @@ public final class LayoutStudioScreen {
     }
 
     private void stylePillButton(Button b, int fill, int stroke, int textColor, int radiusDp) {
-        b.setTextColor(textColor);
-        b.setBackground(roundedRect(fill, stroke, dp(radiusDp), dp(1)));
-        b.setStateListAnimator(null);
+        ModUiStyle.stylePillButton(b, fill, stroke, textColor, dp(radiusDp), dp(1));
     }
 
     private Button makeStepButton(String text, double delta) {
@@ -1154,7 +1160,7 @@ public final class LayoutStudioScreen {
                         + "• Кнопка «= 1-й» — копирует первый символ попапа в угловую подсказку клавиши.\n\n"
                         + "• Ширина ряда:\n"
                         + "  Кнопки − / + меняют ширину на 0.5%. Сумма должна быть около 100% — если ушла, нажмите «Выровнять 100%».\n\n"
-                        + "• «Выбирать нажатую» — нажмите любую клавишу на реальной клавиатуре в поле теста, и она сразу откроется в редакторе.\n\n"
+                        + "• «Выбор нажатием» — нажмите любую клавишу на реальной клавиатуре в поле теста, и она сразу откроется в редакторе.\n\n"
                         + "• Перемещение и сброс:\n"
                         + "  ◀ / ▶ — сдвиг в ряду, ▲ / ▼ — на ряд выше или ниже.\n"
                         + "  Янтарная точка на клавише — она изменена относительно встроенной раскладки; «Сброс кл.» вернёт только её.\n\n"

@@ -23,6 +23,7 @@ import java.net.URL;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiStyle;
 
 public final class GigaAmSettingsActivity extends Activity {
     private static final String ONNX_BASE_URL =
@@ -62,6 +63,22 @@ public final class GigaAmSettingsActivity extends Activity {
         int gap = (int) (12 * density);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            int left = insets.getSystemWindowInsetLeft();
+            int top = insets.getSystemWindowInsetTop();
+            int right = insets.getSystemWindowInsetRight();
+            int bottom = insets.getSystemWindowInsetBottom();
+            if (android.os.Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                android.view.DisplayCutout cutout = insets.getDisplayCutout();
+                left = Math.max(left, cutout.getSafeInsetLeft());
+                top = Math.max(top, cutout.getSafeInsetTop());
+                right = Math.max(right, cutout.getSafeInsetRight());
+                bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets;
+        });
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
@@ -179,20 +196,35 @@ public final class GigaAmSettingsActivity extends Activity {
         statusView.setPadding(0, pad, 0, gap);
         root.addView(statusView);
 
+        LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        dlLp.topMargin = ModUiStyle.dp(this, 8);
+
         btnDownloadOnnx = new Button(this);
         btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
+        ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12);
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
-        root.addView(btnDownloadOnnx);
+        root.addView(btnDownloadOnnx, dlLp);
+
+        LinearLayout.LayoutParams dlLp2 = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        dlLp2.topMargin = ModUiStyle.dp(this, 8);
 
         btnDownloadGguf = new Button(this);
         btnDownloadGguf.setText(I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
+        ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12);
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
-        root.addView(btnDownloadGguf);
+        root.addView(btnDownloadGguf, dlLp2);
+
+        LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        dlLp3.topMargin = ModUiStyle.dp(this, 8);
 
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
+        ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
-        root.addView(btnDownloadUk);
+        root.addView(btnDownloadUk, dlLp3);
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
@@ -204,11 +236,16 @@ public final class GigaAmSettingsActivity extends Activity {
         progressText.setVisibility(View.GONE);
         root.addView(progressText);
 
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        cancelLp.topMargin = ModUiStyle.dp(this, 8);
+
         btnCancel = new Button(this);
         btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
+        ModUiStyle.styleDangerButton(btnCancel, this, 12);
         btnCancel.setVisibility(View.GONE);
         btnCancel.setOnClickListener(v -> cancelled.set(true));
-        root.addView(btnCancel);
+        root.addView(btnCancel, cancelLp);
 
         refreshStatus();
         setContentView(scroll);

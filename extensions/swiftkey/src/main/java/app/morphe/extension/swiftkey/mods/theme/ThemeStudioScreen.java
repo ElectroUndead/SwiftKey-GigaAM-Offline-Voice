@@ -39,6 +39,7 @@ import android.widget.Toast;
 import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiStyle;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -284,8 +285,7 @@ public final class ThemeStudioScreen {
         bottomBar.addView(resetBtn, resetLp);
 
         saveBtn = pillButton(I18n.tr("Сохранить и применить", "Save & Apply", "Guardar y aplicar"));
-        saveBtn.setTextColor(Color.WHITE);
-        saveBtn.setBackground(roundRect(themeColor(android.R.attr.colorAccent), dp(12), 0, 0));
+        ModUiStyle.stylePrimaryButton(saveBtn, activity, 12);
         saveBtn.setOnClickListener(v -> saveAndApply());
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, dp(42), 1.6f);
         bottomBar.addView(saveBtn, saveLp);
@@ -1854,11 +1854,9 @@ public final class ThemeStudioScreen {
 
     private Button pillButton(String text) {
         Button b = new Button(activity);
-        b.setAllCaps(false);
         b.setText(text);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        b.setTextColor(themeColor(android.R.attr.textColorPrimary));
-        b.setBackground(roundRect(isSystemDark() ? 0xFF2B2D36 : 0xFFE9ECEF, dp(12), 0, 0));
+        ModUiStyle.styleSecondaryButton(b, activity, 12);
         b.setPadding(dp(12), dp(6), dp(12), dp(6));
         return b;
     }

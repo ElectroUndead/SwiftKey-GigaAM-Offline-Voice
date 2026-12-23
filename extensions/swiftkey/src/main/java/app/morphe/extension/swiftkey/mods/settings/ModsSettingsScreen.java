@@ -31,6 +31,7 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
@@ -233,9 +234,10 @@ public final class ModsSettingsScreen {
 
             Button themeStudioButton = new Button(activity);
             themeStudioButton.setText(I18n.tr("Открыть студию тем (Theme Studio)", "Open Theme Studio", "Abrir Estudio de temas"));
+            ModUiStyle.stylePrimaryButton(themeStudioButton, activity, 12);
             themeStudioButton.setOnClickListener(v -> activity.startActivity(ThemeStudioScreen.intent(activity)));
             LinearLayout.LayoutParams themeBtnParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
             themeBtnParams.setMargins(dp(16), dp(4), dp(16), dp(8));
             list.addView(themeStudioButton, themeBtnParams);
         }
@@ -253,26 +255,29 @@ public final class ModsSettingsScreen {
             if (LayoutStudioScreen.isPatchEnabled()) {
                 Button studioButton = new Button(activity);
                 studioButton.setText(I18n.tr("Открыть редактор раскладок (Layout Studio)", "Open Layout Studio", "Abrir Layout Studio"));
+                ModUiStyle.stylePrimaryButton(studioButton, activity, 12);
                 studioButton.setOnClickListener(v -> activity.startActivity(LayoutStudioScreen.intent(activity, null)));
                 LinearLayout.LayoutParams studioParams = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                studioParams.setMargins(dp(16), dp(4), dp(16), dp(4));
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+                studioParams.setMargins(dp(16), dp(4), dp(16), dp(6));
                 list.addView(studioButton, studioParams);
             }
 
             Button importLayoutButton = new Button(activity);
             importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
+            ModUiStyle.styleSecondaryButton(importLayoutButton, activity, 12);
             importLayoutButton.setOnClickListener(v -> startLayoutImport());
             LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            importParams.setMargins(dp(16), dp(4), dp(16), dp(4));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            importParams.setMargins(dp(16), dp(4), dp(16), dp(6));
             list.addView(importLayoutButton, importParams);
 
             Button exportLayoutButton = new Button(activity);
             exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
+            ModUiStyle.styleSecondaryButton(exportLayoutButton, activity, 12);
             exportLayoutButton.setOnClickListener(v -> startLayoutExport());
             LinearLayout.LayoutParams exportLayoutParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
             exportLayoutParams.setMargins(dp(16), dp(4), dp(16), dp(8));
             list.addView(exportLayoutButton, exportLayoutParams);
 
@@ -291,9 +296,10 @@ public final class ModsSettingsScreen {
 
         Button exportLogsButton = new Button(activity);
         exportLogsButton.setText(I18n.tr("Экспорт логов", "Export logs", "Exportar registros"));
+        ModUiStyle.styleSecondaryButton(exportLogsButton, activity, 12);
         exportLogsButton.setOnClickListener(v -> exportLogs());
         LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         int exportMargin = dp(16);
         exportParams.setMargins(exportMargin, dp(8), exportMargin, dp(16));
         list.addView(exportLogsButton, exportParams);
@@ -722,6 +728,10 @@ public final class ModsSettingsScreen {
 
             Button resetBtn = new Button(activity);
             resetBtn.setText(I18n.tr("Сбросить", "Reset", "Restablecer"));
+            ModUiStyle.styleSecondaryButton(resetBtn, activity, 10);
+            resetBtn.setPadding(dp(14), 0, dp(14), 0);
+            resetBtn.setMinHeight(0);
+            resetBtn.setMinimumHeight(0);
             resetBtn.setOnClickListener(v -> {
                 CustomLayoutsRuntime.deleteOverride(activity, entryName);
                 refreshImportedLayoutsList();
@@ -732,7 +742,8 @@ public final class ModsSettingsScreen {
                                 "Restablecido a la integrada: " + title),
                         Toast.LENGTH_SHORT).show();
             });
-            row.addView(resetBtn);
+            row.addView(resetBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
             importedLayoutsContainer.addView(row);
         }
     }
