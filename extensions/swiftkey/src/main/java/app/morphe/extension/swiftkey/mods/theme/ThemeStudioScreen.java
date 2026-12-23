@@ -428,27 +428,60 @@ public final class ThemeStudioScreen {
         }
     }
 
+    private Integer basePalColor(org.json.JSONObject pal, String... keys) {
+        if (pal == null) return null;
+        for (String k : keys) {
+            if (!pal.has(k) || pal.isNull(k)) continue;
+            Object v = pal.opt(k);
+            if (v instanceof Number) return ((Number) v).intValue();
+        }
+        return null;
+    }
+
+    private org.json.JSONObject readActiveBasePalette() {
+        try {
+            String raw = ThemeStudioRuntime.readBaseStyleJson(activity);
+            if (raw == null || raw.isEmpty()) return null;
+            org.json.JSONObject obj = new org.json.JSONObject(raw);
+            return obj.optJSONObject("palette");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private void renderPreview() {
         previewHost.removeAllViews();
 
+        org.json.JSONObject basePal = readActiveBasePalette();
+        Integer baseBg = basePalColor(basePal, "background_color", "dark_background_color", "light_background_color");
+        Integer baseKeyBg = basePalColor(basePal, "light_primary_key_background", "dark_primary_key_background", "Key Background");
+        Integer baseFuncBg = basePalColor(basePal, "light_secondary_key_background", "dark_secondary_key_background", "Function Keypress Colour");
+        Integer basePressedBg = basePalColor(basePal, "light_primary_keypress", "dark_primary_keypress", "Keypress Colour");
+        Integer baseText = basePalColor(basePal, "main_text", "dark_main_text", "light_main_text");
+        Integer baseSec = basePalColor(basePal, "Secondary Characters", "light_secondary_characters", "dark_secondary_characters");
+        Integer baseAccent = basePalColor(basePal, "accent_color", "dark_accent_color");
+        Integer baseToolbar = basePalColor(basePal, "light_toolbar_background", "dark_toolbar_background", "Composing buffer BG");
+        Integer baseBrand = basePalColor(basePal, "Spacebar Branding");
+
         int bg = config.backgroundColor != null ? config.backgroundColor
-                : (darkPreview ? 0xFF121316 : 0xFFE6E8EC);
+                : (baseBg != null ? baseBg : (darkPreview ? 0xFF121316 : 0xFFE6E8EC));
         int keyBg = config.keyBgColor != null ? config.keyBgColor
-                : (darkPreview ? 0xFF2B2D34 : 0xFFFFFFFF);
+                : (baseKeyBg != null ? baseKeyBg : (darkPreview ? 0xFF2B2D34 : 0xFFFFFFFF));
         int funcBg = config.funcKeyBgColor != null ? config.funcKeyBgColor
-                : (darkPreview ? 0xFF1E2026 : 0xFFD5D9E0);
+                : (baseFuncBg != null ? baseFuncBg : (darkPreview ? 0xFF1E2026 : 0xFFD5D9E0));
         int pressedBg = config.keyPressedColor != null ? config.keyPressedColor
-                : (darkPreview ? 0xFF454954 : 0xFFBDC3CD);
+                : (basePressedBg != null ? basePressedBg : (darkPreview ? 0xFF454954 : 0xFFBDC3CD));
         int textColor = config.textColor != null ? config.textColor
-                : (darkPreview ? 0xFFFFFFFF : 0xFF111111);
+                : (baseText != null ? baseText : (darkPreview ? 0xFFFFFFFF : 0xFF111111));
         int secColor = config.secondaryTextColor != null ? config.secondaryTextColor
-                : (darkPreview ? 0xFFB0B6C2 : 0xFF5D6470);
+                : (baseSec != null ? baseSec : (darkPreview ? 0xFFB0B6C2 : 0xFF5D6470));
         secColor = applyOpacity(secColor, config.hideSecondary ? 0 : config.secondaryOpacityPercent);
-        int accent = config.accentColor != null ? config.accentColor : 0xFF1A73E8;
+        int accent = config.accentColor != null ? config.accentColor
+                : (baseAccent != null ? baseAccent : 0xFF1A73E8);
         int toolbarBg = config.toolbarBgColor != null ? config.toolbarBgColor
-                : (darkPreview ? 0xFF18191E : 0xFFECEEF2);
+                : (baseToolbar != null ? baseToolbar : (darkPreview ? 0xFF18191E : 0xFFECEEF2));
         int brandColor = config.spacebarBrandColor != null ? config.spacebarBrandColor
-                : (darkPreview ? 0xFF8C93A0 : 0xFF6B7280);
+                : (baseBrand != null ? baseBrand : (darkPreview ? 0xFF8C93A0 : 0xFF6B7280));
 
         float padH = config.paddingOverride ? config.padH : 3.5f;
         float padV = config.paddingOverride ? config.padV : 4.5f;
