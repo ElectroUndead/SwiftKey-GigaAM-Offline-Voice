@@ -417,6 +417,18 @@ public final class ThemeStudioRuntime {
         return out;
     }
 
+    public static synchronized File getStudioDir(Context context) {
+        ensureInitialized(context);
+        return studioDir;
+    }
+
+    public static synchronized void reloadFromDisk(Context context) {
+        ensureInitialized(context);
+        if (studioDir != null) {
+            reloadLocked();
+        }
+    }
+
     private static void reloadLocked() {
         if (studioDir == null) return;
         String sel = readTextFile(new File(studioDir, SELECTED_THEME_FILE));
