@@ -390,17 +390,33 @@ public final class SwiftKeyLayoutCodec {
         }
     }
 
-    /** Returns a friendly short descriptor for a key inside dialogs and tooltips. */
+    /** Returns a friendly short descriptor for a row inside chips, dialogs and tooltips. */
     public static String rowSummary(Row row, int index, boolean russian) {
         int count = row.keys.size();
-        if (russian) {
-            if (index == 0) return "Ряд 1 · Верх (" + count + ")";
-            if (row.flags == 0) return "Ряд " + (index + 1) + " (" + count + ")";
-            return "Ряд " + (index + 1) + " · Нижн. (" + count + ")";
-        } else {
-            if (index == 0) return "Row 1 · Top (" + count + ")";
-            if (row.flags == 0) return "Row " + (index + 1) + " (" + count + ")";
-            return "Row " + (index + 1) + " · Alt (" + count + ")";
+        if (index == 0) {
+            return (russian ? "Ряд 1 · Верх (" : "Row 1 · Top (") + count + ")";
         }
+        if (row.flags == 0) {
+            return (russian ? "Ряд " : "Row ") + (index + 1) + " (" + count + ")";
+        }
+        if (row.flags == 0x1) {
+            return (russian ? "Ряд " : "Row ") + (index + 1) + " · ↑↓ (" + count + ")";
+        }
+        StringBuilder tags = new StringBuilder();
+        boolean hasSmiley = false, hasGlobe = false, hasCom = false, hasAt = false;
+        for (Key k : row.keys) {
+            String lbl = k.label != null ? k.label : "";
+            if ("icon_smiley".equals(lbl)) hasSmiley = true;
+            else if ("icon_LayoutSwitchingKey".equals(lbl)) hasGlobe = true;
+            else if (".com".equals(lbl)) hasCom = true;
+            else if ("@".equals(lbl)) hasAt = true;
+        }
+        if (hasSmiley) tags.append(" ☺");
+        if (hasGlobe) tags.append(" 🌐");
+        if (hasCom) tags.append(" .com");
+        if (hasAt) tags.append(" @");
+        String prefix = russian ? "Ряд " : "Row ";
+        String kind = russian ? " · Нижн." : " · Alt";
+        return prefix + (index + 1) + kind + tags + " (" + count + ")";
     }
 }

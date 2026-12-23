@@ -1314,12 +1314,75 @@ public final class LayoutStudioScreen {
         if (row.keys.size() <= 1 || selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size()) return;
         pushUndoSnapshot();
         typingBatchActive = false;
-        row.keys.remove(selectedKeyIndex);
+        SwiftKeyLayoutCodec.Key removed = row.keys.remove(selectedKeyIndex);
+        if (row.flags != 0 && !row.keys.isEmpty()) {
+            row.normalizeWidths();
+        }
         if (selectedKeyIndex >= row.keys.size()) {
             selectedKeyIndex = row.keys.size() - 1;
         }
         markDirty();
         renderAll();
+
+        String lbl = removed.label != null ? removed.label : "";
+        boolean isArrowInBottom = row.flags != 0 && row.flags != 0x1
+                && ("icon_leftArrow".equals(lbl) || "icon_rightArrow".equals(lbl));
+        if (isArrowInBottom) {
+            int otherMatches = 0;
+            for (int r = 0; r < currentLayout.rows.size(); r++) {
+                if (r == selectedRowIndex) continue;
+                SwiftKeyLayoutCodec.Row other = currentLayout.rows.get(r);
+                if (other.flags == 0 || other.flags == 0x1) continue;
+                for (SwiftKeyLayoutCodec.Key k : other.keys) {
+                    if (lbl.equals(k.label)) {
+                        otherMatches++;
+                        break;
+                    }
+                }
+            }
+            if (otherMatches > 0) {
+                String sym = "icon_leftArrow".equals(lbl) ? "‹" : "›";
+                final int countToClean = otherMatches;
+                new AlertDialog.Builder(activity)
+                        .setTitle(I18n.tr(
+                                "Убрать «" + sym + "» из всех нижних рядов?",
+                                "Remove «" + sym + "» from all bottom rows?",
+                                "¿Quitar «" + sym + "» de todas las filas inferiores?"))
+                        .setMessage(I18n.tr(
+                                "Найдено ещё в " + countToClean + " вариантах (с ☺, 🌐, .com, @). Ширина каждого ряда выровняется до 100%.",
+                                "Also found in " + countToClean + " other variants (with ☺, 🌐, .com, @). Each row will normalize to 100%.",
+                                "También está en otras " + countToClean + " variantes. Cada fila se ajustará al 100%."))
+                        .setPositiveButton(I18n.tr("Во всех вариантах", "All variants", "Todas"), (d, w) -> {
+                            int cleaned = 0;
+                            for (int r = 0; r < currentLayout.rows.size(); r++) {
+                                SwiftKeyLayoutCodec.Row other = currentLayout.rows.get(r);
+                                if (other.flags == 0 || other.flags == 0x1) continue;
+                                boolean changed = false;
+                                for (int k = other.keys.size() - 1; k >= 0; k--) {
+                                    if (lbl.equals(other.keys.get(k).label) && other.keys.size() > 1) {
+                                        other.keys.remove(k);
+                                        changed = true;
+                                    }
+                                }
+                                if (changed) {
+                                    other.normalizeWidths();
+                                    cleaned++;
+                                }
+                            }
+                            if (cleaned > 0) {
+                                markDirty();
+                                renderAll();
+                                Toast.makeText(activity,
+                                        I18n.tr("Убрано ещё в " + cleaned + " вариантах",
+                                                "Removed from " + cleaned + " more variants",
+                                                "Quitado de " + cleaned + " variantes más"),
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton(I18n.tr("Только этот ряд", "Only this row", "Solo esta fila"), null)
+                        .show();
+            }
+        }
     }
 
     private static boolean isInternalLayer(String entryName) {
@@ -2376,7 +2439,7 @@ public final class LayoutStudioScreen {
         if (activeThemePalette != null && activeThemePalette.backgroundColor != null) {
             int bg = activeThemePalette.backgroundColor;
             int lum = (Color.red(bg) * 299 + Color.green(bg) * 587 + Color.blue(bg) * 114) / 1000;
-            return lum > 140 ? Color.argb(45, 0, 0, 0) : Color.argb(55, 255, 255, 255);
+            return lum > 140 ? Color.argb(26, 0, 0, 0) : Color.argb(28, 255, 255, 255);
         }
         return strokeColor();
     }
