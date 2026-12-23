@@ -115,11 +115,46 @@ public final class LayoutPresets {
     private static boolean isArrowKey(SwiftKeyLayoutCodec.Key k) {
         if (k == null) return false;
         String label = k.label != null ? k.label.trim() : "";
+        String labelLower = label.toLowerCase(Locale.ROOT);
         String action = k.action != null ? k.action.toLowerCase(Locale.ROOT) : "";
+        String alt = k.altLabel != null ? k.altLabel.toLowerCase(Locale.ROOT) : "";
+        String hint = k.hint != null ? k.hint.toLowerCase(Locale.ROOT) : "";
         return "<".equals(label) || ">".equals(label) || "◀".equals(label) || "▶".equals(label)
                 || "←".equals(label) || "→".equals(label)
+                || labelLower.contains("leftarrow") || labelLower.contains("rightarrow")
+                || labelLower.contains("arrow_left") || labelLower.contains("arrow_right")
                 || action.contains("cursor_left") || action.contains("cursor_right")
-                || action.contains("arrow_left") || action.contains("arrow_right");
+                || action.contains("arrow_left") || action.contains("arrow_right")
+                || action.contains("leftarrow") || action.contains("rightarrow")
+                || alt.contains("leftarrow") || alt.contains("rightarrow")
+                || hint.contains("leftarrow") || hint.contains("rightarrow")
+                || hint.contains("arrow_left") || hint.contains("arrow_right");
+    }
+
+    private static boolean isLeftArrowKey(SwiftKeyLayoutCodec.Key k) {
+        if (k == null) return false;
+        String lbl = k.label != null ? k.label.trim() : "";
+        String lblLower = lbl.toLowerCase(Locale.ROOT);
+        String act = k.action != null ? k.action.toLowerCase(Locale.ROOT) : "";
+        String alt = k.altLabel != null ? k.altLabel.toLowerCase(Locale.ROOT) : "";
+        String hint = k.hint != null ? k.hint.toLowerCase(Locale.ROOT) : "";
+        return "<".equals(lbl) || "◀".equals(lbl) || "←".equals(lbl)
+                || lblLower.contains("leftarrow") || lblLower.contains("arrow_left")
+                || act.contains("left") || alt.contains("leftarrow")
+                || hint.contains("leftarrow") || hint.contains("arrow_left");
+    }
+
+    private static boolean isRightArrowKey(SwiftKeyLayoutCodec.Key k) {
+        if (k == null) return false;
+        String lbl = k.label != null ? k.label.trim() : "";
+        String lblLower = lbl.toLowerCase(Locale.ROOT);
+        String act = k.action != null ? k.action.toLowerCase(Locale.ROOT) : "";
+        String alt = k.altLabel != null ? k.altLabel.toLowerCase(Locale.ROOT) : "";
+        String hint = k.hint != null ? k.hint.toLowerCase(Locale.ROOT) : "";
+        return ">".equals(lbl) || "▶".equals(lbl) || "→".equals(lbl)
+                || lblLower.contains("rightarrow") || lblLower.contains("arrow_right")
+                || act.contains("right") || alt.contains("rightarrow")
+                || hint.contains("rightarrow") || hint.contains("arrow_right");
     }
 
     private static ApplyResult applyArrowsTopRight(SwiftKeyLayoutCodec.Layout layout) {
@@ -134,11 +169,9 @@ public final class LayoutPresets {
             for (int k = row.keys.size() - 1; k >= 0; k--) {
                 SwiftKeyLayoutCodec.Key key = row.keys.get(k);
                 if (isArrowKey(key)) {
-                    String lbl = key.label != null ? key.label.trim() : "";
-                    String act = key.action != null ? key.action.toLowerCase(Locale.ROOT) : "";
-                    if (sampleLeft == null && ("<".equals(lbl) || "◀".equals(lbl) || "←".equals(lbl) || act.contains("left"))) {
+                    if (sampleLeft == null && isLeftArrowKey(key)) {
                         sampleLeft = key.copy();
-                    } else if (sampleRight == null && (">".equals(lbl) || "▶".equals(lbl) || "→".equals(lbl) || act.contains("right"))) {
+                    } else if (sampleRight == null && isRightArrowKey(key)) {
                         sampleRight = key.copy();
                     }
                     row.keys.remove(k);
@@ -157,10 +190,8 @@ public final class LayoutPresets {
         boolean hasRight = false;
         for (SwiftKeyLayoutCodec.Key key : topRow.keys) {
             if (isArrowKey(key)) {
-                String lbl = key.label != null ? key.label.trim() : "";
-                String act = key.action != null ? key.action.toLowerCase(Locale.ROOT) : "";
-                if ("<".equals(lbl) || "←".equals(lbl) || act.contains("left")) hasLeft = true;
-                if (">".equals(lbl) || "→".equals(lbl) || act.contains("right")) hasRight = true;
+                if (isLeftArrowKey(key)) hasLeft = true;
+                if (isRightArrowKey(key)) hasRight = true;
             }
         }
 

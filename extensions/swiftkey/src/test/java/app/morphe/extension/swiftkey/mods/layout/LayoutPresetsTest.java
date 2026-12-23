@@ -159,4 +159,28 @@ public class LayoutPresetsTest {
         String diff = String.join("\n", LayoutPresets.buildDiffLines(before, after, true));
         assertTrue(diff.contains("высота ряда: 1.00 → 0.78"));
     }
+
+    @Test
+    public void arrowsTopRightMovesIconHintArrowsAndRemovesDuplicates() {
+        SwiftKeyLayoutCodec.Key leftIcon = k("icon_leftArrow", 10);
+        SwiftKeyLayoutCodec.Key rightIcon = k("icon_rightArrow", 10);
+        SwiftKeyLayoutCodec.Row r0 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.0,
+                new java.util.ArrayList<>(Arrays.asList(k("1", 50), k("2", 50))));
+        SwiftKeyLayoutCodec.Row r1 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.0,
+                new java.util.ArrayList<>(Arrays.asList(leftIcon, k(" ", 80), rightIcon)));
+        SwiftKeyLayoutCodec.Row r2 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.0,
+                new java.util.ArrayList<>(Arrays.asList(leftIcon.copy(), k(" ", 80), rightIcon.copy())));
+        SwiftKeyLayoutCodec.Layout l = new SwiftKeyLayoutCodec.Layout(null, Arrays.asList(r0, r1, r2), new byte[0]);
+
+        LayoutPresets.ApplyResult res = LayoutPresets.apply(l, LayoutPresets.Preset.ARROWS_TOP_RIGHT);
+        assertEquals(6, res.modifiedKeys); // 4 removed from r1+r2, 2 added to r0
+        assertEquals(4, l.rows.get(0).keys.size());
+        assertEquals("icon_leftArrow", l.rows.get(0).keys.get(2).label);
+        assertEquals("icon_rightArrow", l.rows.get(0).keys.get(3).label);
+        assertEquals(1, l.rows.get(1).keys.size());
+        assertEquals(1, l.rows.get(2).keys.size());
+        assertEquals(100.0, l.rows.get(0).totalWidth(), 0.2);
+        assertEquals(100.0, l.rows.get(1).totalWidth(), 0.2);
+        assertEquals(100.0, l.rows.get(2).totalWidth(), 0.2);
+    }
 }
