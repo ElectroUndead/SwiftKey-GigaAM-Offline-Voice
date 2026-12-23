@@ -6,8 +6,14 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +30,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -156,16 +163,20 @@ public final class ThemeStudioScreen {
         titleCol.addView(statusBadge);
         topStrip.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button themeToggleBtn = pillButton(previewToggleLabel());
-        themeToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        themeToggleBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        ImageView themeToggleBtn = new ImageView(activity);
+        themeToggleBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        themeToggleBtn.setPadding(dp(7), dp(7), dp(7), dp(7));
+        themeToggleBtn.setBackground(roundRect(isSystemDark() ? 0xFF2B2D36 : 0xFFE9ECEF, dp(12), 0, 0));
+        int iconTint = themeColor(android.R.attr.textColorPrimary);
+        themeToggleBtn.setImageDrawable(new SunMoonDrawable(darkPreview, iconTint));
+        themeToggleBtn.setContentDescription(previewToggleLabel());
         themeToggleBtn.setOnClickListener(v -> {
             darkPreview = !darkPreview;
-            themeToggleBtn.setText(previewToggleLabel());
+            themeToggleBtn.setImageDrawable(new SunMoonDrawable(darkPreview, iconTint));
+            themeToggleBtn.setContentDescription(previewToggleLabel());
             renderPreview();
         });
-        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(34), dp(34));
         toggleLp.setMargins(0, 0, dp(8), 0);
         topStrip.addView(themeToggleBtn, toggleLp);
 
@@ -295,8 +306,68 @@ public final class ThemeStudioScreen {
 
     private String previewToggleLabel() {
         return darkPreview
-                ? I18n.tr("Тёмн.", "Dark", "Osc.")
-                : I18n.tr("Свет.", "Light", "Claro");
+                ? I18n.tr("Тёмный предпросмотр", "Dark preview", "Vista previa oscura")
+                : I18n.tr("Светлый предпросмотр", "Light preview", "Vista previa clara");
+    }
+
+    /** Crisp monochrome vector sun (show when dark -> tap for light) / moon (show when light -> tap for dark). */
+    private static final class SunMoonDrawable extends Drawable {
+        private final boolean showSun;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path moonPath = new Path();
+
+        SunMoonDrawable(boolean showSun, int color) {
+            this.showSun = showSun;
+            paint.setColor(color);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width();
+            float h = b.height();
+            float cx = b.exactCenterX();
+            float cy = b.exactCenterY();
+            float s = Math.min(w, h);
+            if (showSun) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(s * 0.10f);
+                canvas.drawCircle(cx, cy, s * 0.21f, paint);
+                float rIn = s * 0.33f;
+                float rOut = s * 0.44f;
+                for (int i = 0; i < 8; i++) {
+                    double ang = i * (Math.PI / 4.0);
+                    float cos = (float) Math.cos(ang);
+                    float sin = (float) Math.sin(ang);
+                    canvas.drawLine(cx + cos * rIn, cy + sin * rIn, cx + cos * rOut, cy + sin * rOut, paint);
+                }
+            } else {
+                paint.setStyle(Paint.Style.FILL);
+                moonPath.reset();
+                float r = s * 0.36f;
+                moonPath.addCircle(cx, cy, r, Path.Direction.CW);
+                Path cut = new Path();
+                cut.addCircle(cx + r * 0.42f, cy - r * 0.28f, r * 0.80f, Path.Direction.CW);
+                moonPath.op(cut, Path.Op.DIFFERENCE);
+                canvas.drawPath(moonPath, paint);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     private void renderTabs() {
