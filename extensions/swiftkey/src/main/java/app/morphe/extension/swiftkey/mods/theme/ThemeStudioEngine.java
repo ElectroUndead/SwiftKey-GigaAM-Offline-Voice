@@ -434,20 +434,58 @@ public final class ThemeStudioEngine {
                 }
             }
 
-            // 1.5. Force flat colors: strip .9.png resolution maps on assets with non-transparent fallback_color.
+            // 1.5. Force flat colors: replace .9.png bitmap assets with solid RECTANGLE layer shapes
+            // referencing their fallback_color so SwiftKey's asset loader never NPEs on empty resolutions.
             if (cfg.forceFlatColors) {
                 JSONObject assets = root.optJSONObject("assets");
                 if (assets != null) {
+                    java.util.List<String> keysToFlatten = new java.util.ArrayList<>();
                     Iterator<String> aIt = assets.keys();
                     while (aIt.hasNext()) {
-                        JSONObject asset = assets.optJSONObject(aIt.next());
+                        String assetKey = aIt.next();
+                        JSONObject asset = assets.optJSONObject(assetKey);
                         if (asset == null) continue;
                         JSONObject res = asset.optJSONObject("resolutions");
                         if (res != null && res.toString().toLowerCase(Locale.US).contains(".9.png")
                                 && hasNonTransparentFallback(asset)) {
-                            asset.put("resolutions", new JSONObject());
-                            modified = true;
+                            keysToFlatten.add(assetKey);
                         }
+                    }
+                    for (String assetKey : keysToFlatten) {
+                        JSONObject asset = assets.optJSONObject(assetKey);
+                        JSONObject fb = asset != null ? asset.optJSONObject("fallback_color") : null;
+                        if (fb == null) continue;
+                        String lowerKey = assetKey.toLowerCase(Locale.US);
+                        boolean isSurface = lowerKey.contains("toolbar")
+                                || lowerKey.contains("panel")
+                                || lowerKey.contains("popup")
+                                || lowerKey.contains("candidate");
+                        int inset = isSurface ? 0 : 2;
+                        int radius = isSurface ? 0 : 5;
+                        JSONObject shape = new JSONObject();
+                        shape.put("shape", "RECTANGLE");
+                        if (radius > 0) {
+                            JSONObject corners = new JSONObject();
+                            corners.put("top_left_radius", radius);
+                            corners.put("top_right_radius", radius);
+                            corners.put("bottom_left_radius", radius);
+                            corners.put("bottom_right_radius", radius);
+                            shape.put("corners", corners);
+                        }
+                        shape.put("gradient", JSONObject.NULL);
+                        shape.put("solid", new JSONObject(fb.toString()));
+                        JSONObject layer = new JSONObject();
+                        layer.put("left", inset);
+                        layer.put("right", inset);
+                        layer.put("top", inset);
+                        layer.put("bottom", inset);
+                        layer.put("asset", shape);
+                        org.json.JSONArray layers = new org.json.JSONArray();
+                        layers.put(layer);
+                        JSONObject flatAsset = new JSONObject();
+                        flatAsset.put("layers", layers);
+                        assets.put(assetKey, flatAsset);
+                        modified = true;
                     }
                 }
             }

@@ -231,7 +231,11 @@ public class ThemeStudioEngineTest {
 
         String out = ThemeStudioEngine.applyTweaks(textured, cfg);
         JSONObject assets = new JSONObject(out).getJSONObject("assets");
-        assertEquals(0, assets.getJSONObject("D Key BG").getJSONObject("resolutions").length());
+        JSONObject flatKey = assets.getJSONObject("D Key BG");
+        assertFalse(flatKey.has("resolutions"));
+        JSONObject shape = flatKey.getJSONArray("layers").getJSONObject(0).getJSONObject("asset");
+        assertEquals("RECTANGLE", shape.getString("shape"));
+        assertEquals("dark_primary_key_background", shape.getJSONObject("solid").getString("color"));
         assertEquals(1, assets.getJSONObject("D Func BG").getJSONObject("resolutions").length());
         assertEquals(1, assets.getJSONObject("Enter Icon").getJSONObject("resolutions").length());
     }
