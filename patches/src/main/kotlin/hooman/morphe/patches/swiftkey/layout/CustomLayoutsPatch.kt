@@ -5,6 +5,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
@@ -167,6 +168,11 @@ val customLayoutsPatch = bytecodePatch(
     extendWith("extensions/swiftkey.mpe")
 
     execute {
+        mutableClassDefBy(RUNTIME_CLASS)
+            .methods.singleOrNull { it.name == "isPatchEnabled" }
+            ?.replaceInstructions(0, "const/4 v0, 0x1\nreturn v0")
+            ?: throw PatchException("Could not find CustomLayoutsRuntime.isPatchEnabled()")
+
         val clinitMethod = layoutEnumFingerprint.method
         val enumType = clinitMethod.definingClass
         val arrayType = "[$enumType"

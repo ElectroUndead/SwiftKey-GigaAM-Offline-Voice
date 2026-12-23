@@ -32,6 +32,11 @@ import android.widget.Toolbar;
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbSwipe;
+import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
+import app.morphe.extension.swiftkey.mods.visual.KeyHintWatermark;
+import app.morphe.extension.swiftkey.mods.visual.KeyPressRipple;
+import app.morphe.extension.swiftkey.mods.visual.RainbowTrailPatch;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -137,74 +142,95 @@ public final class ModsSettingsScreen {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
-        header(I18n.tr("Визуальные эффекты", "Visual effects", "Efectos visuales"));
-        toggle(I18n.tr("Радужный след свайпа", "Rainbow swipe trail", "Rastro arcoíris al deslizar"),
-                I18n.tr("След свайпа переливается всеми цветами радуги.", "The swipe trail cycles through every colour of the rainbow.", "El rastro al deslizar pasa por todos los colores del arcoíris."),
-                ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
-        View rippleOpacity = slider(I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
-                0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-        toggle(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
-                ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
-        list.addView(rippleOpacity);
-
-        View hintOpacity = slider(I18n.tr("Прозрачность подсказок", "Hint opacity", "Opacidad de las marcas"), ModSettings.WATERMARK_OPACITY,
-                1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
-        View hintSize = slider(I18n.tr("Размер подсказок", "Hint size", "Tamaño de las marcas"), ModSettings.WATERMARK_SIZE,
-                100, 800, 10, ModSettings.WATERMARK_SIZE_DEFAULT, "%.1f×", 100f);
-        View hintOffsetX = slider(I18n.tr("Смещение подсказок от правого края", "Hint offset from the right edge", "Distancia de las marcas al borde derecho"), ModSettings.WATERMARK_OFFSET_X,
-                -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
-        View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
-                -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-        toggle(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
-                ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
-                hintOpacity, hintSize, hintOffsetX, hintOffsetY);
-        list.addView(hintOpacity);
-        list.addView(hintSize);
-        list.addView(hintOffsetX);
-        list.addView(hintOffsetY);
-
-        header(I18n.tr("Ввод", "Typing", "Escritura"));
-        toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
-                ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
-        toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
-                ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
-        if (TextEditOverlay.isPatchEnabled()) {
-            toggle(I18n.tr("Панель редактирования текста", "Text editing panel", "Panel de edición de texto"),
-                    I18n.tr("Свайп вниз по пробелу открывает панель курсора, выделения и буфера обмена.",
-                            "Swipe down on the spacebar to open the cursor, selection, and clipboard panel.",
-                            "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
-                    ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
+        boolean hasRainbowTrail = RainbowTrailPatch.isPatchEnabled();
+        boolean hasKeyRipple = KeyPressRipple.isPatchEnabled();
+        boolean hasWatermarks = KeyHintWatermark.isPatchEnabled();
+        if (hasRainbowTrail || hasKeyRipple || hasWatermarks) {
+            header(I18n.tr("Визуальные эффекты", "Visual effects", "Efectos visuales"));
+            if (hasRainbowTrail) {
+                toggle(I18n.tr("Радужный след свайпа", "Rainbow swipe trail", "Rastro arcoíris al deslizar"),
+                        I18n.tr("След свайпа переливается всеми цветами радуги.", "The swipe trail cycles through every colour of the rainbow.", "El rastro al deslizar pasa por todos los colores del arcoíris."),
+                        ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
+            }
+            if (hasKeyRipple) {
+                View rippleOpacity = slider(I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
+                        0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
+                toggle(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
+                        ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
+                list.addView(rippleOpacity);
+            }
+            if (hasWatermarks) {
+                View hintOpacity = slider(I18n.tr("Прозрачность подсказок", "Hint opacity", "Opacidad de las marcas"), ModSettings.WATERMARK_OPACITY,
+                        1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
+                View hintSize = slider(I18n.tr("Размер подсказок", "Hint size", "Tamaño de las marcas"), ModSettings.WATERMARK_SIZE,
+                        100, 800, 10, ModSettings.WATERMARK_SIZE_DEFAULT, "%.1f×", 100f);
+                View hintOffsetX = slider(I18n.tr("Смещение подсказок от правого края", "Hint offset from the right edge", "Distancia de las marcas al borde derecho"), ModSettings.WATERMARK_OFFSET_X,
+                        -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
+                View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
+                        -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
+                toggle(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
+                        ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
+                        hintOpacity, hintSize, hintOffsetX, hintOffsetY);
+                list.addView(hintOpacity);
+                list.addView(hintSize);
+                list.addView(hintOffsetX);
+                list.addView(hintOffsetY);
+            }
         }
 
-        header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
-        TextView layoutHint = label(
-                I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
-                        "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
-                        "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
-                13, android.R.attr.textColorSecondary);
-        layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
-        list.addView(layoutHint);
+        boolean hasCapitalI = CapitalIPatch.isPatchEnabled();
+        boolean hasTwoThumb = TwoThumbSwipe.isPatchEnabled();
+        boolean hasTextEdit = TextEditOverlay.isPatchEnabled();
+        if (hasCapitalI || hasTwoThumb || hasTextEdit) {
+            header(I18n.tr("Ввод", "Typing", "Escritura"));
+            if (hasCapitalI) {
+                toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
+                        ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
+            }
+            if (hasTwoThumb) {
+                toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
+                        ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
+            }
+            if (hasTextEdit) {
+                toggle(I18n.tr("Панель редактирования текста", "Text editing panel", "Panel de edición de texto"),
+                        I18n.tr("Свайп вниз по пробелу открывает панель курсора, выделения и буфера обмена.",
+                                "Swipe down on the spacebar to open the cursor, selection, and clipboard panel.",
+                                "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
+                        ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
+            }
+        }
 
-        Button importLayoutButton = new Button(activity);
-        importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
-        importLayoutButton.setOnClickListener(v -> startLayoutImport());
-        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        importParams.setMargins(dp(16), dp(4), dp(16), dp(4));
-        list.addView(importLayoutButton, importParams);
+        if (CustomLayoutsRuntime.isPatchEnabled()) {
+            header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
+            TextView layoutHint = label(
+                    I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
+                            "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
+                            "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
+                    13, android.R.attr.textColorSecondary);
+            layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+            list.addView(layoutHint);
 
-        Button exportLayoutButton = new Button(activity);
-        exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
-        exportLayoutButton.setOnClickListener(v -> startLayoutExport());
-        LinearLayout.LayoutParams exportLayoutParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        exportLayoutParams.setMargins(dp(16), dp(4), dp(16), dp(8));
-        list.addView(exportLayoutButton, exportLayoutParams);
+            Button importLayoutButton = new Button(activity);
+            importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
+            importLayoutButton.setOnClickListener(v -> startLayoutImport());
+            LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            importParams.setMargins(dp(16), dp(4), dp(16), dp(4));
+            list.addView(importLayoutButton, importParams);
 
-        importedLayoutsContainer = new LinearLayout(activity);
-        importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
-        list.addView(importedLayoutsContainer);
-        refreshImportedLayoutsList();
+            Button exportLayoutButton = new Button(activity);
+            exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
+            exportLayoutButton.setOnClickListener(v -> startLayoutExport());
+            LinearLayout.LayoutParams exportLayoutParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            exportLayoutParams.setMargins(dp(16), dp(4), dp(16), dp(8));
+            list.addView(exportLayoutButton, exportLayoutParams);
+
+            importedLayoutsContainer = new LinearLayout(activity);
+            importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
+            list.addView(importedLayoutsContainer);
+            refreshImportedLayoutsList();
+        }
 
         header(I18n.tr("Отладка", "Debugging", "Depuración"));
         toggle(I18n.tr("Журнал отладки", "Debug log", "Registro de depuración"), null,
