@@ -16,6 +16,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -28,6 +29,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
@@ -102,8 +104,12 @@ public final class TextEditOverlay {
             float ry = ev.getRawY() - loc[1];
             int w = inputArea.getWidth();
             int h = inputArea.getHeight();
-            boolean inSpaceX = rx >= w * 0.22f && rx <= w * 0.78f;
-            boolean inSpaceY = ry >= h * 0.72f && ry <= h;
+            int bottomInset = resolveBottomInset(inputArea);
+            float kbdBottom = Math.max(0f, h - bottomInset);
+            float spaceRowHeight = 56f * density;
+            float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.80f);
+            boolean inSpaceX = rx >= w * 0.34f && rx <= w * 0.66f;
+            boolean inSpaceY = ry >= spaceTop && ry <= kbdBottom;
             if (inSpaceX && inSpaceY) {
                 trackingSwipe = true;
                 downX = ev.getRawX();
@@ -118,7 +124,7 @@ public final class TextEditOverlay {
             float dx = ev.getRawX() - downX;
             float dy = ev.getRawY() - downY;
             float minDy = 36f * density;
-            if (dy >= minDy && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+            if (dy >= minDy && Math.abs(dy) > Math.abs(dx) * 1.6f) {
                 trackingSwipe = false;
                 MotionEvent cancel = MotionEvent.obtain(ev);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -131,7 +137,8 @@ public final class TextEditOverlay {
                 show(ims);
                 return true;
             }
-            if (Math.abs(dx) > 40f * density && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+            // Cancel quickly on upward or sideways gestures so Flow/cursor sliding never triggers panel
+            if (dy < -16f * density || (Math.abs(dx) > 28f * density && Math.abs(dx) > Math.abs(dy) * 1.2f)) {
                 trackingSwipe = false;
             }
             return false;
@@ -141,6 +148,23 @@ public final class TextEditOverlay {
             trackingSwipe = false;
         }
         return false;
+    }
+
+    private static int resolveBottomInset(View inputArea) {
+        int inset = inputArea.getPaddingBottom();
+        try {
+            WindowInsets wi = inputArea.getRootWindowInsets();
+            if (wi != null) {
+                int navBottom = Build.VERSION.SDK_INT >= 30
+                        ? wi.getInsets(WindowInsets.Type.navigationBars()).bottom
+                        : wi.getSystemWindowInsetBottom();
+                if (navBottom > inset) {
+                    inset = navBottom;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return Math.max(0, inset);
     }
 
     public static void show(InputMethodService ims) {
