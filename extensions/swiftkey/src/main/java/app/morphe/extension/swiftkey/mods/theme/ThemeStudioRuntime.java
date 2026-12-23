@@ -953,7 +953,7 @@ public final class ThemeStudioRuntime {
         return ThemeStudioEngine.inspectTheme(json);
     }
 
-    /** Resolved background/key/text colors from the active SwiftKey theme + Theme Studio overrides. */
+    /** Resolved background/key/text colors and secondary-hint layout from the active SwiftKey theme + Theme Studio overrides. */
     public static final class PreviewPalette {
         public final Integer backgroundColor;
         public final Integer keyBgColor;
@@ -961,27 +961,41 @@ public final class ThemeStudioRuntime {
         public final Integer textColor;
         public final Integer hintColor;
         public final Integer accentColor;
+        /** Secondary character alignment: "LEFT", "CENTER", "RIGHT", or "" if unspecified. */
+        public final String secondaryAlign;
+        /** True when Theme Studio hides secondary corner hints. */
+        public final boolean hideSecondary;
 
         public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
                               Integer textColor, Integer hintColor, Integer accentColor) {
+            this(backgroundColor, keyBgColor, funcKeyBgColor, textColor, hintColor, accentColor, "", false);
+        }
+
+        public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
+                              Integer textColor, Integer hintColor, Integer accentColor,
+                              String secondaryAlign, boolean hideSecondary) {
             this.backgroundColor = backgroundColor;
             this.keyBgColor = keyBgColor;
             this.funcKeyBgColor = funcKeyBgColor;
             this.textColor = textColor;
             this.hintColor = hintColor;
             this.accentColor = accentColor;
+            this.secondaryAlign = secondaryAlign != null ? secondaryAlign : "";
+            this.hideSecondary = hideSecondary;
         }
     }
 
     /**
-     * Reads palette colors from the active theme's {@code style.json} and applies
-     * any enabled Theme Studio color overrides so Layout Studio can mirror the live keyboard.
+     * Reads palette colors and secondary-hint settings from the active theme's {@code style.json}
+     * and applies any enabled Theme Studio overrides so Layout Studio can mirror the live keyboard.
      */
     public static synchronized PreviewPalette resolvePreviewPalette(Context context, boolean darkMode) {
         try {
             ensureInitialized(context);
             ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(lastThemeName);
             Integer bg = null, keyBg = null, funcKeyBg = null, text = null, hint = null, accent = null;
+            String secondaryAlign = "";
+            boolean hideSecondary = false;
 
             String base = readBaseStyleJson(context);
             if (base != null && !base.isEmpty()) {
@@ -1007,6 +1021,7 @@ public final class ThemeStudioRuntime {
                             ? firstPaletteColor(palette, "dark_accent_color", "accent_color")
                             : firstPaletteColor(palette, "accent_color", "dark_accent_color");
                 }
+                secondaryAlign = readSecondaryAlignFromStyle(root);
             }
 
             if (cfg != null && cfg.enabled) {
@@ -1016,12 +1031,34 @@ public final class ThemeStudioRuntime {
                 if (cfg.textColor != null) text = cfg.textColor;
                 if (cfg.secondaryTextColor != null) hint = cfg.secondaryTextColor;
                 if (cfg.accentColor != null) accent = cfg.accentColor;
+                if (cfg.secondaryAlign != null && !cfg.secondaryAlign.isEmpty()) {
+                    secondaryAlign = cfg.secondaryAlign.toUpperCase(Locale.US);
+                }
+                hideSecondary = cfg.hideSecondary;
             }
-            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent);
+            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent, secondaryAlign, hideSecondary);
         } catch (Throwable t) {
             Log.w(TAG, "Failed to resolve theme preview palette", t);
-            return new PreviewPalette(null, null, null, null, null, null);
+            return new PreviewPalette(null, null, null, null, null, null, "", false);
         }
+    }
+
+    private static String readSecondaryAlignFromStyle(JSONObject root) {
+        JSONObject primary = root.optJSONObject("primary_layout");
+        JSONObject keys = primary != null ? primary.optJSONObject("keyboard_keys") : null;
+        if (keys == null) return "";
+        String[] candidates = {"base", "base_with_top_text", "function"};
+        for (String keyType : candidates) {
+            JSONObject keyObj = keys.optJSONObject(keyType);
+            JSONObject topText = keyObj != null ? keyObj.optJSONObject("top_text_style") : null;
+            if (topText != null) {
+                String align = topText.optString("top_content_alignment", "").trim().toUpperCase(Locale.US);
+                if ("LEFT".equals(align) || "CENTER".equals(align) || "RIGHT".equals(align)) {
+                    return align;
+                }
+            }
+        }
+        return "";
     }
 
     private static Integer firstPaletteColor(JSONObject palette, String... names) {

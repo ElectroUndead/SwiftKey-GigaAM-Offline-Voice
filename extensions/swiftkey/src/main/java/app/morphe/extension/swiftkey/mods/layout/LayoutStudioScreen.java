@@ -1973,8 +1973,10 @@ public final class LayoutStudioScreen {
             }
             tile.setBackground(roundedRect(fillColor, borderColor, dp(6), borderWidth));
 
-            // Corner hint preview (top-right)
-            String hint = SwiftKeyLayoutCodec.hintPreviewText(key);
+            // Secondary hint preview (aligned to active theme / Theme Studio setting)
+            boolean hideHint = activeThemePalette != null && activeThemePalette.hideSecondary;
+            String hintAlign = activeThemePalette != null ? activeThemePalette.secondaryAlign : "";
+            String hint = hideHint ? "" : SwiftKeyLayoutCodec.hintPreviewText(key);
             if (!hint.isEmpty()) {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
@@ -1982,11 +1984,23 @@ public final class LayoutStudioScreen {
                 hintTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.parseColor("#E2E8F0") : previewHintColor());
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
+                int hintGravity;
+                if ("CENTER".equals(hintAlign)) {
+                    hintGravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                } else if ("LEFT".equals(hintAlign)) {
+                    hintGravity = Gravity.TOP | Gravity.START;
+                } else {
+                    hintGravity = Gravity.TOP | Gravity.END;
+                }
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                        Gravity.TOP | Gravity.END);
+                        hintGravity);
                 hlp.topMargin = dp(2);
-                hlp.rightMargin = dp(3);
+                if ("LEFT".equals(hintAlign)) {
+                    hlp.leftMargin = dp(3);
+                } else if ("RIGHT".equals(hintAlign) || hintAlign.isEmpty()) {
+                    hlp.rightMargin = dp(3);
+                }
                 tile.addView(hintTv, hlp);
             }
 
