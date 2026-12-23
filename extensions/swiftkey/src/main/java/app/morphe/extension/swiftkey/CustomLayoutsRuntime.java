@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -20,6 +21,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.InflaterInputStream;
 
@@ -107,6 +109,9 @@ public final class CustomLayoutsRuntime {
     private static volatile String previewEntryName = null;
     private static volatile byte[] previewBytes = null;
     private static volatile long previewStamp = 0L;
+    private static volatile WeakReference<Object> layoutCacheRef = new WeakReference<>(null);
+    private static volatile WeakReference<Object> layoutReloaderRef = new WeakReference<>(null);
+    private static volatile String layoutReloadMethodName = null;
 
     private static final List<Object> ruLayouts = new ArrayList<>();
     private static final List<Object> enLayouts = new ArrayList<>();
@@ -364,6 +369,53 @@ public final class CustomLayoutsRuntime {
         return 1.0f;
     }
 
+    public static void registerLayoutCache(Object cacheMap) {
+        if (cacheMap != null) {
+            layoutCacheRef = new WeakReference<>(cacheMap);
+            Log.i(TAG, "Registered in-memory layout cache: " + cacheMap.getClass().getName());
+        }
+    }
+
+    public static void registerLayoutReloader(Object reloader, String methodName) {
+        if (reloader != null && methodName != null && !methodName.isEmpty()) {
+            layoutReloaderRef = new WeakReference<>(reloader);
+            layoutReloadMethodName = methodName;
+            Log.i(TAG, "Registered layout reloader: " + reloader.getClass().getName() + "." + methodName + "()");
+        }
+    }
+
+    /**
+     * Clears SwiftKey's in-memory keyboard layout cache and triggers its native
+     * layout reloader so live preview switches and saved edits apply instantly.
+     */
+    public static boolean clearLayoutCachesAndReload() {
+        boolean cleared = false;
+        boolean reloaded = false;
+        try {
+            Object cache = layoutCacheRef.get();
+            if (cache instanceof Map<?, ?>) {
+                ((Map<?, ?>) cache).clear();
+                cleared = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to clear layout cache map", t);
+        }
+        try {
+            Object reloader = layoutReloaderRef.get();
+            String mName = layoutReloadMethodName;
+            if (reloader != null && mName != null) {
+                Method m = reloader.getClass().getDeclaredMethod(mName);
+                m.setAccessible(true);
+                m.invoke(reloader);
+                reloaded = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to invoke native layout reloader", t);
+        }
+        Log.i(TAG, "clearLayoutCachesAndReload: cleared=" + cleared + " reloaded=" + reloaded);
+        return cleared || reloaded;
+    }
+
     /**
      * Temporarily binds SwiftKey's layout loader to the given layout bytes while
      * the Layout Studio test field is active, without changing user settings.
@@ -379,9 +431,19 @@ public final class CustomLayoutsRuntime {
     }
 
     public static synchronized void clearTestPreview() {
+        boolean hadPreview = (previewEntryName != null || previewBytes != null);
         previewEntryName = null;
         previewBytes = null;
         previewStamp = System.nanoTime();
+        if (hadPreview) {
+            try {
+                Object cache = layoutCacheRef.get();
+                if (cache instanceof Map<?, ?>) {
+                    ((Map<?, ?>) cache).clear();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static boolean isSpecialLayoutEntry(String entryName) {

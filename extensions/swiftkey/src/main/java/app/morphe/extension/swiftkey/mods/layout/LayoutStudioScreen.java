@@ -1223,6 +1223,7 @@ public final class LayoutStudioScreen {
         if (testKeyboardEt == null) return;
         testKeyboardEt.requestFocus();
         testKeyboardEt.postDelayed(() -> {
+            CustomLayoutsRuntime.clearLayoutCachesAndReload();
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.restartInput(testKeyboardEt);
@@ -1368,6 +1369,7 @@ public final class LayoutStudioScreen {
         renderAll();
         if (testKeyboardEt != null && testKeyboardEt.hasFocus()) {
             bindTestPreview();
+            CustomLayoutsRuntime.clearLayoutCachesAndReload();
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.restartInput(testKeyboardEt);
@@ -2170,14 +2172,15 @@ public final class LayoutStudioScreen {
             if (ok) {
                 dirty = false;
                 typingBatchActive = false;
+                CustomLayoutsRuntime.clearLayoutCachesAndReload();
                 updateTitle();
                 renderAll();
                 if (showToast) {
                     Toast.makeText(activity,
-                            I18n.tr("Сохранено и применено! Переоткройте клавиатуру.",
-                                    "Saved and applied! Reopen the keyboard to see changes.",
-                                    "¡Guardado y aplicado! Vuelve a abrir el teclado."),
-                            Toast.LENGTH_LONG).show();
+                            I18n.tr("Сохранено и применено!",
+                                    "Saved and applied!",
+                                    "¡Guardado y aplicado!"),
+                            Toast.LENGTH_SHORT).show();
                 }
             } else {
                 Toast.makeText(activity,
