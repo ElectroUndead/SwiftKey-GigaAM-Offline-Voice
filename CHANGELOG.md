@@ -1,3 +1,7 @@
+# 0.7.25 SwiftKey 9.13.21.4 & Beta 9.13.22.5 (2026-12-23)
+
+- **Dynamic Mod settings visibility:** every optional toggle, dependent slider and section header (**Visual effects**, **Typing**, **Custom layouts**) in *SwiftKey Settings → Mod settings* now appears only when its Morphe patch was actually applied (`isPatchEnabled()`), so builds without optional patches no longer show dead switches. The **Debugging** section stays always visible.
+
 # 0.7.17 SwiftKey 9.13.21.4 & Beta 9.13.22.5 (2026-12-22)
 
 - **Runtime custom layout import (`.json` / `.zip`) in Mod settings:** added a "Custom layouts" section in *SwiftKey Settings → Mod settings* allowing users to import modified SwiftKey layout files (`.json` or `.zip` archives with multiple layouts at once) directly on the phone without rebuilding the APK. Known filenames (such as `keyboard_layout_custom_ru_kirhe_arr.json`) auto-detect their slot with an option to pick another slot; overrides are stored in device-protected storage, survive app restarts, and can be reverted individually via **Reset**.
