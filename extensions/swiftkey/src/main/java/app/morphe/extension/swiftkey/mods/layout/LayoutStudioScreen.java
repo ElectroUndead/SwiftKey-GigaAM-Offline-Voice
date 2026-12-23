@@ -74,6 +74,13 @@ public final class LayoutStudioScreen {
     private Button resetButton;
     private EditText testKeyboardEt;
     private Button clearTestBtn;
+    private int highlightedRowIndex = -1;
+    private int highlightedKeyIndex = -1;
+    private final Runnable clearHighlightRunnable = () -> {
+        highlightedRowIndex = -1;
+        highlightedKeyIndex = -1;
+        renderKeyboardPreview();
+    };
 
     // Inline editor widgets (kept alive so typing never steals focus)
     private TextView editorTitleView;
@@ -454,9 +461,9 @@ public final class LayoutStudioScreen {
 
         testKeyboardEt = new EditText(activity);
         testKeyboardEt.setHint(I18n.tr(
-                "Поле проверки (долгий тап)...",
-                "Test field (long-press)...",
-                "Campo de prueba (pulsación larga)..."));
+                "Нажмите клавишу для проверки",
+                "Press a key to test",
+                "Pulsa una tecla para probar"));
         testKeyboardEt.setHintTextColor(secondaryTextColor());
         testKeyboardEt.setTextColor(primaryTextColor());
         testKeyboardEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -465,11 +472,21 @@ public final class LayoutStudioScreen {
         testKeyboardEt.setBackgroundColor(Color.TRANSPARENT);
         testKeyboardEt.setPadding(dp(2), dp(6), dp(4), dp(6));
         testKeyboardEt.addTextChangedListener(new TextWatcher() {
+            private String lastInserted = null;
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (count > 0 && s != null && start + count <= s.length()) {
+                    lastInserted = s.subSequence(start, start + count).toString();
+                } else {
+                    lastInserted = null;
+                }
+            }
             @Override public void afterTextChanged(Editable s) {
                 if (clearTestBtn != null) {
                     clearTestBtn.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
+                }
+                if (lastInserted != null && !lastInserted.isEmpty()) {
+                    highlightMatchingKey(lastInserted);
                 }
             }
         });
@@ -504,6 +521,70 @@ public final class LayoutStudioScreen {
         card.addView(openKbBtn, btnLp);
 
         return card;
+    }
+
+    private void highlightMatchingKey(String inserted) {
+        if (currentLayout == null || inserted == null || inserted.isEmpty()) return;
+        String needle = inserted.length() > 1
+                ? inserted.substring(inserted.length() - 1)
+                : inserted;
+        String needleLower = needle.toLowerCase(Locale.ROOT);
+        int foundRow = -1;
+        int foundKey = -1;
+
+        // Pass 1: exact match on main label or altLabel
+        outer1:
+        for (int r = 0; r < currentLayout.rows.size(); r++) {
+            SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(r);
+            for (int k = 0; k < row.keys.size(); k++) {
+                SwiftKeyLayoutCodec.Key key = row.keys.get(k);
+                String lbl = key.label != null ? key.label.toLowerCase(Locale.ROOT) : "";
+                String alt = key.altLabel != null ? key.altLabel.toLowerCase(Locale.ROOT) : "";
+                if (needleLower.equals(lbl) || needleLower.equals(alt)
+                        || (" ".equals(needle) && key.isSpacebar())) {
+                    foundRow = r;
+                    foundKey = k;
+                    break outer1;
+                }
+            }
+        }
+
+        // Pass 2: match inside long-press popups or corner hint
+        if (foundRow < 0) {
+            outer2:
+            for (int r = 0; r < currentLayout.rows.size(); r++) {
+                SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(r);
+                for (int k = 0; k < row.keys.size(); k++) {
+                    SwiftKeyLayoutCodec.Key key = row.keys.get(k);
+                    if (key.longPress != null && !key.longPress.isEmpty()) {
+                        String[] popups = key.longPress.trim().split("\\s+");
+                        for (String p : popups) {
+                            if (needleLower.equals(p.toLowerCase(Locale.ROOT))) {
+                                foundRow = r;
+                                foundKey = k;
+                                break outer2;
+                            }
+                        }
+                    }
+                    if (key.hint != null && !key.hint.isEmpty()
+                            && needleLower.equals(key.hint.trim().toLowerCase(Locale.ROOT))) {
+                        foundRow = r;
+                        foundKey = k;
+                        break outer2;
+                    }
+                }
+            }
+        }
+
+        if (foundRow >= 0 && foundKey >= 0) {
+            highlightedRowIndex = foundRow;
+            highlightedKeyIndex = foundKey;
+            renderKeyboardPreview();
+            if (testKeyboardEt != null) {
+                testKeyboardEt.removeCallbacks(clearHighlightRunnable);
+                testKeyboardEt.postDelayed(clearHighlightRunnable, 1400);
+            }
+        }
     }
 
     private void openLiveKeyboardTest() {
@@ -792,13 +873,27 @@ public final class LayoutStudioScreen {
             final int keyIdx = k;
             final SwiftKeyLayoutCodec.Key key = row.keys.get(k);
             boolean isSelectedKey = isSelectedRow && (keyIdx == selectedKeyIndex);
+            boolean isHighlightedKey = (rowIdx == highlightedRowIndex) && (keyIdx == highlightedKeyIndex);
             float weight = (float) Math.max(2.0, key.width);
 
             FrameLayout tile = new FrameLayout(activity);
-            tile.setBackground(roundedRect(
-                    isSelectedKey ? accentColor() : (isSelectedRow ? keyBgSelectedColor() : keyBgColor()),
-                    isSelectedKey ? Color.WHITE : (isSelectedRow ? accentSoftStrokeColor() : strokeColor()),
-                    dp(6), isSelectedKey ? dp(2) : dp(1)));
+            int fillColor;
+            int borderColor;
+            int borderWidth;
+            if (isHighlightedKey) {
+                fillColor = Color.parseColor("#10B981");
+                borderColor = Color.parseColor("#ECFDF5");
+                borderWidth = dp(2);
+            } else if (isSelectedKey) {
+                fillColor = accentColor();
+                borderColor = Color.WHITE;
+                borderWidth = dp(2);
+            } else {
+                fillColor = isSelectedRow ? keyBgSelectedColor() : keyBgColor();
+                borderColor = isSelectedRow ? accentSoftStrokeColor() : strokeColor();
+                borderWidth = dp(1);
+            }
+            tile.setBackground(roundedRect(fillColor, borderColor, dp(6), borderWidth));
 
             // Corner hint preview (top-right)
             String hint = SwiftKeyLayoutCodec.hintPreviewText(key);
@@ -806,7 +901,7 @@ public final class LayoutStudioScreen {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
-                hintTv.setTextColor(isSelectedKey ? Color.parseColor("#E2E8F0") : secondaryTextColor());
+                hintTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.parseColor("#E2E8F0") : secondaryTextColor());
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
@@ -822,10 +917,10 @@ public final class LayoutStudioScreen {
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, display.length() > 2 ? 9 : 13);
-            mainTv.setTextColor(isSelectedKey ? Color.WHITE : primaryTextColor());
+            mainTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.WHITE : primaryTextColor());
             mainTv.setSingleLine(true);
             mainTv.setGravity(Gravity.CENTER);
-            mainTv.setTypeface(null, isSelectedKey ? Typeface.BOLD : Typeface.NORMAL);
+            mainTv.setTypeface(null, (isSelectedKey || isHighlightedKey) ? Typeface.BOLD : Typeface.NORMAL);
             FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                     Gravity.CENTER);
@@ -834,7 +929,7 @@ public final class LayoutStudioScreen {
             // Subtle dot indicator if long-press popups exist
             if (key.longPress != null && !key.longPress.isEmpty()) {
                 View dot = new View(activity);
-                int dotColor = isSelectedKey ? Color.WHITE : accentColor();
+                int dotColor = (isSelectedKey || isHighlightedKey) ? Color.WHITE : accentColor();
                 dot.setBackground(roundedRect(dotColor, dotColor, dp(2), 0));
                 FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(4), dp(4),
                         Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
