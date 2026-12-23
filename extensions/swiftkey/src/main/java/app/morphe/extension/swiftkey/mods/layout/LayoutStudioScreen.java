@@ -36,6 +36,7 @@ import android.widget.Toolbar;
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Locale;
 
@@ -53,6 +54,22 @@ public final class LayoutStudioScreen {
     public static final String EXTRA_LAYOUT_STUDIO = "app.morphe.swiftkey.LAYOUT_STUDIO";
     public static final String EXTRA_ENTRY_NAME = "app.morphe.swiftkey.LAYOUT_ENTRY_NAME";
 
+    private static final int MAX_HISTORY = 40;
+
+    private static final class HistoryEntry {
+        final SwiftKeyLayoutCodec.Layout layout;
+        final int rowIndex;
+        final int keyIndex;
+        final boolean dirty;
+
+        HistoryEntry(SwiftKeyLayoutCodec.Layout layout, int rowIndex, int keyIndex, boolean dirty) {
+            this.layout = layout;
+            this.rowIndex = rowIndex;
+            this.keyIndex = keyIndex;
+            this.dirty = dirty;
+        }
+    }
+
     private final Activity activity;
     private String currentEntryName;
     private SwiftKeyLayoutCodec.Layout currentLayout;
@@ -61,10 +78,16 @@ public final class LayoutStudioScreen {
     private boolean dirty = false;
     private boolean darkMode = false;
     private boolean suppressFieldWatcher = false;
+    private boolean typingBatchActive = false;
+    private boolean selectKeyOnTestPress = false;
+    private final ArrayDeque<HistoryEntry> undoStack = new ArrayDeque<>();
+    private final ArrayDeque<HistoryEntry> redoStack = new ArrayDeque<>();
 
     private Toolbar toolbar;
     private TextView slotTitleView;
     private TextView slotSubtitleView;
+    private Button undoBtn;
+    private Button redoBtn;
     private LinearLayout rowTabsContainer;
     private LinearLayout previewContainer;
     private TextView rowInfoView;
@@ -74,6 +97,7 @@ public final class LayoutStudioScreen {
     private Button resetButton;
     private EditText testKeyboardEt;
     private Button clearTestBtn;
+    private TextView pickOnPressToggle;
     private int highlightedRowIndex = -1;
     private int highlightedKeyIndex = -1;
     private final Runnable clearHighlightRunnable = () -> {
@@ -87,8 +111,11 @@ public final class LayoutStudioScreen {
     private EditText labelEt;
     private EditText longPressEt;
     private EditText hintEt;
+    private Button syncHintBtn;
     private EditText altEt;
     private EditText widthEt;
+    private TextView editorWidthSumView;
+    private Button editorNormalizeBtn;
     private LinearLayout popupPreviewRow;
     private Button moveLeftBtn;
     private Button moveRightBtn;
@@ -170,6 +197,36 @@ public final class LayoutStudioScreen {
         slotTextCol.addView(slotTitleView);
         slotTextCol.addView(slotSubtitleView);
         slotCard.addView(slotTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        undoBtn = new Button(activity);
+        undoBtn.setText("↩");
+        undoBtn.setContentDescription(I18n.tr("Отменить", "Undo", "Deshacer"));
+        undoBtn.setAllCaps(false);
+        undoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        undoBtn.setPadding(0, 0, 0, 0);
+        undoBtn.setMinWidth(0);
+        undoBtn.setMinimumWidth(0);
+        undoBtn.setEnabled(false);
+        undoBtn.setAlpha(0.35f);
+        undoBtn.setOnClickListener(v -> undo());
+        LinearLayout.LayoutParams undoLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        undoLp.rightMargin = dp(2);
+        slotCard.addView(undoBtn, undoLp);
+
+        redoBtn = new Button(activity);
+        redoBtn.setText("↪");
+        redoBtn.setContentDescription(I18n.tr("Повторить", "Redo", "Rehacer"));
+        redoBtn.setAllCaps(false);
+        redoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        redoBtn.setPadding(0, 0, 0, 0);
+        redoBtn.setMinWidth(0);
+        redoBtn.setMinimumWidth(0);
+        redoBtn.setEnabled(false);
+        redoBtn.setAlpha(0.35f);
+        redoBtn.setOnClickListener(v -> redo());
+        LinearLayout.LayoutParams redoLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        redoLp.rightMargin = dp(4);
+        slotCard.addView(redoBtn, redoLp);
 
         Button pickSlotBtn = new Button(activity);
         pickSlotBtn.setText(I18n.tr("Выбрать", "Choose", "Elegir"));
@@ -402,7 +459,7 @@ public final class LayoutStudioScreen {
         card.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Compact 2-column row: Main label | Corner hint
+        // Compact 2-column row: Main label | Corner hint (+ quick sync from 1st popup)
         LinearLayout pair1 = new LinearLayout(activity);
         pair1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout col1 = new LinearLayout(activity);
@@ -414,8 +471,39 @@ public final class LayoutStudioScreen {
 
         LinearLayout col2 = new LinearLayout(activity);
         col2.setOrientation(LinearLayout.VERTICAL);
-        hintEt = addCompactField(col2, I18n.tr("Подсказка на клавише (визуально)", "Key hint (visual only)", "Marca en tecla (visual)"), InputType.TYPE_CLASS_TEXT);
-        pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        TextView hintCaption = makeText(
+                I18n.tr("Подсказка на клавише (визуально)", "Key hint (visual only)", "Marca en tecla (visual)"),
+                11, secondaryTextColor(), false);
+        hintCaption.setPadding(0, dp(6), 0, 0);
+        col2.addView(hintCaption);
+        LinearLayout hintRow = new LinearLayout(activity);
+        hintRow.setOrientation(LinearLayout.HORIZONTAL);
+        hintRow.setGravity(Gravity.CENTER_VERTICAL);
+        hintEt = new EditText(activity);
+        hintEt.setInputType(InputType.TYPE_CLASS_TEXT);
+        hintEt.setSingleLine(true);
+        hintEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        hintRow.addView(hintEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        syncHintBtn = new Button(activity);
+        syncHintBtn.setText(I18n.tr("= 1-й", "= 1st", "= 1.º"));
+        syncHintBtn.setContentDescription(I18n.tr(
+                "Скопировать первый символ попапа в подсказку",
+                "Copy first popup symbol to corner hint",
+                "Copiar primer símbolo del popup a la marca"));
+        syncHintBtn.setAllCaps(false);
+        syncHintBtn.setSingleLine(true);
+        syncHintBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        syncHintBtn.setPadding(dp(8), 0, dp(8), 0);
+        syncHintBtn.setMinWidth(0);
+        syncHintBtn.setMinimumWidth(0);
+        syncHintBtn.setOnClickListener(v -> syncHintFromFirstPopup());
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        shLp.leftMargin = dp(4);
+        hintRow.addView(syncHintBtn, shLp);
+        col2.addView(hintRow);
+        pair1.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.35f));
         card.addView(pair1);
 
         // Full-width: Long-press popups with amber legend like the reference editor
@@ -433,22 +521,64 @@ public final class LayoutStudioScreen {
         longPressEt.setHint(I18n.tr("Через пробел, например: Q X Y", "Space-separated, e.g. Q X Y", "Separados por espacio"));
         card.addView(longPressEt);
 
-        // Compact 2-column row: Alt label | Width (%)
+        // Compact 2-column row: Alt label | Width (%) with -0.5 / +0.5 steppers
         LinearLayout pair2 = new LinearLayout(activity);
         pair2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout col3 = new LinearLayout(activity);
         col3.setOrientation(LinearLayout.VERTICAL);
         altEt = addCompactField(col3, I18n.tr("Альт. подпись (необяз.)", "Alt label (optional)", "Alt (opcional)"), InputType.TYPE_CLASS_TEXT);
-        LinearLayout.LayoutParams p2a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
+        LinearLayout.LayoutParams p2a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f);
         p2a.rightMargin = dp(8);
         pair2.addView(col3, p2a);
 
         LinearLayout col4 = new LinearLayout(activity);
         col4.setOrientation(LinearLayout.VERTICAL);
-        widthEt = addCompactField(col4, I18n.tr("Ширина, % ряда", "Width, % of row", "Ancho, % fila"),
-                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        pair2.addView(col4, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView widthCaption = makeText(
+                I18n.tr("Ширина, % ряда", "Width, % of row", "Ancho, % fila"),
+                11, secondaryTextColor(), false);
+        widthCaption.setPadding(0, dp(6), 0, 0);
+        col4.addView(widthCaption);
+        LinearLayout widthRow = new LinearLayout(activity);
+        widthRow.setOrientation(LinearLayout.HORIZONTAL);
+        widthRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button decWBtn = makeStepButton("−", -0.5);
+        widthRow.addView(decWBtn, new LinearLayout.LayoutParams(dp(32), dp(34)));
+
+        widthEt = new EditText(activity);
+        widthEt.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        widthEt.setSingleLine(true);
+        widthEt.setGravity(Gravity.CENTER_HORIZONTAL);
+        widthEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        widthRow.addView(widthEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button incWBtn = makeStepButton("+", 0.5);
+        widthRow.addView(incWBtn, new LinearLayout.LayoutParams(dp(32), dp(34)));
+        col4.addView(widthRow);
+        pair2.addView(col4, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
         card.addView(pair2);
+
+        // Live row width sum indicator + quick normalize button inside the inline editor
+        LinearLayout widthSumBar = new LinearLayout(activity);
+        widthSumBar.setOrientation(LinearLayout.HORIZONTAL);
+        widthSumBar.setGravity(Gravity.CENTER_VERTICAL);
+        widthSumBar.setPadding(dp(2), dp(4), 0, 0);
+        editorWidthSumView = makeText("", 11, secondaryTextColor(), true);
+        widthSumBar.addView(editorWidthSumView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        editorNormalizeBtn = new Button(activity);
+        editorNormalizeBtn.setText(I18n.tr("Выровнять 100%", "Normalize 100%", "Ajustar 100%"));
+        editorNormalizeBtn.setAllCaps(false);
+        editorNormalizeBtn.setSingleLine(true);
+        editorNormalizeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        editorNormalizeBtn.setPadding(dp(8), 0, dp(8), 0);
+        editorNormalizeBtn.setMinWidth(0);
+        editorNormalizeBtn.setMinimumWidth(0);
+        editorNormalizeBtn.setOnClickListener(v -> normalizeSelectedRow());
+        widthSumBar.addView(editorNormalizeBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        card.addView(widthSumBar);
 
         TextWatcher watcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -470,10 +600,13 @@ public final class LayoutStudioScreen {
 
     private LinearLayout buildKeyboardTestCard() {
         LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(10), dp(4), dp(6), dp(4));
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(4), dp(6), dp(6));
         card.setBackground(roundedRect(cardColor(), strokeColor(), dp(12), dp(1)));
+
+        LinearLayout topRow = new LinearLayout(activity);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         testKeyboardEt = new EditText(activity);
         testKeyboardEt.setHint(I18n.tr(
@@ -506,7 +639,7 @@ public final class LayoutStudioScreen {
                 }
             }
         });
-        card.addView(testKeyboardEt, new LinearLayout.LayoutParams(
+        topRow.addView(testKeyboardEt, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         clearTestBtn = new Button(activity);
@@ -520,7 +653,7 @@ public final class LayoutStudioScreen {
         clearTestBtn.setMinWidth(0);
         clearTestBtn.setMinimumWidth(0);
         clearTestBtn.setOnClickListener(v -> testKeyboardEt.setText(""));
-        card.addView(clearTestBtn, new LinearLayout.LayoutParams(dp(32), dp(34)));
+        topRow.addView(clearTestBtn, new LinearLayout.LayoutParams(dp(32), dp(34)));
 
         Button openKbBtn = new Button(activity);
         openKbBtn.setText(I18n.tr("Тест", "Test", "Probar"));
@@ -534,7 +667,24 @@ public final class LayoutStudioScreen {
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
         btnLp.leftMargin = dp(4);
-        card.addView(openKbBtn, btnLp);
+        topRow.addView(openKbBtn, btnLp);
+        card.addView(topRow);
+
+        LinearLayout toggleRow = new LinearLayout(activity);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        toggleRow.setGravity(Gravity.CENTER_VERTICAL);
+        toggleRow.setPadding(dp(2), dp(2), dp(2), 0);
+
+        pickOnPressToggle = new TextView(activity);
+        pickOnPressToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        pickOnPressToggle.setPadding(dp(8), dp(3), dp(8), dp(3));
+        pickOnPressToggle.setOnClickListener(v -> {
+            selectKeyOnTestPress = !selectKeyOnTestPress;
+            updatePickOnPressChip();
+        });
+        updatePickOnPressChip();
+        toggleRow.addView(pickOnPressToggle);
+        card.addView(toggleRow);
 
         return card;
     }
@@ -595,11 +745,142 @@ public final class LayoutStudioScreen {
         if (foundRow >= 0 && foundKey >= 0) {
             highlightedRowIndex = foundRow;
             highlightedKeyIndex = foundKey;
-            renderKeyboardPreview();
+            if (selectKeyOnTestPress) {
+                selectedRowIndex = foundRow;
+                selectedKeyIndex = foundKey;
+                typingBatchActive = false;
+                renderAll();
+            } else {
+                renderKeyboardPreview();
+            }
             if (testKeyboardEt != null) {
                 testKeyboardEt.removeCallbacks(clearHighlightRunnable);
                 testKeyboardEt.postDelayed(clearHighlightRunnable, 1400);
             }
+        }
+    }
+
+    private void updatePickOnPressChip() {
+        if (pickOnPressToggle == null) return;
+        String label = selectKeyOnTestPress
+                ? I18n.tr("✓ Выбирать нажатую", "✓ Pick on press", "✓ Elegir al pulsar")
+                : I18n.tr("Выбирать нажатую", "Pick on press", "Elegir al pulsar");
+        pickOnPressToggle.setText(label);
+        pickOnPressToggle.setTextColor(selectKeyOnTestPress ? Color.WHITE : secondaryTextColor());
+        pickOnPressToggle.setTypeface(null, selectKeyOnTestPress ? Typeface.BOLD : Typeface.NORMAL);
+        pickOnPressToggle.setBackground(roundedRect(
+                selectKeyOnTestPress ? accentColor() : keyboardBgColor(),
+                selectKeyOnTestPress ? accentColor() : strokeColor(),
+                dp(12), dp(1)));
+    }
+
+    private Button makeStepButton(String text, double delta) {
+        Button b = new Button(activity);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setOnClickListener(v -> adjustSelectedKeyWidth(delta));
+        return b;
+    }
+
+    private void adjustSelectedKeyWidth(double delta) {
+        SwiftKeyLayoutCodec.Key key = getSelectedKey();
+        if (key == null) return;
+        double next = Math.max(1.0, Math.min(100.0, Math.round((key.width + delta) * 100.0) / 100.0));
+        if (Math.abs(next - key.width) < 0.001) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
+        key.width = next;
+        markDirty();
+        suppressFieldWatcher = true;
+        try {
+            setTextIfDifferent(widthEt, String.format(Locale.US, "%.2f", key.width));
+        } finally {
+            suppressFieldWatcher = false;
+        }
+        renderKeyboardPreview();
+        renderRowInfo();
+        renderEditorWidthSum();
+    }
+
+    private void syncHintFromFirstPopup() {
+        SwiftKeyLayoutCodec.Key key = getSelectedKey();
+        if (key == null || key.longPress == null) return;
+        String trimmed = key.longPress.trim();
+        if (trimmed.isEmpty()) return;
+        String first = trimmed.split("\\s+")[0];
+        if (first.equals(key.hint)) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
+        key.hint = first;
+        markDirty();
+        suppressFieldWatcher = true;
+        try {
+            setTextIfDifferent(hintEt, first);
+        } finally {
+            suppressFieldWatcher = false;
+        }
+        renderKeyboardPreview();
+        updateEditorTitleAndPopups(key);
+    }
+
+    private void pushUndoSnapshot() {
+        if (currentLayout == null) return;
+        undoStack.push(new HistoryEntry(currentLayout.copy(), selectedRowIndex, selectedKeyIndex, dirty));
+        while (undoStack.size() > MAX_HISTORY) {
+            undoStack.removeLast();
+        }
+        redoStack.clear();
+        updateHistoryButtons();
+    }
+
+    private void undo() {
+        if (undoStack.isEmpty() || currentLayout == null) return;
+        redoStack.push(new HistoryEntry(currentLayout.copy(), selectedRowIndex, selectedKeyIndex, dirty));
+        restoreHistoryEntry(undoStack.pop());
+    }
+
+    private void redo() {
+        if (redoStack.isEmpty() || currentLayout == null) return;
+        undoStack.push(new HistoryEntry(currentLayout.copy(), selectedRowIndex, selectedKeyIndex, dirty));
+        restoreHistoryEntry(redoStack.pop());
+    }
+
+    private void restoreHistoryEntry(HistoryEntry entry) {
+        currentLayout = entry.layout;
+        selectedRowIndex = Math.max(0, Math.min(entry.rowIndex, currentLayout.rows.size() - 1));
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.isEmpty() ? null : currentLayout.rows.get(selectedRowIndex);
+        if (row != null && entry.keyIndex >= 0 && entry.keyIndex < row.keys.size()) {
+            selectedKeyIndex = entry.keyIndex;
+        } else {
+            selectedKeyIndex = -1;
+        }
+        dirty = entry.dirty;
+        typingBatchActive = false;
+        updateTitle();
+        renderAll();
+    }
+
+    private void clearHistory() {
+        undoStack.clear();
+        redoStack.clear();
+        typingBatchActive = false;
+        updateHistoryButtons();
+    }
+
+    private void updateHistoryButtons() {
+        if (undoBtn != null) {
+            boolean canUndo = !undoStack.isEmpty();
+            undoBtn.setEnabled(canUndo);
+            undoBtn.setAlpha(canUndo ? 1f : 0.35f);
+        }
+        if (redoBtn != null) {
+            boolean canRedo = !redoStack.isEmpty();
+            redoBtn.setEnabled(canRedo);
+            redoBtn.setAlpha(canRedo ? 1f : 0.35f);
         }
     }
 
@@ -646,6 +927,10 @@ public final class LayoutStudioScreen {
     private void applyInlineFieldsToSelectedKey() {
         SwiftKeyLayoutCodec.Key key = getSelectedKey();
         if (key == null) return;
+        if (!typingBatchActive) {
+            pushUndoSnapshot();
+            typingBatchActive = true;
+        }
         key.label = labelEt.getText().toString();
         key.longPress = longPressEt.getText().toString();
         String h = hintEt.getText().toString();
@@ -662,6 +947,7 @@ public final class LayoutStudioScreen {
         updateEditorTitleAndPopups(key);
         renderKeyboardPreview();
         renderRowInfo();
+        renderEditorWidthSum();
     }
 
     private void moveSelectedKey(int delta) {
@@ -669,6 +955,8 @@ public final class LayoutStudioScreen {
         SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
         int next = selectedKeyIndex + delta;
         if (selectedKeyIndex < 0 || next < 0 || next >= row.keys.size()) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
         SwiftKeyLayoutCodec.Key cur = row.keys.get(selectedKeyIndex);
         row.keys.set(selectedKeyIndex, row.keys.get(next));
         row.keys.set(next, cur);
@@ -681,6 +969,8 @@ public final class LayoutStudioScreen {
         if (currentLayout == null) return;
         SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
         if (selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size()) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
         row.keys.add(selectedKeyIndex + 1, row.keys.get(selectedKeyIndex).copy());
         selectedKeyIndex = selectedKeyIndex + 1;
         markDirty();
@@ -691,6 +981,8 @@ public final class LayoutStudioScreen {
         if (currentLayout == null) return;
         SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
         if (row.keys.size() <= 1 || selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size()) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
         row.keys.remove(selectedKeyIndex);
         if (selectedKeyIndex >= row.keys.size()) {
             selectedKeyIndex = row.keys.size() - 1;
@@ -703,6 +995,7 @@ public final class LayoutStudioScreen {
         currentEntryName = entryName;
         selectedKeyIndex = -1;
         dirty = false;
+        clearHistory();
         updateTitle();
 
         byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, entryName);
@@ -743,6 +1036,31 @@ public final class LayoutStudioScreen {
         renderKeyboardPreview();
         renderRowInfo();
         renderInlineEditor();
+        updateHistoryButtons();
+    }
+
+    private void renderEditorWidthSum() {
+        if (editorWidthSumView == null || currentLayout == null
+                || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) {
+            return;
+        }
+        double sum = currentLayout.rows.get(selectedRowIndex).totalWidth();
+        double diff = Math.abs(sum - 100.0);
+        int color;
+        if (diff <= 0.25) {
+            color = Color.parseColor(darkMode ? "#34D399" : "#059669");
+        } else if (diff <= 2.0) {
+            color = Color.parseColor(darkMode ? "#F59E0B" : "#B45309");
+        } else {
+            color = Color.parseColor(darkMode ? "#F87171" : "#DC2626");
+        }
+        editorWidthSumView.setText(String.format(Locale.US,
+                I18n.tr("Сумма ряда: %.1f%%", "Row sum: %.1f%%", "Suma de fila: %.1f%%"), sum));
+        editorWidthSumView.setTextColor(color);
+        if (editorNormalizeBtn != null) {
+            boolean needNorm = diff > 0.25;
+            editorNormalizeBtn.setVisibility(needNorm ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void renderInlineEditor() {
@@ -764,6 +1082,7 @@ public final class LayoutStudioScreen {
         deleteKeyBtn.setAlpha(row.keys.size() > 1 ? 1f : 0.4f);
 
         updateEditorTitleAndPopups(key);
+        renderEditorWidthSum();
 
         suppressFieldWatcher = true;
         try {
@@ -782,8 +1101,14 @@ public final class LayoutStudioScreen {
                 + SwiftKeyLayoutCodec.keyDisplayText(key)
                 + " (" + (selectedRowIndex + 1) + ":" + (selectedKeyIndex + 1) + ")");
 
+        boolean hasPopup = key.longPress != null && !key.longPress.trim().isEmpty();
+        if (syncHintBtn != null) {
+            syncHintBtn.setEnabled(hasPopup);
+            syncHintBtn.setAlpha(hasPopup ? 1f : 0.4f);
+        }
+
         popupPreviewRow.removeAllViews();
-        if (key.longPress != null && !key.longPress.trim().isEmpty()) {
+        if (hasPopup) {
             String[] parts = key.longPress.trim().split("\\s+");
             String focus = parts[0];
             String left = parts.length >= 2 ? parts[1] : null;
@@ -853,6 +1178,7 @@ public final class LayoutStudioScreen {
             chip.setOnClickListener(v -> {
                 selectedRowIndex = rowIdx;
                 selectedKeyIndex = -1;
+                typingBatchActive = false;
                 renderAll();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -976,6 +1302,7 @@ public final class LayoutStudioScreen {
             tile.setOnClickListener(v -> {
                 selectedRowIndex = rowIdx;
                 selectedKeyIndex = keyIdx;
+                typingBatchActive = false;
                 renderAll();
             });
 
@@ -1023,6 +1350,8 @@ public final class LayoutStudioScreen {
         created.label = "?";
         created.longPress = "";
         created.hint = null;
+        pushUndoSnapshot();
+        typingBatchActive = false;
         row.keys.add(created);
         selectedKeyIndex = row.keys.size() - 1;
         markDirty();
@@ -1060,6 +1389,8 @@ public final class LayoutStudioScreen {
                         "Altura de fila " + (selectedRowIndex + 1)))
                 .setView(box)
                 .setPositiveButton(I18n.tr("OK", "OK", "OK"), (d, which) -> {
+                    pushUndoSnapshot();
+                    typingBatchActive = false;
                     row.height = 0.50 + bar.getProgress() * 0.05;
                     markDirty();
                     renderAll();
@@ -1070,6 +1401,8 @@ public final class LayoutStudioScreen {
 
     private void normalizeSelectedRow() {
         if (currentLayout == null || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) return;
+        pushUndoSnapshot();
+        typingBatchActive = false;
         currentLayout.rows.get(selectedRowIndex).normalizeWidths();
         markDirty();
         renderAll();
@@ -1118,6 +1451,7 @@ public final class LayoutStudioScreen {
             boolean ok = CustomLayoutsRuntime.saveOverride(activity, currentEntryName, encoded);
             if (ok) {
                 dirty = false;
+                typingBatchActive = false;
                 updateTitle();
                 renderAll();
                 if (showToast) {
