@@ -171,13 +171,13 @@ public final class LayoutPresets {
                 String lbl = key.label != null ? key.label.trim().toLowerCase(Locale.ROOT) : "";
                 if ("е".equals(lbl)) {
                     if (prependLongPress(key, "ё")) {
-                        key.hint = "ё";
+                        setHintSafe(key, "ё");
                         modifiedKeys++;
                         rowChanged = true;
                     }
                 } else if ("ь".equals(lbl)) {
                     if (prependLongPress(key, "ъ")) {
-                        key.hint = "ъ";
+                        setHintSafe(key, "ъ");
                         modifiedKeys++;
                         rowChanged = true;
                     }
@@ -211,7 +211,7 @@ public final class LayoutPresets {
                     keyChanged |= prependLongPress(key, String.valueOf(syms.charAt(i)));
                 }
                 if (keyChanged) {
-                    key.hint = String.valueOf(syms.charAt(0));
+                    setHintSafe(key, String.valueOf(syms.charAt(0)));
                     modifiedKeys++;
                     rowChanged = true;
                 }
@@ -231,11 +231,11 @@ public final class LayoutPresets {
                 String add = null;
                 String hint = null;
                 if (".".equals(lbl)) { add = "…"; hint = "…"; }
-                else if (",".equals(lbl)) { add = "«»„“"; hint = "«»"; }
+                else if (",".equals(lbl)) { add = "«»„“"; hint = null; }
                 else if ("-".equals(lbl) || "—".equals(lbl)) { add = "—–"; hint = "—"; }
                 else if ("н".equals(lbl) || "n".equals(lbl)) { add = "№"; hint = "№"; }
                 else if ("р".equals(lbl) || "r".equals(lbl)) { add = "₽®"; hint = "₽"; }
-                else if ("е".equals(lbl) || "e".equals(lbl)) { add = "€ё"; hint = "€"; }
+                else if ("е".equals(lbl) || "e".equals(lbl)) { add = "€"; hint = "ё".equals(key.hint) ? null : "€"; }
                 else if ("с".equals(lbl) || "c".equals(lbl)) { add = "©"; hint = "©"; }
                 else if ("§".equals(lbl) || "п".equals(lbl)) { add = "§±"; hint = "§"; }
                 else if ("°".equals(lbl) || "о".equals(lbl)) { add = "°"; hint = "°"; }
@@ -246,7 +246,7 @@ public final class LayoutPresets {
                         changed |= prependLongPress(key, String.valueOf(add.charAt(i)));
                     }
                     if (changed) {
-                        key.hint = hint;
+                        setHintSafe(key, hint);
                         modifiedKeys++;
                         rowChanged = true;
                     }
@@ -266,7 +266,7 @@ public final class LayoutPresets {
                 String lbl = key.label != null ? key.label.trim().toLowerCase(Locale.ROOT) : "";
                 String latin = RU_TO_EN_KEY.get(lbl);
                 if (latin != null) {
-                    key.hint = latin;
+                    setHintSafe(key, latin);
                     prependLongPress(key, latin);
                     modifiedKeys++;
                     rowChanged = true;
@@ -306,7 +306,7 @@ public final class LayoutPresets {
                 String popup = spec[1];
                 boolean keyChanged = false;
                 if (hint != null && !hint.isEmpty()) {
-                    key.hint = hint;
+                    setHintSafe(key, hint);
                     keyChanged = true;
                 }
                 if (popup != null && !popup.isEmpty()) {
@@ -400,6 +400,13 @@ public final class LayoutPresets {
                 .replace("&amp;", "&");
     }
 
+    private static void setHintSafe(SwiftKeyLayoutCodec.Key key, String newHint) {
+        if (key == null || newHint == null || newHint.isEmpty()) return;
+        String current = key.hint != null ? key.hint.trim() : "";
+        if (current.startsWith("icon_")) return;
+        key.hint = newHint;
+    }
+
     private static boolean prependLongPress(SwiftKeyLayoutCodec.Key key, String token) {
         if (token == null || token.isEmpty()) return false;
         String current = key.longPress != null ? key.longPress : "";
@@ -416,6 +423,111 @@ public final class LayoutPresets {
         if (next.equals(current)) return false;
         key.longPress = next;
         return true;
+    }
+
+    public static List<String> buildDiffLines(
+            SwiftKeyLayoutCodec.Layout before,
+            SwiftKeyLayoutCodec.Layout after,
+            boolean ru
+    ) {
+        List<String> lines = new ArrayList<>();
+        if (before == null || after == null) return lines;
+        int rowCount = Math.min(before.rows.size(), after.rows.size());
+        for (int r = 0; r < rowCount; r++) {
+            List<SwiftKeyLayoutCodec.Key> bKeys = before.rows.get(r).keys;
+            List<SwiftKeyLayoutCodec.Key> aKeys = after.rows.get(r).keys;
+            List<String> rowChanges = new ArrayList<>();
+
+            // Track added/removed labels
+            List<String> removed = new ArrayList<>();
+            List<String> added = new ArrayList<>();
+            Map<String, SwiftKeyLayoutCodec.Key> aByLabel = new HashMap<>();
+            Map<String, SwiftKeyLayoutCodec.Key> bByLabel = new HashMap<>();
+            for (SwiftKeyLayoutCodec.Key k : aKeys) {
+                String lbl = displayKeyLabel(k);
+                aByLabel.putIfAbsent(lbl, k);
+            }
+            for (SwiftKeyLayoutCodec.Key k : bKeys) {
+                String lbl = displayKeyLabel(k);
+                bByLabel.putIfAbsent(lbl, k);
+                if (!aByLabel.containsKey(lbl)) removed.add(lbl);
+            }
+            for (SwiftKeyLayoutCodec.Key k : aKeys) {
+                String lbl = displayKeyLabel(k);
+                if (!bByLabel.containsKey(lbl)) added.add(lbl);
+            }
+            if (!removed.isEmpty()) {
+                rowChanges.add((ru ? "удалены: " : "removed: ") + joinLimited(removed, 8));
+            }
+            if (!added.isEmpty()) {
+                rowChanges.add((ru ? "добавлены: " : "added: ") + joinLimited(added, 8));
+            }
+
+            // Track hint and long-press popup diffs on keys present in both rows
+            Set<String> seen = new LinkedHashSet<>();
+            for (SwiftKeyLayoutCodec.Key a : aKeys) {
+                String lbl = displayKeyLabel(a);
+                if (!seen.add(lbl)) continue;
+                SwiftKeyLayoutCodec.Key b = bByLabel.get(lbl);
+                if (b == null) continue;
+                String bh = b.hint != null ? b.hint : "";
+                String ah = a.hint != null ? a.hint : "";
+                String bp = b.longPress != null ? b.longPress : "";
+                String ap = a.longPress != null ? a.longPress : "";
+                if (bh.equals(ah) && bp.equals(ap)) continue;
+
+                StringBuilder kb = new StringBuilder(lbl);
+                kb.append(": ");
+                List<String> parts = new ArrayList<>();
+                if (!bh.equals(ah)) {
+                    parts.add((ru ? "подск. " : "hint ")
+                            + (bh.isEmpty() ? "—" : bh) + " → " + (ah.isEmpty() ? "—" : ah));
+                }
+                if (!bp.equals(ap)) {
+                    Set<String> addedPopups = new LinkedHashSet<>(splitCodePoints(ap));
+                    addedPopups.removeAll(splitCodePoints(bp));
+                    if (!addedPopups.isEmpty()) {
+                        parts.add((ru ? "удержание +" : "hold +") + joinLimited(new ArrayList<>(addedPopups), 8));
+                    } else {
+                        parts.add(ru ? "удержание изменено" : "hold updated");
+                    }
+                }
+                for (int i = 0; i < parts.size(); i++) {
+                    if (i > 0) kb.append(", ");
+                    kb.append(parts.get(i));
+                }
+                rowChanges.add(kb.toString());
+            }
+
+            if (!rowChanges.isEmpty()) {
+                StringBuilder rb = new StringBuilder();
+                rb.append(ru ? "Ряд " : "Row ").append(r + 1).append(":\n");
+                for (String ch : rowChanges) {
+                    rb.append("  • ").append(ch).append('\n');
+                }
+                lines.add(rb.toString().trim());
+            }
+        }
+        return lines;
+    }
+
+    private static String displayKeyLabel(SwiftKeyLayoutCodec.Key k) {
+        if (k == null) return "?";
+        String lbl = k.label != null ? k.label.trim() : "";
+        if (!lbl.isEmpty()) return lbl;
+        String act = k.action != null ? k.action.trim() : "";
+        return act.isEmpty() ? "␣" : act;
+    }
+
+    private static String joinLimited(List<String> items, int max) {
+        StringBuilder sb = new StringBuilder();
+        int n = Math.min(items.size(), max);
+        for (int i = 0; i < n; i++) {
+            if (i > 0) sb.append(' ');
+            sb.append(items.get(i));
+        }
+        if (items.size() > max) sb.append(" …");
+        return sb.toString();
     }
 
     private static List<String> splitCodePoints(String s) {

@@ -70,4 +70,21 @@ public class LayoutPresetsTest {
         assertEquals("ё", l.rows.get(1).keys.get(1).hint);
         assertEquals("₽", l.rows.get(1).keys.get(3).hint);
     }
+
+    @Test
+    public void buildDiffLinesReportsMovedAndUpdatedKeys() {
+        SwiftKeyLayoutCodec.Layout before = sampleRuLayout();
+        SwiftKeyLayoutCodec.Layout after = before.copy();
+        LayoutPresets.apply(after, LayoutPresets.Preset.ARROWS_TOP_RIGHT);
+        String diff = String.join("\n", LayoutPresets.buildDiffLines(before, after, true));
+        assertTrue(diff.contains("добавлены:"));
+        assertTrue(diff.contains("удалены:"));
+
+        SwiftKeyLayoutCodec.Layout typoAfter = before.copy();
+        LayoutPresets.apply(typoAfter, LayoutPresets.Preset.TYPOGRAPHY_TEXT);
+        String typoDiff = String.join("\n", LayoutPresets.buildDiffLines(before, typoAfter, true));
+        assertTrue(typoDiff.contains("₽"));
+        assertTrue(typoDiff.contains("№"));
+        assertTrue(typoDiff.contains("удержание +"));
+    }
 }

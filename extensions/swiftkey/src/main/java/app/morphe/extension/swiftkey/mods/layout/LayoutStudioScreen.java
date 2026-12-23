@@ -1929,19 +1929,52 @@ public final class LayoutStudioScreen {
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Пресеты раскладки (4PDA)", "Layout presets (4PDA)", "Ajustes predefinidos"))
                 .setItems(items, (d, which) -> {
+                    SwiftKeyLayoutCodec.Layout before = currentLayout.copy();
                     pushUndoSnapshot();
                     typingBatchActive = false;
                     LayoutPresets.ApplyResult res = LayoutPresets.apply(currentLayout, presets[which]);
                     selectedKeyIndex = -1;
                     markDirty();
                     renderAll();
-                    Toast.makeText(activity,
-                            I18n.tr("Готово: обновлено клавиш — " + res.modifiedKeys + ". Нажмите «Применить сейчас»",
-                                    "Done: " + res.modifiedKeys + " keys updated. Tap Apply now",
-                                    "Listo: " + res.modifiedKeys + " teclas actualizadas"),
-                            Toast.LENGTH_LONG).show();
+                    showChangeSummaryDialog(items[which], before, currentLayout, res.modifiedKeys);
                 })
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showChangeSummaryDialog(
+            String title,
+            SwiftKeyLayoutCodec.Layout before,
+            SwiftKeyLayoutCodec.Layout after,
+            int modifiedKeys
+    ) {
+        boolean ru = isRussian();
+        List<String> lines = LayoutPresets.buildDiffLines(before, after, ru);
+        String body;
+        if (lines.isEmpty()) {
+            body = I18n.tr(
+                    "Изменений нет — в этой раскладке уже всё настроено так же.",
+                    "No changes — this layout already matches.",
+                    "Sin cambios.");
+        } else {
+            StringBuilder sb = new StringBuilder();
+            sb.append(I18n.tr("Обновлено клавиш: ", "Updated keys: ", "Teclas actualizadas: "))
+                    .append(modifiedKeys).append("\n\n");
+            int limit = Math.min(lines.size(), 12);
+            for (int i = 0; i < limit; i++) {
+                sb.append(lines.get(i)).append("\n\n");
+            }
+            if (lines.size() > limit) {
+                sb.append(I18n.tr("…и ещё рядов: ", "…and more rows: ", "…y más filas: "))
+                        .append(lines.size() - limit);
+            }
+            body = sb.toString().trim();
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(I18n.tr("Применить", "Apply", "Aplicar"), (d, w) -> saveLayout())
+                .setNegativeButton(I18n.tr("Откатить", "Undo", "Deshacer"), (d, w) -> undo())
                 .show();
     }
 
@@ -1960,6 +1993,7 @@ public final class LayoutStudioScreen {
                 }
                 byte[] raw = out.toByteArray();
                 if (LayoutPresets.looksLikeJbak2OrZip(raw) && currentLayout != null) {
+                    SwiftKeyLayoutCodec.Layout before = currentLayout.copy();
                     SwiftKeyLayoutCodec.Layout target = currentLayout.copy();
                     LayoutPresets.ApplyResult res = LayoutPresets.importJbak2IntoLayout(target, raw);
                     activity.runOnUiThread(() -> {
@@ -1969,11 +2003,9 @@ public final class LayoutStudioScreen {
                         selectedKeyIndex = -1;
                         markDirty();
                         renderAll();
-                        Toast.makeText(activity,
-                                I18n.tr("JBak2 импортировано: обновлено клавиш — " + res.modifiedKeys,
-                                        "JBak2 imported: " + res.modifiedKeys + " keys updated",
-                                        "JBak2 importado: " + res.modifiedKeys + " teclas"),
-                                Toast.LENGTH_LONG).show();
+                        showChangeSummaryDialog(
+                                I18n.tr("Импорт JBak2", "JBak2 import", "Importar JBak2"),
+                                before, target, res.modifiedKeys);
                     });
                     return;
                 }
