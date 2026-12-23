@@ -99,7 +99,6 @@ public final class LayoutStudioScreen {
     private boolean suppressFieldWatcher = false;
     private boolean typingBatchActive = false;
     private boolean selectKeyOnTestPress = false;
-    private boolean showAllRows = false;
     private boolean showRawPopupText = false;
     private String lastLetterEntryName = "keyboard_layout_custom_ru_kirhe_arr";
     private final ArrayDeque<HistoryEntry> undoStack = new ArrayDeque<>();
@@ -114,7 +113,6 @@ public final class LayoutStudioScreen {
     private LinearLayout layerBarContainer;
     private LinearLayout previewContainer;
     private TextView rowInfoView;
-    private TextView showAllRowsToggle;
     private LinearLayout inlineEditorCard;
     private LinearLayout rowSectionContainer;
     private Button saveButton;
@@ -419,16 +417,6 @@ public final class LayoutStudioScreen {
         rowsHeader.addView(rowsLabel, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        showAllRowsToggle = new TextView(activity);
-        showAllRowsToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        showAllRowsToggle.setPadding(dp(9), dp(4), dp(9), dp(4));
-        showAllRowsToggle.setOnClickListener(v -> {
-            showAllRows = !showAllRows;
-            updateShowAllRowsChip();
-            renderKeyboardPreview();
-        });
-        updateShowAllRowsChip();
-        rowsHeader.addView(showAllRowsToggle);
         rowSectionContainer.addView(rowsHeader, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1771,17 +1759,7 @@ public final class LayoutStudioScreen {
         longPressEt.setVisibility(showRawPopupText ? View.VISIBLE : View.GONE);
     }
 
-    private void updateShowAllRowsChip() {
-        if (showAllRowsToggle == null) return;
-        showAllRowsToggle.setText(showAllRows
-                ? I18n.tr("Свернуть (4)", "Collapse (4)", "Contraer (4)")
-                : I18n.tr("Показать все", "Show all", "Mostrar todo"));
-        showAllRowsToggle.setTextColor(showAllRows ? Color.WHITE : secondaryTextColor());
-        showAllRowsToggle.setBackground(roundedRect(
-                showAllRows ? accentColor() : keyboardBgColor(),
-                showAllRows ? accentColor() : strokeColor(),
-                dp(12), dp(1)));
-    }
+
 
     private boolean isKeyModified(int rowIdx, int keyIdx) {
         if (baseLayout == null || currentLayout == null) return false;
@@ -2044,7 +2022,11 @@ public final class LayoutStudioScreen {
         rowTabsContainer.removeAllViews();
         if (currentLayout == null) return;
         boolean ru = isRussian();
-        for (int i = 0; i < currentLayout.rows.size(); i++) {
+        int visibleRows = Math.min(5, currentLayout.rows.size());
+        if (selectedRowIndex >= visibleRows) {
+            selectedRowIndex = Math.max(0, visibleRows - 1);
+        }
+        for (int i = 0; i < visibleRows; i++) {
             final int rowIdx = i;
             SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(i);
             TextView chip = new TextView(activity);
@@ -2082,20 +2064,12 @@ public final class LayoutStudioScreen {
             return;
         }
 
-        if (showAllRows) {
-            for (int r = 0; r < currentLayout.rows.size(); r++) {
-                previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
-            }
-        } else {
-            int maxMain = Math.min(4, currentLayout.rows.size());
-            for (int r = 0; r < maxMain; r++) {
-                previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
-            }
-            if (selectedRowIndex >= maxMain && selectedRowIndex < currentLayout.rows.size()) {
-                previewContainer.addView(buildPreviewRow(selectedRowIndex, currentLayout.rows.get(selectedRowIndex)));
-            } else if (currentLayout.rows.size() > maxMain) {
-                previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain)));
-            }
+        int maxMain = Math.min(4, currentLayout.rows.size());
+        for (int r = 0; r < maxMain; r++) {
+            previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
+        }
+        if (currentLayout.rows.size() > maxMain) {
+            previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain)));
         }
     }
 
