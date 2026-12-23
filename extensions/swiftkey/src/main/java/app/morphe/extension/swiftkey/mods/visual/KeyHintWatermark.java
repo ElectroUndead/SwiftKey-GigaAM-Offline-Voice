@@ -36,6 +36,11 @@ public final class KeyHintWatermark {
 
     private static final String TAG = "KeyHintWatermark";
 
+    /** Patched to return true by WatermarkKeyHintsPatch when the Morphe patch is enabled. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     // Tuning. Offsets are fractions of the visible background; negative ones push the glyph
     // past that edge, where it's cropped.
     // Watermark size, as a multiple of the size SwiftKey draws the corner hint at.

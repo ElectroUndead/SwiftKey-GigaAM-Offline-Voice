@@ -54,6 +54,11 @@ public final class KeyPressRipple {
 
     private static final String TAG = "KeyPressRipple";
 
+    /** Patched to return true by KeyPressRipplePatch when the Morphe patch is enabled. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     // The main keyboard view is a direct child of this. The long-press popup is not, so it gets no ripples.
     private static final String KEYBOARD_FRAME_CLASS = "com.touchtype.keyboard.view.frames.KeyboardFrame";
 

@@ -31,6 +31,11 @@ import java.util.zip.InflaterInputStream;
 public final class CustomLayoutsRuntime {
     private static final String TAG = "SwiftKeyCustomLayouts";
 
+    /** Patched to return true by CustomLayoutsPatch when the Morphe patch is enabled. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     private static final class Spec {
         final String id;
         final String enumName;
