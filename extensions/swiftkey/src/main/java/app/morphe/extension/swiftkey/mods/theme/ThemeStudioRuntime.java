@@ -953,6 +953,92 @@ public final class ThemeStudioRuntime {
         return ThemeStudioEngine.inspectTheme(json);
     }
 
+    /** Resolved background/key/text colors from the active SwiftKey theme + Theme Studio overrides. */
+    public static final class PreviewPalette {
+        public final Integer backgroundColor;
+        public final Integer keyBgColor;
+        public final Integer funcKeyBgColor;
+        public final Integer textColor;
+        public final Integer hintColor;
+        public final Integer accentColor;
+
+        public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
+                              Integer textColor, Integer hintColor, Integer accentColor) {
+            this.backgroundColor = backgroundColor;
+            this.keyBgColor = keyBgColor;
+            this.funcKeyBgColor = funcKeyBgColor;
+            this.textColor = textColor;
+            this.hintColor = hintColor;
+            this.accentColor = accentColor;
+        }
+    }
+
+    /**
+     * Reads palette colors from the active theme's {@code style.json} and applies
+     * any enabled Theme Studio color overrides so Layout Studio can mirror the live keyboard.
+     */
+    public static synchronized PreviewPalette resolvePreviewPalette(Context context, boolean darkMode) {
+        try {
+            ensureInitialized(context);
+            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(lastThemeName);
+            Integer bg = null, keyBg = null, funcKeyBg = null, text = null, hint = null, accent = null;
+
+            String base = readBaseStyleJson(context);
+            if (base != null && !base.isEmpty()) {
+                JSONObject root = new JSONObject(base);
+                JSONObject palette = root.optJSONObject("palette");
+                if (palette != null) {
+                    bg = darkMode
+                            ? firstPaletteColor(palette, "dark_background_color", "background_color")
+                            : firstPaletteColor(palette, "background_color", "dark_background_color");
+                    keyBg = darkMode
+                            ? firstPaletteColor(palette, "dark_primary_key_background", "light_primary_key_background")
+                            : firstPaletteColor(palette, "light_primary_key_background", "dark_primary_key_background");
+                    funcKeyBg = darkMode
+                            ? firstPaletteColor(palette, "dark_secondary_key_background", "light_secondary_key_background")
+                            : firstPaletteColor(palette, "light_secondary_key_background", "dark_secondary_key_background");
+                    text = darkMode
+                            ? firstPaletteColor(palette, "dark_main_text", "main_text")
+                            : firstPaletteColor(palette, "main_text", "dark_main_text");
+                    hint = darkMode
+                            ? firstPaletteColor(palette, "dark_secondary_characters", "light_secondary_characters")
+                            : firstPaletteColor(palette, "light_secondary_characters", "dark_secondary_characters");
+                    accent = darkMode
+                            ? firstPaletteColor(palette, "dark_accent_color", "accent_color")
+                            : firstPaletteColor(palette, "accent_color", "dark_accent_color");
+                }
+            }
+
+            if (cfg != null && cfg.enabled) {
+                if (cfg.backgroundColor != null) bg = cfg.backgroundColor;
+                if (cfg.keyBgColor != null) keyBg = cfg.keyBgColor;
+                if (cfg.funcKeyBgColor != null) funcKeyBg = cfg.funcKeyBgColor;
+                if (cfg.textColor != null) text = cfg.textColor;
+                if (cfg.secondaryTextColor != null) hint = cfg.secondaryTextColor;
+                if (cfg.accentColor != null) accent = cfg.accentColor;
+            }
+            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to resolve theme preview palette", t);
+            return new PreviewPalette(null, null, null, null, null, null);
+        }
+    }
+
+    private static Integer firstPaletteColor(JSONObject palette, String... names) {
+        for (String name : names) {
+            if (!palette.has(name) || palette.isNull(name)) continue;
+            Object raw = palette.opt(name);
+            if (raw instanceof Number) {
+                int c = ((Number) raw).intValue();
+                if ((c >>> 24) != 0) return c;
+            } else if (raw instanceof String) {
+                Integer parsed = ThemeStudioEngine.parseHexColor((String) raw);
+                if (parsed != null && (parsed >>> 24) != 0) return parsed;
+            }
+        }
+        return null;
+    }
+
     /**
      * Returns the base style.json (imported custom style if active, otherwise last loaded theme).
      */

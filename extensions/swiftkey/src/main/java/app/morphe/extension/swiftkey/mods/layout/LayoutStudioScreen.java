@@ -36,6 +36,7 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -93,6 +94,7 @@ public final class LayoutStudioScreen {
     private int selectedKeyIndex = -1;
     private boolean dirty = false;
     private boolean darkMode = false;
+    private ThemeStudioRuntime.PreviewPalette activeThemePalette = null;
     private boolean suppressFieldWatcher = false;
     private boolean typingBatchActive = false;
     private boolean selectKeyOnTestPress = false;
@@ -199,6 +201,7 @@ public final class LayoutStudioScreen {
     private void build() {
         int night = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         darkMode = (night == Configuration.UI_MODE_NIGHT_YES);
+        activeThemePalette = ThemeStudioRuntime.resolvePreviewPalette(activity, darkMode);
 
         toolbar = new Toolbar(activity);
         if (activity.getWindow() != null) {
@@ -1892,6 +1895,8 @@ public final class LayoutStudioScreen {
 
     private void renderKeyboardPreview() {
         previewContainer.removeAllViews();
+        activeThemePalette = ThemeStudioRuntime.resolvePreviewPalette(activity, darkMode);
+        previewContainer.setBackground(roundedRect(previewBgColor(), strokeColor(), dp(12), dp(1)));
         if (currentLayout == null || currentLayout.rows.isEmpty()) {
             TextView empty = makeText(
                     I18n.tr("Раскладка не загружена", "No layout loaded", "Sin distribución cargada"),
@@ -1959,8 +1964,11 @@ public final class LayoutStudioScreen {
                 borderColor = Color.WHITE;
                 borderWidth = dp(2);
             } else {
-                fillColor = isSelectedRow ? keyBgSelectedColor() : keyBgColor();
-                borderColor = isSelectedRow ? accentSoftStrokeColor() : strokeColor();
+                boolean isFunc = isFuncPreviewKey(key);
+                fillColor = isFunc
+                        ? previewFuncKeyBgColor()
+                        : (isSelectedRow ? previewKeyBgSelectedColor() : previewKeyBgColor());
+                borderColor = isSelectedRow ? accentSoftStrokeColor() : previewKeyStrokeColor();
                 borderWidth = dp(1);
             }
             tile.setBackground(roundedRect(fillColor, borderColor, dp(6), borderWidth));
@@ -1971,7 +1979,7 @@ public final class LayoutStudioScreen {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
-                hintTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.parseColor("#E2E8F0") : secondaryTextColor());
+                hintTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.parseColor("#E2E8F0") : previewHintColor());
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
@@ -1987,7 +1995,7 @@ public final class LayoutStudioScreen {
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, display.length() > 2 ? 9 : 13);
-            mainTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.WHITE : primaryTextColor());
+            mainTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.WHITE : previewTextColor());
             mainTv.setSingleLine(true);
             mainTv.setGravity(Gravity.CENTER);
             mainTv.setTypeface(null, (isSelectedKey || isHighlightedKey) ? Typeface.BOLD : Typeface.NORMAL);
@@ -2283,6 +2291,55 @@ public final class LayoutStudioScreen {
 
     private int selectedRowBgColor() {
         return darkMode ? Color.parseColor("#1E3A5F") : Color.parseColor("#DBEAFE");
+    }
+
+    private boolean isFuncPreviewKey(SwiftKeyLayoutCodec.Key key) {
+        if (key == null) return false;
+        if (key.isIconKey()) return true;
+        String lbl = key.label != null ? key.label : "";
+        return "123".equals(lbl) || "label_ABC".equals(lbl) || "ABC".equals(lbl)
+                || "{&=".equals(lbl) || "#+=".equals(lbl) || "En".equals(lbl) || "Ru".equals(lbl);
+    }
+
+    private int previewBgColor() {
+        return (activeThemePalette != null && activeThemePalette.backgroundColor != null)
+                ? activeThemePalette.backgroundColor : keyboardBgColor();
+    }
+
+    private int previewKeyBgColor() {
+        return (activeThemePalette != null && activeThemePalette.keyBgColor != null)
+                ? activeThemePalette.keyBgColor : keyBgColor();
+    }
+
+    private int previewFuncKeyBgColor() {
+        return (activeThemePalette != null && activeThemePalette.funcKeyBgColor != null)
+                ? activeThemePalette.funcKeyBgColor : previewKeyBgColor();
+    }
+
+    private int previewKeyBgSelectedColor() {
+        if (activeThemePalette != null && activeThemePalette.keyBgColor != null) {
+            return activeThemePalette.keyBgColor;
+        }
+        return keyBgSelectedColor();
+    }
+
+    private int previewKeyStrokeColor() {
+        if (activeThemePalette != null && activeThemePalette.backgroundColor != null) {
+            int bg = activeThemePalette.backgroundColor;
+            int lum = (Color.red(bg) * 299 + Color.green(bg) * 587 + Color.blue(bg) * 114) / 1000;
+            return lum > 140 ? Color.argb(45, 0, 0, 0) : Color.argb(55, 255, 255, 255);
+        }
+        return strokeColor();
+    }
+
+    private int previewTextColor() {
+        return (activeThemePalette != null && activeThemePalette.textColor != null)
+                ? activeThemePalette.textColor : primaryTextColor();
+    }
+
+    private int previewHintColor() {
+        return (activeThemePalette != null && activeThemePalette.hintColor != null)
+                ? activeThemePalette.hintColor : secondaryTextColor();
     }
 
     private int strokeColor() {
