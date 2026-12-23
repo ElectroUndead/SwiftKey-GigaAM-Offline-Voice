@@ -227,6 +227,19 @@ public final class LayoutStudioScreen {
         slotTextCol.addView(slotSubtitleView);
         slotCard.addView(slotTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        Button helpBtn = new Button(activity);
+        helpBtn.setText("?");
+        helpBtn.setContentDescription(I18n.tr("Справка", "Help", "Ayuda"));
+        helpBtn.setAllCaps(false);
+        helpBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        helpBtn.setPadding(0, 0, 0, 0);
+        helpBtn.setMinWidth(0);
+        helpBtn.setMinimumWidth(0);
+        helpBtn.setOnClickListener(v -> showHelpDialog());
+        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(dp(36), dp(38));
+        helpLp.rightMargin = dp(2);
+        slotCard.addView(helpBtn, helpLp);
+
         undoBtn = new Button(activity);
         undoBtn.setText("↩");
         undoBtn.setContentDescription(I18n.tr("Отменить", "Undo", "Deshacer"));
@@ -636,9 +649,9 @@ public final class LayoutStudioScreen {
         popupHdr.setPadding(0, dp(6), 0, dp(2));
 
         TextView popupCaption = makeText(
-                I18n.tr("Попап: 1-й = фокус, 2-й = влево, 3-й = вправо",
-                        "Popup: 1st = focus, 2nd = left, 3rd = right",
-                        "Popup: 1.º = foco, 2.º = izq., 3.º = der."),
+                I18n.tr("Попап: 1-й = сразу, 2-й = влево, 3-й = вправо",
+                        "Popup: 1st = default, 2nd = left, 3rd = right",
+                        "Popup: 1.º = por def., 2.º = izq., 3.º = der."),
                 11, Color.parseColor(darkMode ? "#F59E0B" : "#B45309"), true);
         popupHdr.addView(popupCaption, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1021,6 +1034,54 @@ public final class LayoutStudioScreen {
         updateHistoryButtons();
     }
 
+    private void showHelpDialog() {
+        String title = I18n.tr("Памятка по редактору", "Editor guide", "Guía del editor");
+        String body = I18n.tr(
+                "• Попап (долгое нажатие):\n"
+                        + "  1-й «сразу» — уже выделен, вставится, если просто подержать и отпустить.\n"
+                        + "  2-й «влево» — сдвинуть палец влево.\n"
+                        + "  3-й «вправо» — сдвинуть палец вправо.\n"
+                        + "  Остальные — дальше по порядку.\n\n"
+                        + "• Кнопка «= 1-й» — копирует первый символ попапа в угловую подсказку клавиши.\n\n"
+                        + "• Ширина ряда:\n"
+                        + "  Кнопки − / + меняют ширину на 0.5%. Сумма должна быть около 100% — если ушла, нажмите «Выровнять 100%».\n\n"
+                        + "• «Выбирать нажатую» — нажмите любую клавишу на реальной клавиатуре в поле теста, и она сразу откроется в редакторе.\n\n"
+                        + "• Перемещение и сброс:\n"
+                        + "  ◀ / ▶ — сдвиг в ряду, ▲ / ▼ — на ряд выше или ниже.\n"
+                        + "  Янтарная точка на клавише — она изменена относительно встроенной раскладки; «Сброс кл.» вернёт только её.\n\n"
+                        + "• ↩ / ↪ — отмена и повтор последних правок.\n"
+                        + "• Импорт / Экспорт .json — загрузка и сохранение бэкапа прямо отсюда.",
+                "• Popup (long-press):\n"
+                        + "  1st «default» — pre-selected, inserted on hold & release.\n"
+                        + "  2nd «left» — slide finger left.\n"
+                        + "  3rd «right» — slide finger right.\n"
+                        + "  Others follow in order.\n\n"
+                        + "• «= 1st» button — copies the first popup symbol into the corner hint.\n\n"
+                        + "• Row width:\n"
+                        + "  − / + change width by 0.5%. Keep total near 100%; tap «Normalize 100%» if needed.\n\n"
+                        + "• «Pick pressed» — tap any key on the live keyboard in the test box to select it here.\n\n"
+                        + "• Move & reset:\n"
+                        + "  ◀ / ▶ move inside the row, ▲ / ▼ move to row above/below.\n"
+                        + "  Amber dot marks modified keys; «Reset key» restores just that key.\n\n"
+                        + "• ↩ / ↪ — undo and redo recent edits.\n"
+                        + "• Import / Export .json — load or back up the layout right here.",
+                "• Popup (pulsación larga):\n"
+                        + "  1.º «por def.» — preseleccionado al mantener y soltar.\n"
+                        + "  2.º «izq.» — deslizar a la izquierda.\n"
+                        + "  3.º «der.» — deslizar a la derecha.\n\n"
+                        + "• «= 1.º» copia el primer símbolo del popup a la sugerencia.\n"
+                        + "• − / + ajustan el ancho un 0.5%; «Ajustar 100%» normaliza la fila.\n"
+                        + "• «Elegir pulsada» selecciona en el editor la tecla que pulses en la prueba.\n"
+                        + "• ◀ / ▶ y ▲ / ▼ mueven la tecla; ↩ / ↪ deshacen y rehacen.\n"
+                        + "• Punto ámbar = tecla modificada; «Restablecer tecla» la devuelve.\n"
+                        + "• Importar / Exportar .json guardan o cargan la distribución.");
+        new AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(I18n.tr("Понятно", "Got it", "Entendido"), null)
+                .show();
+    }
+
     private void updateHistoryButtons() {
         if (undoBtn != null) {
             boolean canUndo = !undoStack.isEmpty();
@@ -1326,7 +1387,7 @@ public final class LayoutStudioScreen {
             String sym = tokens.get(i);
             String role;
             if (i == 0) {
-                role = I18n.tr("фокус", "focus", "foco");
+                role = I18n.tr("сразу", "default", "por def.");
             } else if (i == 1) {
                 role = I18n.tr("влево", "left", "izq.");
             } else if (i == 2) {
