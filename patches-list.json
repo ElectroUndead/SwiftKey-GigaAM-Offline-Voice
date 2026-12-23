@@ -319,6 +319,33 @@
       "options": []
     },
     {
+      "name": "Layout Studio (visual layout editor)",
+      "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds the built-in visual Layout Studio inside Mod settings to edit keys, rows, widths, popups, and hints live without rebuilding the APK, with import/export support.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.21.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Legacy Arabic 123 layout",
       "description": "Restores the legacy Arabic 123 layout: the letter و is third in the bottom row, and there is no separate ؤ key. Current layouts and the default selection are preserved. Select the restored layout in SwiftKey languages.",
       "default": true,

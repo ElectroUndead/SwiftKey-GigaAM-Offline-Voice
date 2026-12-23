@@ -61,6 +61,11 @@ public final class LayoutStudioScreen {
     public static final String EXTRA_LAYOUT_STUDIO = "app.morphe.swiftkey.LAYOUT_STUDIO";
     public static final String EXTRA_ENTRY_NAME = "app.morphe.swiftkey.LAYOUT_ENTRY_NAME";
 
+    /** Replaced with {@code return true;} by the Layout Studio Morphe patch. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     private static final int MAX_HISTORY = 40;
     private static final int REQUEST_STUDIO_IMPORT = 0x534D;
     private static final int REQUEST_STUDIO_EXPORT = 0x534E;
