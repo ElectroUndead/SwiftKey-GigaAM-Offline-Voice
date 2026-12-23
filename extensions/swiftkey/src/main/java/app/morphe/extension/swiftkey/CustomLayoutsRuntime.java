@@ -484,8 +484,8 @@ public final class CustomLayoutsRuntime {
                 slots.add(new LayoutSlot(entry, spec.title));
             }
         }
-        slots.add(new LayoutSlot("keyboard_layout_russian_win", "Russian (stock)"));
-        slots.add(new LayoutSlot("keyboard_layout_qwerty", "QWERTY (stock)"));
+        slots.add(new LayoutSlot("keyboard_layout_standard_russian_win", "Russian (stock)"));
+        slots.add(new LayoutSlot("keyboard_layout_standard_qwerty", "QWERTY (stock)"));
         slots.add(new LayoutSlot("keyboard_layout_symbols", "123 (symbols & digits)"));
         slots.add(new LayoutSlot("keyboard_layout_symbols_alt", "#+= (extra symbols)"));
         slots.add(new LayoutSlot("keyboard_layout_phone", "Phone (dial pad)"));
