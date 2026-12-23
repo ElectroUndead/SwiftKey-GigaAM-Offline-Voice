@@ -99,9 +99,6 @@ public final class LayoutStudioScreen {
     private boolean showAllRows = false;
     private boolean showRawPopupText = false;
     private String lastLetterEntryName = "keyboard_layout_custom_ru_kirhe_arr";
-    private int bottomMode = 0; // 0=text, 1=url, 2=email, 3=arrows
-    private boolean bottomWantEmoji = false;
-    private boolean bottomWantGlobe = false;
     private final ArrayDeque<HistoryEntry> undoStack = new ArrayDeque<>();
     private final ArrayDeque<HistoryEntry> redoStack = new ArrayDeque<>();
 
@@ -112,9 +109,6 @@ public final class LayoutStudioScreen {
     private Button redoBtn;
     private LinearLayout rowTabsContainer;
     private LinearLayout layerBarContainer;
-    private LinearLayout bottomVariantSection;
-    private LinearLayout bottomVariantChipsContainer;
-    private TextView bottomVariantHintView;
     private LinearLayout previewContainer;
     private TextView rowInfoView;
     private TextView showAllRowsToggle;
@@ -377,34 +371,6 @@ public final class LayoutStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         previewLp.bottomMargin = dp(8);
         content.addView(previewContainer, previewLp);
-
-        // 2b. Compact bottom-row condition switcher (replaces dumping 12 look-alike rows at once)
-        bottomVariantSection = new LinearLayout(activity);
-        bottomVariantSection.setOrientation(LinearLayout.VERTICAL);
-        bottomVariantSection.setPadding(dp(10), dp(6), dp(10), dp(6));
-        bottomVariantSection.setBackground(roundedRect(cardColor(), strokeColor(), dp(10), dp(1)));
-        bottomVariantSection.setVisibility(View.GONE);
-        LinearLayout.LayoutParams bvHdrLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bvHdrLp.bottomMargin = dp(4);
-        bottomVariantSection.addView(makeText(
-                I18n.tr("Нижний ряд (условие показа в SwiftKey)", "Bottom row (when SwiftKey shows it)", "Fila inferior (cuándo se muestra)"),
-                11, accentColor(), true), bvHdrLp);
-        HorizontalScrollView bvScroll = new HorizontalScrollView(activity);
-        bvScroll.setHorizontalScrollBarEnabled(false);
-        bottomVariantChipsContainer = new LinearLayout(activity);
-        bottomVariantChipsContainer.setOrientation(LinearLayout.HORIZONTAL);
-        bottomVariantChipsContainer.setGravity(Gravity.CENTER_VERTICAL);
-        bvScroll.addView(bottomVariantChipsContainer);
-        bottomVariantSection.addView(bvScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        bottomVariantHintView = makeText("", 11, secondaryTextColor(), false);
-        bottomVariantHintView.setPadding(dp(2), dp(4), dp(2), 0);
-        bottomVariantSection.addView(bottomVariantHintView);
-        LinearLayout.LayoutParams bvLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bvLp.bottomMargin = dp(8);
-        content.addView(bottomVariantSection, bvLp);
 
         // 3. Inline real-time Key Editor panel (shown below the keyboard when a key is selected)
         inlineEditorCard = buildInlineEditorCard();
@@ -1381,7 +1347,6 @@ public final class LayoutStudioScreen {
         saveButton.setAlpha(currentLayout != null ? 1f : 0.45f);
 
         renderLayerBar();
-        renderBottomVariantBar();
         renderRowTabs();
         renderKeyboardPreview();
         renderRowInfo();
@@ -1419,139 +1384,6 @@ public final class LayoutStudioScreen {
             if (i < layers.length - 1) lp.rightMargin = dp(5);
             layerBarContainer.addView(chip, lp);
         }
-    }
-
-    private static String rowSignature(SwiftKeyLayoutCodec.Row row) {
-        StringBuilder sb = new StringBuilder();
-        for (SwiftKeyLayoutCodec.Key k : row.keys) {
-            if (k.label != null) sb.append(k.label.toLowerCase(Locale.ROOT)).append(' ');
-            if (k.action != null) sb.append(k.action.toLowerCase(Locale.ROOT)).append(' ');
-        }
-        return sb.toString();
-    }
-
-    private int findMatchingBottomRow(int mode, boolean wantEmoji, boolean wantGlobe) {
-        if (currentLayout == null || currentLayout.rows.size() <= 4) return -1;
-        int bestExact = -1;
-        int bestMode = -1;
-        for (int r = 4; r < currentLayout.rows.size(); r++) {
-            String sig = rowSignature(currentLayout.rows.get(r));
-            boolean isArrows = sig.contains("upar") || (sig.contains("down") && sig.contains("<") && sig.contains(">") && !sig.contains("123"));
-            boolean isUrl = !isArrows && (sig.contains(".com") || sig.contains("/ "));
-            boolean isEmail = !isArrows && sig.contains("@");
-            boolean isText = !isArrows && !isUrl && !isEmail;
-            boolean modeOk = (mode == 0 && isText) || (mode == 1 && isUrl) || (mode == 2 && isEmail) || (mode == 3 && isArrows);
-            if (!modeOk) continue;
-            if (bestMode < 0) bestMode = r;
-            if (mode == 3) return r;
-            boolean hasEmoji = sig.contains("emoji") || sig.contains("smiley");
-            boolean hasGlobe = sig.contains("globe") || sig.contains("language") || sig.contains("next_language") || sig.contains("switch_language");
-            if (hasEmoji == wantEmoji && hasGlobe == wantGlobe) {
-                bestExact = r;
-                break;
-            }
-        }
-        return bestExact >= 0 ? bestExact : bestMode;
-    }
-
-    private void renderBottomVariantBar() {
-        if (bottomVariantSection == null || bottomVariantChipsContainer == null || bottomVariantHintView == null) return;
-        if (currentLayout == null || currentLayout.rows.size() <= 5 || isInternalLayer(currentEntryName)) {
-            bottomVariantSection.setVisibility(View.GONE);
-            return;
-        }
-        bottomVariantSection.setVisibility(View.VISIBLE);
-        bottomVariantChipsContainer.removeAllViews();
-
-        String[] modes = new String[]{
-                I18n.tr("Текст", "Text", "Texto"),
-                "URL",
-                "Email",
-                I18n.tr("Стрелки", "Arrows", "Flechas")
-        };
-        for (int i = 0; i < modes.length; i++) {
-            final int modeIdx = i;
-            if (findMatchingBottomRow(modeIdx, bottomWantEmoji, bottomWantGlobe) < 0) continue;
-            boolean active = (bottomMode == modeIdx);
-            TextView chip = makeText(modes[i], 11, active ? Color.WHITE : primaryTextColor(), active);
-            chip.setSingleLine(true);
-            chip.setPadding(dp(9), dp(4), dp(9), dp(4));
-            chip.setBackground(roundedRect(
-                    active ? accentColor() : keyboardBgColor(),
-                    active ? accentColor() : strokeColor(),
-                    dp(10), dp(1)));
-            chip.setOnClickListener(v -> {
-                bottomMode = modeIdx;
-                showAllRows = false;
-                updateShowAllRowsChip();
-                int targetRow = findMatchingBottomRow(bottomMode, bottomWantEmoji, bottomWantGlobe);
-                if (targetRow >= 0) selectedRowIndex = targetRow;
-                renderAll();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(5);
-            bottomVariantChipsContainer.addView(chip, lp);
-        }
-
-        if (bottomMode != 3) {
-            addBottomToggleChip(I18n.tr("Эмодзи", "Emoji", "Emoji"), bottomWantEmoji, () -> {
-                bottomWantEmoji = !bottomWantEmoji;
-                int targetRow = findMatchingBottomRow(bottomMode, bottomWantEmoji, bottomWantGlobe);
-                if (targetRow >= 0) selectedRowIndex = targetRow;
-                showAllRows = false;
-                updateShowAllRowsChip();
-                renderAll();
-            });
-            addBottomToggleChip("🌐", bottomWantGlobe, () -> {
-                bottomWantGlobe = !bottomWantGlobe;
-                int targetRow = findMatchingBottomRow(bottomMode, bottomWantEmoji, bottomWantGlobe);
-                if (targetRow >= 0) selectedRowIndex = targetRow;
-                showAllRows = false;
-                updateShowAllRowsChip();
-                renderAll();
-            });
-        }
-
-        String hint;
-        switch (bottomMode) {
-            case 1:
-                hint = I18n.tr("Включается в адресной строке браузера (появляются / и .com).",
-                        "Used in browser address bars (shows / and .com).",
-                        "Se usa en barras de direcciones del navegador.");
-                break;
-            case 2:
-                hint = I18n.tr("Включается в полях e-mail (появляется клавиша @).",
-                        "Used in email fields (shows @ key).",
-                        "Se usa en campos de correo electrónico.");
-                break;
-            case 3:
-                hint = I18n.tr("Отдельный ряд со стрелками для перемещения курсора.",
-                        "Dedicated arrow row for moving the cursor.",
-                        "Fila de flechas para mover el cursor.");
-                break;
-            default:
-                hint = I18n.tr("Обычные поля ввода: чаты, заметки, поиск. Тумблеры Эмодзи и 🌐 выбирают нужный вариант нижнего ряда.",
-                        "Standard text fields: chats, notes, search. Emoji and 🌐 toggles pick the matching bottom row.",
-                        "Campos de texto normales: chats, notas y búsqueda.");
-                break;
-        }
-        bottomVariantHintView.setText(hint);
-    }
-
-    private void addBottomToggleChip(String text, boolean checked, Runnable onClick) {
-        TextView chip = makeText((checked ? "✓ " : "") + text, 11, checked ? Color.WHITE : secondaryTextColor(), checked);
-        chip.setSingleLine(true);
-        chip.setPadding(dp(8), dp(4), dp(8), dp(4));
-        chip.setBackground(roundedRect(
-                checked ? Color.parseColor("#0F766E") : keyboardBgColor(),
-                checked ? Color.parseColor("#0F766E") : strokeColor(),
-                dp(10), dp(1)));
-        chip.setOnClickListener(v -> onClick.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(5);
-        bottomVariantChipsContainer.addView(chip, lp);
     }
 
     private void renderEditorWidthSum() {
