@@ -69,8 +69,30 @@ public final class ThemeStudioRuntime {
         }
     }
 
+    public static final String GLOBAL_THEME_ID = "__global__";
+    private static final String BY_THEME_DIR = "by_theme";
+    private static final String SELECTED_THEME_FILE = "selected_theme";
+
+    /** Entry in Theme Studio's theme picker (global profile or a specific SwiftKey theme). */
+    public static final class ThemeSlot {
+        public final String id;
+        public final String displayName;
+        public final String assetDir;
+        public final boolean isGlobal;
+        public final boolean hasOverride;
+
+        ThemeSlot(String id, String displayName, String assetDir, boolean isGlobal, boolean hasOverride) {
+            this.id = id;
+            this.displayName = displayName;
+            this.assetDir = assetDir;
+            this.isGlobal = isGlobal;
+            this.hasOverride = hasOverride;
+        }
+    }
+
     private static volatile boolean initialized = false;
     private static volatile File studioDir;
+    private static volatile String cachedSelectedThemeId = GLOBAL_THEME_ID;
     private static volatile ThemeStudioEngine.ThemeConfig cachedConfig = new ThemeStudioEngine.ThemeConfig();
     private static volatile String cachedCustomStyle = null;
     private static volatile float cachedFontScale = 1.0f;
@@ -228,7 +250,7 @@ public final class ThemeStudioRuntime {
             saveLastRawStyleAsync(rawJson);
             lastThemeName = ThemeStudioEngine.extractThemeName(rawJson, "");
 
-            ThemeStudioEngine.ThemeConfig cfg = cachedConfig;
+            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(lastThemeName);
             String custom = cachedCustomStyle;
 
             String base = (custom != null && !custom.isEmpty() && cfg.enabled)
@@ -266,9 +288,129 @@ public final class ThemeStudioRuntime {
         }
     }
 
+    private static String normalizeThemeId(String raw) {
+        if (raw == null) return GLOBAL_THEME_ID;
+        String s = raw.trim().toLowerCase(Locale.US);
+        if (s.isEmpty() || GLOBAL_THEME_ID.equals(s)) return GLOBAL_THEME_ID;
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+                sb.append(c);
+            } else if (c == ' ' || c == '/' || c == '.') {
+                sb.append('_');
+            }
+        }
+        String res = sb.toString().replaceAll("_+", "_");
+        while (res.startsWith("_")) res = res.substring(1);
+        while (res.endsWith("_")) res = res.substring(0, res.length() - 1);
+        return res.isEmpty() ? GLOBAL_THEME_ID : res;
+    }
+
+    private static File configFileForTheme(String themeId) {
+        String id = normalizeThemeId(themeId);
+        if (GLOBAL_THEME_ID.equals(id)) {
+            return new File(studioDir, CONFIG_FILE);
+        }
+        File dir = new File(new File(studioDir, BY_THEME_DIR), id);
+        return new File(dir, CONFIG_FILE);
+    }
+
+    private static ThemeStudioEngine.ThemeConfig resolveConfigForTheme(String themeName) {
+        if (studioDir != null && themeName != null && !themeName.isEmpty()) {
+            String key = normalizeThemeId(themeName);
+            if (!GLOBAL_THEME_ID.equals(key)) {
+                File f = configFileForTheme(key);
+                if (f.isFile() && f.length() > 0) {
+                    String json = readTextFile(f);
+                    if (json != null && !json.trim().isEmpty()) {
+                        return ThemeStudioEngine.configFromJson(json);
+                    }
+                }
+            }
+        }
+        return cachedConfig;
+    }
+
+    public static synchronized String getSelectedThemeId(Context context) {
+        ensureInitialized(context);
+        return cachedSelectedThemeId;
+    }
+
+    public static synchronized boolean hasThemeOverride(Context context, String themeId) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        File f = configFileForTheme(themeId);
+        return f.isFile() && f.length() > 0;
+    }
+
+    public static synchronized void selectTheme(Context context, String themeId) {
+        ensureInitialized(context);
+        if (studioDir == null) return;
+        String id = normalizeThemeId(themeId);
+        cachedSelectedThemeId = id;
+        writeTextFileAtomic(new File(studioDir, SELECTED_THEME_FILE), id);
+        File f = configFileForTheme(id);
+        String json = f.isFile() ? readTextFile(f) : null;
+        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioEngine.configFromJson(json);
+        cachedConfig = cfg;
+        updateFastCaches(cfg);
+    }
+
+    public static synchronized List<ThemeSlot> listThemes(Context context) {
+        ensureInitialized(context);
+        List<ThemeSlot> out = new ArrayList<>();
+        boolean globalOverride = studioDir != null && new File(studioDir, CONFIG_FILE).isFile();
+        out.add(new ThemeSlot(GLOBAL_THEME_ID, "All themes (global)", "", true, globalOverride));
+
+        java.util.LinkedHashMap<String, ThemeSlot> seen = new java.util.LinkedHashMap<>();
+        Context app = context != null ? context : getCurrentApplication();
+        if (app != null) {
+            try {
+                android.content.res.AssetManager am = app.getAssets();
+                String[] dirs = am.list("themes");
+                if (dirs != null) {
+                    Arrays.sort(dirs);
+                    for (String dir : dirs) {
+                        if (dir == null || dir.isEmpty()) continue;
+                        String stylePath = "themes/" + dir + "/style.json";
+                        try (java.io.InputStream in = am.open(stylePath)) {
+                            byte[] buf = new byte[Math.min(16384, Math.max(4096, in.available() + 1024))];
+                            int n = in.read(buf);
+                            if (n <= 0) continue;
+                            String snippet = new String(buf, 0, n, StandardCharsets.UTF_8);
+                            String name = ThemeStudioEngine.extractThemeName(snippet, dir);
+                            String id = normalizeThemeId(name);
+                            if (GLOBAL_THEME_ID.equals(id)) id = normalizeThemeId(dir);
+                            if (!seen.containsKey(id)) {
+                                seen.put(id, new ThemeSlot(id, name, dir, false, hasThemeOverride(app, id)));
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String last = lastThemeName;
+        if (last != null && !last.isEmpty()) {
+            String lastId = normalizeThemeId(last);
+            if (!GLOBAL_THEME_ID.equals(lastId) && !seen.containsKey(lastId)) {
+                seen.put(lastId, new ThemeSlot(lastId, last, "", false, hasThemeOverride(app, lastId)));
+            }
+        }
+        List<ThemeSlot> sorted = new ArrayList<>(seen.values());
+        sorted.sort((a, b) -> a.displayName.compareToIgnoreCase(b.displayName));
+        out.addAll(sorted);
+        return out;
+    }
+
     private static void reloadLocked() {
         if (studioDir == null) return;
-        String cfgJson = readTextFile(new File(studioDir, CONFIG_FILE));
+        String sel = readTextFile(new File(studioDir, SELECTED_THEME_FILE));
+        cachedSelectedThemeId = normalizeThemeId(sel);
+        File cfgFile = configFileForTheme(cachedSelectedThemeId);
+        String cfgJson = cfgFile.isFile() ? readTextFile(cfgFile) : null;
         ThemeStudioEngine.ThemeConfig cfg = ThemeStudioEngine.configFromJson(cfgJson);
         cachedConfig = cfg;
         updateFastCaches(cfg);
@@ -577,12 +719,15 @@ public final class ThemeStudioRuntime {
         ensureInitialized(context);
         if (studioDir == null || cfg == null) return false;
         String json = ThemeStudioEngine.configToJson(cfg);
-        boolean ok = writeTextFileAtomic(new File(studioDir, CONFIG_FILE), json);
+        File target = configFileForTheme(cachedSelectedThemeId);
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        boolean ok = writeTextFileAtomic(target, json);
         if (ok) {
             cachedConfig = cfg.copy();
             updateFastCaches(cachedConfig);
             syncWatermarkPrefs(context, cachedConfig);
-            Log.i(TAG, "Saved theme config: enabled=" + cfg.enabled
+            Log.i(TAG, "Saved theme config (" + cachedSelectedThemeId + "): enabled=" + cfg.enabled
                     + " fontScale=" + cfg.fontScalePercent + "% padOverride=" + cfg.paddingOverride);
         }
         return ok;

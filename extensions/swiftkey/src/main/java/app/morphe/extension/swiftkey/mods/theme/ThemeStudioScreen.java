@@ -166,6 +166,23 @@ public final class ThemeStudioScreen {
         titleCol.addView(statusBadge);
         topStrip.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        TextView chooseThemeBtn = new TextView(activity);
+        chooseThemeBtn.setText(I18n.tr("Выбрать", "Choose", "Elegir"));
+        chooseThemeBtn.setSingleLine(true);
+        chooseThemeBtn.setGravity(Gravity.CENTER);
+        chooseThemeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        chooseThemeBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        chooseThemeBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
+        chooseThemeBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+        chooseThemeBtn.setBackground(roundRect(
+                isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
+                dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
+        chooseThemeBtn.setOnClickListener(v -> showThemePickerDialog());
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(dp(6), 0, dp(8), 0);
+        topStrip.addView(chooseThemeBtn, cbp);
+
         enabledSwitch = new Switch(activity);
         enabledSwitch.setChecked(config.enabled);
         enabledSwitch.setOnCheckedChangeListener((btn, checked) -> {
@@ -309,15 +326,52 @@ public final class ThemeStudioScreen {
     }
 
     private String currentThemeLabel() {
+        String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
+        if (!ThemeStudioRuntime.GLOBAL_THEME_ID.equals(selId)) {
+            for (ThemeStudioRuntime.ThemeSlot slot : ThemeStudioRuntime.listThemes(activity)) {
+                if (selId.equals(slot.id)) {
+                    return I18n.tr("Тема: ", "Theme: ", "Tema: ") + slot.displayName;
+                }
+            }
+        }
         if (ThemeStudioRuntime.hasCustomStyle(activity)) {
             return I18n.tr("Импортированная: ", "Imported: ", "Importado: ")
                     + ThemeStudioRuntime.getCustomStyleName(activity);
         }
         String last = ThemeStudioRuntime.getLastThemeName();
         if (last != null && !last.isEmpty()) {
-            return I18n.tr("Активная тема: ", "Active theme: ", "Tema activo: ") + last;
+            return I18n.tr("Все темы (сейчас: ", "All themes (now: ", "Todos los temas (actual: ") + last + ")";
         }
-        return I18n.tr("Глобальные правки поверх текущей темы", "Global tweaks over current theme", "Ajustes globales sobre el tema actual");
+        return I18n.tr("Все темы (общий профиль)", "All themes (global)", "Todos los temas (global)");
+    }
+
+    private void showThemePickerDialog() {
+        java.util.List<ThemeStudioRuntime.ThemeSlot> slots = ThemeStudioRuntime.listThemes(activity);
+        String currentId = ThemeStudioRuntime.getSelectedThemeId(activity);
+        CharSequence[] items = new CharSequence[slots.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            ThemeStudioRuntime.ThemeSlot s = slots.get(i);
+            String name = s.isGlobal
+                    ? I18n.tr("Все темы (общий профиль)", "All themes (global)", "Todos los temas (global)")
+                    : s.displayName;
+            if (s.hasOverride && !s.isGlobal) name += "  •";
+            if (s.id.equals(currentId)) name = "✓  " + name;
+            items[i] = name;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Выберите тему для настройки", "Choose theme to edit", "Elige el tema"))
+                .setItems(items, (d, which) -> {
+                    ThemeStudioRuntime.ThemeSlot chosen = slots.get(which);
+                    ThemeStudioRuntime.selectTheme(activity, chosen.id);
+                    config = ThemeStudioRuntime.loadConfig(activity);
+                    dirty = false;
+                    if (enabledSwitch != null) enabledSwitch.setChecked(config.enabled);
+                    updateStatusBadge();
+                    renderPreview();
+                    renderCurrentTab();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
     }
 
     private void updateStatusBadge() {
@@ -1116,15 +1170,126 @@ public final class ThemeStudioScreen {
     private void showAddIconRuleDialog() {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(18), dp(12), dp(18), dp(6));
+        body.setPadding(dp(14), dp(10), dp(14), dp(6));
 
         TextView hint = label(
-                I18n.tr("Введите текст клавиши (например, 123, ABC, ё или En / Ru) или выберите готовый вариант:",
-                        "Enter key label (e.g. 123, ABC, or En / Ru) or pick a preset:",
-                        "Introduce la etiqueta de la tecla o elige una:"),
+                I18n.tr("Нажмите на нужную клавишу прямо на схеме — затем выберите PNG. Для языковой кнопки иконка применится ко всем раскладкам (En / Ru / РУС / АНГ).",
+                        "Tap any key on the preview to pick its PNG. Language key icons apply across all layouts (En / Ru / ENG / RUS).",
+                        "Toca cualquier tecla en la vista previa para elegir su PNG."),
                 12, android.R.attr.textColorSecondary);
         hint.setPadding(0, 0, 0, dp(8));
         body.addView(hint);
+
+        LinearLayout modeRow = new LinearLayout(activity);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView lettersTab = new TextView(activity);
+        TextView digitsTab = new TextView(activity);
+        lettersTab.setText(I18n.tr("Буквы", "Letters", "Letras"));
+        digitsTab.setText(I18n.tr("Цифры (123)", "Digits (123)", "Números (123)"));
+        lettersTab.setGravity(Gravity.CENTER);
+        digitsTab.setGravity(Gravity.CENTER);
+        lettersTab.setPadding(dp(8), dp(7), dp(8), dp(7));
+        digitsTab.setPadding(dp(8), dp(7), dp(8), dp(7));
+        lettersTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        digitsTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp2.setMargins(dp(6), 0, 0, 0);
+        modeRow.addView(lettersTab, tlp1);
+        modeRow.addView(digitsTab, tlp2);
+        body.addView(modeRow);
+
+        LinearLayout board = new LinearLayout(activity);
+        board.setOrientation(LinearLayout.VERTICAL);
+        board.setPadding(dp(6), dp(8), dp(6), dp(8));
+        board.setBackground(roundRect(isSystemDark() ? 0xFF141519 : 0xFFECEFF3, dp(10), 0, 0));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0, dp(8), 0, dp(4));
+        body.addView(board, blp);
+
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        final Runnable[] renderBoard = new Runnable[1];
+        final boolean[] digitsMode = new boolean[]{false};
+
+        int accent = themeColor(android.R.attr.colorAccent);
+        int keyBg = isSystemDark() ? 0xFF2B2D36 : 0xFFFFFFFF;
+        int funcBg = isSystemDark() ? 0xFF1F2128 : 0xFFD9DEE5;
+        int keyFg = themeColor(android.R.attr.textColorPrimary);
+
+        renderBoard[0] = () -> {
+            lettersTab.setBackground(roundRect(!digitsMode[0] ? accent : funcBg, dp(8), 0, 0));
+            lettersTab.setTextColor(!digitsMode[0] ? Color.WHITE : keyFg);
+            digitsTab.setBackground(roundRect(digitsMode[0] ? accent : funcBg, dp(8), 0, 0));
+            digitsTab.setTextColor(digitsMode[0] ? Color.WHITE : keyFg);
+
+            board.removeAllViews();
+            String[][] rows = digitsMode[0]
+                    ? new String[][]{
+                            {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
+                            {"@", "#", "$", "%", "&", "-", "+", "(", ")"},
+                            {"ABC", "En / Ru", "␣", "↵"}
+                    }
+                    : new String[][]{
+                            {"й", "ц", "у", "к", "е", "н", "г"},
+                            {"ф", "ы", "в", "а", "п", "р", "о"},
+                            {"123", "En / Ru", "␣", "↵"}
+                    };
+            for (int r = 0; r < rows.length; r++) {
+                LinearLayout rowView = new LinearLayout(activity);
+                rowView.setOrientation(LinearLayout.HORIZONTAL);
+                String[] keys = rows[r];
+                for (int k = 0; k < keys.length; k++) {
+                    final String keyLabel = keys[k];
+                    boolean isBottom = (r == rows.length - 1);
+                    float weight = isBottom && "␣".equals(keyLabel) ? 2.4f
+                            : isBottom && ("123".equals(keyLabel) || "ABC".equals(keyLabel) || "En / Ru".equals(keyLabel)) ? 1.3f
+                            : 1f;
+                    TextView kv = new TextView(activity);
+                    kv.setText(keyLabel);
+                    kv.setGravity(Gravity.CENTER);
+                    kv.setSingleLine(true);
+                    kv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isBottom ? 11 : 13);
+                    kv.setTypeface(Typeface.DEFAULT_BOLD);
+                    kv.setTextColor("↵".equals(keyLabel) ? Color.WHITE : keyFg);
+                    int bg = "↵".equals(keyLabel) ? accent : (isBottom && !"␣".equals(keyLabel) ? funcBg : keyBg);
+                    kv.setBackground(roundRect(bg, dp(6), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFCFD6DF));
+                    kv.setOnClickListener(v -> {
+                        pendingIconRuleLabel = "␣".equals(keyLabel) ? "SwiftKey" : keyLabel;
+                        if (dialogRef[0] != null) dialogRef[0].dismiss();
+                        startPickLangIcon();
+                    });
+                    LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, dp(38), weight);
+                    klp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                    rowView.addView(kv, klp);
+                }
+                board.addView(rowView);
+            }
+        };
+        lettersTab.setOnClickListener(v -> {
+            digitsMode[0] = false;
+            renderBoard[0].run();
+        });
+        digitsTab.setOnClickListener(v -> {
+            digitsMode[0] = true;
+            renderBoard[0].run();
+        });
+        renderBoard[0].run();
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Выберите клавишу для иконки", "Pick a key for the PNG icon", "Elige una tecla"))
+                .setView(body)
+                .setNeutralButton(I18n.tr("Ввести вручную…", "Type label…", "Escribir…"), (d, w) -> showManualIconRuleDialog())
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .create();
+        dialogRef[0] = dialog;
+        dialog.show();
+    }
+
+    private void showManualIconRuleDialog() {
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(18), dp(12), dp(18), dp(6));
 
         EditText et = new EditText(activity);
         et.setSingleLine(true);
@@ -1132,32 +1297,8 @@ public final class ThemeStudioScreen {
         et.setText("En / Ru");
         body.addView(et);
 
-        String[] presets = new String[]{"En / Ru", "123", "АБВ", "ABC", "?123"};
-        LinearLayout chipsRow = new LinearLayout(activity);
-        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams crp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        crp.setMargins(0, dp(10), 0, dp(4));
-        for (int i = 0; i < presets.length; i++) {
-            final String p = presets[i];
-            TextView chip = new TextView(activity);
-            chip.setText(p);
-            chip.setGravity(Gravity.CENTER);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            chip.setTextColor(themeColor(android.R.attr.textColorPrimary));
-            chip.setPadding(dp(6), dp(7), dp(6), dp(7));
-            chip.setBackground(roundRect(
-                    isSystemDark() ? 0xFF2B2D36 : 0xFFEAECEF,
-                    dp(8), 0, 0));
-            chip.setOnClickListener(v -> et.setText(p));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(i == 0 ? 0 : dp(4), 0, 0, 0);
-            chipsRow.addView(chip, lp);
-        }
-        body.addView(chipsRow, crp);
-
         new AlertDialog.Builder(activity)
-                .setTitle(I18n.tr("Новое правило (подпись → PNG)", "New rule (label → PNG)", "Nueva regla"))
+                .setTitle(I18n.tr("Правило вручную (подпись → PNG)", "Manual rule (label → PNG)", "Regla manual"))
                 .setView(body)
                 .setPositiveButton(I18n.tr("Выбрать PNG", "Pick PNG", "Elegir PNG"), (d, w) -> {
                     String val = et.getText().toString().trim();
