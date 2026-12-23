@@ -1366,6 +1366,13 @@ public final class LayoutStudioScreen {
                     Toast.LENGTH_LONG).show();
         }
         renderAll();
+        if (testKeyboardEt != null && testKeyboardEt.hasFocus()) {
+            bindTestPreview();
+            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.restartInput(testKeyboardEt);
+            }
+        }
     }
 
     private void renderAll() {
