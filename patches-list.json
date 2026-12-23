@@ -454,6 +454,33 @@
       "options": []
     },
     {
+      "name": "Theme Studio (live style.json editor)",
+      "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds Theme Studio inside Mod settings to edit SwiftKey themes on the fly without rebuilding the APK: font size and weight, key spacing, palette colors, secondary character alignment/visibility, plus style.json/.zip import and export.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.21.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Toolbar settings",
       "description": "Adds a local toolbar editor to SwiftKey settings. Choose and reorder shortcuts; the item reorder button opens it. You can pick fewer or more shortcuts: the stock layout distributes the visible icons, and the More item stays available.",
       "default": true,

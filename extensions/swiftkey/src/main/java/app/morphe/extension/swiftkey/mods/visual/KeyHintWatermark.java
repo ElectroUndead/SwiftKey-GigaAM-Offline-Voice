@@ -2,6 +2,7 @@
 package app.morphe.extension.swiftkey.mods.visual;
 
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -137,10 +138,18 @@ public final class KeyHintWatermark {
             logError("Could not draw a key hint watermark", t);
         }
 
+        float fontScale = ThemeStudioRuntime.fontScale();
+        int save = -1;
+        if (fontScale != 1f) {
+            Rect b = drawable.getBounds();
+            save = canvas.save();
+            canvas.scale(fontScale, fontScale, b.exactCenterX(), b.exactCenterY());
+        }
         for (int i = 1; i < layers; i++) {
             Drawable layer = drawable.getDrawable(i);
             if (layer != null) layer.draw(canvas);
         }
+        if (save >= 0) canvas.restoreToCount(save);
         return true;
     }
 

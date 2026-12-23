@@ -13,6 +13,8 @@ import android.graphics.drawable.LayerDrawable;
 import android.util.Log;
 import android.view.Gravity;
 
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -117,6 +119,23 @@ public final class KeyDrawHook {
                     if (background != null) state.background.set(background.getBounds());
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
+
+                    float fontScale = ThemeStudioRuntime.fontScale();
+                    if (fontScale != 1f && drawable.getNumberOfLayers() > 1) {
+                        Drawable bg = drawable.getDrawable(0);
+                        if (bg != null) bg.draw(canvas);
+                        Rect b = drawable.getBounds();
+                        float cx = b.exactCenterX();
+                        float cy = b.exactCenterY();
+                        int save = canvas.save();
+                        canvas.scale(fontScale, fontScale, cx, cy);
+                        for (int i = 1; i < drawable.getNumberOfLayers(); i++) {
+                            Drawable layer = drawable.getDrawable(i);
+                            if (layer != null) layer.draw(canvas);
+                        }
+                        canvas.restoreToCount(save);
+                        return;
+                    }
                 }
             }
         } catch (Throwable t) {

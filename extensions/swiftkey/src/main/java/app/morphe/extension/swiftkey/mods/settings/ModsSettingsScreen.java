@@ -32,6 +32,8 @@ import android.widget.Toolbar;
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbSwipe;
 import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
 import app.morphe.extension.swiftkey.mods.visual.KeyHintWatermark;
@@ -101,6 +103,10 @@ public final class ModsSettingsScreen {
 
     /** Called first in the host's onCreate, before super.onCreate. */
     public static void beforeCreate(Activity activity) {
+        if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
+            ThemeStudioScreen.beforeCreate(activity);
+            return;
+        }
         if (!isModsScreen(activity)) return;
         // DayNight follows the system dark mode; it needs API 29.
         activity.setTheme(Build.VERSION.SDK_INT >= 29
@@ -117,6 +123,7 @@ public final class ModsSettingsScreen {
      * @return Whether this built the Mods screen, in which case the host's own onCreate must stop.
      */
     public static boolean onCreate(Activity activity) {
+        if (ThemeStudioScreen.onCreate(activity)) return true;
         if (!isModsScreen(activity)) return false;
         ModsSettingsScreen screen = new ModsSettingsScreen(activity);
         activeScreen = new WeakReference<>(screen);
@@ -126,6 +133,10 @@ public final class ModsSettingsScreen {
 
     /** Called from the host activity's onActivityResult. */
     public static void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+        if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
+            ThemeStudioScreen.onActivityResult(activity, requestCode, resultCode, data);
+            return;
+        }
         if (!isModsScreen(activity)) return;
         ModsSettingsScreen screen = activeScreen.get();
         if (screen != null && screen.activity == activity) {
@@ -198,6 +209,25 @@ public final class ModsSettingsScreen {
                                 "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
                         ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
             }
+        }
+
+        if (ThemeStudioRuntime.isPatchEnabled()) {
+            header(I18n.tr("Студия тем", "Theme Studio", "Estudio de temas"));
+            TextView themeHint = label(
+                    I18n.tr("Редактирование style.json на лету без пересборки APK: размер и жирность шрифта, интервалы, цвета, допсимволы и импорт/экспорт тем.",
+                            "Edit style.json on the fly without rebuilding the APK: font size and weight, key spacing, colors, secondary hints, and theme import/export.",
+                            "Edita style.json sobre la marcha sin recompilar el APK."),
+                    13, android.R.attr.textColorSecondary);
+            themeHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+            list.addView(themeHint);
+
+            Button themeStudioButton = new Button(activity);
+            themeStudioButton.setText(I18n.tr("Открыть студию тем (Theme Studio)", "Open Theme Studio", "Abrir Estudio de temas"));
+            themeStudioButton.setOnClickListener(v -> activity.startActivity(ThemeStudioScreen.intent(activity)));
+            LinearLayout.LayoutParams themeBtnParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            themeBtnParams.setMargins(dp(16), dp(4), dp(16), dp(8));
+            list.addView(themeStudioButton, themeBtnParams);
         }
 
         if (CustomLayoutsRuntime.isPatchEnabled()) {
