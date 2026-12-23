@@ -7,6 +7,8 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -42,7 +44,7 @@ public final class KeysCafeEffects {
     private static final int MAX_TRAIL_POINTS = 28;
     private static final long TRAIL_LIFE_MS = 320L;
     private static final int[] PALETTE = {
-            0xFF60A5FA, 0xFFA78BFA, 0xFFF472B6, 0xFF34D399, 0xFFFBBF24, 0xFF38BDF8
+            0xFF2DD4BF, 0xFF38BDF8, 0xFF60A5FA, 0xFFA78BFA, 0xFFF472B6, 0xFF34D399
     };
 
     private static final Random RNG = new Random();
@@ -168,6 +170,7 @@ public final class KeysCafeEffects {
         private final WeakReference<ViewGroup> hostRef;
         private final List<Burst> bursts = new ArrayList<>();
         private final List<TrailPoint> trail = new ArrayList<>();
+        private static final PorterDuffXfermode SCREEN_XFER = new PorterDuffXfermode(PorterDuff.Mode.SCREEN);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
@@ -249,12 +252,21 @@ public final class KeysCafeEffects {
                         canvas.drawCircle(px, py, r, strokePaint);
                     }
                 } else if (EFFECT_NEON_GLOW.equals(b.effect)) {
-                    float r = (18f + 34f * ease) * DENSITY;
-                    int center = (Math.round(alpha * 0.85f) << 24) | rgb;
+                    // Backlit Keys Cafe nebula bloom: SCREEN blend directly against the keyboard
+                    // canvas keeps white key legends crisp while illuminating the dark backdrop
+                    // and gaps around the pressed key.
+                    float outerR = (38f + 56f * ease) * DENSITY;
+                    float innerR = (16f + 24f * ease) * DENSITY;
+                    int outerCenter = (Math.round(alpha * 0.72f) << 24) | rgb;
+                    int innerCenter = (Math.round(alpha * 0.92f) << 24) | rgb;
                     int edge = rgb;
-                    fillPaint.setShader(new RadialGradient(b.x, b.y, r, center, edge, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(b.x, b.y, r, fillPaint);
+                    fillPaint.setXfermode(SCREEN_XFER);
+                    fillPaint.setShader(new RadialGradient(b.x, b.y, outerR, outerCenter, edge, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(b.x, b.y, outerR, fillPaint);
+                    fillPaint.setShader(new RadialGradient(b.x, b.y, innerR, innerCenter, edge, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(b.x, b.y, innerR, fillPaint);
                     fillPaint.setShader(null);
+                    fillPaint.setXfermode(null);
                 } else {
                     // RIPPLE
                     float r = (8f + 36f * ease) * DENSITY;
