@@ -165,6 +165,11 @@ public final class ThemeStudioRuntime {
         return cachedConfig.enabled && cachedIconRules.length > 0;
     }
 
+    /** True when an imported custom style is active. Stock SwiftKey themes keep this empty. */
+    public static boolean hasActiveCustomStyle() {
+        return cachedCustomStyle != null && !cachedCustomStyle.isEmpty();
+    }
+
     public static float keyIconScale() {
         return cachedIconScale;
     }

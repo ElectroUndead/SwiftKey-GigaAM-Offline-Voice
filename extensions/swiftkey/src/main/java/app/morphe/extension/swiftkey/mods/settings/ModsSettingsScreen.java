@@ -231,12 +231,11 @@ public final class ModsSettingsScreen {
             }
         }
 
+        header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
+        addLiquidGlassSettings();
         if (KeysCafeEffects.isPatchEnabled()) {
-            header(I18n.tr("Эффекты Keys Cafe", "Keys Cafe effects", "Efectos Keys Cafe"));
-            toggle(I18n.tr("Анимация касаний и свайпов", "Touch and swipe effects", "Efectos de toque y deslizamiento"),
-                    I18n.tr("Рисуется поверх любой темы без перехвата нажатий.",
-                            "Draws above any theme without intercepting touches.",
-                            "Se dibuja sobre cualquier tema sin bloquear toques."),
+            toggle("Keys Cafe",
+                    I18n.tr("Анимация касаний и свайпов", "Touch and swipe effects", "Efectos de toque y deslizamiento"),
                     ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT);
 
             Button effectPicker = new Button(activity);
@@ -431,6 +430,78 @@ public final class ModsSettingsScreen {
         view.setTextColor(themeColor(android.R.attr.colorAccent));
         view.setPadding(dp(16), dp(20), dp(16), dp(4));
         list.addView(view);
+    }
+
+    private void addLiquidGlassSettings() {
+        LinearLayout group = new LinearLayout(activity);
+        group.setOrientation(LinearLayout.VERTICAL);
+
+        TextView note = label(I18n.tr(
+                "Несовместимо: свой стиль клавиш из Theme Studio (стекло отключается, пока он активен) "
+                        + "и кольцо подсветки поверх соседних клавиш. Совместимо: волна нажатия, "
+                        + "Keys Cafe, водяные знаки подсказок.",
+                "Not compatible: a custom key style from Theme Studio (glass turns off while it is active) "
+                        + "and the press ring over neighbouring keys. Compatible: press ripple, "
+                        + "Keys Cafe, hint watermarks.",
+                "Incompatible: estilo de teclas propio de Theme Studio (el cristal se desactiva mientras está activo) "
+                        + "y el anillo sobre las teclas vecinas. Compatible: onda de pulsación, "
+                        + "Keys Cafe, marcas de agua."),
+                13, android.R.attr.textColorSecondary);
+        note.setPadding(dp(16), dp(2), dp(16), dp(8));
+        group.addView(note);
+
+        group.addView(toggleRow(I18n.tr("Линза нажатой клавиши", "Pressed key lens", "Lente de tecla pulsada"),
+                I18n.tr("Увеличение и преломление символа под пальцем",
+                        "Magnifies and refracts the symbol under your finger",
+                        "Amplía y refracta el símbolo bajo el dedo"),
+                ModSettings.GLASS_LENS, ModSettings.GLASS_LENS_DEFAULT));
+        group.addView(toggleRow(I18n.tr("Пружинный отклик капли", "Springy drop response", "Respuesta elástica"),
+                I18n.tr("Упругий отскок клавиши при нажатии и отпускании",
+                        "Elastic bounce when a key is pressed and released",
+                        "Rebote elástico al pulsar y soltar"),
+                ModSettings.GLASS_JELLY, ModSettings.GLASS_JELLY_DEFAULT));
+        group.addView(toggleRow(I18n.tr("Блики от наклона телефона", "Tilt highlights", "Brillos por inclinación"),
+                I18n.tr("Блик на стекле следует за наклоном (датчик гравитации)",
+                        "The glare follows how you tilt the phone (gravity sensor)",
+                        "El brillo sigue la inclinación del teléfono"),
+                ModSettings.GLASS_TILT_LIGHT, ModSettings.GLASS_TILT_LIGHT_DEFAULT));
+
+        group.addView(slider(I18n.tr("Размытие под клавиатурой", "Blur under keyboard", "Desenfoque bajo el teclado"),
+                ModSettings.GLASS_FROST, 0, 100, 5, ModSettings.GLASS_FROST_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Плотность подложки", "Backdrop density", "Densidad del fondo"),
+                ModSettings.GLASS_BACKDROP, 0, 100, 5, ModSettings.GLASS_BACKDROP_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Толщина стекла", "Glass thickness", "Grosor del cristal"),
+                ModSettings.GLASS_THICKNESS, 0, 100, 5, ModSettings.GLASS_THICKNESS_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Глубина", "Depth", "Profundidad"),
+                ModSettings.GLASS_DEPTH, 0, 100, 5, ModSettings.GLASS_DEPTH_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Преломление", "Refraction", "Refracción"),
+                ModSettings.GLASS_REFRACTION, 0, 100, 5, ModSettings.GLASS_REFRACTION_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Упругость нажатия", "Press elasticity", "Elasticidad"),
+                ModSettings.GLASS_PRESS_SQUISH, 0, 100, 5, ModSettings.GLASS_PRESS_SQUISH_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Яркость бликов и кромки", "Highlight and edge brightness", "Brillo de bordes"),
+                ModSettings.GLASS_EDGE, 20, 100, 2, ModSettings.GLASS_EDGE_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Плотность оттенка стекла", "Glass tint density", "Densidad del tinte"),
+                ModSettings.GLASS_TINT, 20, 100, 2, ModSettings.GLASS_TINT_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Хроматическая дисперсия", "Chromatic dispersion", "Dispersión cromática"),
+                ModSettings.GLASS_DISPERSION, 0, 100, 2, ModSettings.GLASS_DISPERSION_DEFAULT, "%d%%", 1f));
+
+        Button reset = new Button(activity);
+        reset.setText(I18n.tr("Сбросить все значения по умолчанию", "Reset all to defaults",
+                "Restablecer valores"));
+        ModUiStyle.styleSecondaryButton(reset, activity, 12);
+        reset.setOnClickListener(v -> {
+            ModSettings.resetLiquidGlass(preferences);
+            activity.recreate();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(4), dp(16), dp(10));
+        group.addView(reset, lp);
+
+        toggle("Liquid Glass",
+                I18n.tr("Стеклянное оформление клавиш", "Glass key styling", "Teclas de cristal"),
+                ModSettings.LIQUID_GLASS_ENABLED, ModSettings.LIQUID_GLASS_ENABLED_DEFAULT, group);
+        list.addView(group);
     }
 
     /**

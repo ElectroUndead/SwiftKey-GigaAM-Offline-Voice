@@ -3,11 +3,13 @@ package app.morphe.extension.swiftkey.mods.visual;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableContainer;
@@ -17,6 +19,7 @@ import android.util.Log;
 import android.view.Gravity;
 
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -37,6 +40,8 @@ import java.util.Locale;
  */
 @SuppressWarnings("unused")
 public final class KeyDrawHook {
+    private static final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint glassEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** Added to the key drawable class by the patch. */
     public interface KeyDrawable {
         Object patch_getKeyDrawState();
@@ -140,10 +145,15 @@ public final class KeyDrawHook {
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
-                    if (ThemeStudioRuntime.hasLiveLabelTransforms() && drawable.getNumberOfLayers() > 1
+                    boolean glassEnabled = liquidGlassActive();
+                    if ((glassEnabled || ThemeStudioRuntime.hasLiveLabelTransforms())
+                            && drawable.getNumberOfLayers() > 1
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
-                        Drawable bg = drawable.getDrawable(0);
-                        if (bg != null) bg.draw(canvas);
+                        if (background != null) background.draw(canvas);
+                        if (glassEnabled) {
+                            GlassTilt.onDraw(drawable);
+                            drawLiquidGlass(state, canvas);
+                        }
                         drawTransformedLabelLayers(drawable, canvas);
                         return;
                     }
@@ -156,6 +166,97 @@ public final class KeyDrawHook {
             }
         }
         ((KeyDrawable) drawable).patch_drawLayers(canvas);
+    }
+
+    /** Liquid glass only decorates stock themes, never a Theme Studio custom style. */
+    static boolean liquidGlassActive() {
+        return ModSettings.liquidGlassEnabled() && !ThemeStudioRuntime.hasActiveCustomStyle();
+    }
+
+    static void drawLiquidGlass(State state, Canvas canvas) {
+        if (state == null || !liquidGlassActive()) return;
+        RectF key = new RectF();
+        float[] radii = new float[8];
+        if (!drawnBackground(state, key, radii, 5f)) return;
+        if (key.width() < 2f || key.height() < 2f) return;
+        float tint = ModSettings.glassTint();
+        float edge = ModSettings.glassEdge();
+        float disp = ModSettings.glassDispersion();
+        float thick = ModSettings.glassThickness();
+        float depth = ModSettings.glassDepth();
+        float backdrop = ModSettings.glassBackdrop();
+        float w = key.width();
+        float h = key.height();
+        float tiltX = GlassTilt.x();
+        float tiltY = GlassTilt.y();
+
+        int save = canvas.save();
+        android.graphics.Path clip = new android.graphics.Path();
+        clip.addRoundRect(key, radii, android.graphics.Path.Direction.CW);
+        canvas.clipPath(clip);
+
+        // Backdrop: darkens the theme key under the glass.
+        if (backdrop > 0f) {
+            glassPaint.setShader(null);
+            glassPaint.setColor(alpha(0x0A1020, 110 * backdrop));
+            canvas.drawRect(key, glassPaint);
+        }
+        // Glass body, a cool tint that thins toward the bottom.
+        glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
+                new int[] { alpha(0xE6F7FF, 95 * tint), alpha(0x9FD8FF, 40 * tint), alpha(0xB9C6FF, 62 * tint) },
+                new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        canvas.drawRect(key, glassPaint);
+        // Specular highlight, nudged by the phone's tilt.
+        float sx = key.left + w * (0.28f + 0.35f * tiltX);
+        float sy = key.top + h * (0.05f + 0.35f * tiltY);
+        glassPaint.setShader(new android.graphics.RadialGradient(sx, sy, Math.max(w, h) * 0.75f,
+                alpha(0xFFFFFF, 125 * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
+        canvas.drawRect(key, glassPaint);
+        // Depth: inner shadow toward the bottom edge.
+        if (depth > 0f) {
+            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - h * (0.25f + 0.35f * depth),
+                    alpha(0x000814, 120 * depth), 0x00000814, Shader.TileMode.CLAMP));
+            canvas.drawRect(key, glassPaint);
+        }
+        // Thickness: a light lip along the inside of the lower and upper edges.
+        if (thick > 0f) {
+            float lip = h * (0.06f + 0.22f * thick);
+            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - lip,
+                    alpha(0xFFFFFF, 150 * edge * thick), 0x00FFFFFF, Shader.TileMode.CLAMP));
+            canvas.drawRect(key, glassPaint);
+            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.top + lip * 0.6f,
+                    alpha(0xFFFFFF, 90 * edge * thick), 0x00FFFFFF, Shader.TileMode.CLAMP));
+            canvas.drawRect(key, glassPaint);
+        }
+        glassPaint.setShader(null);
+        canvas.restoreToCount(save);
+
+        // Rim.
+        float stroke = Math.max(1f, GLASS_DP * (0.6f + 1.6f * thick));
+        RectF rim = new RectF(key);
+        rim.inset(stroke / 2f, stroke / 2f);
+        glassEdgePaint.setStyle(Paint.Style.STROKE);
+        glassEdgePaint.setStrokeWidth(stroke);
+        glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
+                new int[] { alpha(0xFFFFFF, 200 * edge), alpha(0xFFFFFF, 50 * edge), alpha(0xFFFFFF, 120 * edge) },
+                new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(rim, radii[0], radii[1], glassEdgePaint);
+        // Chromatic fringe on the edges.
+        if (disp > 0f) {
+            glassEdgePaint.setStrokeWidth(stroke * 1.6f);
+            glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
+                    new int[] { alpha(0x4ECBFF, 150 * disp), 0x00FFFFFF, alpha(0xFF78B5, 150 * disp) },
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(rim, radii[0], radii[1], glassEdgePaint);
+        }
+        glassEdgePaint.setShader(null);
+    }
+
+    private static final float GLASS_DP = android.content.res.Resources.getSystem().getDisplayMetrics().density;
+
+    private static int alpha(int rgb, float a) {
+        int v = Math.max(0, Math.min(255, Math.round(a)));
+        return (v << 24) | (rgb & 0xFFFFFF);
     }
 
     /**
