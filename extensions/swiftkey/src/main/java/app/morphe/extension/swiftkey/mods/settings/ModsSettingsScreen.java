@@ -596,6 +596,7 @@ public final class ModsSettingsScreen {
         card.addView(title);
 
         EditText field = new EditText(activity);
+        field.setPrivateImeOptions("morphe_keyboard_test");
         field.setHint(I18n.tr("Нажмите, чтобы проверить эффекты и раскладку…",
                 "Tap to test effects and layout…",
                 "Toca para probar efectos y diseño…"));

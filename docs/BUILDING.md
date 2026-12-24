@@ -28,7 +28,7 @@ python scripts/bootstrap.py
 The result appears here:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.7.25.mpp
+patches/build/libs/swiftkey-clipboard-patches-0.7.28.mpp
 ```
 
 ## Patch the original APK
@@ -37,7 +37,7 @@ For local validation you need the original standalone SwiftKey 9.13.21.4 APK. Th
 
 ```sh
 java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.25.mpp \
+  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.28.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.21.4.apk
@@ -77,7 +77,7 @@ Verify the result has `extractNativeLibs="true"`, compressed `lib/arm64-v8a/*.so
 - JVM tests of the extension;
 - generation of the `patches-list.json` catalog from the built bundle.
 
-The current catalog contains **19 public patches** for SwiftKey 9.13.21.4.
+The source catalog contains **23 public patches** for SwiftKey 9.13.21.4. Run `python scripts/check_themes.py /path/to/stock.apk` to verify IDs, stock metadata, archive integrity and style asset paths.
 
 To verify the committed catalog matches the build output, run `git diff --exit-code -- patches-list.json`.
 

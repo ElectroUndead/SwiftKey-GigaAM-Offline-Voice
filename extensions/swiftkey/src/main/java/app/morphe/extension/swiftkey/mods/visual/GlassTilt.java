@@ -8,6 +8,7 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.inputmethodservice.InputMethodService;
+import android.view.inputmethod.EditorInfo;
 import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
@@ -124,31 +125,35 @@ final class GlassTilt implements SensorEventListener {
      * theme's keyboard background lets the screen show through.
      */
     static void applyFrost(View view) {
+        // The IME window blur also blurs the entire activity behind the keyboard,
+        // which makes the in-settings keyboard test unreadable. Glass key drawing
+        // remains enabled; only the system-wide backdrop blur is disabled.
         if (Build.VERSION.SDK_INT < 31) return;
-        int radius = Math.round(ModSettings.glassFrost() * 40f
-                * view.getResources().getDisplayMetrics().density);
+        Context context = view.getContext();
+        while (context instanceof ContextWrapper && !(context instanceof InputMethodService)) {
+            context = ((ContextWrapper) context).getBaseContext();
+        }
+        if (!(context instanceof InputMethodService)) return;
+        EditorInfo editor = ((InputMethodService) context).getCurrentInputEditorInfo();
+        if (editor == null || !"morphe_keyboard_test".equals(editor.privateImeOptions)) return;
         android.view.Window window = blurWindow.get();
-        if (radius == appliedBlur && window != null) return;
-        try {
-            if (window == null) {
-                Context c = view.getContext();
-                while (c instanceof ContextWrapper && !(c instanceof InputMethodService)) {
-                    c = ((ContextWrapper) c).getBaseContext();
-                }
-                if (!(c instanceof InputMethodService)) {
-                    appliedBlur = radius;
-                    return;
-                }
-                android.app.Dialog dialog = ((InputMethodService) c).getWindow();
-                window = dialog == null ? null : dialog.getWindow();
-                if (window == null) return;
-                blurWindow = new WeakReference<>(window);
+        if (window == null) {
+            Context c = context;
+            while (c instanceof ContextWrapper && !(c instanceof InputMethodService)) {
+                c = ((ContextWrapper) c).getBaseContext();
             }
-            window.setBackgroundBlurRadius(radius);
-            appliedBlur = radius;
+            if (!(c instanceof InputMethodService)) return;
+            android.app.Dialog dialog = ((InputMethodService) c).getWindow();
+            window = dialog == null ? null : dialog.getWindow();
+            if (window == null) return;
+            blurWindow = new WeakReference<>(window);
+        }
+        if (appliedBlur == 0) return;
+        try {
+            window.setBackgroundBlurRadius(0);
+            appliedBlur = 0;
         } catch (Throwable t) {
-            appliedBlur = radius;
-            Log.e(TAG, "Could not set the keyboard blur", t);
+            Log.e(TAG, "Could not clear the keyboard blur", t);
         }
     }
 }

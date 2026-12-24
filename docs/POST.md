@@ -1,3 +1,13 @@
+## Source preview: 0.7.28
+
+- Edit layouts in Layout Studio, import JBak2 XML or ZIP files and preview keys. Theme Studio edits keyboard styles.
+- Use Mod settings to back up settings, test the keyboard and adjust Liquid Glass. If the glass effect does not appear immediately, close and reopen the keyboard.
+- Select **Keys Cafe effects** for touch and swipe animations. **iOS key sounds** changes sounds only.
+- Select **GigaAM Ukrainian** alongside offline voice input to enable the Ukrainian model, download controls and layout switching. Punctuation depends on the model.
+- Extra keyboard themes keeps 9 stock themes and adds 66. Each ID appears once, including `Darkness_Transparent`.
+
+## Archived post (previous catalog)
+
 # SwiftKey + GigaAM: offline dictation and mods
 
 A patch for Microsoft SwiftKey 9.13.21.4 with three local GigaAM models:

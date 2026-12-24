@@ -1,3 +1,11 @@
+## 0.7.28 (unreleased)
+
+- Edit layouts in Layout Studio, import JBak2 XML or ZIP files and preview keys. Theme Studio edits keyboard styles.
+- Use Mod settings to back up settings, test the keyboard and adjust Liquid Glass. If the glass effect does not appear immediately, close and reopen the keyboard.
+- Select **Keys Cafe effects** for touch and swipe animations. **iOS key sounds** changes sounds only.
+- Select **GigaAM Ukrainian** alongside offline voice input to enable the Ukrainian model, download controls and layout switching. Punctuation depends on the model.
+- Extra keyboard themes keeps 9 stock themes and adds 66. Each ID appears once, including `Darkness_Transparent`.
+
 # 0.7.25 SwiftKey 9.13.21.4 & Beta 9.13.22.5 (2026-12-23)
 
 - **Dynamic Mod settings visibility:** every optional toggle, dependent slider and section header (**Visual effects**, **Typing**, **Custom layouts**) in *SwiftKey Settings → Mod settings* now appears only when its Morphe patch was actually applied (`isPatchEnabled()`), so builds without optional patches no longer show dead switches. The **Debugging** section stays always visible.
