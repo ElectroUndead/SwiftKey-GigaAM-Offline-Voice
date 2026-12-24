@@ -1,5 +1,9 @@
 package app.morphe.extension.swiftkey;
 
+import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.toolbar.ToolbarIcons;
+import app.morphe.extension.swiftkey.mods.toolbar.ToolbarItems;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
@@ -232,6 +236,13 @@ public final class ToolbarSettingsActivity extends Activity {
         if (capitalI != null) catalog.put(90, new Item(90, I18n.tr("Заглавная I", "Capital I", "I mayúscula"), capitalI.icon));
         Item twoThumb = catalog.get(91);
         if (twoThumb != null) catalog.put(91, new Item(91, I18n.tr("Ввод двумя пальцами", "Two-thumb typing", "Escritura con dos pulgares"), twoThumb.icon));
+        if (TextEditOverlay.isPatchEnabled()) {
+            int editor = ToolbarItems.EDITOR;
+            catalog.put(editor, new Item(editor, ToolbarItems.textActionLabel(editor), ToolbarIcons.EDITOR));
+            for (int id : new int[]{ToolbarItems.COPY, ToolbarItems.PASTE, ToolbarItems.SELECT_ALL}) {
+                catalog.put(id, new Item(id, ToolbarItems.textActionLabel(id), ToolbarIcons.textActionIcon(id)));
+            }
+        }
         // Keep an unknown saved entry visible so the user can remove it.
         for (int id : selected) if (!catalog.containsKey(id)) catalog.put(id, new Item(id, I18n.tr("Элемент ", "Item ", "Elemento ") + id, 0));
     }

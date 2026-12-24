@@ -570,7 +570,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performSelectAll(InputMethodService ims) {
+    public static void performSelectAll(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.selectAll)) {
@@ -578,7 +578,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performCopy(InputMethodService ims) {
+    public static void performCopy(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.copy)) {
@@ -607,7 +607,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performPaste(InputMethodService ims) {
+    public static void performPaste(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.paste)) {

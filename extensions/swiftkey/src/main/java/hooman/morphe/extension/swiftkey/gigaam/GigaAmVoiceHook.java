@@ -40,6 +40,11 @@ public final class GigaAmVoiceHook {
 
     private GigaAmVoiceHook() {}
 
+    public static InputMethodService getActiveInputMethodService() {
+        WeakReference<InputMethodService> ref = activeIms;
+        return ref == null ? null : ref.get();
+    }
+
     public static void setInputMethodService(InputMethodService ims) {
         if (ims != null) {
             activeIms = new WeakReference<>(ims);
