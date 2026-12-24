@@ -12,6 +12,8 @@ Point `JAVA_HOME` at the JDK and `ANDROID_HOME` at the Android SDK. Commands are
 
 ## Build the `.mpp`
 
+For an unreleased version, keep its metadata in `patches-bundle-<version>.json`. The catalog checks that file against the compiled MPP. Once the release asset is available, move the versioned file to `patches-bundle.json` and rebuild. This keeps the live Morphe feed on a downloadable version during testing.
+
 Linux/macOS:
 
 ```sh
