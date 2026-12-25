@@ -214,4 +214,43 @@ public class ThemeStudioIconRulesTest {
         assertTrue(reloadedLight.keepLabel);
         assertEquals(ThemeStudioRuntime.LABEL_COLOR_WHITE, reloadedLight.labelColorMode);
     }
+
+    @Test
+    public void batchTargetsCreateSingleRuleOverrideConflictsAndCanClear() {
+        byte[] oldImg = makePngBytes(64, 64, 0xFF111111);
+        byte[] batchImg = makePngBytes(64, 64, 0xFFF4F0E0);
+        assertTrue(ThemeStudioRuntime.addKeyIconRule(context, "ц", oldImg));
+        assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("ц"));
+
+        java.util.List<String> group = java.util.Arrays.asList("й", "ц", "у", "к", "1", "sym:2", "-");
+        assertTrue(ThemeStudioRuntime.addKeyIconRuleForTargets(context, group, batchImg));
+
+        // Old conflicting single-key rule for 'ц' was cleanly replaced, leaving 1 compact batch rule.
+        List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listKeyIconRules(context);
+        assertEquals(1, rules.size());
+        ThemeStudioRuntime.KeyIconRule batch = rules.get(0);
+        assertEquals(7, batch.matchKeys.length);
+        assertFalse(batch.darkImage);
+        assertTrue(batch.fillKey);
+        assertTrue(batch.keepLabel);
+
+        for (String key : new String[]{"й", "ц", "у", "к", "1", "2", "-"}) {
+            ThemeStudioRuntime.KeyIconRule hit = ThemeStudioRuntime.findKeyIconRuleForLabel(key);
+            assertNotNull("Expected match for " + key, hit);
+            assertEquals(batch.id, hit.id);
+        }
+
+        // Clearing subset strips only those keys and keeps the rest.
+        assertTrue(ThemeStudioRuntime.removeKeyIconRulesForTargets(context, java.util.Arrays.asList("ц", "у")));
+        assertNull(ThemeStudioRuntime.findKeyIconRuleForLabel("ц"));
+        assertNull(ThemeStudioRuntime.findKeyIconRuleForLabel("у"));
+        assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("й"));
+        assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("к"));
+
+        // Persist and reload keeps explicit key list intact.
+        ThemeStudioRuntime.reloadFromDisk(context);
+        assertNull(ThemeStudioRuntime.findKeyIconRuleForLabel("ц"));
+        assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("й"));
+        assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("-"));
+    }
 }

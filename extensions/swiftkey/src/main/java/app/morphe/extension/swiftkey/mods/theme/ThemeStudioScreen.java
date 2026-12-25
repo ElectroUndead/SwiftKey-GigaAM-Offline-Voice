@@ -113,8 +113,11 @@ public final class ThemeStudioScreen {
     private int activeMirrorPage = -1;
     private final Runnable mirrorRefreshRunnable = this::refreshLiveMirror;
     private final java.util.LinkedHashSet<String> selectedKeys = new java.util.LinkedHashSet<>();
+    private TextView multiEditChip;
+    private TextView multiImageChip;
     private boolean dirty = false;
     private String pendingIconRuleLabel = "En / Ru";
+    private java.util.List<String> pendingIconRuleTargets = null;
     private boolean replacingIcon;
 
     private LinearLayout previewHost;
@@ -753,13 +756,23 @@ public final class ThemeStudioScreen {
         String title = I18n.tr("Выбранные клавиши (" + selectedKeys.size() + ")",
                 "Selected keys (" + selectedKeys.size() + ")",
                 "Teclas seleccionadas (" + selectedKeys.size() + ")");
-        new AlertDialog.Builder(activity).setTitle(title).setView(box)
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(title).setView(box)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"),
                         (d, w) -> applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0))
                 .setPositiveButton(android.R.string.ok,
                         (d, w) -> applyLabels(new java.util.ArrayList<>(selectedKeys), size[0], offsetX[0], offsetY[0]))
-                .show();
+                .create();
+        Button imgBtn = fullWidthButton(I18n.tr(
+                "Картинка для выбранных (" + selectedKeys.size() + ")",
+                "Image for selected (" + selectedKeys.size() + ")",
+                "Imagen para seleccionadas (" + selectedKeys.size() + ")"));
+        box.addView(imgBtn, 1);
+        imgBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            showIconChoicesForTargets(new java.util.ArrayList<>(selectedKeys));
+        });
+        dialog.show();
     }
 
     private java.util.List<String> pageDigitTargets(int pageIndex) {
@@ -1098,6 +1111,8 @@ public final class ThemeStudioScreen {
         frame.addView(bar);
 
         if (!picking) {
+            multiEditChip = null;
+            multiImageChip = null;
             LinearLayout multiBar = new LinearLayout(activity);
             multiBar.setOrientation(LinearLayout.HORIZONTAL);
             multiBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -1120,30 +1135,37 @@ public final class ThemeStudioScreen {
                         I18n.tr("Цифры", "Digits", "Dígitos"),
                         0xff2b3040, 0xfff5f6fa, v -> {
                             selectedKeys.addAll(pageDigitTargets(pageIndex));
-                            renderPreview(host, pageIndex);
-                            renderCurrentTab();
+                            onMultiSelectionChanged(host, pageIndex);
                         }), gapLp);
                 multiBar.addView(multiChip(
                         I18n.tr("Все", "All", "Todo"),
                         0xff2b3040, 0xfff5f6fa, v -> {
                             selectedKeys.addAll(pageAllTargets(pageIndex));
-                            renderPreview(host, pageIndex);
-                            renderCurrentTab();
+                            onMultiSelectionChanged(host, pageIndex);
                         }), gapLp);
                 multiBar.addView(multiChip(
                         I18n.tr("Снять", "Clear", "Limpiar"),
                         0xff2b3040, 0xfff5f6fa, v -> {
                             selectedKeys.clear();
-                            renderPreview(host, pageIndex);
-                            renderCurrentTab();
+                            onMultiSelectionChanged(host, pageIndex);
                         }), gapLp);
                 int selCount = selectedKeys.size();
-                multiBar.addView(multiChip(
+                multiImageChip = multiChip(
+                        I18n.tr("Картинка (" + selCount + ")", "Image (" + selCount + ")", "Imagen (" + selCount + ")"),
+                        selCount > 0 ? 0xff2e7d32 : 0xff2b3040,
+                        selCount > 0 ? Color.WHITE : 0xff8a90a2, v -> {
+                            if (!selectedKeys.isEmpty()) {
+                                showIconChoicesForTargets(new java.util.ArrayList<>(selectedKeys));
+                            }
+                        });
+                multiBar.addView(multiImageChip, gapLp);
+                multiEditChip = multiChip(
                         I18n.tr("Изменить (" + selCount + ")", "Edit (" + selCount + ")", "Editar (" + selCount + ")"),
                         selCount > 0 ? 0xff3759c8 : 0xff2b3040,
                         selCount > 0 ? Color.WHITE : 0xff8a90a2, v -> {
                             if (!selectedKeys.isEmpty()) editSelectedKeys();
-                        }), gapLp);
+                        });
+                multiBar.addView(multiEditChip, gapLp);
                 multiBar.addView(multiChip("✕", 0xff2b3040, 0xfff5f6fa, v -> {
                     multiSelectMode = false;
                     selectedKeys.clear();
@@ -1151,7 +1173,13 @@ public final class ThemeStudioScreen {
                     renderCurrentTab();
                 }));
             }
-            frame.addView(multiBar);
+            android.widget.HorizontalScrollView multiScroll = new android.widget.HorizontalScrollView(activity);
+            multiScroll.setHorizontalScrollBarEnabled(false);
+            multiScroll.setBackgroundColor(toolbarBg);
+            multiScroll.addView(multiBar, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            frame.addView(multiScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
         LinearLayout keysWrap = new LinearLayout(activity);
@@ -1828,6 +1856,12 @@ public final class ThemeStudioScreen {
                                     markDirty();
                                     renderPreview();
                                 }));
+                        Button imgSel = fullWidthButton(I18n.tr(
+                                "Картинка для выбранных (" + selectedKeys.size() + ")",
+                                "Image for selected (" + selectedKeys.size() + ")",
+                                "Imagen para seleccionadas (" + selectedKeys.size() + ")"));
+                        imgSel.setOnClickListener(v -> showIconChoicesForTargets(new java.util.ArrayList<>(selectedKeys)));
+                        card.addView(imgSel);
                         Button resetSel = fullWidthButton(I18n.tr("Сбросить выбранные", "Reset selected", "Restablecer selección"));
                         resetSel.setOnClickListener(v -> {
                             applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0);
@@ -2314,8 +2348,14 @@ public final class ThemeStudioScreen {
                         txtCol.setOrientation(LinearLayout.VERTICAL);
                         TextView lblTv = label(rule.label, 14, android.R.attr.textColorPrimary);
                         lblTv.setTypeface(Typeface.DEFAULT_BOLD);
+                        lblTv.setMaxLines(2);
+                        lblTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
                         txtCol.addView(lblTv);
-                        String dimInfo = (rule.bitmap != null ? (rule.bitmap.getWidth() + "×" + rule.bitmap.getHeight() + " px") : "")
+                        String countPrefix = rule.matchKeys.length > 1
+                                ? I18n.tr(rule.matchKeys.length + " кл. · ", rule.matchKeys.length + " keys · ", rule.matchKeys.length + " teclas · ")
+                                : "";
+                        String dimInfo = countPrefix
+                                + (rule.bitmap != null ? (rule.bitmap.getWidth() + "×" + rule.bitmap.getHeight() + " px") : "")
                                 + (rule.hasAlpha
                                 ? I18n.tr(" · PNG", " · PNG", " · PNG")
                                 : I18n.tr(" · без прозрачности", " · opaque", " · opaca"));
@@ -2324,6 +2364,7 @@ public final class ThemeStudioScreen {
 
                         final String ruleId = rule.id;
                         final String ruleLabel = rule.label;
+                        final String[] ruleKeys = rule.matchKeys;
                         final int curMode = rule.displayMode();
 
                         TextView modeChip = new TextView(activity);
@@ -2359,6 +2400,9 @@ public final class ThemeStudioScreen {
                         preview.setOnClickListener(v -> showAddIconRuleDialog(ruleId));
                         row.setOnClickListener(v -> {
                             pendingIconRuleLabel = ruleLabel;
+                            pendingIconRuleTargets = ruleKeys != null && ruleKeys.length > 1
+                                    ? new java.util.ArrayList<>(java.util.Arrays.asList(ruleKeys))
+                                    : null;
                             startPickLangIcon(true);
                         });
                         delBtn.setOnClickListener(v -> {
@@ -2837,10 +2881,19 @@ public final class ThemeStudioScreen {
             if (action == android.view.MotionEvent.ACTION_DOWN) {
                 downX = ev.getX();
                 downY = ev.getY();
+                android.view.ViewParent p = getParent();
+                if (p != null) p.requestDisallowInterceptTouchEvent(true);
+                return true;
+            }
+            if (action == android.view.MotionEvent.ACTION_CANCEL) {
+                android.view.ViewParent p = getParent();
+                if (p != null) p.requestDisallowInterceptTouchEvent(false);
                 return true;
             }
             if (action == android.view.MotionEvent.ACTION_UP) {
-                if (Math.hypot(ev.getX() - downX, ev.getY() - downY) > dp(16)) return true;
+                android.view.ViewParent p = getParent();
+                if (p != null) p.requestDisallowInterceptTouchEvent(false);
+                if (Math.hypot(ev.getX() - downX, ev.getY() - downY) > dp(24)) return true;
                 int vw = getWidth();
                 int vh = getHeight();
                 if (vw <= 0 || vh <= 0) return true;
@@ -2853,6 +2906,7 @@ public final class ThemeStudioScreen {
                     android.graphics.RectF kb = snapshot.keys.get(i).bounds;
                     if (kb.contains(bx, by)) {
                         hit = i;
+                        bestDist = 0f;
                         break;
                     }
                     float dx = bx < kb.left ? (kb.left - bx) : (bx > kb.right ? (bx - kb.right) : 0f);
@@ -2863,7 +2917,7 @@ public final class ThemeStudioScreen {
                         hit = i;
                     }
                 }
-                if (hit < 0 || (bestDist != Float.MAX_VALUE && bestDist > dp(18) * dp(18))) return true;
+                if (hit < 0 || bestDist > dp(20) * dp(20)) return true;
                 String target = targets.get(hit);
                 if (target == null || target.isEmpty()) return true;
                 String disp = snapshot.keys.get(hit).label;
@@ -2875,13 +2929,36 @@ public final class ThemeStudioScreen {
         }
     }
 
+    private void updateMultiBarButtons() {
+        int selCount = selectedKeys.size();
+        if (multiImageChip != null) {
+            multiImageChip.setText(I18n.tr("Картинка (" + selCount + ")", "Image (" + selCount + ")", "Imagen (" + selCount + ")"));
+            multiImageChip.setTextColor(selCount > 0 ? Color.WHITE : 0xff8a90a2);
+            multiImageChip.setBackground(roundRect(selCount > 0 ? 0xff2e7d32 : 0xff2b3040, dp(8), 0, 0));
+        }
+        if (multiEditChip != null) {
+            multiEditChip.setText(I18n.tr("Изменить (" + selCount + ")", "Edit (" + selCount + ")", "Editar (" + selCount + ")"));
+            multiEditChip.setTextColor(selCount > 0 ? Color.WHITE : 0xff8a90a2);
+            multiEditChip.setBackground(roundRect(selCount > 0 ? 0xff3759c8 : 0xff2b3040, dp(8), 0, 0));
+        }
+    }
+
+    private void onMultiSelectionChanged(LinearLayout host, int pageIndex) {
+        if (activeMirrorView != null && activeMirrorView.isAttachedToWindow()) {
+            activeMirrorView.invalidate();
+            updateMultiBarButtons();
+            if (currentTab == TAB_FONT) renderCurrentTab();
+        } else {
+            renderPreview(host, pageIndex);
+            renderCurrentTab();
+        }
+    }
+
     private void handleMirrorKeyTap(String label, String target) {
         if (iconPicker == null) {
             if (multiSelectMode) {
-                if ("SwiftKey".equals(target)) return;
                 if (!selectedKeys.remove(target)) selectedKeys.add(target);
-                renderPreview();
-                renderCurrentTab();
+                onMultiSelectionChanged(previewHost, previewPage);
                 return;
             }
             if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target);
@@ -2975,11 +3052,24 @@ public final class ThemeStudioScreen {
     }
 
     private void showIconChoices(String target) {
+        showIconChoicesForTargets(java.util.Collections.singletonList(target));
+    }
+
+    private void showIconChoicesForTargets(java.util.List<String> targets) {
+        if (targets == null || targets.isEmpty()) return;
+        final boolean batch = targets.size() > 1;
+        final String singleTarget = targets.get(0);
         LinearLayout choices = new LinearLayout(activity);
         choices.setOrientation(LinearLayout.VERTICAL);
         choices.setPadding(dp(16), dp(8), dp(16), dp(8));
 
-        TextView sizeHint = label(recommendedIconSizeHint(target), 12, android.R.attr.textColorPrimary);
+        String hintText = batch
+                ? I18n.tr(
+                        "Картинка применится сразу ко всем выбранным клавишам (" + targets.size() + "). Рекомендуемый размер: 128×128 или 256×256 px (1:1). Фото без прозрачности ложится фоном под текст с автоконтрастом.",
+                        "Image will apply to all " + targets.size() + " selected keys at once. Recommended size: 128×128 or 256×256 px (1:1). Opaque photos show under text with auto-contrast.",
+                        "La imagen se aplicará a las " + targets.size() + " teclas seleccionadas. Tamaño recomendado: 128×128 o 256×256 px (1:1).")
+                : recommendedIconSizeHint(singleTarget);
+        TextView sizeHint = label(hintText, 12, android.R.attr.textColorPrimary);
         sizeHint.setPadding(dp(10), dp(8), dp(10), dp(8));
         sizeHint.setBackground(roundRect(
                 isSystemDark() ? 0xFF1F2736 : 0xFFEFF5FF,
@@ -2991,15 +3081,38 @@ public final class ThemeStudioScreen {
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.addView(choices);
-        AlertDialog picker = new AlertDialog.Builder(activity)
-                .setTitle(I18n.tr("Картинка для «" + target + "»", "Image for “" + target + "”", "Imagen para «" + target + "»"))
+        String dialogTitle = batch
+                ? I18n.tr("Картинка для " + targets.size() + " клавиш",
+                        "Image for " + targets.size() + " keys",
+                        "Imagen para " + targets.size() + " teclas")
+                : I18n.tr("Картинка для «" + singleTarget + "»",
+                        "Image for “" + singleTarget + "”",
+                        "Imagen para «" + singleTarget + "»");
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+                .setTitle(dialogTitle)
                 .setView(scroll)
                 .setPositiveButton(I18n.tr("Загрузить картинку", "Upload image", "Cargar imagen"), (d, w) -> {
-                    pendingIconRuleLabel = target;
+                    pendingIconRuleLabel = singleTarget;
+                    pendingIconRuleTargets = batch ? new java.util.ArrayList<>(targets) : null;
                     startPickLangIcon(false);
                 })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
+                .setNegativeButton(android.R.string.cancel, null);
+        if (ThemeStudioRuntime.hasAnyKeyIconRule(targets)) {
+            builder.setNeutralButton(
+                    batch
+                            ? I18n.tr("Убрать картинки", "Clear images", "Quitar imágenes")
+                            : I18n.tr("Убрать картинку", "Clear image", "Quitar imagen"),
+                    (d, w) -> {
+                        if (ThemeStudioRuntime.removeKeyIconRulesForTargets(activity, targets)) {
+                            renderPreview();
+                            renderCurrentTab();
+                            Toast.makeText(activity,
+                                    I18n.tr("Картинки убраны", "Images removed", "Imágenes quitadas"),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+        }
+        AlertDialog picker = builder.create();
         java.util.List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listPickerIcons(activity);
         if (rules.isEmpty()) {
             choices.addView(label(I18n.tr("Загруженных картинок пока нет", "No uploaded images yet", "Todavía no hay imágenes"),
@@ -3015,15 +3128,52 @@ public final class ThemeStudioScreen {
             row.addView(thumbnail, dp(36), dp(36));
             String meta = rule.bitmap != null ? ("  (" + rule.bitmap.getWidth() + "×" + rule.bitmap.getHeight() + ")") : "";
             TextView name = label(rule.label + meta, 14, android.R.attr.textColorPrimary);
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setPadding(dp(12), 0, 0, 0);
-            row.addView(name);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.setOnClickListener(v -> {
                 picker.dismiss();
-                applySavedIcon(target, rule.id);
+                if (batch) applySavedIconForTargets(targets, rule.id);
+                else applySavedIcon(singleTarget, rule.id);
             });
             choices.addView(row, -1, -2);
         }
         picker.show();
+    }
+
+    private void applySavedIconForTargets(java.util.List<String> targets, String sourceId) {
+        if (ThemeStudioRuntime.reuseKeyIconRuleForTargets(activity, targets, sourceId)) {
+            applySelectedIcons(targets);
+            Toast.makeText(activity,
+                    I18n.tr("Картинка применена к " + targets.size() + " клавишам",
+                            "Image applied to " + targets.size() + " keys",
+                            "Imagen aplicada a " + targets.size() + " teclas"),
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(activity, I18n.tr("Не удалось применить иконку", "Could not apply icon", "No se pudo aplicar el icono"),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void applySelectedIcons(java.util.Collection<String> targets) {
+        if (targets != null) {
+            for (String t : targets) {
+                if ("SwiftKey".equals(t)) {
+                    config.spaceImage = true;
+                    config.showSpacebarBrand = ThemeStudioEngine.DEFAULT_MODE;
+                    break;
+                }
+            }
+        }
+        config.enabled = true;
+        enabledSwitch.setChecked(true);
+        ThemeStudioRuntime.saveConfig(activity, config);
+        saved = snapshot = state();
+        dirty = false;
+        updateStatusBadge();
+        renderPreview();
+        renderCurrentTab();
     }
 
     private void applySavedIcon(String target, String sourceId) {
@@ -3160,22 +3310,32 @@ public final class ThemeStudioScreen {
             }).start();
         } else if (requestCode == REQUEST_PICK_LANG_ICON) {
             final String targetLabel = pendingIconRuleLabel != null ? pendingIconRuleLabel : "En / Ru";
+            final java.util.List<String> batchTargets = pendingIconRuleTargets != null
+                    ? new java.util.ArrayList<>(pendingIconRuleTargets) : null;
+            pendingIconRuleTargets = null;
             final boolean replace = replacingIcon;
             new Thread(() -> {
                 byte[] bytes = readUriBytes(uri);
-                boolean ok = ThemeStudioRuntime.addKeyIconRule(activity, targetLabel, bytes);
+                boolean ok = (batchTargets != null && !batchTargets.isEmpty())
+                        ? ThemeStudioRuntime.addKeyIconRuleForTargets(activity, batchTargets, bytes)
+                        : ThemeStudioRuntime.addKeyIconRule(activity, targetLabel, bytes);
                 activity.runOnUiThread(() -> {
                     if (ok) {
-                        if (!replace) applySelectedIcon(targetLabel);
-                        else {
+                        if (!replace) {
+                            if (batchTargets != null && !batchTargets.isEmpty()) applySelectedIcons(batchTargets);
+                            else applySelectedIcon(targetLabel);
+                        } else {
                             renderPreview();
                             renderCurrentTab();
                         }
-                        Toast.makeText(activity,
-                                I18n.tr("Иконка сохранена для «" + targetLabel + "». Переоткройте клавиатуру.",
-                                        "Icon saved for \"" + targetLabel + "\". Reopen the keyboard.",
-                                        "Icono guardado."),
-                                Toast.LENGTH_LONG).show();
+                        String toastMsg = (batchTargets != null && batchTargets.size() > 1)
+                                ? I18n.tr("Картинка сохранена для " + batchTargets.size() + " клавиш.",
+                                        "Image saved for " + batchTargets.size() + " keys.",
+                                        "Imagen guardada para " + batchTargets.size() + " teclas.")
+                                : I18n.tr("Иконка сохранена для «" + targetLabel + "».",
+                                        "Icon saved for \"" + targetLabel + "\".",
+                                        "Icono guardado.");
+                        Toast.makeText(activity, toastMsg, Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(activity,
                                 I18n.tr("Не удалось прочитать картинку (нужен PNG/WebP/JPG до 4 МБ)",
