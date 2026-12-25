@@ -1,3 +1,7 @@
+# 0.7.31-beta.2 SwiftKey Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Quick Start «Tufi 4PDA» full layout fix**: bound the full **`Kirhe Custom Tufi`** (`kirhe_tufi_arr`) layout (top digit row `1..0 -` with secondary symbols, `< >` arrows to the right of spacebar, full Kirhe hints) alongside `Tufi Custom(4pda)` theme and compact `82%` font.
+
 # 0.7.31-beta.1 SwiftKey Beta 9.13.22.5 (2026-12-26, `beta` branch)
 
 - **Full `0.7.26`–`0.7.31` port to Microsoft SwiftKey Beta 9.13.22.5 (`com.touchtype.swiftkey.beta`)**: all **24 public Morphe patches** adapted and verified with `--validate --bytecode-mode FULL` (0 errors), including updated obfuscated hooks for Flow thresholds (`Lgd0/j;`), Theme Studio (`Lud0/l;`, `Lud0/k;`, `Lob0/e0;`), KeyDrawHook (`Lob0/c1;`, `Lxc0/u0;`), iOS Emoji (`Lif0/c;`, `Lif0/b;`) and safe `$s1/$s2` scratch registers in `CustomLayoutsPatch`.
