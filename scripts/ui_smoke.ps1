@@ -8,8 +8,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 if (-not $Device) {
-    $lines = adb devices -l | Where-Object { $_ -match "\sdevice\s" }
-    if (-not $lines) { throw "No connected ADB device in 'device' state." }
+    $lines = @(adb devices -l | Where-Object { $_ -match "\sdevice\s" })
+    if (-not $lines -or $lines.Count -eq 0) { throw "No connected ADB device in 'device' state." }
     $Device = ($lines[0] -split "\s+")[0]
 }
 Write-Host "[ui_smoke] Device: $Device | Package: $Package"

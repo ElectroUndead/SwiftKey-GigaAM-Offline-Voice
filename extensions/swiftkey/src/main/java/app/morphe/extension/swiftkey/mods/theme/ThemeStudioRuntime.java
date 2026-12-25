@@ -438,9 +438,10 @@ public final class ThemeStudioRuntime {
             String active = readTextFile(new File(dir, ACTIVE_SNAPSHOT_FILE));
             File snapshot = active != null && active.matches("snapshot-[a-f0-9-]{36}") ? new File(dir, active) : null;
             studioDir = snapshot != null && snapshot.isDirectory() ? snapshot : dir;
-            reloadLocked();
             initialized = true;
+            reloadLocked();
         } catch (Throwable t) {
+            if (studioDir == null) initialized = false;
             Log.e(TAG, "Theme Studio init failed", t);
         }
     }
