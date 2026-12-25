@@ -1133,7 +1133,9 @@ public final class ThemeStudioScreen {
                 }
             }
         }
-        String[] rows = {"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"};
+        String[] rows = I18n.tr("ru", "en", "es").equals("ru")
+                ? new String[]{"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"}
+                : new String[]{"1234567890", "qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫"};
         if (pageIndex == 1) rows = new String[]{"1234567890", "@#₽&_-()=%", "{\"*':/!?+⌫"};
         if (pageIndex == 2) rows = new String[]{"$€¥¢©®™~¿", "⇥[]{}<>^¡", "1`;÷\\|¦¬⌫"};
         for (int r = 0; r < rows.length; r++) {
@@ -1538,7 +1540,9 @@ public final class ThemeStudioScreen {
             return;
         }
 
-        String[] rows = {"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"};
+        String[] rows = I18n.tr("ru", "en", "es").equals("ru")
+                ? new String[]{"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"}
+                : new String[]{"1234567890", "qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫"};
         if (pageIndex == 1) rows = new String[]{"1234567890", "@#₽&_-()=%", "{\"*':/!?+⌫"};
         if (pageIndex == 2) rows = new String[]{"$€¥¢©®™~¿", "⇥[]{}<>^¡", "1`;÷\\|¦¬⌫"};
         for (int r = 0; r < rows.length; r++) {

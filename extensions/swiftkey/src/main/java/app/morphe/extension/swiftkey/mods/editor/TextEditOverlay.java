@@ -37,6 +37,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import java.lang.ref.WeakReference;
@@ -351,7 +352,7 @@ public final class TextEditOverlay {
 
         // Row 4: ABC, Case Toggle (Aa), Select Word | Left, Select Toggle (<···>), Right
         LinearLayout r4 = makeRow(ctx);
-        r4.addView(makeKey(ctx, "АБВ", 1f, false, false, null, () -> hide(ims)));
+        r4.addView(makeKey(ctx, I18n.tr("АБВ", "ABC", "ABC"), 1f, false, false, null, () -> hide(ims)));
         r4.addView(makeKey(ctx, "Aa", 1f, false, false, null, () -> toggleCase(ims)));
         r4.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_WORD), () -> selectCurrentWord(ims)));
         r4.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.LEFT), () -> moveHorizontal(ims, -1, false)));
