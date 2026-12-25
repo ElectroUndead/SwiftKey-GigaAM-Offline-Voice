@@ -27,6 +27,10 @@ import java.util.zip.ZipOutputStream;
  * and Theme Studio profiles/icons/assets) as a single portable .zip archive.
  */
 public final class ModBackup {
+    static final int THEME = 1;
+    static final int LAYOUTS = 2;
+    static final int SETTINGS = 4;
+    static final int ALL = THEME | LAYOUTS | SETTINGS;
     private static final String TAG = "SwiftKeyModBackup";
     private static final String ENTRY_MANIFEST = "manifest.json";
     private static final String ENTRY_PREFS = "prefs.json";
@@ -55,42 +59,24 @@ public final class ModBackup {
     private ModBackup() {
     }
 
-    /** Writes a full backup archive to {@code out} and returns counts of saved items. */
-    public static Summary exportBackup(Context context, OutputStream out) throws Exception {
+    /** Writes the selected sections to {@code out} and returns counts of saved items. */
+    static Summary exportBackup(Context context, OutputStream out, int sections) throws Exception {
+        if (sections == 0 || (sections & ~ALL) != 0) {
+            throw new IllegalArgumentException("Invalid backup sections");
+        }
         int prefCount = 0;
         int layoutCount = 0;
         int themeCount = 0;
 
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
-            // 1. Mod SharedPreferences with explicit value types.
-            SharedPreferences sp = ModSettings.preferences(context);
-            JSONObject prefsJson = new JSONObject();
-            Map<String, ?> all = sp.getAll();
-            for (Map.Entry<String, ?> e : all.entrySet()) {
-                String k = e.getKey();
-                Object v = e.getValue();
-                if (k == null || v == null) continue;
-                JSONObject typed = new JSONObject();
-                if (v instanceof Boolean) {
-                    typed.put("t", "b").put("v", v);
-                } else if (v instanceof Integer) {
-                    typed.put("t", "i").put("v", v);
-                } else if (v instanceof Long) {
-                    typed.put("t", "l").put("v", v);
-                } else if (v instanceof Float) {
-                    typed.put("t", "f").put("v", ((Float) v).doubleValue());
-                } else if (v instanceof String) {
-                    typed.put("t", "s").put("v", v);
-                } else {
-                    continue;
-                }
-                prefsJson.put(k, typed);
-                prefCount++;
+            if ((sections & SETTINGS) != 0) {
+                JSONObject prefs = encodePrefs(ModSettings.preferences(context).getAll());
+                prefCount = prefs.length();
+                writeZipText(zos, ENTRY_PREFS, prefs.toString(2));
             }
-            writeZipText(zos, ENTRY_PREFS, prefsJson.toString(2));
 
             // 2. Custom layout overrides.
-            if (CustomLayoutsRuntime.isPatchEnabled()) {
+            if ((sections & LAYOUTS) != 0 && CustomLayoutsRuntime.isPatchEnabled()) {
                 File layoutsDir = CustomLayoutsRuntime.getOverridesDir(context);
                 if (layoutsDir != null && layoutsDir.isDirectory()) {
                     File[] files = layoutsDir.listFiles();
@@ -107,7 +93,7 @@ public final class ModBackup {
             }
 
             // 3. Theme Studio configs, icons, and custom assets (excluding cache file last_raw_style.json).
-            if (ThemeStudioRuntime.isPatchEnabled()) {
+            if ((sections & THEME) != 0 && ThemeStudioRuntime.isPatchEnabled()) {
                 File studioDir = ThemeStudioRuntime.getStudioDir(context);
                 if (studioDir != null && studioDir.isDirectory()) {
                     themeCount += addDirectoryToZip(zos, studioDir, "", DIR_THEME);
@@ -126,6 +112,31 @@ public final class ModBackup {
         }
         Log.i(TAG, "Backup exported: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount);
         return new Summary(prefCount, layoutCount, themeCount);
+    }
+
+    private static JSONObject encodePrefs(Map<String, ?> all) throws Exception {
+        JSONObject prefs = new JSONObject();
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (key == null || value == null) continue;
+            JSONObject typed = new JSONObject();
+            if (value instanceof Boolean) {
+                typed.put("t", "b").put("v", value);
+            } else if (value instanceof Integer) {
+                typed.put("t", "i").put("v", value);
+            } else if (value instanceof Long) {
+                typed.put("t", "l").put("v", value);
+            } else if (value instanceof Float) {
+                typed.put("t", "f").put("v", ((Float) value).doubleValue());
+            } else if (value instanceof String) {
+                typed.put("t", "s").put("v", value);
+            } else {
+                continue;
+            }
+            prefs.put(key, typed);
+        }
+        return prefs;
     }
 
     /** Restores settings, custom layouts, and Theme Studio files from a backup archive. */

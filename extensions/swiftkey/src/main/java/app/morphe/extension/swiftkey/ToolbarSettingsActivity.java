@@ -4,15 +4,19 @@ import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 import app.morphe.extension.swiftkey.mods.toolbar.ToolbarIcons;
 import app.morphe.extension.swiftkey.mods.toolbar.ToolbarItems;
 
+import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageView;
@@ -21,6 +25,7 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Toolbar;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,7 +56,10 @@ public final class ToolbarSettingsActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES;
-        setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
+        setTheme(Build.VERSION.SDK_INT >= 29
+            ? android.R.style.Theme_DeviceDefault_DayNight
+            : android.R.style.Theme_DeviceDefault_Light);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
         preferences = ToolbarHooks.prefs(this);
         selected = ToolbarSelection.parse(state == null ? preferences.getString("order", "2,4,0")
@@ -59,9 +67,9 @@ public final class ToolbarSettingsActivity extends Activity {
         if (selected.isEmpty()) selected.add(0);
         enabled = state == null ? preferences.getBoolean("enabled", false) : state.getBoolean("enabled");
         loadCatalog();
-        textColor = dark ? Color.rgb(237, 242, 245) : Color.rgb(26, 37, 44);
-        mutedColor = dark ? Color.rgb(167, 182, 191) : Color.rgb(88, 106, 116);
-        cardColor = dark ? Color.rgb(29, 39, 47) : Color.rgb(238, 244, 246);
+        textColor = ModUiStyle.primaryTextColor(this);
+        mutedColor = ModUiStyle.secondaryTextColor(this);
+        cardColor = ModUiStyle.cardBgColor(this);
         buildScreen();
     }
 
@@ -91,22 +99,15 @@ public final class ToolbarSettingsActivity extends Activity {
     }
 
     private void buildScreen() {
+        String title = I18n.tr("Элементы панели", "Toolbar items", "Elementos de la barra");
         LinearLayout root = column();
-        root.setBackgroundColor(dark ? Color.rgb(16, 24, 31) : Color.WHITE);
-        root.setPadding(dp(20), 0, dp(20), 0);
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(dp(20) + insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                dp(20) + insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets;
-        });
-        LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("‹", view -> finish()); back.setContentDescription(I18n.tr("Назад", "Back", "Atrás"));
-        header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        header.addView(text(I18n.tr("Элементы панели", "Toolbar items", "Elementos de la barra"), 21, true), new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(header);
+
+        Toolbar toolbar = new Toolbar(this);
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
         LinearLayout body = column();
+        body.setPadding(dp(16), dp(4), dp(16), dp(8));
         TextView intro = text(I18n.tr(
             "Выберите только те элементы, которые хотите показывать. Можно оставить меньше шести.",
             "Choose only the items you want to show. You can keep fewer than six.",
@@ -129,9 +130,15 @@ public final class ToolbarSettingsActivity extends Activity {
             "«Más» siempre está disponible. Tiene que quedar al menos un elemento elegido."), 13, false);
         fixed.setTextColor(mutedColor); body.addView(fixed);
         scroll.addView(body); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
         LinearLayout footer = column();
-        footer.addView(button(I18n.tr("Сохранить изменения", "Save changes", "Guardar cambios"), view -> save()));
-        footer.addView(button(I18n.tr("Сбросить панель SwiftKey", "Reset SwiftKey toolbar", "Restablecer la barra de SwiftKey"), view -> new AlertDialog.Builder(this)
+        footer.setPadding(0, dp(6), 0, dp(10));
+        Button saveBtn = button(I18n.tr("Сохранить изменения", "Save changes", "Guardar cambios"), view -> save());
+        ModUiStyle.stylePrimaryButton(saveBtn, this, 12);
+        saveBtn.setMinHeight(0); saveBtn.setMinimumHeight(0);
+        footer.addView(saveBtn, ModUiStyle.fullWidthButtonParams(this, 4, 4));
+
+        Button resetBtn = button(I18n.tr("Сбросить панель SwiftKey", "Reset SwiftKey toolbar", "Restablecer la barra de SwiftKey"), view -> new AlertDialog.Builder(this)
             .setTitle(I18n.tr("Сбросить панель?", "Reset the toolbar?", "¿Restablecer la barra?"))
             .setMessage(I18n.tr(
                 "SwiftKey снова будет сам управлять элементами и порядком на панели.",
@@ -141,8 +148,35 @@ public final class ToolbarSettingsActivity extends Activity {
             .setPositiveButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (dialog, which) -> {
                 preferences.edit().remove("order").putBoolean("enabled", false).apply();
                 ToolbarHooks.refresh(); finish();
-            }).show()));
-        root.addView(footer); setContentView(root); root.requestApplyInsets();
+            }).show());
+        ModUiStyle.styleSecondaryButton(resetBtn, this, 12);
+        resetBtn.setMinHeight(0); resetBtn.setMinimumHeight(0);
+        footer.addView(resetBtn, ModUiStyle.fullWidthButtonParams(this, 4, 4));
+        root.addView(footer);
+
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int left = insets.getSystemWindowInsetLeft(), top = insets.getSystemWindowInsetTop();
+            int right = insets.getSystemWindowInsetRight(), bottom = insets.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                DisplayCutout cutout = insets.getDisplayCutout();
+                left = Math.max(left, cutout.getSafeInsetLeft());
+                top = Math.max(top, cutout.getSafeInsetTop());
+                right = Math.max(right, cutout.getSafeInsetRight());
+                bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets;
+        });
+
+        setContentView(root);
+        setActionBar(toolbar);
+        ActionBar bar = getActionBar();
+        if (bar != null) {
+            bar.setTitle(title);
+            bar.setDisplayHomeAsUpEnabled(true);
+        }
+        toolbar.setNavigationOnClickListener(v -> finish());
+        root.requestApplyInsets();
         renderRows();
     }
 
@@ -160,7 +194,8 @@ public final class ToolbarSettingsActivity extends Activity {
 
     private LinearLayout itemRow(Item item, int position) {
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(cardColor);
+        row.setBackground(ModUiStyle.roundedRect(cardColor, dp(10), dp(1), ModUiStyle.strokeColor(this)));
+        row.setPadding(dp(4), dp(2), dp(6), dp(2));
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = dp(6); row.setLayoutParams(rowParams);
         CheckBox check = new CheckBox(this); check.setChecked(position >= 0);
@@ -190,11 +225,17 @@ public final class ToolbarSettingsActivity extends Activity {
         });
         if (position >= 0) {
             Button up = button("↑", view -> move(position, -1));
-            up.setContentDescription(I18n.tr("Переместить " + displayLabel + " раньше", "Move " + displayLabel + " up", "Subir " + displayLabel)); up.setEnabled(position > 0);
+            ModUiStyle.styleSecondaryButton(up, this, 8);
+            up.setMinHeight(0); up.setMinimumHeight(0); up.setPadding(0, 0, 0, 0);
+            up.setContentDescription(I18n.tr("Переместить " + displayLabel + " раньше", "Move " + displayLabel + " up", "Subir " + displayLabel)); up.setEnabled(position > 0); up.setAlpha(position > 0 ? 1f : 0.35f);
             Button down = button("↓", view -> move(position, 1));
-            down.setContentDescription(I18n.tr("Переместить " + displayLabel + " позже", "Move " + displayLabel + " down", "Bajar " + displayLabel)); down.setEnabled(position < selected.size() - 1);
-            row.addView(up, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            row.addView(down, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            ModUiStyle.styleSecondaryButton(down, this, 8);
+            down.setMinHeight(0); down.setMinimumHeight(0); down.setPadding(0, 0, 0, 0);
+            down.setContentDescription(I18n.tr("Переместить " + displayLabel + " позже", "Move " + displayLabel + " down", "Bajar " + displayLabel)); down.setEnabled(position < selected.size() - 1); down.setAlpha(position < selected.size() - 1 ? 1f : 0.35f);
+            LinearLayout.LayoutParams upLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            upLp.setMarginEnd(dp(4));
+            row.addView(up, upLp);
+            row.addView(down, new LinearLayout.LayoutParams(dp(40), dp(40)));
         }
         return row;
     }

@@ -1,5 +1,7 @@
 package app.morphe.extension.swiftkey.mods.layout;
 
+import app.morphe.extension.swiftkey.mods.settings.ModJournal;
+
 import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -39,7 +41,6 @@ import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
@@ -48,6 +49,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Built-in visual keyboard layout editor ("Layout Studio") hosted inside the existing
@@ -71,6 +73,7 @@ public final class LayoutStudioScreen {
     private static final int MAX_HISTORY = 40;
     private static final int REQUEST_STUDIO_IMPORT = 0x534D;
     private static final int REQUEST_STUDIO_EXPORT = 0x534E;
+    private static final int REQUEST_STUDIO_EXPORT_ZIP = 0x534F;
     private static WeakReference<LayoutStudioScreen> activeScreen = new WeakReference<>(null);
 
     private static final class HistoryEntry {
@@ -345,7 +348,7 @@ public final class LayoutStudioScreen {
         ioBar.addView(importBtn, impLp);
 
         Button exportBtn = new Button(activity);
-        exportBtn.setText(I18n.tr("Экспорт .json", "Export .json", "Exportar .json"));
+        exportBtn.setText(I18n.tr("Экспорт", "Export", "Exportar"));
         exportBtn.setSingleLine(true);
         exportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         exportBtn.setGravity(Gravity.CENTER);
@@ -1842,12 +1845,24 @@ public final class LayoutStudioScreen {
 
     private void startStudioExport() {
         if (currentLayout == null) return;
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Экспорт раскладок", "Export layouts", "Exportar distribuciones"))
+                .setMessage(I18n.tr("ZIP сохраняет все изменённые раскладки и открытую раскладку с текущими правками. JSON сохраняет только открытую раскладку.",
+                        "ZIP saves all customized layouts and includes current edits to the open layout. JSON saves only the open layout.",
+                        "ZIP guarda todas las distribuciones personalizadas y los cambios de la actual. JSON solo guarda la distribución abierta."))
+                .setPositiveButton(I18n.tr("Сохранить ZIP", "Save ZIP", "Guardar ZIP"), (d, w) -> openExportPicker(true))
+                .setNeutralButton(I18n.tr("Только JSON", "JSON only", "Solo JSON"), (d, w) -> openExportPicker(false))
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void openExportPicker(boolean zip) {
         try {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_TITLE, currentEntryName + ".json");
-            activity.startActivityForResult(intent, REQUEST_STUDIO_EXPORT);
+            intent.setType(zip ? "application/zip" : "application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, zip ? "swiftkey-layouts.zip" : currentEntryName + ".json");
+            activity.startActivityForResult(intent, zip ? REQUEST_STUDIO_EXPORT_ZIP : REQUEST_STUDIO_EXPORT);
         } catch (Throwable t) {
             Toast.makeText(activity,
                     I18n.tr("Не удалось открыть сохранение файла: ", "Could not open save dialog: ", "Error al guardar: ") + t.getMessage(),
@@ -1858,27 +1873,36 @@ public final class LayoutStudioScreen {
     private void handleActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (requestCode == REQUEST_STUDIO_EXPORT) {
-            exportCurrentLayoutToUri(uri);
+        if (requestCode == REQUEST_STUDIO_EXPORT || requestCode == REQUEST_STUDIO_EXPORT_ZIP) {
+            exportCurrentLayoutToUri(uri, requestCode == REQUEST_STUDIO_EXPORT_ZIP);
         } else if (requestCode == REQUEST_STUDIO_IMPORT) {
             importLayoutFromUri(uri);
         }
     }
 
-    private void exportCurrentLayoutToUri(Uri uri) {
+    private void exportCurrentLayoutToUri(Uri uri, boolean zip) {
         if (currentLayout == null) return;
+        SwiftKeyLayoutCodec.Layout layout = currentLayout.copy();
+        String entryName = currentEntryName;
         new Thread(() -> {
             try {
-                byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
+                byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(layout);
+                if (zip) {
+                    Map<String, byte[]> layouts = CustomLayoutsRuntime.readOverrides(activity);
+                    layouts.put(entryName, encoded);
+                    encoded = LayoutStudioArchive.encode(layouts);
+                }
                 try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
                     if (out == null) throw new IllegalStateException("openOutputStream returned null");
                     out.write(encoded);
                     out.flush();
                 }
+                int size = encoded.length;
+                ModJournal.record(ModJournal.Event.LAYOUT_EXPORT);
                 activity.runOnUiThread(() -> Toast.makeText(activity,
-                        I18n.tr("Экспортировано (" + encoded.length + " байт)",
-                                "Exported (" + encoded.length + " bytes)",
-                                "Exportado (" + encoded.length + " bytes)"),
+                        I18n.tr("Экспортировано (" + size + " байт)",
+                                "Exported (" + size + " bytes)",
+                                "Exportado (" + size + " bytes)"),
                         Toast.LENGTH_SHORT).show());
             } catch (Throwable t) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
@@ -2022,16 +2046,13 @@ public final class LayoutStudioScreen {
         new Thread(() -> {
             try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IllegalStateException("openInputStream returned null");
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    if (out.size() + n > 2 * 1024 * 1024) {
-                        throw new IllegalArgumentException("File too large");
-                    }
-                    out.write(buf, 0, n);
+                byte[] raw = LayoutStudioArchive.readBounded(in, LayoutStudioArchive.MAX_ARCHIVE_BYTES);
+                Map<String, byte[]> layouts = LayoutStudioArchive.read(raw);
+                if (layouts != null) {
+                    activity.runOnUiThread(() -> confirmStudioImport(layouts));
+                    return;
                 }
-                byte[] raw = out.toByteArray();
+                if (raw.length > 2 * 1024 * 1024) throw new IllegalArgumentException("File too large");
                 if (LayoutPresets.looksLikeJbak2OrZip(raw) && currentLayout != null) {
                     if (LayoutPresets.isZip(raw)) {
                         List<LayoutPresets.ZipXmlEntry> xmlEntries = LayoutPresets.listZipXmlEntries(raw);
@@ -2044,6 +2065,7 @@ public final class LayoutStudioScreen {
                     return;
                 }
                 SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(raw);
+                ModJournal.record(ModJournal.Event.LAYOUT_IMPORT);
                 activity.runOnUiThread(() -> {
                     pushUndoSnapshot();
                     typingBatchActive = false;
@@ -2063,6 +2085,49 @@ public final class LayoutStudioScreen {
                         I18n.tr("Ошибка импорта: ", "Import error: ", "Error al importar: ") + t.getMessage(),
                         Toast.LENGTH_LONG).show());
             }
+        }).start();
+    }
+
+    private void confirmStudioImport(Map<String, byte[]> layouts) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Восстановить раскладки из ZIP?", "Restore layouts from ZIP?", "¿Restaurar distribuciones del ZIP?"))
+                .setMessage(I18n.tr("Архив заменит все сохранённые правки раскладок. Несохранённые правки в редакторе будут потеряны.",
+                        "The archive will replace all saved layout edits. Unsaved changes in the editor will be lost.",
+                        "El archivo sustituirá todos los cambios guardados. Los cambios sin guardar se perderán."))
+                .setPositiveButton(I18n.tr("Восстановить", "Restore", "Restaurar"), (d, w) -> restoreStudioLayouts(layouts))
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void restoreStudioLayouts(Map<String, byte[]> layouts) {
+        // Keep the editor stable until the new set is published and loaded.
+        AlertDialog progress = new AlertDialog.Builder(activity)
+                .setMessage(I18n.tr("Восстанавливаем раскладки…", "Restoring layouts…", "Restaurando distribuciones…"))
+                .setCancelable(false).show();
+        new Thread(() -> {
+            Exception failure = null;
+            try {
+                CustomLayoutsRuntime.replaceOverrides(activity, layouts);
+                ModJournal.record(ModJournal.Event.LAYOUT_IMPORT);
+            } catch (Exception e) {
+                ModJournal.record(ModJournal.Event.LAYOUT_ERROR);
+                failure = e;
+            }
+            Exception result = failure;
+            activity.runOnUiThread(() -> {
+                progress.dismiss();
+                if (result != null) {
+                    Toast.makeText(activity, I18n.tr("Ошибка импорта: ", "Import error: ", "Error al importar: ")
+                            + result.getMessage(), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                loadLayout(currentEntryName);
+                Toast.makeText(activity, I18n.tr("Раскладки восстановлены", "Layouts restored", "Distribuciones restauradas"),
+                        Toast.LENGTH_SHORT).show();
+            });
         }).start();
     }
 

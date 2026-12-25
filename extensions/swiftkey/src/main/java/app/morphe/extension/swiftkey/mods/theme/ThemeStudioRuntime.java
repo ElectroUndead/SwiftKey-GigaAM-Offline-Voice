@@ -2,11 +2,11 @@ package app.morphe.extension.swiftkey.mods.theme;
 
 import android.app.Application;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Log;
 
+import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import org.json.JSONArray;
@@ -17,13 +17,19 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -37,6 +43,8 @@ import java.util.UUID;
 public final class ThemeStudioRuntime {
     private static final String TAG = "SwiftKeyThemeStudio";
     private static final String DIR_NAME = "theme_studio";
+    private static final String ACTIVE_SNAPSHOT_FILE = "active_snapshot";
+    private static final String PORTABLE_STYLE_FILE = "portable_style";
     private static final String CONFIG_FILE = "config.json";
     private static final String CUSTOM_STYLE_FILE = "custom_style.json";
     private static final String CUSTOM_ASSETS_DIR = "custom_assets";
@@ -92,8 +100,12 @@ public final class ThemeStudioRuntime {
 
     private static volatile boolean initialized = false;
     private static volatile File studioDir;
+    private static File storageRoot;
+    private static volatile boolean portableStyle;
     private static volatile String cachedSelectedThemeId = GLOBAL_THEME_ID;
     private static volatile ThemeStudioEngine.ThemeConfig cachedConfig = new ThemeStudioEngine.ThemeConfig();
+    private static volatile ThemeStudioEngine.ThemeConfig selectedConfig = new ThemeStudioEngine.ThemeConfig();
+    private static volatile String previewingSlotId;
     private static volatile String cachedCustomStyle = null;
     private static volatile float cachedFontScale = 1.0f;
     private static volatile float cachedMainOffsetX = 0.0f;
@@ -101,6 +113,7 @@ public final class ThemeStudioRuntime {
     private static volatile float cachedSecondaryFontScale = 1.0f;
     private static volatile float cachedSecondaryOffsetX = 0.0f;
     private static volatile float cachedSecondaryOffsetY = 0.0f;
+    private static volatile float cachedSecondaryOpacity = 1.0f;
     private static volatile boolean cachedHideSecondary = false;
     private static volatile Bitmap cachedLangKeyIcon = null;
     private static volatile KeyIconRule[] cachedIconRules = new KeyIconRule[0];
@@ -109,6 +122,102 @@ public final class ThemeStudioRuntime {
     private static volatile int langKeyIconVersion = 0;
     private static volatile boolean cachedLangKeyTint = false;
     private static volatile String lastThemeName = "";
+
+    public interface NativeThemePreview {
+        void patch_previewTheme(String id);
+    }
+
+    public interface NativePagePreview {
+        void patch_previewPage(int keyAction, int numberPosition);
+    }
+
+    private static volatile NativePagePreview nativePages;
+
+    public static void rememberNativePage(Object controller) {
+        nativePages = (NativePagePreview) controller;
+    }
+
+    static void previewKeyboardPage(int page) {
+        NativePagePreview controller = nativePages;
+        if (controller == null) return;
+        try {
+            controller.patch_previewPage(page == 0 ? 2 : page == 2 ? 6 : 5,
+                    page == 3 ? 3 : 1);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not switch the keyboard preview page", e);
+        }
+    }
+
+    private static NativeThemePreview nativeThemes;
+    private static String nativeThemeId;
+    private static String themeBeforePreview;
+
+    public static synchronized void rememberNativeTheme(Object manager, String id) {
+        if (!(manager instanceof NativeThemePreview)) return;
+        nativeThemes = (NativeThemePreview) manager;
+        boolean changed = id != null && !id.equals(nativeThemeId);
+        nativeThemeId = id;
+        if (changed && studioDir != null) updateEffectiveCacheLocked();
+    }
+
+    static synchronized void tryOnTheme(ThemeSlot slot) {
+        if (slot.isGlobal) {
+            endThemePreview();
+        } else if (!slot.assetDir.isEmpty() && nativeThemes != null && nativeThemeId != null) {
+            if (themeBeforePreview == null) themeBeforePreview = nativeThemeId;
+            previewingSlotId = slot.id;
+            updateEffectiveCacheLocked();
+            nativeThemes.patch_previewTheme(slot.assetDir);
+        }
+    }
+
+    static synchronized void endThemePreview() {
+        String restore = themeBeforePreview;
+        themeBeforePreview = null;
+        previewingSlotId = null;
+        updateEffectiveCacheLocked();
+        if (restore != null && nativeThemes != null) nativeThemes.patch_previewTheme(restore);
+    }
+
+    static synchronized void commitThemePreview() {
+        themeBeforePreview = null;
+        previewingSlotId = null;
+        updateEffectiveCacheLocked();
+    }
+
+    static synchronized void selectActiveThemeOnOpen(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return;
+        String targetId = null;
+        List<ThemeSlot> slots = listThemes(context);
+        if (nativeThemeId != null && !nativeThemeId.isEmpty()) {
+            String normNative = normalizeThemeId(nativeThemeId);
+            for (ThemeSlot slot : slots) {
+                if (!slot.isGlobal && (slot.assetDir.equals(nativeThemeId) || slot.id.equals(normNative))) {
+                    targetId = slot.id;
+                    break;
+                }
+            }
+        }
+        if (targetId == null && lastThemeName != null && !lastThemeName.isEmpty()) {
+            String normLast = normalizeThemeId(lastThemeName);
+            for (ThemeSlot slot : slots) {
+                if (!slot.isGlobal && slot.id.equals(normLast)) {
+                    targetId = slot.id;
+                    break;
+                }
+            }
+        }
+        if (targetId != null) {
+            selectTheme(context, targetId);
+        }
+    }
+
+    static synchronized void refreshActiveTheme() {
+        if (nativeThemes != null && nativeThemeId != null) {
+            nativeThemes.patch_previewTheme(nativeThemeId);
+        }
+    }
     private static final String LAST_RAW_STYLE_FILE = "last_raw_style.json";
 
     private ThemeStudioRuntime() {
@@ -149,16 +258,30 @@ public final class ThemeStudioRuntime {
         return cachedSecondaryOffsetY;
     }
 
-    /** Returns true when any live label scale, offset, hideSecondary, or custom key icon override is active. */
+    /** Opacity multiplier (0.0..1.0) for secondary hint label layers. */
+    public static float secondaryOpacity() {
+        return cachedSecondaryOpacity;
+    }
+
+    /** Returns true when any live label scale, offset, opacity, hideSecondary, or custom key icon override is active. */
     public static boolean hasLiveLabelTransforms() {
-        return cachedFontScale != 1.0f
+        return hasLabelOverrides() || cachedFontScale != 1.0f
                 || cachedMainOffsetX != 0.0f
                 || cachedMainOffsetY != 0.0f
                 || cachedSecondaryFontScale != 1.0f
                 || cachedSecondaryOffsetX != 0.0f
                 || cachedSecondaryOffsetY != 0.0f
+                || cachedSecondaryOpacity < 0.999f
                 || cachedHideSecondary
                 || (cachedConfig.enabled && cachedIconRules.length > 0);
+    }
+
+    public static Bitmap spaceImage() {
+        return cachedConfig.spaceImage ? findKeyIconForLabel("SwiftKey") : null;
+    }
+
+    public static boolean replaceSpaceBrand() {
+        return cachedConfig.enabled && (cachedConfig.showSpacebarBrand == ThemeStudioEngine.OFF || spaceImage() != null);
     }
 
     public static boolean hasCustomKeyIcons() {
@@ -180,7 +303,10 @@ public final class ThemeStudioRuntime {
 
     /** Matches a drawn key label string against all active custom PNG rules. */
     public static Bitmap findKeyIconForLabel(String drawnText) {
-        if (!cachedConfig.enabled) return null;
+        return cachedConfig.enabled ? findSavedKeyIcon(drawnText) : null;
+    }
+
+    static Bitmap findSavedKeyIcon(String drawnText) {
         KeyIconRule[] rules = cachedIconRules;
         if (rules.length == 0 || drawnText == null) return null;
         String compact = compactLabel(drawnText);
@@ -203,11 +329,33 @@ public final class ThemeStudioRuntime {
     private static String compactLabel(String raw) {
         if (raw == null) return "";
         String s = raw.trim().toUpperCase(Locale.US);
+        if (ThemeStudioEngine.isNumberPadLabel(s)) return s;
         if (s.isEmpty()) return "";
         return s.replace(" ", "").replace("/", "").replace("-", "")
                 .replace("·", "").replace("•", "").replace(".", "")
                 .replace(",", "").replace("|", "").replace("\\", "")
                 .replace("\n", "").replace("\r", "");
+    }
+
+    static boolean isLanguageLabel(String text) {
+        return isLangFamilyKey(compactLabel(text));
+    }
+
+    public static boolean hasLabelOverrides() {
+        return cachedConfig.enabled && (!cachedConfig.labelSizes.isEmpty()
+                || !cachedConfig.labelOffsetsX.isEmpty() || !cachedConfig.labelOffsetsY.isEmpty());
+    }
+
+    public static float labelOffsetX(String text) {
+        return cachedConfig.enabled ? cachedConfig.effectiveLabelOffsetX(text) / 100f : 0f;
+    }
+
+    public static float labelOffsetY(String text) {
+        return cachedConfig.enabled ? cachedConfig.effectiveLabelOffsetY(text) / 100f : 0f;
+    }
+
+    public static float labelScale(String text) {
+        return cachedConfig.enabled ? cachedConfig.labelScale(text) : 1f;
     }
 
     private static boolean isLangFamilyKey(String compact) {
@@ -247,7 +395,7 @@ public final class ThemeStudioRuntime {
      * Hooked into SwiftKey's theme loader right after reading {@code style.json} as UTF-8.
      * Always returns a valid JSON string (falls back to {@code rawJson} on any error).
      */
-    public static String transformStyleJson(String rawJson) {
+    public static synchronized String transformStyleJson(String rawJson) {
         if (rawJson == null || rawJson.isEmpty()) return rawJson;
         try {
             ensureInitialized(null);
@@ -255,11 +403,12 @@ public final class ThemeStudioRuntime {
             saveLastRawStyleAsync(rawJson);
             lastThemeName = ThemeStudioEngine.extractThemeName(rawJson, "");
 
-            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(lastThemeName);
+            activeStyle = rawJson;
+            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(activeId(rawJson));
             String custom = cachedCustomStyle;
 
             String base = (custom != null && !custom.isEmpty() && cfg.enabled)
-                    ? ThemeStudioEngine.mergeStyleJson(rawJson, custom)
+                    ? (portableStyle ? custom : ThemeStudioEngine.mergeStyleJson(rawJson, custom))
                     : rawJson;
             if (!cfg.enabled || !cfg.hasStyleJsonOverrides()) {
                 return base;
@@ -285,7 +434,10 @@ public final class ThemeStudioRuntime {
             Context storage = app.createDeviceProtectedStorageContext();
             File dir = new File(storage.getFilesDir(), DIR_NAME);
             if (!dir.exists()) dir.mkdirs();
-            studioDir = dir;
+            storageRoot = dir;
+            String active = readTextFile(new File(dir, ACTIVE_SNAPSHOT_FILE));
+            File snapshot = active != null && active.matches("snapshot-[a-f0-9-]{36}") ? new File(dir, active) : null;
+            studioDir = snapshot != null && snapshot.isDirectory() ? snapshot : dir;
             reloadLocked();
             initialized = true;
         } catch (Throwable t) {
@@ -321,20 +473,55 @@ public final class ThemeStudioRuntime {
         return new File(dir, CONFIG_FILE);
     }
 
-    private static ThemeStudioEngine.ThemeConfig resolveConfigForTheme(String themeName) {
-        if (studioDir != null && themeName != null && !themeName.isEmpty()) {
-            String key = normalizeThemeId(themeName);
-            if (!GLOBAL_THEME_ID.equals(key)) {
-                File f = configFileForTheme(key);
-                if (f.isFile() && f.length() > 0) {
-                    String json = readTextFile(f);
-                    if (json != null && !json.trim().isEmpty()) {
-                        return ThemeStudioEngine.configFromJson(json);
-                    }
+    private static ThemeStudioEngine.ThemeConfig profileFromDisk(String themeId) {
+        if (studioDir == null || themeId == null) return new ThemeStudioEngine.ThemeConfig();
+        File f = configFileForTheme(themeId);
+        if (!f.isFile() || f.length() == 0) return new ThemeStudioEngine.ThemeConfig();
+        String json = readTextFile(f);
+        return (json != null && !json.trim().isEmpty())
+                ? ThemeStudioEngine.configFromJson(json) : new ThemeStudioEngine.ThemeConfig();
+    }
+
+    private static String slotIdForNativeTheme(String nativeId) {
+        if (previewingSlotId != null) return previewingSlotId;
+        if (nativeId != null && !nativeId.isEmpty()) {
+            Context app = getCurrentApplication();
+            if (app != null) {
+                for (ThemeSlot slot : listThemes(app)) {
+                    if (slot.assetDir.equals(nativeId) || slot.id.equals(normalizeThemeId(nativeId))) return slot.id;
                 }
             }
+            return normalizeThemeId(nativeId);
         }
-        return cachedConfig;
+        return cachedSelectedThemeId;
+    }
+
+    private static void updateEffectiveCacheLocked() {
+        ThemeStudioEngine.ThemeConfig global = profileFromDisk(GLOBAL_THEME_ID);
+        ThemeStudioEngine.ThemeConfig profile;
+        if (previewingSlotId != null) {
+            profile = profileFromDisk(previewingSlotId);
+        } else if (nativeThemeId != null) {
+            String liveId = slotIdForNativeTheme(nativeThemeId);
+            profile = GLOBAL_THEME_ID.equals(liveId) ? global : profileFromDisk(liveId);
+        } else {
+            profile = selectedConfig;
+        }
+        cachedConfig = ThemeStudioEngine.ThemeConfig.composeConfig(global, profile);
+        updateFastCaches(cachedConfig);
+    }
+
+    static ThemeStudioEngine.ThemeConfig previewConfigFor(ThemeStudioEngine.ThemeConfig edited) {
+        ensureInitialized(null);
+        if (studioDir == null) return edited;
+        ThemeStudioEngine.ThemeConfig global = profileFromDisk(GLOBAL_THEME_ID);
+        return ThemeStudioEngine.ThemeConfig.composeConfig(global, edited);
+    }
+
+    private static ThemeStudioEngine.ThemeConfig resolveConfigForTheme(String themeName) {
+        if (portableStyle) return cachedConfig;
+        String id = (themeName != null && !themeName.isEmpty()) ? normalizeThemeId(themeName) : cachedSelectedThemeId;
+        return ThemeStudioEngine.ThemeConfig.composeConfig(profileFromDisk(GLOBAL_THEME_ID), profileFromDisk(id));
     }
 
     public static synchronized String getSelectedThemeId(Context context) {
@@ -357,9 +544,8 @@ public final class ThemeStudioRuntime {
         writeTextFileAtomic(new File(studioDir, SELECTED_THEME_FILE), id);
         File f = configFileForTheme(id);
         String json = f.isFile() ? readTextFile(f) : null;
-        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioEngine.configFromJson(json);
-        cachedConfig = cfg;
-        updateFastCaches(cfg);
+        selectedConfig = ThemeStudioEngine.configFromJson(json);
+        if (themeBeforePreview == null) updateEffectiveCacheLocked();
     }
 
     private static String readAssetText(java.io.InputStream in, int maxBytes) throws Exception {
@@ -375,7 +561,21 @@ public final class ThemeStudioRuntime {
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
+    private static volatile String activeStyle;
+    private static volatile java.util.Map<String, ThemeSlot> catalog;
+
+    static ThemeSlot matchStyle(Context app,String json) {
+        if (catalog == null) listThemes(app);
+        return catalog == null ? null : catalog.get(json.trim());
+    }
+
+    private static String activeId(String json) {
+        ThemeSlot slot = matchStyle(null,json);
+        return slot == null ? lastThemeName : slot.id;
+    }
+
     public static synchronized List<ThemeSlot> listThemes(Context context) {
+        java.util.Map<String,ThemeSlot> index = new java.util.LinkedHashMap<>();
         ensureInitialized(context);
         List<ThemeSlot> out = new ArrayList<>();
         boolean globalOverride = studioDir != null && new File(studioDir, CONFIG_FILE).isFile();
@@ -399,9 +599,20 @@ public final class ThemeStudioRuntime {
                             if (name.isEmpty()) name = dir;
                             String id = normalizeThemeId(name);
                             if (GLOBAL_THEME_ID.equals(id)) id = normalizeThemeId(dir);
-                            if (!seen.containsKey(id)) {
-                                seen.put(id, new ThemeSlot(id, name, dir, false, hasThemeOverride(app, id)));
+                            ThemeSlot first = seen.get(id);
+                            if (first != null) {
+                                String dupPrefix = I18n.tr("вариант ", "variant ", "variante ");
+                                if (first.displayName.equals(name)) {
+                                    seen.put(id,new ThemeSlot(id,name+" ("+dupPrefix+"1)",first.assetDir,false,first.hasOverride));
+                                }
+                                int variant = 2;
+                                for (ThemeSlot slot : seen.values()) if (slot.displayName.startsWith(name+" ("+dupPrefix)) variant++;
+                                name += " (" + dupPrefix + (variant-1) + ")";
+                                id += "_" + normalizeThemeId(dir);
                             }
+                            ThemeSlot entry = new ThemeSlot(id,name,dir,false,hasThemeOverride(app,id));
+                            seen.put(id,entry);
+                            index.put(fullJson.trim(),entry);
                         } catch (Throwable ignored) {
                         }
                     }
@@ -409,6 +620,7 @@ public final class ThemeStudioRuntime {
             } catch (Throwable ignored) {
             }
         }
+        if (!index.isEmpty()) catalog = index;
         String last = lastThemeName;
         if (last != null && !last.isEmpty()) {
             String lastId = normalizeThemeId(last);
@@ -436,13 +648,13 @@ public final class ThemeStudioRuntime {
 
     private static void reloadLocked() {
         if (studioDir == null) return;
+        portableStyle = new File(studioDir, PORTABLE_STYLE_FILE).isFile();
         String sel = readTextFile(new File(studioDir, SELECTED_THEME_FILE));
         cachedSelectedThemeId = normalizeThemeId(sel);
         File cfgFile = configFileForTheme(cachedSelectedThemeId);
         String cfgJson = cfgFile.isFile() ? readTextFile(cfgFile) : null;
-        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioEngine.configFromJson(cfgJson);
-        cachedConfig = cfg;
-        updateFastCaches(cfg);
+        selectedConfig = ThemeStudioEngine.configFromJson(cfgJson);
+        updateEffectiveCacheLocked();
 
         String custom = readTextFile(new File(studioDir, CUSTOM_STYLE_FILE));
         if (custom != null && ThemeStudioEngine.isValidStyleJson(custom)) {
@@ -578,7 +790,52 @@ public final class ThemeStudioRuntime {
         try {
             Bitmap finalBmp = decodeAndResizeIcon(imageBytes);
             if (finalBmp == null) return false;
+            return saveKeyIconRuleLocked(cleanLabel, finalBmp);
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to decode key icon", t);
+            return false;
+        }
+    }
 
+    public static synchronized boolean reuseKeyIconRule(Context context, String label, String sourceId) {
+        ensureInitialized(context);
+        if (studioDir == null || label == null || label.trim().isEmpty()) return false;
+        for (KeyIconRule source : cachedIconRules) {
+            if (source.id.equals(sourceId)) {
+                if (compactLabel(source.label).equals(compactLabel(label))) return true;
+                return saveKeyIconRuleLocked(label.trim(), source.bitmap);
+            }
+        }
+        for (KeyIconRule source : unassignedIconFiles()) {
+            if (source.id.equals(sourceId)) return saveKeyIconRuleLocked(label.trim(), source.bitmap);
+        }
+        return false;
+    }
+
+    static synchronized List<KeyIconRule> listPickerIcons(Context context) {
+        ensureInitialized(context);
+        List<KeyIconRule> result = new ArrayList<>(Arrays.asList(cachedIconRules));
+        result.addAll(unassignedIconFiles());
+        return result;
+    }
+
+    private static List<KeyIconRule> unassignedIconFiles() {
+        List<KeyIconRule> result = new ArrayList<>();
+        if (studioDir == null) return result;
+        File[] files = new File(studioDir, CUSTOM_ICONS_DIR).listFiles();
+        if (files == null) return result;
+        for (File file : files) {
+            String name = file.getName();
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".png") || !file.isFile() || file.length() > MAX_ASSET_BYTES) continue;
+            if (Arrays.stream(cachedIconRules).anyMatch(rule -> rule.fileName.equals(name))) continue;
+            Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
+            if (bitmap != null) result.add(buildRule("file:" + name, name, name, bitmap));
+        }
+        return result;
+    }
+
+    private static boolean saveKeyIconRuleLocked(String cleanLabel, Bitmap finalBmp) {
+        try {
             File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
             if (!iconsDir.exists()) iconsDir.mkdirs();
 
@@ -600,9 +857,11 @@ public final class ThemeStudioRuntime {
             }
             if (ruleId == null) {
                 ruleId = isLangFamilyKey(targetCompact) ? "lang" : UUID.randomUUID().toString().substring(0, 8);
-                fileName = "lang".equals(ruleId) ? LANG_KEY_ICON_FILE : ("icon_" + ruleId + ".png");
+                fileName = "icon_" + UUID.randomUUID() + ".png";
             }
 
+            String previousFileName = replaceIdx >= 0 ? fileName : null;
+            if (previousFileName != null) fileName = "icon_" + UUID.randomUUID() + ".png";
             File target = new File(iconsDir, fileName);
             File tmp = new File(iconsDir, fileName + ".tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
@@ -611,10 +870,6 @@ public final class ThemeStudioRuntime {
                     return false;
                 }
                 out.flush();
-            }
-            if (target.exists() && !target.delete()) {
-                tmp.delete();
-                return false;
             }
             if (!tmp.renameTo(target)) {
                 tmp.delete();
@@ -627,7 +882,11 @@ public final class ThemeStudioRuntime {
             } else {
                 current.add(newRule);
             }
-            persistIconRulesLocked(iconsDir, current);
+            if (!persistIconRulesLocked(iconsDir, current)) {
+                target.delete();
+                return false;
+            }
+            if (previousFileName != null) deleteUnusedIcon(iconsDir, previousFileName, current);
             cachedIconRules = current.toArray(new KeyIconRule[0]);
             cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
             langKeyIconVersion++;
@@ -652,9 +911,8 @@ public final class ThemeStudioRuntime {
             }
         }
         if (removed == null) return false;
-        File f = new File(iconsDir, removed.fileName);
-        if (f.exists()) f.delete();
-        persistIconRulesLocked(iconsDir, current);
+        if (!persistIconRulesLocked(iconsDir, current)) return false;
+        deleteUnusedIcon(iconsDir, removed.fileName, current);
         cachedIconRules = current.toArray(new KeyIconRule[0]);
         cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
         langKeyIconVersion++;
@@ -727,6 +985,7 @@ public final class ThemeStudioRuntime {
             cachedSecondaryFontScale = Math.max(0.5f, Math.min(2.0f, cfg.secondaryFontScalePercent / 100f));
             cachedSecondaryOffsetX = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetX / 100f));
             cachedSecondaryOffsetY = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetY / 100f));
+            cachedSecondaryOpacity = Math.max(0f, Math.min(1f, cfg.secondaryOpacityPercent / 100f));
             cachedHideSecondary = cfg.hideSecondary;
         } else {
             cachedFontScale = 1.0f;
@@ -735,99 +994,92 @@ public final class ThemeStudioRuntime {
             cachedSecondaryFontScale = 1.0f;
             cachedSecondaryOffsetX = 0.0f;
             cachedSecondaryOffsetY = 0.0f;
+            cachedSecondaryOpacity = 1.0f;
             cachedHideSecondary = false;
         }
     }
 
     public static synchronized ThemeStudioEngine.ThemeConfig loadConfig(Context context) {
         ensureInitialized(context);
-        return cachedConfig.copy();
+        return selectedConfig.copy();
     }
 
     public static synchronized boolean saveConfig(Context context, ThemeStudioEngine.ThemeConfig cfg) {
         ensureInitialized(context);
         if (studioDir == null || cfg == null) return false;
-        String json = ThemeStudioEngine.configToJson(cfg);
         File target = configFileForTheme(cachedSelectedThemeId);
-        File parent = target.getParentFile();
-        if (parent != null && !parent.exists()) parent.mkdirs();
-        boolean ok = writeTextFileAtomic(target, json);
+        boolean ok;
+        if (!GLOBAL_THEME_ID.equals(cachedSelectedThemeId) && !cfg.enabled && !cfg.hasAnyEffect()) {
+            ok = !target.exists() || target.delete();
+            File parent = target.getParentFile();
+            if (parent != null && parent.isDirectory()) {
+                String[] children = parent.list();
+                if (children != null && children.length == 0) parent.delete();
+            }
+        } else {
+            String json = ThemeStudioEngine.configToJson(cfg);
+            File parent = target.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            ok = writeTextFileAtomic(target, json);
+        }
         if (ok) {
-            cachedConfig = cfg.copy();
-            updateFastCaches(cachedConfig);
-            syncWatermarkPrefs(context, cachedConfig);
+            selectedConfig = cfg.copy();
+            updateEffectiveCacheLocked();
+            refreshActiveTheme();
             Log.i(TAG, "Saved theme config (" + cachedSelectedThemeId + "): enabled=" + cfg.enabled
                     + " fontScale=" + cfg.fontScalePercent + "% padOverride=" + cfg.paddingOverride);
         }
         return ok;
     }
 
-    private static final String PREF_WM_BACKUP_ACTIVE = "theme_studio_wm_backup_active";
-    private static final String PREF_WM_BACKUP_HINTS = "theme_studio_wm_backup_hints";
-    private static final String PREF_WM_BACKUP_OX = "theme_studio_wm_backup_ox";
-    private static final String PREF_WM_BACKUP_OY = "theme_studio_wm_backup_oy";
-
-    /**
-     * Syncs secondary hint offset/hide settings into ModSettings so KeyHintWatermark reflects
-     * Theme Studio changes instantaneously on the live keyboard without even reloading the theme.
-     * Backs up the user's original watermark preferences once and restores them when
-     * {@code hideSecondary} or Theme Studio itself is turned off.
-     */
-    private static void syncWatermarkPrefs(Context context, ThemeStudioEngine.ThemeConfig cfg) {
-        if (context == null || cfg == null) return;
-        try {
-            SharedPreferences p = ModSettings.preferences(context);
-            SharedPreferences.Editor ed = p.edit();
-            boolean hasBackup = p.getBoolean(PREF_WM_BACKUP_ACTIVE, false);
-
-            if (!cfg.enabled) {
-                if (hasBackup) {
-                    ed.putBoolean(ModSettings.WATERMARK_HINTS, p.getBoolean(PREF_WM_BACKUP_HINTS, false));
-                    ed.putInt(ModSettings.WATERMARK_OFFSET_X, p.getInt(PREF_WM_BACKUP_OX, 0));
-                    ed.putInt(ModSettings.WATERMARK_OFFSET_Y, p.getInt(PREF_WM_BACKUP_OY, 0));
-                    ed.remove(PREF_WM_BACKUP_ACTIVE)
-                            .remove(PREF_WM_BACKUP_HINTS)
-                            .remove(PREF_WM_BACKUP_OX)
-                            .remove(PREF_WM_BACKUP_OY);
-                }
-                ed.apply();
-                return;
+    /** Resets only the currently selected profile (global or specific theme) to stock defaults and refreshes immediately. */
+    public static synchronized boolean resetSelectedTheme(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        File target = configFileForTheme(cachedSelectedThemeId);
+        boolean ok = !target.exists() || target.delete();
+        if (!GLOBAL_THEME_ID.equals(cachedSelectedThemeId)) {
+            File parent = target.getParentFile();
+            if (parent != null && parent.isDirectory()) {
+                String[] children = parent.list();
+                if (children != null && children.length == 0) parent.delete();
             }
-
-            boolean origHints;
-            int origOx;
-            int origOy;
-            if (!hasBackup) {
-                origHints = p.getBoolean(ModSettings.WATERMARK_HINTS, false);
-                origOx = p.getInt(ModSettings.WATERMARK_OFFSET_X, 0);
-                origOy = p.getInt(ModSettings.WATERMARK_OFFSET_Y, 0);
-                ed.putBoolean(PREF_WM_BACKUP_ACTIVE, true)
-                        .putBoolean(PREF_WM_BACKUP_HINTS, origHints)
-                        .putInt(PREF_WM_BACKUP_OX, origOx)
-                        .putInt(PREF_WM_BACKUP_OY, origOy);
-            } else {
-                origHints = p.getBoolean(PREF_WM_BACKUP_HINTS, false);
-                origOx = p.getInt(PREF_WM_BACKUP_OX, 0);
-                origOy = p.getInt(PREF_WM_BACKUP_OY, 0);
-            }
-
-            if (cfg.hideSecondary) {
-                ed.putBoolean(ModSettings.WATERMARK_HINTS, false);
-            } else {
-                ed.putBoolean(ModSettings.WATERMARK_HINTS, origHints);
-            }
-
-            if (cfg.secondaryOffsetX != 0 || cfg.secondaryOffsetY != 0) {
-                ed.putInt(ModSettings.WATERMARK_OFFSET_X, cfg.secondaryOffsetX);
-                ed.putInt(ModSettings.WATERMARK_OFFSET_Y, cfg.secondaryOffsetY);
-            } else {
-                ed.putInt(ModSettings.WATERMARK_OFFSET_X, origOx);
-                ed.putInt(ModSettings.WATERMARK_OFFSET_Y, origOy);
-            }
-            ed.apply();
-        } catch (Throwable ignored) {
+        } else {
+            clearCustomStyle(context);
         }
+        selectedConfig = new ThemeStudioEngine.ThemeConfig();
+        updateEffectiveCacheLocked();
+        refreshActiveTheme();
+        Log.i(TAG, "Reset selected theme profile (" + cachedSelectedThemeId + ") to default");
+        return ok;
     }
+
+    /** Resets all Theme Studio overrides (global profile, all per-theme profiles, custom style/assets, and custom PNG icons) and refreshes immediately. */
+    public static synchronized boolean resetAllThemes(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        File globalFile = new File(studioDir, CONFIG_FILE);
+        if (globalFile.exists()) globalFile.delete();
+        File byThemeDir = new File(studioDir, BY_THEME_DIR);
+        if (byThemeDir.exists()) deleteRecursive(byThemeDir);
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        if (iconsDir.exists()) deleteRecursive(iconsDir);
+        cachedIconRules = new KeyIconRule[0];
+        cachedLangKeyIcon = null;
+        cachedLangKeyTint = false;
+        cachedIconScalePercent = DEFAULT_ICON_SCALE_PERCENT;
+        cachedIconScale = DEFAULT_ICON_SCALE_PERCENT / 100f;
+        langKeyIconVersion++;
+        clearCustomStyle(context);
+        selectedConfig = new ThemeStudioEngine.ThemeConfig();
+        cachedConfig = new ThemeStudioEngine.ThemeConfig();
+        updateFastCaches(cachedConfig);
+        refreshActiveTheme();
+        Log.i(TAG, "Reset all Theme Studio profiles, custom styles and icons to default");
+        return true;
+    }
+
+
 
     public static synchronized boolean hasCustomStyle(Context context) {
         ensureInitialized(context);
@@ -847,6 +1099,7 @@ public final class ThemeStudioRuntime {
         }
         boolean ok = writeTextFileAtomic(new File(studioDir, CUSTOM_STYLE_FILE), rawStyleJson);
         if (ok) {
+            clearPortableStyleMarker();
             cachedCustomStyle = rawStyleJson;
             lastThemeName = ThemeStudioEngine.extractThemeName(rawStyleJson, lastThemeName);
             Log.i(TAG, "Imported custom style.json (" + rawStyleJson.length() + " chars, name=" + lastThemeName + ")");
@@ -859,7 +1112,7 @@ public final class ThemeStudioRuntime {
      * If the user imported a {@code .zip} theme containing {@code <relPath>} (e.g. {@code default/xxhdpi/key.9.png}),
      * returns a stream to the extracted override file; otherwise returns {@code null} to fall back to stock.
      */
-    public static BufferedInputStream openCustomThemeAsset(String relativePath) {
+    public static synchronized BufferedInputStream openCustomThemeAsset(String relativePath) {
         if (relativePath == null || relativePath.isEmpty()) return null;
         try {
             if (!cachedConfig.enabled) return null;
@@ -941,13 +1194,19 @@ public final class ThemeStudioRuntime {
         File f = new File(studioDir, CUSTOM_STYLE_FILE);
         boolean ok = !f.exists() || f.delete();
         cachedCustomStyle = null;
+        clearPortableStyleMarker();
         clearCustomAssets(context);
         return ok;
     }
 
     /** Inspects the currently selected theme's style.json (.9.png backgrounds, dynamic palette). */
     public static synchronized ThemeStudioEngine.ThemeCapabilities inspectSelectedTheme(Context context) {
+        return ThemeStudioEngine.inspectTheme(readSelectedStyle(context));
+    }
+
+    static synchronized String readSelectedStyle(Context context) {
         ensureInitialized(context);
+        if (portableStyle && cachedCustomStyle != null) return cachedCustomStyle;
         String json = null;
         String selId = cachedSelectedThemeId;
         if (!GLOBAL_THEME_ID.equals(selId)) {
@@ -967,7 +1226,7 @@ public final class ThemeStudioRuntime {
         if (json == null || json.isEmpty()) {
             json = readBaseStyleJson(context);
         }
-        return ThemeStudioEngine.inspectTheme(json);
+        return json;
     }
 
     /** Resolved background/key/text colors and secondary-hint layout from the active SwiftKey theme + Theme Studio overrides. */
@@ -1009,7 +1268,7 @@ public final class ThemeStudioRuntime {
     public static synchronized PreviewPalette resolvePreviewPalette(Context context, boolean darkMode) {
         try {
             ensureInitialized(context);
-            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(lastThemeName);
+            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(activeStyle == null ? lastThemeName : activeId(activeStyle));
             Integer bg = null, keyBg = null, funcKeyBg = null, text = null, hint = null, accent = null;
             String secondaryAlign = "";
             boolean hideSecondary = false;
@@ -1078,7 +1337,7 @@ public final class ThemeStudioRuntime {
         return "";
     }
 
-    private static Integer firstPaletteColor(JSONObject palette, String... names) {
+    static Integer firstPaletteColor(JSONObject palette, String... names) {
         for (String name : names) {
             if (!palette.has(name) || palette.isNull(name)) continue;
             Object raw = palette.opt(name);
@@ -1109,16 +1368,166 @@ public final class ThemeStudioRuntime {
      * Returns the full style.json with current Theme Studio tweaks applied (ready for export).
      */
     public static synchronized String buildExportStyleJson(Context context, ThemeStudioEngine.ThemeConfig cfg) {
-        String lastRaw = studioDir != null ? readTextFile(new File(studioDir, LAST_RAW_STYLE_FILE)) : null;
-        String base;
-        if (cachedCustomStyle != null && !cachedCustomStyle.isEmpty()) {
-            base = ThemeStudioEngine.mergeStyleJson(lastRaw != null ? lastRaw : defaultFallbackStyleJson(), cachedCustomStyle);
-        } else {
-            base = lastRaw != null && !lastRaw.isEmpty() ? lastRaw : defaultFallbackStyleJson();
-        }
+        ensureInitialized(context);
         ThemeStudioEngine.ThemeConfig effective = cfg != null ? cfg.copy() : cachedConfig.copy();
         effective.enabled = true;
-        return ThemeStudioEngine.applyTweaks(base, effective);
+        return ThemeStudioEngine.applyTweaks(exportBase(context), effective);
+    }
+
+    private static void deleteUnusedIcon(File dir, String name, List<KeyIconRule> rules) {
+        if (rules.stream().noneMatch(rule -> rule.fileName.equals(name))) new File(dir, name).delete();
+    }
+
+    private static String exportBase(Context context) {
+        if (portableStyle && cachedCustomStyle != null) return cachedCustomStyle;
+        String raw = readSelectedStyle(context);
+        if (cachedCustomStyle != null && raw == cachedCustomStyle) {
+            raw = readTextFile(new File(studioDir, LAST_RAW_STYLE_FILE));
+        }
+        String base = raw == null || raw.isEmpty() ? defaultFallbackStyleJson() : raw;
+        return cachedCustomStyle == null ? base : ThemeStudioEngine.mergeStyleJson(base, cachedCustomStyle);
+    }
+
+    static synchronized boolean hasPortableImportConflict(Context context) {
+        ensureInitialized(context);
+        return studioDir != null && (cachedCustomStyle != null || cachedConfig.enabled
+                || new File(studioDir, CONFIG_FILE).isFile() || new File(studioDir, BY_THEME_DIR).isDirectory()
+                || new File(studioDir, CUSTOM_ICONS_DIR).isDirectory()
+                || new File(studioDir, CUSTOM_ASSETS_DIR).isDirectory());
+    }
+
+    static synchronized ThemeStudioArchive.Snapshot snapshotPortableTheme(Context context,
+            ThemeStudioEngine.ThemeConfig cfg) throws Exception {
+        ensureInitialized(context);
+        if (studioDir == null) throw new IOException("Theme Studio storage unavailable");
+        String style = exportBase(context);
+        Map<String, byte[]> icons = new LinkedHashMap<>();
+        File[] files = new File(studioDir, CUSTOM_ICONS_DIR).listFiles();
+        if (files != null) for (File file : files) {
+            if (!file.isFile() || !file.getName().toLowerCase(Locale.ROOT).endsWith(".png")) continue;
+            try (InputStream in = new FileInputStream(file)) {
+                icons.put(file.getName(), readPortableImage(in, file.getName(), true));
+            }
+        }
+        JSONArray rules = new JSONArray();
+        for (KeyIconRule rule : cachedIconRules) {
+            rules.put(new JSONObject().put("id", rule.id).put("label", rule.label).put("file", rule.fileName));
+        }
+        JSONObject config = new JSONObject(ThemeStudioEngine.configToJson(cfg))
+                .put("spaceMode", cfg.showSpacebarBrand == ThemeStudioEngine.OFF ? "hidden" : cfg.spaceImage ? "image" : "theme")
+                .put("iconScale", cachedIconScalePercent).put("tint", cachedLangKeyTint);
+        Map<String, byte[]> textures = new LinkedHashMap<>();
+        JSONObject assets = StudioStyle.child(new JSONObject(style), "assets");
+        String sourceId = GLOBAL_THEME_ID.equals(cachedSelectedThemeId) && activeStyle != null
+                ? activeId(activeStyle) : cachedSelectedThemeId;
+        String assetDir = null;
+        for (ThemeSlot slot : listThemes(context)) {
+            if (slot.id.equals(sourceId)) { assetDir = slot.assetDir; break; }
+        }
+        for (String path : ThemeStudioArchive.texturePaths(assets)) {
+            File local = new File(new File(studioDir, CUSTOM_ASSETS_DIR), path);
+            if (!local.isFile() && assetDir == null) throw new IOException("Missing texture: " + path);
+            try (InputStream in = local.isFile() ? new FileInputStream(local)
+                    : context.getAssets().open("themes/" + assetDir + "/" + path)) {
+                textures.put(path, readPortableImage(in, path, false));
+            } catch (IOException error) {
+                throw new IOException("Texture " + path + ": " + error.getMessage(), error);
+            }
+        }
+        return new ThemeStudioArchive.Snapshot(style, icons, textures, rules, config);
+    }
+
+    private static byte[] readPortableImage(InputStream in, String name, boolean icon) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int count;
+        while ((count = in.read(buffer)) != -1) {
+            if (bytes.size() + count > MAX_ASSET_BYTES) throw new IOException("Image exceeds size limit: " + name);
+            bytes.write(buffer, 0, count);
+        }
+        byte[] data = bytes.toByteArray();
+        validatePortableImage(data, name, icon);
+        return data;
+    }
+
+    private static void validatePortableImage(byte[] data, String name, boolean icon) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+        int limit = icon ? 1024 : 4096;
+        String mime = bounds.outMimeType;
+        if (bounds.outWidth < 1 || bounds.outHeight < 1 || bounds.outWidth > limit || bounds.outHeight > limit
+                || !("image/png".equals(mime) || (!icon && ("image/jpeg".equals(mime) || "image/webp".equals(mime))))) {
+            throw new IOException("Invalid image: " + name);
+        }
+        Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+        if (bitmap == null) throw new IOException("Invalid image: " + name);
+        bitmap.recycle();
+    }
+
+    static synchronized void applyPortableTheme(Context context, ThemeStudioArchive.Snapshot snapshot) throws Exception {
+        ensureInitialized(context);
+        if (studioDir == null) throw new IOException("Theme Studio storage unavailable");
+        if (!ThemeStudioEngine.isValidStyleJson(snapshot.styleJson)) throw new IOException("Invalid style.json");
+        for (Map.Entry<String, byte[]> entry : snapshot.icons.entrySet()) {
+            validatePortableImage(entry.getValue(), entry.getKey(), true);
+        }
+        for (Map.Entry<String, byte[]> entry : snapshot.textures.entrySet()) {
+            validatePortableImage(entry.getValue(), entry.getKey(), false);
+        }
+        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioEngine.configFromJson(snapshot.config.toString());
+        String mode = snapshot.config.getString("spaceMode");
+        cfg.enabled = true;
+        cfg.spaceImage = mode.equals("image");
+        if (mode.equals("hidden")) cfg.showSpacebarBrand = ThemeStudioEngine.OFF;
+        else if (cfg.showSpacebarBrand == ThemeStudioEngine.OFF) cfg.showSpacebarBrand = ThemeStudioEngine.DEFAULT_MODE;
+        File next = new File(storageRoot, "snapshot-" + UUID.randomUUID());
+        File pointer = new File(storageRoot, ACTIVE_SNAPSHOT_FILE);
+        File pointerTmp = new File(storageRoot, ACTIVE_SNAPSHOT_FILE + ".tmp");
+        File previous = studioDir;
+        try {
+            writeSnapshotFile(next, CONFIG_FILE, ThemeStudioEngine.configToJson(cfg));
+            writeSnapshotFile(next, CUSTOM_STYLE_FILE, snapshot.styleJson);
+            writeSnapshotFile(next, PORTABLE_STYLE_FILE, "1");
+            writeSnapshotFile(next, CUSTOM_ICONS_DIR + "/" + ICON_RULES_FILE, snapshot.rules.toString());
+            writeSnapshotFile(next, CUSTOM_ICONS_DIR + "/" + ICON_SCALE_FILE,
+                    Integer.toString(snapshot.config.optInt("iconScale", DEFAULT_ICON_SCALE_PERCENT)));
+            writeSnapshotFile(next, CUSTOM_ICONS_DIR + "/" + LANG_KEY_TINT_FILE, snapshot.config.optBoolean("tint") ? "1" : "0");
+            for (Map.Entry<String, byte[]> entry : snapshot.icons.entrySet()) {
+                writeSnapshotFile(next, CUSTOM_ICONS_DIR + "/" + entry.getKey(), entry.getValue());
+            }
+            for (Map.Entry<String, byte[]> entry : snapshot.textures.entrySet()) {
+                writeSnapshotFile(next, CUSTOM_ASSETS_DIR + "/" + entry.getKey(), entry.getValue());
+            }
+            writeSnapshotFile(storageRoot, pointerTmp.getName(), next.getName());
+            Files.move(pointerTmp.toPath(), pointer.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception error) {
+            deleteRecursive(next);
+            pointerTmp.delete();
+            throw error;
+        }
+        studioDir = next;
+        reloadLocked();
+        if (!storageRoot.equals(previous)) deleteRecursive(previous);
+    }
+
+    private static void writeSnapshotFile(File root, String name, String text) throws IOException {
+        writeSnapshotFile(root, name, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void writeSnapshotFile(File root, String name, byte[] bytes) throws IOException {
+        File target = new File(root, name);
+        File parent = target.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot prepare theme storage");
+        try (FileOutputStream out = new FileOutputStream(target)) {
+            out.write(bytes);
+            out.getFD().sync();
+        }
+    }
+
+    private static void clearPortableStyleMarker() {
+        new File(studioDir, PORTABLE_STYLE_FILE).delete();
+        portableStyle = false;
     }
 
     private static void saveLastRawStyleAsync(String rawJson) {
@@ -1127,7 +1536,7 @@ public final class ThemeStudioRuntime {
         if (dir == null) return;
         String currentName = ThemeStudioEngine.extractThemeName(rawJson, "");
         File target = new File(dir, LAST_RAW_STYLE_FILE);
-        if (target.exists() && currentName.equals(lastThemeName) && target.length() > 0) {
+        if (target.exists() && rawJson.equals(activeStyle) && target.length() > 0) {
             return;
         }
         new Thread(() -> writeTextFileAtomic(target, rawJson), "ThemeStudioSaveRaw").start();

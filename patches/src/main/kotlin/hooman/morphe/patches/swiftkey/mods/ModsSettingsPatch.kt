@@ -8,12 +8,14 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -81,15 +83,75 @@ private fun MutableClass.addAccessor(
  * Adds the "Mods" settings screen. The screen itself is built by the extension from platform
  * widgets; this patch only rewires the host activity and the home settings list.
  */
+/**
+ * Removes the opaque IconBackground plate behind the splash logo in ContainerSplash
+ * so Android 12+ / OriginOS dark mode doesn't draw a solid black square behind the SwiftKey icon.
+ */
+private val fixSplashIconBackgroundPatch = resourcePatch {
+    compatibleWith(swiftKeyCompatibility)
+
+    execute {
+        for (path in listOf("res/values/styles.xml", "res/values-v31/styles.xml")) {
+            val file = get(path)
+            if (!file.exists()) continue
+            document(path).use { doc ->
+                val styles = doc.getElementsByTagName("style")
+                for (i in 0 until styles.length) {
+                    val style = styles.item(i) as? org.w3c.dom.Element ?: continue
+                    if (style.getAttribute("name") != "ContainerSplash") continue
+                    val parent = style.getAttribute("parent")
+                    if (parent.endsWith("Theme.SplashScreen.IconBackground")) {
+                        style.setAttribute("parent", parent.removeSuffix(".IconBackground"))
+                    }
+                    val items = style.getElementsByTagName("item")
+                    val toRemove = mutableListOf<org.w3c.dom.Element>()
+                    for (j in 0 until items.length) {
+                        val item = items.item(j) as? org.w3c.dom.Element ?: continue
+                        val itemName = item.getAttribute("name")
+                        if (itemName == "windowSplashScreenIconBackgroundColor" ||
+                            itemName == "android:windowSplashScreenIconBackgroundColor"
+                        ) {
+                            toRemove += item
+                        }
+                    }
+                    for (item in toRemove) {
+                        style.removeChild(item)
+                    }
+                }
+            }
+        }
+    }
+}
+
 val modsSettingsScreenPatch = bytecodePatch(
     description = "Adds a mod settings screen to SwiftKey settings: toggles for rainbow swipe trail, key ripple, watermark hints, capital I and two-finger input.",
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(modsToolbarPatch)
+    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch)
     extendWith("extensions/swiftkey.mpe")
 
     execute {
+        // Scale only Flow's pending movement thresholds, not tap slop or directional swipes.
+        val flowMove = mutableClassDefBy("Lxc0/g;").methods.single {
+            it.name == "k" && it.parameterTypes == listOf("Ldf/c;") && it.returnType == "Z"
+        }
+        val flowInstructions = flowMove.instructions.toList()
+        val thresholdReads = flowInstructions.indices.filter { index ->
+            val instruction = flowInstructions[index]
+            val field = if (instruction.opcode == Opcode.IGET) fieldReferenceOf(instruction) else null
+            field?.definingClass == "Lxc0/g;" && field.type == "F" && field.name in listOf("c", "d") &&
+                flowInstructions.getOrNull(index + 1)?.opcode == Opcode.CMPG_FLOAT
+        }
+        if (thresholdReads.size != 2) throw PatchException("Expected two Flow movement thresholds")
+        for (index in thresholdReads.asReversed()) {
+            val register = (flowInstructions[index] as OneRegisterInstruction).registerA
+            flowMove.addInstructions(index + 1, """
+                invoke-static { v$register }, $MOD_SETTINGS->flowThreshold(F)F
+                move-result v$register
+            """.trimIndent())
+        }
+
         // Load the settings when the keyboard starts, so the hooks read them from the first key press.
         mutableClassDefBy(KEYBOARD_SERVICE)
             .methods.single { it.name == "onCreate" && it.parameterTypes.isEmpty() }

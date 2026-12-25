@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.28",
+  "version": "0.7.31",
   "patches": [
     {
       "name": "Capital I",
@@ -375,7 +375,7 @@
     {
       "name": "Layout Studio (visual layout editor)",
       "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds the built-in visual Layout Studio inside Mod settings to edit keys, rows, widths, popups, and hints live without rebuilding the APK, with import/export support.",
-      "default": true,
+      "default": false,
       "category": null,
       "compatiblePackages": [
         {
@@ -591,6 +591,33 @@
     {
       "name": "Two-finger input",
       "description": "Two-finger input mode: Nintype-style input (a port of its decoder) on SwiftKey letter keys — taps and swipes with either thumb, toggled by a button on the toolbar or in Settings → Mod settings. When off, stock SwiftKey.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey",
+          "name": "Microsoft SwiftKey",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.21.4",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "iOS emoji",
+      "description": "Uses Apple Color Emoji in the SwiftKey emoji picker, including skin tone variants.",
       "default": false,
       "category": null,
       "compatiblePackages": [

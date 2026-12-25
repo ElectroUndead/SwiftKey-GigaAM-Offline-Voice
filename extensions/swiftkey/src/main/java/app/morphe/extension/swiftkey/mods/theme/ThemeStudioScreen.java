@@ -1,5 +1,7 @@
 package app.morphe.extension.swiftkey.mods.theme;
 
+import app.morphe.extension.swiftkey.mods.settings.ModJournal;
+
 import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -66,6 +68,7 @@ public final class ThemeStudioScreen {
 
     private static final int REQUEST_IMPORT_THEME = 0x5453;
     private static final int REQUEST_EXPORT_THEME = 0x5454;
+    private static final int REQUEST_EXPORT_THEME_ZIP = 0x5456;
     private static final int REQUEST_PICK_LANG_ICON = 0x5455;
 
     private static final int TAB_FONT = 0;
@@ -84,11 +87,15 @@ public final class ThemeStudioScreen {
 
     private final Activity activity;
     private ThemeStudioEngine.ThemeConfig config;
+    private ThemeStudioEngine.ThemeConfig previewConfig;
     private int currentTab = TAB_FONT;
     private boolean darkPreview = true;
     private boolean simulatePressed = false;
+    private static final int NUMBER_PAD_PAGE = 3;
+    private int previewPage;
     private boolean dirty = false;
     private String pendingIconRuleLabel = "En / Ru";
+    private boolean replacingIcon;
 
     private LinearLayout previewHost;
     private EditText testInput;
@@ -96,6 +103,7 @@ public final class ThemeStudioScreen {
     private LinearLayout controlsHost;
     private TextView activeThemeTv;
     private TextView statusBadge;
+    private TextView toggleLabelTv;
     private Switch enabledSwitch;
     private Button saveBtn;
 
@@ -139,7 +147,9 @@ public final class ThemeStudioScreen {
     private void build() {
         activity.setTitle(I18n.tr("Студия тем", "Theme Studio", "Estudio de temas"));
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        ThemeStudioRuntime.selectActiveThemeOnOpen(activity);
         config = ThemeStudioRuntime.loadConfig(activity);
+        resetHistory();
 
         int nightMask = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         darkPreview = (nightMask == Configuration.UI_MODE_NIGHT_YES);
@@ -156,7 +166,7 @@ public final class ThemeStudioScreen {
         LinearLayout topStrip = new LinearLayout(activity);
         topStrip.setOrientation(LinearLayout.HORIZONTAL);
         topStrip.setGravity(Gravity.CENTER_VERTICAL);
-        topStrip.setPadding(dp(12), dp(6), dp(12), dp(6));
+        topStrip.setPadding(dp(8), 0, dp(4), 0);
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -174,7 +184,7 @@ public final class ThemeStudioScreen {
         chooseThemeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         chooseThemeBtn.setTypeface(Typeface.DEFAULT_BOLD);
         chooseThemeBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
-        chooseThemeBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+        chooseThemeBtn.setPadding(dp(8), 0, dp(4), 0);
         chooseThemeBtn.setBackground(roundRect(
                 isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
                 dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
@@ -184,6 +194,31 @@ public final class ThemeStudioScreen {
         cbp.setMargins(dp(6), 0, dp(8), 0);
         topStrip.addView(chooseThemeBtn, cbp);
 
+        TextView topResetBtn = new TextView(activity);
+        topResetBtn.setText("↺");
+        topResetBtn.setContentDescription(I18n.tr("Сбросить", "Reset", "Restablecer"));
+        topResetBtn.setGravity(Gravity.CENTER);
+        topResetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        topResetBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        topResetBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
+        topResetBtn.setBackground(roundRect(
+                isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
+                dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
+        topResetBtn.setOnClickListener(v -> confirmReset());
+        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(34), dp(30));
+        rbp.setMargins(dp(4), 0, dp(4), 0);
+        topStrip.addView(topResetBtn, rbp);
+        root.addView(topStrip);
+
+        // Explicit edits toggle row so it's clear the switch toggles Studio overrides (not the theme itself)
+        LinearLayout toggleRow = new LinearLayout(activity);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        toggleRow.setGravity(Gravity.CENTER_VERTICAL);
+        toggleRow.setPadding(dp(12), dp(2), dp(8), dp(2));
+
+        toggleLabelTv = label("", 12, android.R.attr.textColorSecondary);
+        toggleRow.addView(toggleLabelTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
         enabledSwitch = new Switch(activity);
         enabledSwitch.setChecked(config.enabled);
         enabledSwitch.setOnCheckedChangeListener((btn, checked) -> {
@@ -191,8 +226,8 @@ public final class ThemeStudioScreen {
             markDirty();
             renderPreview();
         });
-        topStrip.addView(enabledSwitch);
-        root.addView(topStrip);
+        toggleRow.addView(enabledSwitch);
+        root.addView(toggleRow);
 
         // Pinned live keyboard preview
         previewHost = new LinearLayout(activity);
@@ -310,6 +345,13 @@ public final class ThemeStudioScreen {
         });
 
         activity.setContentView(root);
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                ThemeStudioRuntime.endThemePreview();
+            }
+        });
         activity.setActionBar(toolbar);
         ActionBar bar = activity.getActionBar();
         if (bar != null) {
@@ -363,9 +405,15 @@ public final class ThemeStudioScreen {
                 .setItems(items, (d, which) -> {
                     ThemeStudioRuntime.ThemeSlot chosen = slots.get(which);
                     ThemeStudioRuntime.selectTheme(activity, chosen.id);
+                    ThemeStudioRuntime.tryOnTheme(chosen);
                     config = ThemeStudioRuntime.loadConfig(activity);
+                    resetHistory();
+                    saved = snapshot = state();
                     dirty = false;
-                    if (enabledSwitch != null) enabledSwitch.setChecked(config.enabled);
+                    selectedPalette = null;
+                    restoring = true;
+                    enabledSwitch.setChecked(config.enabled);
+                    restoring = false;
                     updateStatusBadge();
                     renderPreview();
                     renderCurrentTab();
@@ -378,16 +426,165 @@ public final class ThemeStudioScreen {
         if (activeThemeTv != null) {
             activeThemeTv.setText(currentThemeLabel());
         }
+        if (toggleLabelTv != null) {
+            boolean isGlobal = ThemeStudioRuntime.GLOBAL_THEME_ID.equals(
+                    ThemeStudioRuntime.getSelectedThemeId(activity));
+            toggleLabelTv.setText(isGlobal
+                    ? I18n.tr("Применять правки ко всем темам", "Apply edits to all themes", "Aplicar cambios a todos los temas")
+                    : I18n.tr("Применять правки к этой теме", "Apply edits to this theme", "Aplicar cambios a este tema"));
+        }
         String state = config.enabled
-                ? I18n.tr("Включено", "Enabled", "Activado")
-                : I18n.tr("Выключено", "Disabled", "Desactivado");
+                ? I18n.tr("Правки включены", "Edits on", "Cambios activados")
+                : I18n.tr("Правки выключены", "Edits off", "Cambios desactivados");
         String dirtyStr = dirty
                 ? I18n.tr(" · есть несохранённые правки", " · unsaved changes", " · cambios sin guardar")
                 : "";
         statusBadge.setText(state + dirtyStr);
     }
 
+    private final java.util.ArrayDeque<String> undo = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
+    private String snapshot, saved;
+    private boolean dragging, restoring;
+    private TextView back, forward;
+
+    private String state() {
+        return ThemeStudioEngine.configToJson(config);
+    }
+
+    private void resetHistory() {
+        undo.clear();
+        redo.clear();
+        saved = snapshot = state();
+    }
+
+    private void recordChange() {
+        String next = state();
+        if (next.equals(snapshot)) return;
+        if (undo.size() >= 60) undo.removeFirst();
+        undo.addLast(snapshot);
+        snapshot = next;
+        redo.clear();
+        updateArrows();
+    }
+
+    private void updateArrows() {
+        if (back == null) return;
+        back.setEnabled(!undo.isEmpty());
+        forward.setEnabled(!redo.isEmpty());
+        back.setAlpha(back.isEnabled() ? 1f : .38f);
+        forward.setAlpha(forward.isEnabled() ? 1f : .38f);
+    }
+
+    private void travel(boolean reverse) {
+        java.util.ArrayDeque<String> source = reverse ? undo : redo;
+        if (source.isEmpty()) return;
+        (reverse ? redo : undo).addLast(snapshot);
+        snapshot = source.removeLast();
+        config = ThemeStudioEngine.configFromJson(snapshot);
+        restoring = true;
+        enabledSwitch.setChecked(config.enabled);
+        restoring = false;
+        dirty = !saved.equals(snapshot);
+        updateStatusBadge();
+        renderPreview();
+        renderCurrentTab();
+    }
+
+    private TextView arrow(boolean reverse, int color) {
+        TextView button = label(reverse ? "↶" : "↷", 23, android.R.attr.textColorPrimary);
+        button.setTextColor(color);
+        button.setGravity(Gravity.CENTER);
+        button.setContentDescription(reverse ? I18n.tr("Отменить", "Undo", "Deshacer") : I18n.tr("Повторить", "Redo", "Rehacer"));
+        button.setOnClickListener(v -> travel(reverse));
+        return button;
+    }
+
+    private void editSpace() {
+        new AlertDialog.Builder(activity).setTitle(spaceIconStatus())
+                .setItems(new String[]{I18n.tr("Как в теме", "Theme default", "Según el tema"),
+                        I18n.tr("Скрыть логотип", "Hide logo", "Ocultar logo"),
+                        I18n.tr("Выбрать изображение", "Choose image", "Elegir imagen"),
+                        I18n.tr("Размер надписи", "Label size", "Tamaño del texto")}, (dialog, item) -> {
+                    if (item == 3) { editKey("SwiftKey", "SwiftKey"); return; }
+                    if (item == 2) { showIconChoices("SwiftKey"); return; }
+                    config.spaceImage = false;
+                    config.showSpacebarBrand = item == 1 ? ThemeStudioEngine.OFF : ThemeStudioEngine.DEFAULT_MODE;
+                    onColorEdited();
+                 }).show();
+    }
+
+    private String spaceIconStatus() {
+        if (config.enabled && config.spaceImage && ThemeStudioRuntime.findSavedKeyIcon("SwiftKey") != null) {
+            return I18n.tr("Пробел: свой PNG", "Spacebar: custom PNG", "Espacio: PNG personalizado");
+        }
+        if (config.enabled && config.showSpacebarBrand == ThemeStudioEngine.OFF) {
+            return I18n.tr("Пробел: логотип скрыт", "Spacebar: logo hidden", "Espacio: logo oculto");
+        }
+        return I18n.tr("Пробел: как в теме", "Spacebar: theme default", "Espacio: según el tema");
+    }
+
+    private void editKey(String text, String target) {
+        String key = ThemeStudioEngine.ThemeConfig.labelKey(target);
+        boolean group = ThemeStudioEngine.NUMBER_PAD_GROUP.equals(target);
+        int[] size = {Math.round(100 * config.labelScale(target))};
+        int[] offsetX = {config.labelOffsetX(target)};
+        int[] offsetY = {config.labelOffsetY(target)};
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(12), dp(18), 0);
+        TextView sample = label(text, 20, android.R.attr.textColorPrimary);
+        sample.setGravity(Gravity.CENTER);
+        sample.setTextSize(20f * size[0] / 100);
+        box.addView(sample, -1, dp(58));
+        if (!group) box.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
+                50, 180, 2, size[0], "%d%%", value -> {
+                    size[0] = value;
+                    sample.setTextSize(20f * value / 100);
+                }));
+        sample.setTranslationX(dp(58) * offsetX[0] / 100f);
+        box.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
+                -30, 30, 1, offsetX[0], "%d%%", value -> {
+                    offsetX[0] = value;
+                    sample.setTranslationX(dp(58) * value / 100f);
+                }));
+        sample.setTranslationY(dp(58) * offsetY[0] / 100f);
+        box.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
+                -30, 30, 1, offsetY[0], "%d%%", value -> {
+                    offsetY[0] = value;
+                    sample.setTranslationY(dp(58) * value / 100f);
+                }));
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(text).setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (d, w) -> applyLabel(key, 100, 0, 0))
+                .setPositiveButton(android.R.string.ok, (d, w) -> applyLabel(key, size[0], offsetX[0], offsetY[0])).create();
+        if (!group && !"SwiftKey".equals(text)) {
+            Button icon = fullWidthButton(I18n.tr("Выбрать иконку", "Choose icon", "Elegir icono"));
+            box.addView(icon, 1);
+            icon.setOnClickListener(v -> {
+                dialog.dismiss();
+                showIconChoices(target);
+            });
+        }
+        dialog.show();
+    }
+
+    private void applyLabel(String key, int size, int offsetX, int offsetY) {
+        if (offsetX == 0) config.labelOffsetsX.remove(key);
+        else config.labelOffsetsX.put(key, offsetX);
+        if (offsetY == 0) config.labelOffsetsY.remove(key);
+        else config.labelOffsetsY.put(key, offsetY);
+        if (size == 100) config.labelSizes.remove(key);
+        else config.labelSizes.put(key, size);
+        config.enabled = true;
+        enabledSwitch.setChecked(true);
+        markDirty();
+        renderPreview();
+    }
+
     private void markDirty() {
+        if (restoring) return;
+        if (!dragging) recordChange();
         dirty = true;
         updateStatusBadge();
     }
@@ -428,31 +625,65 @@ public final class ThemeStudioScreen {
         }
     }
 
+    private org.json.JSONObject selectedPalette;
+    private boolean paletteDark;
+
     private Integer basePalColor(org.json.JSONObject pal, String... keys) {
         if (pal == null) return null;
-        for (String k : keys) {
-            if (!pal.has(k) || pal.isNull(k)) continue;
-            Object v = pal.opt(k);
-            if (v instanceof Number) return ((Number) v).intValue();
+        if (paletteDark) {
+            for (String key : keys) {
+                if (!key.startsWith("dark_")) continue;
+                Integer color = ThemeStudioRuntime.firstPaletteColor(pal, key);
+                if (color != null) return color;
+            }
         }
-        return null;
+        return ThemeStudioRuntime.firstPaletteColor(pal, keys);
     }
+
+    private StudioStyle sourceStyle, previewStyle;
+    private StudioDrawable drawables;
+    private boolean pressedCell;
 
     private org.json.JSONObject readActiveBasePalette() {
         try {
-            String raw = ThemeStudioRuntime.readBaseStyleJson(activity);
+            boolean global = ThemeStudioRuntime.GLOBAL_THEME_ID.equals(ThemeStudioRuntime.getSelectedThemeId(activity));
+            if (selectedPalette != null && !global) return selectedPalette;
+            sourceStyle = null;
+            drawables = null;
+            paletteDark = darkPreview;
+            String raw = ThemeStudioRuntime.readSelectedStyle(activity);
             if (raw == null || raw.isEmpty()) return null;
             org.json.JSONObject obj = new org.json.JSONObject(raw);
-            return obj.optJSONObject("palette");
+            if (!obj.optBoolean("light_dark_theme", true)) {
+                paletteDark = "DARK".equalsIgnoreCase(obj.optString("shade"));
+            }
+            sourceStyle = new StudioStyle(obj);
+            ThemeStudioRuntime.ThemeSlot slot = ThemeStudioRuntime.matchStyle(activity,raw);
+            drawables = new StudioDrawable(activity,slot == null ? "" : slot.assetDir);
+            selectedPalette = sourceStyle.palette;
+            return selectedPalette;
         } catch (Throwable ignored) {
             return null;
         }
     }
 
     private void renderPreview() {
-        previewHost.removeAllViews();
+        renderPreview(previewHost, previewPage);
+    }
+
+    private void renderPreview(LinearLayout host, int pageIndex) {
+        boolean picking = host == iconPreview;
+        host.removeAllViews();
 
         org.json.JSONObject basePal = readActiveBasePalette();
+        ThemeStudioEngine.ThemeConfig eff = ThemeStudioRuntime.previewConfigFor(config);
+        previewConfig = eff;
+        previewStyle = sourceStyle;
+        if (sourceStyle != null && eff.enabled && eff.hasStyleJsonOverrides()) {
+            try {
+                previewStyle = new StudioStyle(new org.json.JSONObject(ThemeStudioEngine.applyTweaks(sourceStyle.root.toString(),eff)));
+            } catch (Exception ignored) { }
+        }
         Integer baseBg = basePalColor(basePal, "background_color", "dark_background_color", "light_background_color");
         Integer baseKeyBg = basePalColor(basePal, "light_primary_key_background", "dark_primary_key_background", "Key Background");
         Integer baseFuncBg = basePalColor(basePal, "light_secondary_key_background", "dark_secondary_key_background", "Function Keypress Colour");
@@ -463,51 +694,50 @@ public final class ThemeStudioScreen {
         Integer baseToolbar = basePalColor(basePal, "light_toolbar_background", "dark_toolbar_background", "Composing buffer BG");
         Integer baseBrand = basePalColor(basePal, "Spacebar Branding");
 
-        int bg = config.backgroundColor != null ? config.backgroundColor
-                : (baseBg != null ? baseBg : (darkPreview ? 0xFF121316 : 0xFFE6E8EC));
-        int keyBg = config.keyBgColor != null ? config.keyBgColor
-                : (baseKeyBg != null ? baseKeyBg : (darkPreview ? 0xFF2B2D34 : 0xFFFFFFFF));
-        int funcBg = config.funcKeyBgColor != null ? config.funcKeyBgColor
-                : (baseFuncBg != null ? baseFuncBg : (darkPreview ? 0xFF1E2026 : 0xFFD5D9E0));
-        int pressedBg = config.keyPressedColor != null ? config.keyPressedColor
-                : (basePressedBg != null ? basePressedBg : (darkPreview ? 0xFF454954 : 0xFFBDC3CD));
-        int textColor = config.textColor != null ? config.textColor
-                : (baseText != null ? baseText : (darkPreview ? 0xFFFFFFFF : 0xFF111111));
-        int secColor = config.secondaryTextColor != null ? config.secondaryTextColor
-                : (baseSec != null ? baseSec : (darkPreview ? 0xFFB0B6C2 : 0xFF5D6470));
-        secColor = applyOpacity(secColor, config.hideSecondary ? 0 : config.secondaryOpacityPercent);
-        int accent = config.accentColor != null ? config.accentColor
-                : (baseAccent != null ? baseAccent : 0xFF1A73E8);
-        int toolbarBg = config.toolbarBgColor != null ? config.toolbarBgColor
-                : (baseToolbar != null ? baseToolbar : (darkPreview ? 0xFF18191E : 0xFFECEEF2));
-        int brandColor = config.spacebarBrandColor != null ? config.spacebarBrandColor
-                : (baseBrand != null ? baseBrand : (darkPreview ? 0xFF8C93A0 : 0xFF6B7280));
+        Integer surfaceBg = previewStyle != null ? previewStyle.color(previewStyle.surface("backgroundColor"), paletteDark) : null;
+        Integer surfaceKey = previewStyle != null ? previewStyle.color(previewStyle.surface("keyBgColor"), paletteDark) : null;
+        Integer surfaceFunc = previewStyle != null ? previewStyle.color(previewStyle.surface("funcKeyBgColor"), paletteDark) : null;
+        Integer surfacePressed = previewStyle != null ? previewStyle.color(previewStyle.surface("keyPressedColor"), paletteDark) : null;
+        Integer surfaceToolbar = previewStyle != null ? previewStyle.color(previewStyle.surface("toolbarBgColor"), paletteDark) : null;
+        Integer inkMain = previewStyle != null ? previewStyle.color(previewStyle.text("base", "text_style"), paletteDark) : null;
+        Integer inkSec = previewStyle != null ? previewStyle.color(previewStyle.text("base", "top_text_style"), paletteDark) : null;
+        Integer inkBrand = previewStyle != null ? previewStyle.color(previewStyle.text("spacebar", "text_style"), paletteDark) : null;
 
-        float padH = config.paddingOverride ? config.padH : 3.5f;
-        float padV = config.paddingOverride ? config.padV : 4.5f;
-        boolean seamless = (config.seamless == ThemeStudioEngine.ON);
-        float radius = seamless ? 0f : dp(6);
-        int gapH = seamless ? 0 : dpFloat(padH);
-        int gapV = seamless ? 0 : dpFloat(padV);
+        int bg = surfaceBg != null ? surfaceBg : (baseBg != null ? baseBg : (darkPreview ? 0xFF121316 : 0xFFE6E8EC));
+        int keyBg = surfaceKey != null ? surfaceKey : (baseKeyBg != null ? baseKeyBg : (darkPreview ? 0xFF2B2D34 : 0xFFFFFFFF));
+        int funcBg = surfaceFunc != null ? surfaceFunc : (baseFuncBg != null ? baseFuncBg : (darkPreview ? 0xFF1E2026 : 0xFFD5D9E0));
+        int pressedBg = surfacePressed != null ? surfacePressed : (basePressedBg != null ? basePressedBg : (darkPreview ? 0xFF454954 : 0xFFBDC3CD));
+        int textColor = inkMain != null ? inkMain : (baseText != null ? baseText : (darkPreview ? 0xFFFFFFFF : 0xFF111111));
+        int secColor = inkSec != null ? inkSec : (baseSec != null ? baseSec : (darkPreview ? 0xFFB0B6C2 : 0xFF5D6470));
+        secColor = applyOpacity(secColor, eff.hideSecondary ? 0 : eff.secondaryOpacityPercent);
+        int accent = eff.accentColor != null ? eff.accentColor
+                : (baseAccent != null ? baseAccent : 0xFF1A73E8);
+        int toolbarBg = surfaceToolbar != null ? surfaceToolbar
+                : (baseToolbar != null ? baseToolbar : (darkPreview ? 0xFF18191E : 0xFFECEEF2));
+        int brandColor = inkBrand != null ? inkBrand : (baseBrand != null ? baseBrand : (darkPreview ? 0xFF8C93A0 : 0xFF6B7280));
+
+        float radius = eff.seamless == ThemeStudioEngine.ON ? 0f : dp(4);
+        int gapH = 0;
+        int gapV = 0;
 
         int tfStyle = Typeface.NORMAL;
-        boolean useBold = (config.bold == ThemeStudioEngine.ON);
-        boolean useItalic = (config.italic == ThemeStudioEngine.ON);
+        boolean useBold = (eff.bold == ThemeStudioEngine.ON);
+        boolean useItalic = (eff.italic == ThemeStudioEngine.ON);
         if (useBold && useItalic) tfStyle = Typeface.BOLD_ITALIC;
         else if (useBold) tfStyle = Typeface.BOLD;
         else if (useItalic) tfStyle = Typeface.ITALIC;
-        Typeface tf = Typeface.create(config.light == ThemeStudioEngine.ON ? "sans-serif-light" : "sans-serif", tfStyle);
+        Typeface tf = Typeface.create(eff.light == ThemeStudioEngine.ON ? "sans-serif-light" : "sans-serif", tfStyle);
 
-        float scale = config.fontScalePercent / 100f;
-        float secScale = config.secondaryFontScalePercent / 100f;
-        float mainSp = Math.max(11f, Math.min(24f, 16f * scale));
-        float hintSp = Math.max(6f, Math.min(16f, 9f * secScale));
+        float scale = eff.fontScalePercent / 100f;
+        float secScale = eff.secondaryFontScalePercent / 100f;
+        float mainSp = Math.max(10f, Math.min(20f, 14.5f * scale));
+        float hintSp = Math.max(6f, Math.min(13f, 8.5f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackground(roundRect(bg, dp(14), dp(1), darkPreview ? 0xFF2D3038 : 0xFFCFD4DC));
         frame.setClipToOutline(true);
-        frame.setOnClickListener(v -> {
+        if (!picking) frame.setOnClickListener(v -> {
             simulatePressed = !simulatePressed;
             renderPreview();
         });
@@ -517,46 +747,120 @@ public final class ThemeStudioScreen {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(toolbarBg);
-        bar.setPadding(dp(12), dp(6), dp(12), dp(6));
+        bar.setPadding(dp(8), 0, dp(4), 0);
         TextView hintLeft = new TextView(activity);
-        hintLeft.setText("⋯   Привет   мир   ⌨");
+        hintLeft.setText(I18n.tr("Выберите раскладку", "Select a layout", "Elige una distribución"));
         hintLeft.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        hintLeft.setTextColor(textColor);
+        hintLeft.setTextColor(0xfff5f6fa);
         bar.addView(hintLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView tapHint = new TextView(activity);
-        tapHint.setText(simulatePressed
-                ? I18n.tr("нажато", "pressed", "pulsado")
-                : I18n.tr("тап: нажатие", "tap: press", "toque: pulsar"));
-        tapHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        tapHint.setTextColor(accent);
-        bar.addView(tapHint);
+        String[] pages = {"АБВ", "123", "{&=", I18n.tr("Блок", "Pad", "Bloque")};
+        for (int i = 0; i < pages.length; i++) {
+            int page = i;
+            TextView tab = new TextView(activity);
+            tab.setText(pages[i]);
+            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            tab.setGravity(Gravity.CENTER);
+            tab.setSelected(page == pageIndex);
+            tab.setTextColor(tab.isSelected() ? Color.WHITE : 0xfff5f6fa);
+            if (tab.isSelected()) tab.setBackground(roundRect(0xff3759c8, dp(9), 0, 0));
+            tab.setOnClickListener(v -> {
+                if (picking) iconPage = page;
+                else {
+                    previewPage = page;
+                    syncKeyboardPage();
+                }
+                renderPreview(host, page);
+            });
+            bar.addView(tab, dp(page == NUMBER_PAD_PAGE ? 54 : 41), dp(36));
+        }
+        if (!picking) {
+            bar.addView(back = arrow(true, 0xfff5f6fa), dp(44), dp(40));
+            bar.addView(forward = arrow(false, 0xfff5f6fa), dp(44), dp(40));
+            updateArrows();
+        }
         frame.addView(bar);
 
         LinearLayout keysWrap = new LinearLayout(activity);
         keysWrap.setOrientation(LinearLayout.VERTICAL);
+        if (previewStyle != null) keysWrap.setBackground(drawables.render(previewStyle,previewStyle.surface("backgroundColor"),paletteDark,new android.graphics.drawable.ColorDrawable(bg)));
         keysWrap.setPadding(dp(4), dp(4), dp(4), dp(6));
 
-        String[][] row1 = {{"й", "1"}, {"ц", "2"}, {"у", "3"}, {"к", "4"}, {"е", "5"}, {"н", "6"}, {"г", "7"}};
-        String[][] row2 = {{"ф", "!"}, {"ы", "@"}, {"в", "#"}, {"а", "$"}, {"п", "%"}, {"р", "^"}, {"о", "&"}};
+        if (pageIndex == NUMBER_PAD_PAGE) {
+            addNumberPadRows(keysWrap, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius);
+            if (!picking) {
+                String groupTitle = I18n.tr("Сдвиг всего блока", "Move all pad labels", "Mover todo el bloque");
+                Button movePad = fullWidthButton(groupTitle);
+                movePad.setOnClickListener(v -> editKey(groupTitle, ThemeStudioEngine.NUMBER_PAD_GROUP));
+                keysWrap.addView(movePad);
+            }
+            frame.addView(keysWrap);
+            host.addView(frame);
+            return;
+        }
 
-        keysWrap.addView(buildPreviewRow(row1, keyBg, pressedBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, true));
-        keysWrap.addView(buildPreviewRow(row2, keyBg, pressedBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, false));
+        String[] rows = {"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"};
+        if (pageIndex == 1) rows = new String[]{"1234567890", "@#₽&_-()=%", "{\"*':/!?+⌫"};
+        if (pageIndex == 2) rows = new String[]{"$€¥¢©®™~¿", "⇥[]{}<>^¡", "1`;÷\\|¦¬⌫"};
+        for (int r = 0; r < rows.length; r++) {
+            String[][] pairs = new String[rows[r].length()][2];
+            for (int i = 0; i < pairs.length; i++) {
+                pairs[i][0] = rows[r].substring(i, i + 1);
+                if (pageIndex != 0) {
+                    if (r == 2 && i == 0) pairs[i][0] = pageIndex == 1 ? "{&=" : "123";
+                    continue;
+                }
+                if (r == 1 && i < 10) pairs[i][1] = String.valueOf((i + 1) % 10);
+                if (r == 2) pairs[i][1] = "!@#$%^&*()_".substring(i, i + 1);
+            }
+            keysWrap.addView(buildPreviewRow(pairs, keyBg, pressedBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, r == 0));
+        }
 
-        // Bottom row: 123 | En/Ru | Space | Enter
         LinearLayout bottomRow = new LinearLayout(activity);
         bottomRow.setOrientation(LinearLayout.HORIZONTAL);
 
-        bottomRow.addView(buildPreviewKey("123", null, 1.3f, funcBg, textColor, secColor, tf, mainSp * 0.78f, hintSp, gapH, gapV, radius));
-        bottomRow.addView(buildPreviewKey("En/Ru", null, 1.15f, funcBg, textColor, secColor, tf, mainSp * 0.68f, hintSp, gapH, gapV, radius));
-        String spaceLabel = (config.showSpacebarBrand == ThemeStudioEngine.OFF) ? "" : "SwiftKey";
-        bottomRow.addView(buildPreviewKey(spaceLabel, null, 3.25f, simulatePressed ? pressedBg : keyBg, brandColor, secColor, tf, 11f, hintSp, gapH, gapV, radius));
-        bottomRow.addView(buildPreviewKey("↵", null, 1.3f, accent, Color.WHITE, secColor, tf, mainSp * 0.9f, hintSp, gapH, gapV, radius));
+        bottomRow.addView(buildPreviewKey(pageIndex == 0 ? "123" : "abc", null, 1.35f, funcBg, textColor, secColor, tf, mainSp * 0.68f, hintSp, gapH, gapV, radius));
+        if (pageIndex == 0) bottomRow.addView(buildPreviewKey("En/Ru", null, 1.35f, funcBg, textColor, secColor, tf, mainSp * 0.56f, hintSp, gapH, gapV, radius));
+        if (pageIndex != 2) bottomRow.addView(buildPreviewKey(",", null, .7f, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius));
+        String spaceLabel = (eff.showSpacebarBrand == ThemeStudioEngine.OFF) ? "" : "SwiftKey";
+        bottomRow.addView(buildPreviewKey(spaceLabel, null, 2.95f, simulatePressed ? pressedBg : keyBg, brandColor, secColor, tf, 10.5f, hintSp, gapH, gapV, radius));
+        for (String key : pageIndex == 2 ? new String[]{"×", "§", "¶", "°"} : new String[]{"."}) {
+            bottomRow.addView(buildPreviewKey(key, null, .85f, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius));
+        }
+        bottomRow.addView(buildPreviewKey("↵", null, 1.35f, accent, Color.WHITE, secColor, tf, mainSp * 0.85f, hintSp, gapH, gapV, radius));
 
         keysWrap.addView(bottomRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         frame.addView(keysWrap);
-        previewHost.addView(frame);
+        host.addView(frame);
+    }
+
+    private void addNumberPadRows(LinearLayout host, int keyBg, int textColor, int secColor,
+                                  Typeface tf, float mainSp, float hintSp, int gapH, int gapV, float radius) {
+        byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(
+                activity, "keyboard_layout_symbols");
+        if (bytes == null) return;
+        try {
+            var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+            for (var source : layout.rows.subList(0, Math.min(4, layout.rows.size()))) {
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (var key : source.keys) {
+                    String label = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
+                    String hint = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
+                    boolean pad = key.keyType() == 1 && Math.abs(key.width - 13) < 0.1;
+                    float keySp = key.isSpacebar() ? 10.5f
+                            : (label.length() >= 3 ? mainSp * 0.58f : (label.length() == 2 ? mainSp * 0.72f : mainSp));
+                    row.addView(buildPreviewKey(key.isSpacebar() ? "SwiftKey" : label,
+                            hint.isEmpty() ? null : hint, (float) key.width, keyBg, textColor, secColor,
+                            tf, keySp, hintSp, gapH, gapV, radius, pad));
+                }
+                host.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        } catch (java.io.IOException ignored) {
+            // An unavailable layout resource should not prevent opening Theme Studio.
+        }
     }
 
     private View buildPreviewRow(String[][] pairs, int keyBg, int pressedBg, int textColor, int secColor,
@@ -566,45 +870,104 @@ public final class ThemeStudioScreen {
         row.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < pairs.length; i++) {
             int bg = (highlightMiddle && simulatePressed && i == 3) ? pressedBg : keyBg;
-            row.addView(buildPreviewKey(pairs[i][0], pairs[i][1], 1f, bg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius));
+            String glyph = pairs[i][0];
+            boolean multi = glyph.length() > 1;
+            boolean action = "⇧".equals(glyph) || "⌫".equals(glyph);
+            float w = (multi || action) ? 1.35f : 1f;
+            float sp = multi ? mainSp * 0.62f : (action ? mainSp * 0.85f : mainSp);
+            pressedCell = highlightMiddle && simulatePressed && i == 3;
+            row.addView(buildPreviewKey(glyph, pairs[i][1], w, bg, textColor, secColor, tf, sp, hintSp, gapH, gapV, radius));
+            pressedCell = false;
         }
         return row;
     }
 
     private View buildPreviewKey(String main, String hint, float weight, int bg, int textColor, int secColor,
                                  Typeface tf, float mainSp, float hintSp, int gapH, int gapV, float radius) {
+        return buildPreviewKey(main, hint, weight, bg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, false);
+    }
+
+    private View buildPreviewKey(String main, String hint, float weight, int bg, int textColor, int secColor,
+                                 Typeface tf, float mainSp, float hintSp, int gapH, int gapV, float radius,
+                                 boolean numberPad) {
         FrameLayout cell = new FrameLayout(activity);
-        cell.setBackground(roundRect(bg, radius, 0, 0));
+        ThemeStudioEngine.ThemeConfig eff = previewConfig != null ? previewConfig : config;
+        String label = main.isEmpty() ? "SwiftKey" : main;
+        String target = numberPad ? ThemeStudioEngine.numberPadLabel(label) : label;
+        int offsetX = eff.mainOffsetX + eff.effectiveLabelOffsetX(target);
+        int offsetY = eff.mainOffsetY + eff.effectiveLabelOffsetY(target);
+        String type;
+        switch (target) {
+            case "SwiftKey": type="spacebar"; break;
+            case "↵": type="go"; break;
+            case "⇧": type="shift"; break;
+            case "⌫": type="backspace"; break;
+            case "123": case "abc": type="123"; break;
+            case "En/Ru": case "{&=": type="function"; break;
+            default: type="base";
+        }
+        android.graphics.drawable.Drawable surface = roundRect(bg,radius,0,0);
+        if (previewStyle != null) {
+            boolean pressed=pressedCell || (simulatePressed && type.equals("spacebar"));
+            surface=drawables.render(previewStyle,previewStyle.background(type,pressed),paletteDark,surface);
+            Integer ink=previewStyle.color(previewStyle.text(type,"text_style"),paletteDark);
+            Integer hintInk=previewStyle.color(previewStyle.text(type,"top_text_style"),paletteDark);
+            if (ink!=null && !type.equals("spacebar")) textColor=ink;
+            if (hintInk!=null && eff.secondaryTextColor==null) secColor=applyOpacity(hintInk,eff.hideSecondary ? 0 : eff.secondaryOpacityPercent);
+        }
+        cell.setBackground(surface);
+        cell.setPadding(0,0,0,0);
+        cell.setContentDescription(label);
+        cell.setOnClickListener(v -> {
+            if (iconPicker == null) {
+                if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target);
+                return;
+            }
+            String sourceId = iconPickerSource;
+            iconPicker.dismiss();
+            if (sourceId == null) showIconChoices(target);
+            else applySavedIcon(target, sourceId);
+        });
 
-        boolean showHint = hint != null && !hint.isEmpty() && !config.hideSecondary && config.secondaryOpacityPercent > 0;
-        boolean centeredHint = showHint && "CENTER".equals(config.secondaryAlign);
+        boolean showHint = hint != null && !hint.isEmpty() && !eff.hideSecondary && eff.secondaryOpacityPercent > 0;
+        boolean centeredHint = showHint && "CENTER".equals(eff.secondaryAlign);
 
-        Bitmap customIcon = (config.enabled && main != null && !main.isEmpty())
-                ? ThemeStudioRuntime.findKeyIconForLabel(main)
+        boolean space = "SwiftKey".equals(target);
+        Bitmap customIcon = (eff.enabled && (!space || eff.spaceImage))
+                ? ThemeStudioRuntime.findSavedKeyIcon(target)
                 : null;
         if (customIcon != null && !customIcon.isRecycled()) {
             ImageView iv = new ImageView(activity);
             iv.setImageBitmap(customIcon);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (ThemeStudioRuntime.tintLangKeyIcon()) {
+            if (!space && ThemeStudioRuntime.tintLangKeyIcon()) {
                 iv.setColorFilter(textColor, PorterDuff.Mode.SRC_IN);
             }
             int iconSize = Math.max(dp(12), Math.round(dp(34) * ThemeStudioRuntime.keyIconScale()));
             FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
-            iv.setTranslationX(dp(Math.round(config.mainOffsetX / 3f)));
-            iv.setTranslationY(dp(Math.round(config.mainOffsetY / 3f)));
+            if (space) ilp.width = FrameLayout.LayoutParams.MATCH_PARENT;
+            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                iv.setTranslationX((right - left) * offsetX / 100f);
+                iv.setTranslationY((bottom - top) * offsetY / 100f);
+            });
             cell.addView(iv, ilp);
         } else {
             TextView mainTv = new TextView(activity);
             mainTv.setText(main);
+            mainTv.setSingleLine(true);
+            mainTv.setMaxLines(1);
+            mainTv.setEllipsize(null);
+            mainTv.setIncludeFontPadding(false);
             mainTv.setTypeface(tf);
-            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp * eff.labelScale(target));
             mainTv.setTextColor(textColor);
             mainTv.setGravity(Gravity.CENTER);
-            mainTv.setTranslationX(dp(Math.round(config.mainOffsetX / 3f)));
-            mainTv.setTranslationY(dp(Math.round(config.mainOffsetY / 3f)));
-            if (centeredHint) {
-                mainTv.setPadding(0, dp(8), 0, 0);
+            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                mainTv.setTranslationX((right - left) * offsetX / 100f);
+                mainTv.setTranslationY((bottom - top) * offsetY / 100f);
+            });
+            if (showHint) {
+                mainTv.setPadding(0, dp(centeredHint ? 7 : 4), 0, 0);
             }
             cell.addView(mainTv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -613,20 +976,42 @@ public final class ThemeStudioScreen {
         if (showHint) {
             TextView hintTv = new TextView(activity);
             hintTv.setText(hint);
+            hintTv.setSingleLine(true);
+            hintTv.setIncludeFontPadding(false);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
             hintTv.setTextColor(secColor);
             int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
             FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
-            hlp.setMargins(dp(2), dp(1), dp(3), 0);
-            hintTv.setTranslationX(dp(Math.round(config.secondaryOffsetX / 4f)));
-            hintTv.setTranslationY(dp(Math.round(config.secondaryOffsetY / 5f)));
+            hlp.setMargins(dp(2), dp(1), dp(2), 0);
+            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
+                hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
+            });
             cell.addView(hintTv, hlp);
         }
 
+        int ml = 0, mt = 0, mr = 0, mb = 0;
+        boolean typeSeamless = (previewStyle != null && previewStyle.isSeamless("base"))
+                || eff.seamless == ThemeStudioEngine.ON;
+        if (eff.paddingOverride) {
+            ml = typeSeamless ? 0 : Math.max(0, Math.min(dp(5), dpFloat(eff.padH * 0.35f)));
+            mr = typeSeamless ? 0 : Math.max(0, Math.min(dp(5), dpFloat(eff.padH * 0.35f)));
+            mt = Math.max(0, Math.min(dp(5), dpFloat(eff.padV * 0.35f)));
+            mb = Math.max(0, Math.min(dp(5), dpFloat(eff.padV * 0.35f)));
+        } else if (previewStyle == null || surface instanceof android.graphics.drawable.ColorDrawable) {
+            ml = typeSeamless ? 0 : dp(1);
+            mr = typeSeamless ? 0 : dp(1);
+            mt = dp(1);
+            mb = dp(1);
+        }
+        FrameLayout slot = new FrameLayout(activity);
+        FrameLayout.LayoutParams cellLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        cellLp.setMargins(ml, mt, mr, mb);
+        slot.addView(cell, cellLp);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), weight);
-        lp.setMargins(gapH / 2, gapV / 2, gapH / 2, gapV / 2);
-        return wrapWithMargins(cell, lp);
+        return wrapWithMargins(slot, lp);
     }
 
     private View wrapWithMargins(View child, LinearLayout.LayoutParams lp) {
@@ -755,12 +1140,18 @@ public final class ThemeStudioScreen {
                     row.addView(sw);
                     card.addView(row);
 
+                    final View[] slidersRef = new View[2];
                     View hSlider = intSlider(
                             I18n.tr("По горизонтали (left/right)", "Horizontal (left/right)", "Horizontal (izq/der)"),
                             0, 32, 1, Math.round(config.padH * 2f), "%.1f dp", 2f,
                             val -> {
                                 config.padH = val / 2f;
-                                config.paddingOverride = true;
+                                if (!config.paddingOverride) {
+                                    config.paddingOverride = true;
+                                    sw.setChecked(true);
+                                    if (slidersRef[0] != null) slidersRef[0].setAlpha(1f);
+                                    if (slidersRef[1] != null) slidersRef[1].setAlpha(1f);
+                                }
                                 config.enabled = true;
                                 enabledSwitch.setChecked(true);
                                 markDirty();
@@ -771,12 +1162,19 @@ public final class ThemeStudioScreen {
                             0, 32, 1, Math.round(config.padV * 2f), "%.1f dp", 2f,
                             val -> {
                                 config.padV = val / 2f;
-                                config.paddingOverride = true;
+                                if (!config.paddingOverride) {
+                                    config.paddingOverride = true;
+                                    sw.setChecked(true);
+                                    if (slidersRef[0] != null) slidersRef[0].setAlpha(1f);
+                                    if (slidersRef[1] != null) slidersRef[1].setAlpha(1f);
+                                }
                                 config.enabled = true;
                                 enabledSwitch.setChecked(true);
                                 markDirty();
                                 renderPreview();
                             });
+                    slidersRef[0] = hSlider;
+                    slidersRef[1] = vSlider;
                     hSlider.setAlpha(config.paddingOverride ? 1f : 0.45f);
                     vSlider.setAlpha(config.paddingOverride ? 1f : 0.45f);
                     card.addView(hSlider);
@@ -796,56 +1194,29 @@ public final class ThemeStudioScreen {
     }
 
     private void renderColorsTab() {
-        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
+        boolean textures = sourceStyle != null && sourceStyle.hasTextures();
         controlsHost.addView(sectionCard(
                 I18n.tr("Совместимость темы", "Theme compatibility", "Compatibilidad del tema"),
                 card -> {
-                    String badge;
-                    if (caps.hasNinePatchBackgrounds()) {
-                        badge = I18n.tr(
-                                "Обнаружено .9.png-фонов: " + caps.ninePatchAssetCount
-                                        + " (можно перевести в плоский цвет: " + caps.flattenableAssetCount + ").",
-                                "Detected " + caps.ninePatchAssetCount
-                                        + " .9.png texture background(s) (" + caps.flattenableAssetCount + " flattenable).",
-                                "Detectados " + caps.ninePatchAssetCount + " fondos .9.png.");
-                    } else if (caps.isDynamicAdaptive) {
-                        badge = I18n.tr(
-                                "Динамическая тема (Adaptive): без явного выбора часть цветов берётся из системы.",
-                                "Dynamic theme (Adaptive): unset colors follow system palette.",
-                                "Tema dinámico (Adaptive): sigue los colores del sistema.");
-                    } else {
-                        badge = I18n.tr(
-                                "Плоская тема: все цвета из палитры редактируются напрямую.",
-                                "Flat color theme: palette colors apply directly.",
-                                "Tema plano: los colores se aplican directamente.");
-                    }
-                    TextView badgeTv = label(badge, 12, android.R.attr.textColorSecondary);
-                    badgeTv.setPadding(0, 0, 0, dp(caps.hasNinePatchBackgrounds() ? 8 : 2));
+            String badge = textures ? I18n.tr("В теме есть текстуры или градиенты. Однотонная заливка заменит их на клавишах и фоне. Иконки сохранятся.","Solid fills replace background textures and gradients, keeping icons.","El relleno sustituye las texturas y conserva los iconos.")
+                    : I18n.tr("Доступность цветов зависит от выбранной темы.","Color controls depend on this theme.","Los colores dependen del tema.");
+            TextView badgeTv = label(badge,12,android.R.attr.textColorSecondary);
+                    badgeTv.setPadding(0, 0, 0, dp(textures ? 8 : 2));
                     card.addView(badgeTv);
 
-                    if (caps.hasNinePatchBackgrounds()) {
-                        if (caps.isDynamicAdaptive) {
-                            TextView dynNote = label(
-                                    I18n.tr("Также использует динамические цвета Android — заданный цвет перекроет системный.",
-                                            "Also uses dynamic Android colors — explicit colors override system values.",
-                                            "También usa colores dinámicos de Android."),
-                                    11, android.R.attr.textColorSecondary);
-                            dynNote.setPadding(0, 0, 0, dp(8));
-                            card.addView(dynNote);
-                        }
+            if (textures || config.forceFlatColors) {
                         LinearLayout flatRow = new LinearLayout(activity);
                         flatRow.setOrientation(LinearLayout.HORIZONTAL);
                         flatRow.setGravity(Gravity.CENTER_VERTICAL);
                         flatRow.addView(label(
-                                I18n.tr("Переключить на плоский цвет", "Switch to flat colors", "Usar colores planos"),
+                                I18n.tr("Однотонная заливка", "Switch to flat colors", "Usar colores planos"),
                                 13, android.R.attr.textColorPrimary),
                                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                         Switch flatSw = new Switch(activity);
                         flatSw.setChecked(config.forceFlatColors);
                         flatSw.setOnCheckedChangeListener((btn, checked) -> {
                             config.forceFlatColors = checked;
-                            markDirty();
-                            renderPreview();
+                    onColorEdited();
                         });
                         flatRow.addView(flatSw);
                         card.addView(flatRow);
@@ -855,47 +1226,47 @@ public final class ThemeStudioScreen {
         controlsHost.addView(sectionCard(
                 I18n.tr("Палитра темы (palette)", "Theme palette", "Paleta del tema"),
                 card -> {
-                    card.addView(colorRow(I18n.tr("Фон клавиатуры", "Keyboard background", "Fondo del teclado"),
+                    card.addView(colorRow("backgroundColor", I18n.tr("Фон клавиатуры", "Keyboard background", "Fondo del teclado"),
                             config.backgroundColor, c -> {
                                 config.backgroundColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Фон клавиш", "Key background", "Fondo de teclas"),
+                    card.addView(colorRow("keyBgColor", I18n.tr("Фон клавиш", "Key background", "Fondo de teclas"),
                             config.keyBgColor, c -> {
                                 config.keyBgColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Функциональные клавиши", "Function keys", "Teclas de función"),
+                    card.addView(colorRow("funcKeyBgColor", I18n.tr("Функциональные клавиши", "Function keys", "Teclas de función"),
                             config.funcKeyBgColor, c -> {
                                 config.funcKeyBgColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Цвет при нажатии", "Key pressed", "Tecla pulsada"),
+                    card.addView(colorRow("keyPressedColor", I18n.tr("Цвет при нажатии", "Key pressed", "Tecla pulsada"),
                             config.keyPressedColor, c -> {
                                 config.keyPressedColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Основной текст", "Main text", "Texto principal"),
+                    card.addView(colorRow("textColor", I18n.tr("Основной текст", "Main text", "Texto principal"),
                             config.textColor, c -> {
                                 config.textColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Допсимволы", "Secondary hints", "Símbolos secundarios"),
+                    card.addView(colorRow("secondaryTextColor", I18n.tr("Допсимволы", "Secondary hints", "Símbolos secundarios"),
                             config.secondaryTextColor, c -> {
                                 config.secondaryTextColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Акцент", "Accent", "Acento"),
+                    card.addView(colorRow("accentColor", I18n.tr("Акцент", "Accent", "Acento"),
                             config.accentColor, c -> {
                                 config.accentColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Панель инструментов", "Toolbar background", "Fondo de barra"),
+                    card.addView(colorRow("toolbarBgColor", I18n.tr("Панель инструментов", "Toolbar background", "Fondo de barra"),
                             config.toolbarBgColor, c -> {
                                 config.toolbarBgColor = c;
                                 onColorEdited();
                             }));
-                    card.addView(colorRow(I18n.tr("Подпись на пробеле", "Spacebar branding", "Texto de barra espaciadora"),
+                    card.addView(colorRow("spacebarBrandColor", I18n.tr("Подпись на пробеле", "Spacebar branding", "Texto de barra espaciadora"),
                             config.spacebarBrandColor, c -> {
                                 config.spacebarBrandColor = c;
                                 onColorEdited();
@@ -905,6 +1276,7 @@ public final class ThemeStudioScreen {
                             config.showSpacebarBrand,
                             val -> {
                                 config.showSpacebarBrand = val;
+                                config.spaceImage = false;
                                 onColorEdited();
                             }));
                 }));
@@ -942,48 +1314,50 @@ public final class ThemeStudioScreen {
                     hideRow.addView(hideSw);
                     card.addView(hideRow);
 
-                    card.addView(alignSelector());
+                    if (!config.hideSecondary) {
+                        card.addView(alignSelector());
 
-                    card.addView(intSlider(
-                            I18n.tr("Размер допсимволов", "Secondary hint size", "Tamaño de símbolos"),
-                            50, 200, 5, config.secondaryFontScalePercent, "%d%%",
-                            val -> {
-                                config.secondaryFontScalePercent = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
-                    card.addView(intSlider(
-                            I18n.tr("Прозрачность допсимволов", "Hint opacity", "Opacidad de símbolos"),
-                            0, 100, 5, config.secondaryOpacityPercent, "%d%%",
-                            val -> {
-                                config.secondaryOpacityPercent = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
-                    card.addView(intSlider(
-                            I18n.tr("Сдвиг допсимволов X (влево/вправо)", "Hint offset X", "Desplazamiento X"),
-                            -30, 50, 1, config.secondaryOffsetX, "%d%%",
-                            val -> {
-                                config.secondaryOffsetX = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
-                    card.addView(intSlider(
-                            I18n.tr("Сдвиг допсимволов Y (вверх/вниз)", "Hint offset Y", "Desplazamiento Y"),
-                            -30, 50, 1, config.secondaryOffsetY, "%d%%",
-                            val -> {
-                                config.secondaryOffsetY = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
+                        card.addView(intSlider(
+                                I18n.tr("Размер допсимволов", "Secondary hint size", "Tamaño de símbolos"),
+                                50, 200, 5, config.secondaryFontScalePercent, "%d%%",
+                                val -> {
+                                    config.secondaryFontScalePercent = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(intSlider(
+                                I18n.tr("Прозрачность допсимволов", "Hint opacity", "Opacidad de símbolos"),
+                                0, 100, 5, config.secondaryOpacityPercent, "%d%%",
+                                val -> {
+                                    config.secondaryOpacityPercent = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(intSlider(
+                                I18n.tr("Сдвиг допсимволов X (влево/вправо)", "Hint offset X", "Desplazamiento X"),
+                                -30, 50, 1, config.secondaryOffsetX, "%d%%",
+                                val -> {
+                                    config.secondaryOffsetX = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(intSlider(
+                                I18n.tr("Сдвиг допсимволов Y (вверх/вниз)", "Hint offset Y", "Desplazamiento Y"),
+                                -30, 50, 1, config.secondaryOffsetY, "%d%%",
+                                val -> {
+                                    config.secondaryOffsetY = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                    }
                 }));
     }
 
@@ -995,6 +1369,9 @@ public final class ThemeStudioScreen {
                     row1.setOrientation(LinearLayout.HORIZONTAL);
                     row1.addView(presetBtn("AMOLED", () -> {
                         config.enabled = true;
+                        if (sourceStyle != null && sourceStyle.hasTextures()) {
+                            config.forceFlatColors = true;
+                        }
                         config.backgroundColor = 0xFF000000;
                         config.keyBgColor = 0xFF141414;
                         config.funcKeyBgColor = 0xFF0B0B0B;
@@ -1030,6 +1407,7 @@ public final class ThemeStudioScreen {
                         config.enabled = true;
                         config.hideSecondary = true;
                         config.showSpacebarBrand = ThemeStudioEngine.OFF;
+                        config.spaceImage = false;
                         onPresetApplied();
                     }), equalLp(0));
                     card.addView(row2, r2lp);
@@ -1047,6 +1425,9 @@ public final class ThemeStudioScreen {
                             12, android.R.attr.textColorSecondary);
                     info.setPadding(0, 0, 0, dp(8));
                     card.addView(info);
+                    TextView spaceStatus = label(spaceIconStatus(), 14, android.R.attr.textColorPrimary);
+                    spaceStatus.setPadding(0, dp(8), 0, dp(8));
+                    card.addView(spaceStatus);
 
                     // Active rules list
                     for (ThemeStudioRuntime.KeyIconRule rule : rules) {
@@ -1078,9 +1459,7 @@ public final class ThemeStudioScreen {
                         lblTv.setTypeface(Typeface.DEFAULT_BOLD);
                         txtCol.addView(lblTv);
                         txtCol.addView(label(
-                                rule.matchLangFamily
-                                        ? I18n.tr("Клавиша языка (En / Ru)", "Language key (En / Ru)", "Tecla de idioma")
-                                        : I18n.tr("Подпись клавиши → PNG", "Key label → PNG", "Etiqueta → PNG"),
+                                I18n.tr("Заменить изображение", "Replace image", "Reemplazar imagen"),
                                 11, android.R.attr.textColorSecondary));
                         row.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1091,8 +1470,14 @@ public final class ThemeStudioScreen {
                         delBtn.setBackground(roundRect(
                                 isSystemDark() ? 0xFF2A1C1E : 0xFFFFEBEE,
                                 dp(8), dp(1), 0x80E53935));
-                        final String ruleId = rule.id;
-                        final String ruleLabel = rule.label;
+                         final String ruleId = rule.id;
+                         final String ruleLabel = rule.label;
+                        preview.setContentDescription(I18n.tr("Назначить на клавишу", "Assign to key", "Asignar a una tecla"));
+                        preview.setOnClickListener(v -> showAddIconRuleDialog(ruleId));
+                        row.setOnClickListener(v -> {
+                            pendingIconRuleLabel = ruleLabel;
+                            startPickLangIcon(true);
+                        });
                         delBtn.setOnClickListener(v -> {
                             ThemeStudioRuntime.removeKeyIconRule(activity, ruleId);
                             Toast.makeText(activity,
@@ -1160,7 +1545,7 @@ public final class ThemeStudioScreen {
                     importBtn.setOnClickListener(v -> startImport());
                     card.addView(importBtn);
 
-                    Button exportBtn = fullWidthButton(I18n.tr("Экспортировать текущую тему (style.json)", "Export current theme (style.json)", "Exportar tema actual (style.json)"));
+                    Button exportBtn = fullWidthButton(I18n.tr("Экспортировать текущую тему", "Export current theme", "Exportar tema actual"));
                     exportBtn.setOnClickListener(v -> startExport());
                     card.addView(exportBtn);
 
@@ -1191,15 +1576,17 @@ public final class ThemeStudioScreen {
     }
 
     private void saveAndApply() {
+        ThemeStudioRuntime.commitThemePreview();
         boolean ok = ThemeStudioRuntime.saveConfig(activity, config);
         if (ok) {
+            saved = snapshot = state();
             dirty = false;
             updateStatusBadge();
             Toast.makeText(activity,
-                    I18n.tr("Сохранено! Переоткройте клавиатуру или переключите тему для применения style.json.",
-                            "Saved! Reopen the keyboard or switch theme to apply style.json.",
-                            "¡Guardado! Vuelve a abrir el teclado."),
-                    Toast.LENGTH_LONG).show();
+                    I18n.tr("Сохранено и применено к открытой клавиатуре",
+                            "Saved and applied to the open keyboard",
+                            "Guardado y aplicado al teclado abierto"),
+                    Toast.LENGTH_SHORT).show();
         } else {
             Toast.makeText(activity,
                     I18n.tr("Ошибка сохранения настроек темы", "Failed to save theme config", "Error al guardar"),
@@ -1208,12 +1595,19 @@ public final class ThemeStudioScreen {
     }
 
     private void confirmReset() {
+        boolean isSpecificTheme = !ThemeStudioRuntime.GLOBAL_THEME_ID.equals(
+                ThemeStudioRuntime.getSelectedThemeId(activity));
+        java.util.List<CharSequence> options = new java.util.ArrayList<>();
+        options.add(I18n.tr("Сбросить текущую вкладку", "Reset current tab", "Restablecer pestaña actual"));
+        if (isSpecificTheme) {
+            options.add(I18n.tr("Сбросить эту тему к дефолту", "Reset this theme to default", "Restablecer este tema"));
+        }
+        options.add(I18n.tr("Сбросить все правки Студии тем", "Reset all Theme Studio tweaks", "Restablecer todo"));
+
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Сбросить настройки?", "Reset tweaks?", "¿Restablecer ajustes?"))
-                .setItems(new CharSequence[]{
-                        I18n.tr("Сбросить текущую вкладку", "Reset current tab", "Restablecer pestaña actual"),
-                        I18n.tr("Сбросить все правки Theme Studio", "Reset all Theme Studio tweaks", "Restablecer todo")
-                }, (d, which) -> {
+                .setItems(options.toArray(new CharSequence[0]), (d, which) -> {
+                    int allIdx = options.size() - 1;
                     if (which == 0) {
                         switch (currentTab) {
                             case TAB_FONT:
@@ -1232,12 +1626,32 @@ public final class ThemeStudioScreen {
                                 config.resetAll();
                                 break;
                         }
+                        if (!config.hasAnyEffect()) config.enabled = false;
+                        ThemeStudioRuntime.saveConfig(activity, config);
+                        Toast.makeText(activity,
+                                I18n.tr("Вкладка сброшена и применена", "Tab reset and applied", "Pestaña restablecida"),
+                                Toast.LENGTH_SHORT).show();
+                    } else if (which == allIdx) {
+                        ThemeStudioRuntime.resetAllThemes(activity);
+                        config = ThemeStudioRuntime.loadConfig(activity);
+                        selectedPalette = null;
+                        Toast.makeText(activity,
+                                I18n.tr("Все правки сброшены к дефолту", "All tweaks reset to default", "Todo restablecido"),
+                                Toast.LENGTH_SHORT).show();
                     } else {
-                        config.resetAll();
-                        ThemeStudioRuntime.clearCustomStyle(activity);
+                        ThemeStudioRuntime.resetSelectedTheme(activity);
+                        config = ThemeStudioRuntime.loadConfig(activity);
+                        selectedPalette = null;
+                        Toast.makeText(activity,
+                                I18n.tr("Тема сброшена к дефолту", "Theme reset to default", "Tema restablecido"),
+                                Toast.LENGTH_SHORT).show();
                     }
+                    restoring = true;
                     enabledSwitch.setChecked(config.enabled);
-                    markDirty();
+                    restoring = false;
+                    resetHistory();
+                    dirty = false;
+                    updateStatusBadge();
                     renderPreview();
                     renderCurrentTab();
                 })
@@ -1252,126 +1666,52 @@ public final class ThemeStudioScreen {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.showSoftInput(testInput, InputMethodManager.SHOW_IMPLICIT);
+                testInput.postDelayed(this::syncKeyboardPage, 250);
             }
         });
     }
 
+    private void syncKeyboardPage() {
+        if (testInput == null || !testInput.isAttachedToWindow() || !testInput.hasFocus()) return;
+        android.inputmethodservice.InputMethodService ime =
+                hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
+        if (ime != null && ime.isInputViewShown()) ThemeStudioRuntime.previewKeyboardPage(previewPage);
+    }
+
+    private AlertDialog iconPicker;
+    private LinearLayout iconPreview;
+    private int iconPage;
+
     private void showAddIconRuleDialog() {
+        showAddIconRuleDialog(null);
+    }
+
+    private String iconPickerSource;
+
+    private void showAddIconRuleDialog(String sourceId) {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(14), dp(10), dp(14), dp(6));
-
-        TextView hint = label(
-                I18n.tr("Нажмите на нужную клавишу прямо на схеме — затем выберите PNG. Для языковой кнопки иконка применится ко всем раскладкам (En / Ru / РУС / АНГ).",
-                        "Tap any key on the preview to pick its PNG. Language key icons apply across all layouts (En / Ru / ENG / RUS).",
-                        "Toca cualquier tecla en la vista previa para elegir su PNG."),
-                12, android.R.attr.textColorSecondary);
-        hint.setPadding(0, 0, 0, dp(8));
-        body.addView(hint);
-
-        LinearLayout modeRow = new LinearLayout(activity);
-        modeRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView lettersTab = new TextView(activity);
-        TextView digitsTab = new TextView(activity);
-        lettersTab.setText(I18n.tr("Буквы", "Letters", "Letras"));
-        digitsTab.setText(I18n.tr("Цифры (123)", "Digits (123)", "Números (123)"));
-        lettersTab.setGravity(Gravity.CENTER);
-        digitsTab.setGravity(Gravity.CENTER);
-        lettersTab.setPadding(dp(8), dp(7), dp(8), dp(7));
-        digitsTab.setPadding(dp(8), dp(7), dp(8), dp(7));
-        lettersTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        digitsTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp2.setMargins(dp(6), 0, 0, 0);
-        modeRow.addView(lettersTab, tlp1);
-        modeRow.addView(digitsTab, tlp2);
-        body.addView(modeRow);
-
-        LinearLayout board = new LinearLayout(activity);
-        board.setOrientation(LinearLayout.VERTICAL);
-        board.setPadding(dp(6), dp(8), dp(6), dp(8));
-        board.setBackground(roundRect(isSystemDark() ? 0xFF141519 : 0xFFECEFF3, dp(10), 0, 0));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.setMargins(0, dp(8), 0, dp(4));
-        body.addView(board, blp);
-
-        final AlertDialog[] dialogRef = new AlertDialog[1];
-        final Runnable[] renderBoard = new Runnable[1];
-        final boolean[] digitsMode = new boolean[]{false};
-
-        int accent = themeColor(android.R.attr.colorAccent);
-        int keyBg = isSystemDark() ? 0xFF2B2D36 : 0xFFFFFFFF;
-        int funcBg = isSystemDark() ? 0xFF1F2128 : 0xFFD9DEE5;
-        int keyFg = themeColor(android.R.attr.textColorPrimary);
-
-        renderBoard[0] = () -> {
-            lettersTab.setBackground(roundRect(!digitsMode[0] ? accent : funcBg, dp(8), 0, 0));
-            lettersTab.setTextColor(!digitsMode[0] ? Color.WHITE : keyFg);
-            digitsTab.setBackground(roundRect(digitsMode[0] ? accent : funcBg, dp(8), 0, 0));
-            digitsTab.setTextColor(digitsMode[0] ? Color.WHITE : keyFg);
-
-            board.removeAllViews();
-            String[][] rows = digitsMode[0]
-                    ? new String[][]{
-                            {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
-                            {"@", "#", "$", "%", "&", "-", "+", "(", ")"},
-                            {"ABC", "En / Ru", "␣", "↵"}
-                    }
-                    : new String[][]{
-                            {"й", "ц", "у", "к", "е", "н", "г"},
-                            {"ф", "ы", "в", "а", "п", "р", "о"},
-                            {"123", "En / Ru", "␣", "↵"}
-                    };
-            for (int r = 0; r < rows.length; r++) {
-                LinearLayout rowView = new LinearLayout(activity);
-                rowView.setOrientation(LinearLayout.HORIZONTAL);
-                String[] keys = rows[r];
-                for (int k = 0; k < keys.length; k++) {
-                    final String keyLabel = keys[k];
-                    boolean isBottom = (r == rows.length - 1);
-                    float weight = isBottom && "␣".equals(keyLabel) ? 2.4f
-                            : isBottom && ("123".equals(keyLabel) || "ABC".equals(keyLabel) || "En / Ru".equals(keyLabel)) ? 1.3f
-                            : 1f;
-                    TextView kv = new TextView(activity);
-                    kv.setText(keyLabel);
-                    kv.setGravity(Gravity.CENTER);
-                    kv.setSingleLine(true);
-                    kv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isBottom ? 11 : 13);
-                    kv.setTypeface(Typeface.DEFAULT_BOLD);
-                    kv.setTextColor("↵".equals(keyLabel) ? Color.WHITE : keyFg);
-                    int bg = "↵".equals(keyLabel) ? accent : (isBottom && !"␣".equals(keyLabel) ? funcBg : keyBg);
-                    kv.setBackground(roundRect(bg, dp(6), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFCFD6DF));
-                    kv.setOnClickListener(v -> {
-                        pendingIconRuleLabel = "␣".equals(keyLabel) ? "SwiftKey" : keyLabel;
-                        if (dialogRef[0] != null) dialogRef[0].dismiss();
-                        startPickLangIcon();
-                    });
-                    LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, dp(38), weight);
-                    klp.setMargins(dp(2), dp(2), dp(2), dp(2));
-                    rowView.addView(kv, klp);
-                }
-                board.addView(rowView);
-            }
-        };
-        lettersTab.setOnClickListener(v -> {
-            digitsMode[0] = false;
-            renderBoard[0].run();
-        });
-        digitsTab.setOnClickListener(v -> {
-            digitsMode[0] = true;
-            renderBoard[0].run();
-        });
-        renderBoard[0].run();
-
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Выберите клавишу для иконки", "Pick a key for the PNG icon", "Elige una tecla"))
-                .setView(body)
-                .setNeutralButton(I18n.tr("Ввести вручную…", "Type label…", "Escribir…"), (d, w) -> showManualIconRuleDialog())
+                .setView(scroll)
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .create();
-        dialogRef[0] = dialog;
+        if (sourceId == null) {
+            dialog.setButton(AlertDialog.BUTTON_NEUTRAL, I18n.tr("Ввести вручную…", "Type label…", "Escribir…"),
+                    (d, w) -> showManualIconRuleDialog());
+        }
+        iconPicker = dialog;
+        iconPickerSource = sourceId;
+        iconPreview = body;
+        iconPage = previewPage;
+        dialog.setOnDismissListener(d -> {
+            iconPicker = null;
+            iconPickerSource = null;
+            iconPreview = null;
+        });
+        renderPreview(body, iconPage);
         dialog.show();
     }
 
@@ -1392,14 +1732,78 @@ public final class ThemeStudioScreen {
                 .setPositiveButton(I18n.tr("Выбрать PNG", "Pick PNG", "Elegir PNG"), (d, w) -> {
                     String val = et.getText().toString().trim();
                     if (val.isEmpty()) val = "En / Ru";
-                    pendingIconRuleLabel = val;
-                    startPickLangIcon();
+                    showIconChoices(val);
                 })
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
     }
 
-    private void startPickLangIcon() {
+    private void showIconChoices(String target) {
+        LinearLayout choices = new LinearLayout(activity);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        choices.setPadding(dp(16), dp(8), dp(16), dp(8));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(choices);
+        AlertDialog picker = new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Иконка для «" + target + "»", "Icon for “" + target + "”", "Icono para «" + target + "»"))
+                .setView(scroll)
+                .setPositiveButton(I18n.tr("Загрузить PNG", "Upload PNG", "Cargar PNG"), (d, w) -> {
+                    pendingIconRuleLabel = target;
+                    startPickLangIcon(false);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        java.util.List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listPickerIcons(activity);
+        if (rules.isEmpty()) {
+            choices.addView(label(I18n.tr("Загруженных иконок пока нет", "No uploaded icons yet", "Todavía no hay iconos"),
+                    14, android.R.attr.textColorSecondary));
+        }
+        for (ThemeStudioRuntime.KeyIconRule rule : rules) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(48));
+            ImageView thumbnail = new ImageView(activity);
+            thumbnail.setImageBitmap(rule.bitmap);
+            thumbnail.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            row.addView(thumbnail, dp(36), dp(36));
+            TextView name = label(rule.label, 15, android.R.attr.textColorPrimary);
+            name.setPadding(dp(12), 0, 0, 0);
+            row.addView(name);
+            row.setOnClickListener(v -> {
+                picker.dismiss();
+                applySavedIcon(target, rule.id);
+            });
+            choices.addView(row, -1, -2);
+        }
+        picker.show();
+    }
+
+    private void applySavedIcon(String target, String sourceId) {
+        if (ThemeStudioRuntime.reuseKeyIconRule(activity, target, sourceId)) {
+            applySelectedIcon(target);
+        } else {
+            Toast.makeText(activity, I18n.tr("Не удалось применить иконку", "Could not apply icon", "No se pudo aplicar el icono"),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void applySelectedIcon(String target) {
+        if ("SwiftKey".equals(target)) {
+            config.spaceImage = true;
+            config.showSpacebarBrand = ThemeStudioEngine.DEFAULT_MODE;
+        }
+        config.enabled = true;
+        enabledSwitch.setChecked(true);
+        ThemeStudioRuntime.saveConfig(activity, config);
+        saved = snapshot = state();
+        dirty = false;
+        updateStatusBadge();
+        renderPreview();
+        renderCurrentTab();
+    }
+
+    private void startPickLangIcon(boolean replacing) {
+        replacingIcon = replacing;
         try {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1422,12 +1826,24 @@ public final class ThemeStudioScreen {
     }
 
     private void startExport() {
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Экспорт темы", "Export theme", "Exportar tema"))
+                .setMessage(I18n.tr("ZIP сохраняет оформление, текстуры и ваши иконки с назначениями. JSON сохраняет только оформление.",
+                        "ZIP includes styling, textures, and your icons with their assignments. JSON includes styling only.",
+                        "ZIP incluye el estilo, las texturas y los iconos asignados. JSON solo incluye el estilo."))
+                .setPositiveButton(I18n.tr("Сохранить ZIP", "Save ZIP", "Guardar ZIP"), (d, w) -> pickExportFile(true))
+                .setNegativeButton(I18n.tr("Только JSON", "JSON only", "Solo JSON"), (d, w) -> pickExportFile(false))
+                .setNeutralButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void pickExportFile(boolean zip) {
         try {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("application/json");
-            intent.putExtra(Intent.EXTRA_TITLE, "style.json");
-            activity.startActivityForResult(intent, REQUEST_EXPORT_THEME);
+            intent.setType(zip ? "application/zip" : "application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, zip ? "swiftkey-theme.zip" : "style.json");
+            activity.startActivityForResult(intent, zip ? REQUEST_EXPORT_THEME_ZIP : REQUEST_EXPORT_THEME);
         } catch (Throwable t) {
             Toast.makeText(activity, I18n.tr("Не удалось открыть сохранение: ", "Save dialog error: ", "Error: ") + t.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -1438,8 +1854,19 @@ public final class ThemeStudioScreen {
         Uri uri = data.getData();
         if (requestCode == REQUEST_IMPORT_THEME) {
             new Thread(() -> {
-                byte[] bytes = readUriBytes(uri);
-                ImportedThemePayload payload = extractThemePayload(bytes);
+                byte[] bytes = readUriBytes(uri, ThemeStudioArchive.FILE_LIMIT);
+                try {
+                    ThemeStudioArchive.Snapshot portable = ThemeStudioArchive.read(bytes);
+                    if (portable != null) {
+                        activity.runOnUiThread(() -> confirmPortableImport(portable));
+                        return;
+                    }
+                } catch (Exception e) {
+                    activity.runOnUiThread(this::showPortableImportError);
+                    return;
+                }
+                ImportedThemePayload payload = bytes != null && bytes.length <= 4 * 1024 * 1024
+                        ? extractThemePayload(bytes) : null;
                 if (payload == null || payload.styleJson == null || !ThemeStudioEngine.isValidStyleJson(payload.styleJson)) {
                     activity.runOnUiThread(() -> Toast.makeText(activity,
                             I18n.tr("Неверный файл темы: нужен style.json или .zip с style.json",
@@ -1450,6 +1877,7 @@ public final class ThemeStudioScreen {
                 }
                 ThemeStudioRuntime.clearCustomAssets(activity);
                 boolean ok = ThemeStudioRuntime.saveCustomStyle(activity, payload.styleJson);
+                ModJournal.record(ok ? ModJournal.Event.THEME_IMPORT : ModJournal.Event.THEME_ERROR);
                 int assetCount = 0;
                 if (ok && !payload.assets.isEmpty()) {
                     for (Map.Entry<String, byte[]> e : payload.assets.entrySet()) {
@@ -1464,7 +1892,8 @@ public final class ThemeStudioScreen {
                         config.enabled = true;
                         enabledSwitch.setChecked(true);
                         ThemeStudioRuntime.saveConfig(activity, config);
-                        dirty = false;
+                        saved = snapshot = state();
+            dirty = false;
                         updateStatusBadge();
                         renderCurrentTab();
                         String name = ThemeStudioEngine.extractThemeName(payload.styleJson, "Custom");
@@ -1481,18 +1910,17 @@ public final class ThemeStudioScreen {
             }).start();
         } else if (requestCode == REQUEST_PICK_LANG_ICON) {
             final String targetLabel = pendingIconRuleLabel != null ? pendingIconRuleLabel : "En / Ru";
+            final boolean replace = replacingIcon;
             new Thread(() -> {
                 byte[] bytes = readUriBytes(uri);
                 boolean ok = ThemeStudioRuntime.addKeyIconRule(activity, targetLabel, bytes);
                 activity.runOnUiThread(() -> {
                     if (ok) {
-                        config.enabled = true;
-                        enabledSwitch.setChecked(true);
-                        ThemeStudioRuntime.saveConfig(activity, config);
-                        dirty = false;
-                        updateStatusBadge();
-                        renderPreview();
-                        renderCurrentTab();
+                        if (!replace) applySelectedIcon(targetLabel);
+                        else {
+                            renderPreview();
+                            renderCurrentTab();
+                        }
                         Toast.makeText(activity,
                                 I18n.tr("Иконка сохранена для «" + targetLabel + "». Переоткройте клавиатуру.",
                                         "Icon saved for \"" + targetLabel + "\". Reopen the keyboard.",
@@ -1507,15 +1935,21 @@ public final class ThemeStudioScreen {
                     }
                 });
             }).start();
-        } else if (requestCode == REQUEST_EXPORT_THEME) {
+        } else if (requestCode == REQUEST_EXPORT_THEME || requestCode == REQUEST_EXPORT_THEME_ZIP) {
+            boolean zip = requestCode == REQUEST_EXPORT_THEME_ZIP;
+            ThemeStudioEngine.ThemeConfig exportConfig = config.copy();
             new Thread(() -> {
-                String json = ThemeStudioRuntime.buildExportStyleJson(activity, config);
-                try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
-                    if (out == null) throw new IllegalStateException("OutputStream is null");
-                    out.write(json.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
+                try {
+                    byte[] contents = zip
+                            ? ThemeStudioArchive.encode(ThemeStudioRuntime.snapshotPortableTheme(activity, exportConfig))
+                            : ThemeStudioRuntime.buildExportStyleJson(activity, exportConfig).getBytes(StandardCharsets.UTF_8);
+                    try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IllegalStateException("OutputStream is null");
+                    out.write(contents);
+                }
+                ModJournal.record(ModJournal.Event.THEME_EXPORT);
                     activity.runOnUiThread(() -> Toast.makeText(activity,
-                            I18n.tr("Тема экспортирована (style.json)", "Theme exported (style.json)", "Tema exportado"),
+                            I18n.tr("Тема сохранена", "Theme saved", "Tema guardado"),
                             Toast.LENGTH_LONG).show());
                 } catch (Throwable t) {
                     activity.runOnUiThread(() -> Toast.makeText(activity,
@@ -1524,6 +1958,50 @@ public final class ThemeStudioScreen {
                 }
             }).start();
         }
+    }
+
+    private void confirmPortableImport(ThemeStudioArchive.Snapshot portable) {
+        if (!ThemeStudioRuntime.hasPortableImportConflict(activity) && !dirty) {
+            importPortableTheme(portable);
+            return;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Заменить настройки темы?", "Replace theme settings?", "¿Reemplazar los ajustes del tema?"))
+                .setMessage(I18n.tr("Архив заменит текущее оформление, текстуры и иконки Студии тем.",
+                        "The archive will replace the current styling, textures, and icons in Theme Studio.",
+                        "El archivo reemplazará el estilo, las texturas y los iconos de Theme Studio."))
+                .setPositiveButton(I18n.tr("Заменить", "Replace", "Reemplazar"), (d, w) -> importPortableTheme(portable))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void importPortableTheme(ThemeStudioArchive.Snapshot portable) {
+        new Thread(() -> {
+            try {
+                ThemeStudioRuntime.applyPortableTheme(activity, portable);
+                ModJournal.record(ModJournal.Event.THEME_IMPORT);
+                activity.runOnUiThread(() -> {
+                    config = ThemeStudioRuntime.loadConfig(activity);
+                    selectedPalette = null;
+                    enabledSwitch.setChecked(config.enabled);
+                    saved = snapshot = state();
+                    dirty = false;
+                    updateStatusBadge();
+                    renderPreview();
+                    renderCurrentTab();
+                    Toast.makeText(activity, I18n.tr("Тема из ZIP импортирована", "ZIP theme imported", "Tema ZIP importado"),
+                            Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception e) {
+                activity.runOnUiThread(this::showPortableImportError);
+            }
+        }).start();
+    }
+
+    private void showPortableImportError() {
+        ModJournal.record(ModJournal.Event.THEME_ERROR);
+        Toast.makeText(activity, I18n.tr("Не удалось импортировать ZIP. Проверьте файл темы.",
+                "Could not import ZIP. Check the theme file.", "No se pudo importar el ZIP."), Toast.LENGTH_LONG).show();
     }
 
     private static final class ImportedThemePayload {
@@ -1583,9 +2061,13 @@ public final class ThemeStudioScreen {
     }
 
     private byte[] readUriBytes(Uri uri) {
+        return readUriBytes(uri, 4 * 1024 * 1024);
+    }
+
+    private byte[] readUriBytes(Uri uri, int limit) {
         try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
             if (in == null) return null;
-            return readStream(in, 4 * 1024 * 1024);
+            return readStream(in, limit);
         } catch (Throwable t) {
             return null;
         }
@@ -1667,10 +2149,13 @@ public final class ThemeStudioScreen {
 
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {
+                dragging = true;
             }
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+                dragging = false;
+                recordChange();
             }
         });
         wrap.addView(sb);
@@ -1767,7 +2252,7 @@ public final class ThemeStudioScreen {
         return wrap;
     }
 
-    private View colorRow(String title, Integer current, ColorConsumer onChange) {
+    private View colorRow(String role, String title, Integer current, ColorConsumer onChange) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1789,6 +2274,16 @@ public final class ThemeStudioScreen {
                 12, android.R.attr.textColorSecondary));
         row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        org.json.JSONObject ref=sourceStyle==null?null:sourceStyle.surface(role);
+        boolean locked=ref!=null && !config.forceFlatColors && sourceStyle.textured(ref);
+        if (locked || sourceStyle==null || !sourceStyle.supports(role)) {
+            textCol.removeViewAt(1);
+            textCol.addView(label(locked ? I18n.tr("Включите однотонную заливку", "Enable solid fills", "Activa el relleno sólido")
+                : I18n.tr("В теме нет этого параметра", "Missing from this theme", "No disponible en este tema"),12,android.R.attr.textColorSecondary));
+            row.setEnabled(false);
+            row.setAlpha(.72f);
+            return row;
+        }
         TextView editHint = label(I18n.tr("Изменить", "Edit", "Editar"), 12, android.R.attr.colorAccent);
         row.addView(editHint);
         row.setOnClickListener(v -> showColorDialog(title, current, onChange));
@@ -1890,7 +2385,7 @@ public final class ThemeStudioScreen {
         b.setText(text);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         ModUiStyle.styleSecondaryButton(b, activity, 12);
-        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setPadding(dp(8), 0, dp(4), 0);
         return b;
     }
 

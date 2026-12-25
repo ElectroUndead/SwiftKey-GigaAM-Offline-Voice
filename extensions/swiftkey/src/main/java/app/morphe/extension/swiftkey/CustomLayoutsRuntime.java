@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
@@ -16,13 +17,18 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.InflaterInputStream;
 
 /**
@@ -102,6 +108,7 @@ public final class CustomLayoutsRuntime {
     };
 
     private static final String OVERRIDES_DIR_NAME = "custom_layouts";
+    private static final String ACTIVE_SET = "active_set";
     private static final int MAX_LAYOUT_BYTES = 2 * 1024 * 1024;
     private static volatile File overridesDir;
     private static volatile Set<String> overrideEntryNames = Collections.emptySet();
@@ -482,7 +489,7 @@ public final class CustomLayoutsRuntime {
      * Returns the active Layout Studio test preview if bound, otherwise a user-imported
      * layout file if present, otherwise falls back to Resources.openRawResource(resId).
      */
-    public static InputStream openLayoutResource(Resources res, int resId) {
+    public static synchronized InputStream openLayoutResource(Resources res, int resId) {
         try {
             String entryName = safeEntryName(res, resId);
             byte[] pBytes = previewBytes;
@@ -506,7 +513,7 @@ public final class CustomLayoutsRuntime {
      * When a Layout Studio test preview or user override is active for resId, returns a
      * distinct cache key that changes whenever the content changes so SwiftKey reloads it immediately.
      */
-    public static long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
+    public static synchronized long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
         try {
             String entryName = safeEntryName(res, resId);
             String pName = previewEntryName;
@@ -522,6 +529,7 @@ public final class CustomLayoutsRuntime {
             if (overrideFile != null) {
                 long hash = 0x4C4F565200000000L; // "LOVR"
                 hash ^= ((long) overrideFile.getName().hashCode() & 0xffffffffL) << 16;
+                hash ^= overrideFile.getParentFile().getName().hashCode();
                 hash ^= overrideFile.lastModified() * 131L;
                 hash ^= overrideFile.length() * 31L;
                 return hash == stockKey ? hash ^ 1L : hash;
@@ -565,14 +573,89 @@ public final class CustomLayoutsRuntime {
     public static synchronized File getOverridesDir(Context context) {
         Context base = context != null ? context : getCurrentApplication();
         if (base == null) return overridesDir;
+        File root = getOverridesRoot(base);
+        File active = new File(root, ACTIVE_SET);
+        File dir = root;
+        if (active.isFile()) {
+            try (InputStream in = new FileInputStream(active)) {
+                byte[] bytes = readAllBytes(in, 64);
+                String name = bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8);
+                if (name.matches("set-[a-f0-9-]{36}")) {
+                    File selected = new File(root, name);
+                    if (selected.isDirectory()) dir = selected;
+                }
+            } catch (IOException e) {
+                Log.e(TAG, "Could not read active layout set", e);
+            }
+        }
+        overridesDir = dir;
+        return dir;
+    }
+
+    private static File getOverridesRoot(Context base) {
         Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
         Context storage = app.createDeviceProtectedStorageContext();
         File dir = new File(storage.getFilesDir(), OVERRIDES_DIR_NAME);
         if (!dir.exists()) {
             dir.mkdirs();
         }
-        overridesDir = dir;
         return dir;
+    }
+
+    public static synchronized Map<String, byte[]> readOverrides(Context context) throws IOException {
+        Map<String, byte[]> layouts = new LinkedHashMap<>();
+        for (String name : listOverrides(context)) {
+            try (InputStream in = new FileInputStream(new File(overridesDir, name + ".json"))) {
+                byte[] layout = readAllBytes(in, MAX_LAYOUT_BYTES);
+                if (layout == null) throw new IOException("Layout too large: " + name);
+                layouts.put(name, layout);
+            }
+        }
+        return layouts;
+    }
+
+    public static synchronized void replaceOverrides(Context context, Map<String, byte[]> layouts) throws IOException {
+        if (layouts.isEmpty()) throw new IOException("Empty layout set");
+        File previous = getOverridesDir(context);
+        File root = getOverridesRoot(context);
+        File staged = new File(root, "set-" + UUID.randomUUID());
+        File pointer = new File(root, ACTIVE_SET);
+        if (!staged.mkdir()) throw new IOException("Cannot stage layout set");
+        boolean committed = false;
+        File tempPointer = null;
+        try {
+            for (Map.Entry<String, byte[]> entry : layouts.entrySet()) {
+                String name = entry.getKey();
+                if (!name.equals(inferEntryNameFromFileName(name)) || !validateLayoutBytes(entry.getValue())) {
+                    throw new IOException("Invalid layout: " + name);
+                }
+                writeSynced(new File(staged, name + ".json"), entry.getValue());
+            }
+            tempPointer = File.createTempFile("active-set-", ".tmp", root);
+            writeSynced(tempPointer, staged.getName().getBytes(StandardCharsets.UTF_8));
+            Files.move(tempPointer.toPath(), pointer.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+            committed = true;
+            refreshOverrides(context);
+            clearTestPreview();
+        } finally {
+            if (tempPointer != null) tempPointer.delete();
+            if (!committed) deleteLayoutSet(staged);
+            if (committed && previous != null && !previous.equals(root)) deleteLayoutSet(previous);
+        }
+    }
+
+    private static void writeSynced(File file, byte[] data) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(data);
+            out.getFD().sync();
+        }
+    }
+
+    private static void deleteLayoutSet(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) for (File file : files) file.delete();
+        dir.delete();
     }
 
     public static synchronized void refreshOverrides(Context context) {
@@ -745,7 +828,7 @@ public final class CustomLayoutsRuntime {
      * Reads the active bytes for the given layout slot: returns the imported override
      * if present, otherwise reads the built-in raw resource from the APK.
      */
-    public static byte[] readLayoutBytes(Context context, String entryName) {
+    public static synchronized byte[] readLayoutBytes(Context context, String entryName) {
         if (entryName == null || entryName.isEmpty()) return null;
         Context ctx = context != null ? context : getCurrentApplication();
         if (ctx == null) return null;
@@ -784,7 +867,7 @@ public final class CustomLayoutsRuntime {
         }
     }
 
-    private static byte[] readAllBytes(InputStream in, int maxBytes) throws Exception {
+    private static byte[] readAllBytes(InputStream in, int maxBytes) throws IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int total = 0;

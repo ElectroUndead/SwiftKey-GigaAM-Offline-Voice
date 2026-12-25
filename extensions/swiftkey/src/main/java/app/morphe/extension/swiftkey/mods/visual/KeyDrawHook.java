@@ -19,6 +19,7 @@ import android.util.Log;
 import android.view.Gravity;
 
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioEngine;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import java.nio.ByteBuffer;
@@ -97,6 +98,9 @@ public final class KeyDrawHook {
         boolean langChecked;
         int langCheckVersion;
         Drawable langCheckedDrawable;
+        String mainLabel;
+        boolean space;
+        boolean numberPad;
         Bitmap customIcon;
         int langTextColor;
 
@@ -109,6 +113,27 @@ public final class KeyDrawHook {
     private static final Paint langIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private static final RectF langIconDst = new RectF();
     private static final LabelTextProbe langTextProbe = new LabelTextProbe();
+
+    public static void markSpace(LayerDrawable key, Object style) {
+        markKey(key, style, false);
+    }
+
+    public static boolean isNumberPadKey(int parsedStyle, float slotWidth) {
+        return parsedStyle == 1 && Math.abs(slotWidth - 0.13f) < 0.001f;
+    }
+
+    public static void markKey(LayerDrawable key, Object style, boolean numberPad) {
+        if (!(style instanceof Enum)) return;
+        String name = ((Enum<?>) style).name();
+        boolean space = "SPACE".equals(name) || "LSSB".equals(name) || "EMPTY_SPACE".equals(name);
+        if (space || numberPad) {
+            State state = stateOf(key, true);
+            if (state != null) {
+                state.space = space;
+                state.numberPad = numberPad;
+            }
+        }
+    }
 
     /** Where the theme visibly paints inside a drawable's bounds. Insets are in px. */
     static final class Shape {
@@ -142,6 +167,25 @@ public final class KeyDrawHook {
                     Drawable background = drawable.getDrawable(0);
                     state.backgroundDrawable = background;
                     if (background != null) state.background.set(background.getBounds());
+                    if (state.space && ThemeStudioRuntime.replaceSpaceBrand()) {
+                        if (background != null) background.draw(canvas);
+                        if (liquidGlassActive()) {
+                            GlassTilt.onDraw(drawable);
+                            drawLiquidGlass(state, canvas);
+                        }
+                        Bitmap image = ThemeStudioRuntime.spaceImage();
+                        if (image != null && !image.isRecycled()) {
+                            Rect box = drawable.getBounds();
+                            float scale = Math.min(box.width() * .85f / image.getWidth(),
+                                    box.height() * ThemeStudioRuntime.keyIconScale() / image.getHeight());
+                            float dx = image.getWidth() * scale / 2, dy = image.getHeight() * scale / 2;
+                            float x = box.exactCenterX(), y = box.exactCenterY();
+                            langIconDst.set(x-dx, y-dy, x+dx, y+dy);
+                            langIconPaint.setColorFilter(null);
+                            canvas.drawBitmap(image, null, langIconDst, langIconPaint);
+                        }
+                        return;
+                    }
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
@@ -259,10 +303,11 @@ public final class KeyDrawHook {
         return (v << 24) | (rgb & 0xFFFFFF);
     }
 
-    /**
-     * Draws key label layers (1 = main label, 2+ = secondary hints) with Theme Studio
-     * live scale and X/Y shift transforms.
-     */
+    public interface StackedLabels {
+        Drawable patch_hint();
+        Drawable patch_letter();
+    }
+
     public static void drawTransformedLabelLayers(LayerDrawable drawable, Canvas canvas) {
         int layers = drawable.getNumberOfLayers();
         Rect b = drawable.getBounds();
@@ -278,14 +323,36 @@ public final class KeyDrawHook {
         float secScale = ThemeStudioRuntime.secondaryFontScale();
         float secDx = w * ThemeStudioRuntime.secondaryOffsetX();
         float secDy = h * ThemeStudioRuntime.secondaryOffsetY();
+        float secOpacity = ThemeStudioRuntime.secondaryOpacity();
 
         Drawable mainLayer = layers > 1 ? drawable.getDrawable(1) : null;
+        if (mainLayer instanceof StackedLabels) {
+            StackedLabels labels = (StackedLabels) mainLayer;
+            if (!ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
+                Drawable hint = labels.patch_hint();
+                Rect bounds = hint.getBounds();
+                int save = secOpacity < 0.999f
+                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                        : canvas.save();
+                try {
+                    canvas.translate(secDx, secDy);
+                    canvas.scale(secScale, secScale, bounds.exactCenterX(), bounds.exactCenterY());
+                    hint.draw(canvas);
+                } finally {
+                    canvas.restoreToCount(save);
+                }
+            }
+            mainLayer = labels.patch_letter();
+        }
         if (mainLayer != null) {
             boolean replaced = false;
-            if (ThemeStudioRuntime.hasCustomKeyIcons()) {
+            if (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides()) {
                 State state = stateOf(drawable, true);
                 if (state != null) {
                     replaced = drawCustomKeyIcon(drawable, mainLayer, state, canvas, cx, cy, mainScale, mainDx, mainDy);
+                    if (!replaced) mainScale *= ThemeStudioRuntime.labelScale(state.mainLabel);
+                    mainDx += w * ThemeStudioRuntime.labelOffsetX(state.mainLabel);
+                    mainDy += h * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
                 }
             }
             if (!replaced) {
@@ -301,11 +368,13 @@ public final class KeyDrawHook {
             }
         }
 
-        if (layers > 2 && !ThemeStudioRuntime.hideSecondary()) {
-            boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f);
+        if (layers > 2 && !ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
+            boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f || secOpacity < 0.999f);
             int save = -1;
             if (transformSec) {
-                save = canvas.save();
+                save = secOpacity < 0.999f
+                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                        : canvas.save();
                 if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
                 if (secScale != 1f) canvas.scale(secScale, secScale, cx, cy);
             }
@@ -374,10 +443,13 @@ public final class KeyDrawHook {
             state.langCheckVersion = ver;
             state.langCheckedDrawable = mainLayer;
             state.customIcon = null;
+            state.mainLabel = null;
             langTextProbe.reset();
             try {
                 mainLayer.draw(langTextProbe);
-                Bitmap matched = ThemeStudioRuntime.findKeyIconForLabel(langTextProbe.text);
+                state.mainLabel = state.numberPad
+                        ? ThemeStudioEngine.numberPadLabel(langTextProbe.text) : langTextProbe.text;
+                Bitmap matched = ThemeStudioRuntime.findKeyIconForLabel(state.mainLabel);
                 if (matched != null) {
                     state.customIcon = matched;
                     state.langTextColor = langTextProbe.color;
@@ -400,8 +472,8 @@ public final class KeyDrawHook {
         float fit = Math.min(maxSide / iw, maxSide / ih);
         float dw = iw * fit;
         float dh = ih * fit;
-        float centerX = cx + mainDx;
-        float centerY = cy + mainDy;
+        float centerX = cx + mainDx + drawable.getBounds().width() * ThemeStudioRuntime.labelOffsetX(state.mainLabel);
+        float centerY = cy + mainDy + drawable.getBounds().height() * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
         langIconDst.set(centerX - dw / 2f, centerY - dh / 2f, centerX + dw / 2f, centerY + dh / 2f);
 
         if (ThemeStudioRuntime.tintLangKeyIcon()) {
@@ -418,7 +490,7 @@ public final class KeyDrawHook {
         String s = raw.trim().toUpperCase(Locale.US);
         if (s.isEmpty() || s.length() > 10) return false;
         String compact = s.replace(" ", "").replace("/", "").replace("-", "")
-                .replace("·", "").replace("•", "").replace(".", "")
+                .replace("В·", "").replace("вЂў", "").replace(".", "")
                 .replace(",", "").replace("|", "").replace("\\", "")
                 .replace("\n", "").replace("\r", "");
         return "EN".equals(compact)
@@ -427,8 +499,8 @@ public final class KeyDrawHook {
                 || "RUEN".equals(compact)
                 || "ENG".equals(compact)
                 || "RUS".equals(compact)
-                || "РУС".equals(compact)
-                || "АНГ".equals(compact);
+                || "Р РЈРЎ".equals(compact)
+                || "РђРќР“".equals(compact);
     }
 
     /** Records the first drawn text string and its paint color without drawing pixels. */

@@ -3,9 +3,14 @@ package app.morphe.extension.swiftkey;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /**
  * Shared dark/light-aware button and surface helpers so mod screens
@@ -110,5 +115,66 @@ public final class ModUiStyle {
                 dp(context, radiusDp),
                 dp(context, 1)
         );
+    }
+
+    public static LinearLayout.LayoutParams fullWidthButtonParams(Context context, int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 48));
+        lp.setMargins(dp(context, 16), dp(context, topDp), dp(context, 16), dp(context, bottomDp));
+        return lp;
+    }
+
+    public static int cardBgColor(Context context) {
+        return isDark(context) ? Color.parseColor("#1F222A") : Color.parseColor("#F4F6F9");
+    }
+
+    public static int secondaryTextColor(Context context) {
+        return isDark(context) ? Color.parseColor("#94A3B8") : Color.parseColor("#475569");
+    }
+
+    /** Consistent clickable navigation card (title + subtitle + right chevron) for Mod Settings. */
+    public static LinearLayout navCard(Context context, String title, String summary, Runnable onClick) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(context, 16), dp(context, 14), dp(context, 14), dp(context, 14));
+        card.setBackground(roundedRect(cardBgColor(context), dp(context, 12), dp(context, 1), strokeColor(context)));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> onClick.run());
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(title);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextColor(primaryTextColor(context));
+        textCol.addView(titleTv);
+
+        if (summary != null && !summary.isEmpty()) {
+            TextView sumTv = new TextView(context);
+            sumTv.setText(summary);
+            sumTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            sumTv.setTextColor(secondaryTextColor(context));
+            sumTv.setPadding(0, dp(context, 3), 0, 0);
+            textCol.addView(sumTv);
+        }
+
+        card.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView chevron = new TextView(context);
+        chevron.setText("›");
+        chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        chevron.setTextColor(secondaryTextColor(context));
+        chevron.setPadding(dp(context, 10), 0, dp(context, 2), 0);
+        card.addView(chevron);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 4));
+        card.setLayoutParams(lp);
+        return card;
     }
 }

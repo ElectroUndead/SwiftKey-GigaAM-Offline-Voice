@@ -7,6 +7,11 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -45,6 +50,91 @@ val themeStudioPatch = bytecodePatch(
     extendWith("extensions/swiftkey.mpe")
 
     execute {
+        runCatching { mutableClassDefBy("Lmd0/l;") }.getOrNull()?.let { manager ->
+            val activate = manager.methods.singleOrNull {
+                it.name == "g" && it.parameterTypes.joinToString("") == "Lmd0/e0;" && it.returnType == "Ljr/t;"
+            }
+            if (activate != null) {
+                (manager.interfaces as MutableList<String>).add(
+                    "Lapp/morphe/extension/swiftkey/mods/theme/ThemeStudioRuntime\$NativeThemePreview;"
+                )
+                manager.methods.add(MutableMethod(ImmutableMethod(manager.type, "patch_previewTheme",
+                    listOf(com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Ljava/lang/String;", emptySet(), null)),
+                    "V", AccessFlags.PUBLIC.value or AccessFlags.FINAL.value, emptySet(), emptySet(),
+                    ImmutableMethodImplementation(3, emptyList(), emptyList(), emptyList())
+                )).apply { addInstructions(0, """
+                    invoke-virtual {p0, p1}, Lmd0/l;->d(Ljava/lang/String;)Lmd0/e0;
+                    move-result-object v0
+                    invoke-virtual {p0, v0}, Lmd0/l;->g(Lmd0/e0;)Ljr/t;
+                    return-void
+                """.trimIndent()) })
+                activate.addInstructions(0, """
+                    iget-object v0, p1, Lmd0/e0;->a:Ljava/lang/String;
+                    invoke-static {p0, v0}, $THEME_STUDIO_RUNTIME->rememberNativeTheme(Ljava/lang/Object;Ljava/lang/String;)V
+                """.trimIndent())
+            }
+        }
+
+        runCatching { mutableClassDefBy("Lob0/f0;") }.getOrNull()?.let { controller ->
+            val handle = controller.methods.singleOrNull {
+                it.name == "a" && it.parameterTypes.joinToString("") == "Lwh0/a;I" && it.returnType == "V"
+            }
+            val constructor = controller.methods.singleOrNull {
+                it.name == "<init>" && it.parameterTypes.joinToString("") == "Lob0/r1;"
+            }
+            if (handle != null && constructor != null) {
+                (controller.interfaces as MutableList<String>).add(
+                    "Lapp/morphe/extension/swiftkey/mods/theme/ThemeStudioRuntime\$NativePagePreview;"
+                )
+                controller.methods.add(MutableMethod(ImmutableMethod(controller.type, "patch_previewPage",
+                    List(2) { com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("I", emptySet(), null) },
+                    "V", AccessFlags.PUBLIC.value or AccessFlags.FINAL.value, emptySet(), emptySet(),
+                    ImmutableMethodImplementation(7, emptyList(), emptyList(), emptyList())
+                )).apply { addInstructions(0, """
+                    new-instance v0, Lwh0/a;
+                    invoke-direct {v0}, Lwh0/a;-><init>()V
+                    iget-object v1, p0, Lob0/f0;->a:Lob0/r1;
+                    iget-object v1, v1, Lob0/r1;->d:Lob0/h0;
+                    iget v2, v1, Lob0/h0;->W:I
+                    iput p2, v1, Lob0/h0;->W:I
+                    :try_start
+                    invoke-virtual {p0, v0, p1}, Lob0/f0;->a(Lwh0/a;I)V
+                    :try_end
+                    iput v2, v1, Lob0/h0;->W:I
+                    return-void
+                    :restore
+                    move-exception v3
+                    iput v2, v1, Lob0/h0;->W:I
+                    throw v3
+                    .catchall {:try_start .. :try_end} :restore
+                """.trimIndent()) })
+                constructor.addInstructions(constructor.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID },
+                    "invoke-static {p0}, $THEME_STUDIO_RUNTIME->rememberNativePage(Ljava/lang/Object;)V")
+            }
+        }
+
+        // SwiftKey wraps the top hint and bottom letter in a single drawable. Its draw()
+        // visits them in that order; keep their original laid-out bounds.
+        val content = mutableClassDefBy(HintContentToString.method.definingClass)
+        val ctor = content.methods.flatMap { it.implementation?.instructions?.toList().orEmpty() }
+            .mapNotNull { (it as? ReferenceInstruction)?.reference as? MethodReference }
+            .singleOrNull { it.name == "<init>" && it.parameterTypes.size == 5 &&
+                it.parameterTypes[0] == it.parameterTypes[1] && it.parameterTypes.drop(2).joinToString("") == "FII" }
+            ?: throw PatchException("Could not identify stacked SwiftKey labels")
+        val stacked = mutableClassDefBy(ctor.definingClass)
+        val parts = stacked.methods.single { it.name == "draw" }.instructions
+            .filter { it.opcode == Opcode.IGET_OBJECT }
+            .map { (it as ReferenceInstruction).reference as FieldReference }.toList()
+        if (parts.size != 2 || parts.any { it.type != ctor.parameterTypes[0] })
+            throw PatchException("Unexpected stacked label fields")
+        (stacked.interfaces as MutableList<String>).add("Lapp/morphe/extension/swiftkey/mods/visual/KeyDrawHook\$StackedLabels;")
+        listOf("patch_hint", "patch_letter").forEachIndexed { index, name ->
+            stacked.methods.add(MutableMethod(ImmutableMethod(stacked.type, name, emptyList(),
+                "Landroid/graphics/drawable/Drawable;", AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
+                emptySet(), emptySet(), ImmutableMethodImplementation(2, emptyList(), emptyList(), emptyList())
+            )).apply { addInstructions(0, "iget-object v0, p0, ${parts[index]}\nreturn-object v0") })
+        }
+
         // 1. Mark Theme Studio enabled so ModsSettingsScreen shows the entry button.
         mutableClassDefBy(THEME_STUDIO_RUNTIME)
             .methods.singleOrNull { it.name == "isPatchEnabled" }

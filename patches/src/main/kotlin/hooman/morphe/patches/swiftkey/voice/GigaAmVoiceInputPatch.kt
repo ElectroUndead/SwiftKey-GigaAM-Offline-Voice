@@ -65,24 +65,6 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             app.appendChild(activity)
         }
 
-        document("res/xml/prefsx_home_screen.xml").use { doc ->
-            val screen = doc.documentElement
-            val pref = doc.createElement("Preference")
-            pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "@string/gigaam_voice_title")
-            pref.setAttribute("android:summary", "@string/gigaam_voice_summary")
-            val intent = doc.createElement("intent")
-            intent.setAttribute("android:targetPackage", packageName)
-            intent.setAttribute("android:targetClass", SETTINGS_CLASS)
-            pref.appendChild(intent)
-            val firstChild = screen.firstChild
-            if (firstChild != null) {
-                screen.insertBefore(pref, firstChild)
-            } else {
-                screen.appendChild(pref)
-            }
-        }
-
         val libs = listOf(
             "libonnxruntime.so",
             "libsherpa-onnx-c-api.so",

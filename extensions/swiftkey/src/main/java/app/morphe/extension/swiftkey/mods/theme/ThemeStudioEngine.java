@@ -18,6 +18,16 @@ public final class ThemeStudioEngine {
     public static final int DEFAULT_MODE = -1;
     public static final int OFF = 0;
     public static final int ON = 1;
+    public static final String NUMBER_PAD_GROUP = "PAD:*";
+
+    public static String numberPadLabel(String label) {
+        if (label == null) return null;
+        return "PAD:" + (",".equals(label) ? "COMMA" : label);
+    }
+
+    public static boolean isNumberPadLabel(String label) {
+        return label != null && label.startsWith("PAD:");
+    }
 
     private ThemeStudioEngine() {
     }
@@ -29,6 +39,39 @@ public final class ThemeStudioEngine {
         // Typography
         /** 70..140 percent; applied live to key label drawables via KeyDrawHook. */
         public int fontScalePercent = 100;
+        public java.util.Map<String,Integer> labelSizes = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> labelOffsetsX = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> labelOffsetsY = new java.util.HashMap<>();
+
+        public int labelOffsetX(String text) {
+            return text == null || labelOffsetsX.isEmpty() ? 0 : labelOffsetsX.getOrDefault(labelKey(text), 0);
+        }
+
+        public int labelOffsetY(String text) {
+            return text == null || labelOffsetsY.isEmpty() ? 0 : labelOffsetsY.getOrDefault(labelKey(text), 0);
+        }
+
+        public int effectiveLabelOffsetX(String text) {
+            return labelOffsetX(text) + (isNumberPadLabel(text) ? labelOffsetX(NUMBER_PAD_GROUP) : 0);
+        }
+
+        public int effectiveLabelOffsetY(String text) {
+            return labelOffsetY(text) + (isNumberPadLabel(text) ? labelOffsetY(NUMBER_PAD_GROUP) : 0);
+        }
+
+        public float labelScale(String text) {
+            if (labelSizes.isEmpty() || text == null) return 1f;
+            Integer size = labelSizes.get(labelKey(text));
+            return size == null ? 1f : size / 100f;
+        }
+
+        static String labelKey(String text) {
+            String key = text.trim().toUpperCase(java.util.Locale.ROOT);
+            if (ThemeStudioRuntime.isLanguageLabel(key)) return "En/Ru";
+            if (key.equals("?123") || key.equals("!#1")) return "123";
+            if (key.equals("ENTER") || key.equals("⏎") || key.equals("ВВОД")) return "↵";
+            return key;
+        }
         /** -30..30 percent of key width; applied live to main label layer via KeyDrawHook. */
         public int mainOffsetX = 0;
         /** -30..30 percent of key height; applied live to main label layer via KeyDrawHook. */
@@ -54,6 +97,7 @@ public final class ThemeStudioEngine {
         public Integer toolbarBgColor;
         public Integer spacebarBrandColor;
         public int showSpacebarBrand = DEFAULT_MODE; // -1 default, 0 hide, 1 show
+        public boolean spaceImage;
         /** Strips .9.png resolution maps on assets with non-transparent fallback_color so palette colors apply cleanly. */
         public boolean forceFlatColors = false;
 
@@ -93,18 +137,22 @@ public final class ThemeStudioEngine {
         }
 
         public boolean hasAnyEffect() {
-            return enabled && (fontScalePercent != 100
+            return enabled && (!labelSizes.isEmpty() || !labelOffsetsX.isEmpty() || !labelOffsetsY.isEmpty() || fontScalePercent != 100
                     || mainOffsetX != 0
                     || mainOffsetY != 0
                     || secondaryFontScalePercent != 100
                     || secondaryOffsetX != 0
                     || secondaryOffsetY != 0
+                    || spaceImage
                     || hasStyleJsonOverrides());
         }
 
         public ThemeConfig copy() {
             ThemeConfig c = new ThemeConfig();
             c.enabled = enabled;
+            c.labelSizes.putAll(labelSizes);
+            c.labelOffsetsX.putAll(labelOffsetsX);
+            c.labelOffsetsY.putAll(labelOffsetsY);
             c.fontScalePercent = fontScalePercent;
             c.mainOffsetX = mainOffsetX;
             c.mainOffsetY = mainOffsetY;
@@ -125,6 +173,7 @@ public final class ThemeStudioEngine {
             c.toolbarBgColor = toolbarBgColor;
             c.spacebarBrandColor = spacebarBrandColor;
             c.showSpacebarBrand = showSpacebarBrand;
+            c.spaceImage = spaceImage;
             c.forceFlatColors = forceFlatColors;
             c.hideSecondary = hideSecondary;
             c.secondaryFontScalePercent = secondaryFontScalePercent;
@@ -135,7 +184,51 @@ public final class ThemeStudioEngine {
             return c;
         }
 
+        public static ThemeConfig composeConfig(ThemeConfig global, ThemeConfig theme) {
+            boolean useGlobal = global != null && global.enabled;
+            ThemeConfig out = useGlobal ? global.copy() : new ThemeConfig();
+            if (theme == null || !theme.enabled || theme == global) return out;
+            out.enabled = true;
+            if (theme.fontScalePercent != 100) out.fontScalePercent = theme.fontScalePercent;
+            if (theme.mainOffsetX != 0) out.mainOffsetX = theme.mainOffsetX;
+            if (theme.mainOffsetY != 0) out.mainOffsetY = theme.mainOffsetY;
+            if (theme.bold != DEFAULT_MODE) out.bold = theme.bold;
+            if (theme.italic != DEFAULT_MODE) out.italic = theme.italic;
+            if (theme.light != DEFAULT_MODE) out.light = theme.light;
+            if (theme.paddingOverride) {
+                out.paddingOverride = true;
+                out.padH = theme.padH;
+                out.padV = theme.padV;
+            }
+            if (theme.seamless != DEFAULT_MODE) out.seamless = theme.seamless;
+            if (theme.backgroundColor != null) out.backgroundColor = theme.backgroundColor;
+            if (theme.keyBgColor != null) out.keyBgColor = theme.keyBgColor;
+            if (theme.funcKeyBgColor != null) out.funcKeyBgColor = theme.funcKeyBgColor;
+            if (theme.keyPressedColor != null) out.keyPressedColor = theme.keyPressedColor;
+            if (theme.textColor != null) out.textColor = theme.textColor;
+            if (theme.secondaryTextColor != null) out.secondaryTextColor = theme.secondaryTextColor;
+            if (theme.accentColor != null) out.accentColor = theme.accentColor;
+            if (theme.toolbarBgColor != null) out.toolbarBgColor = theme.toolbarBgColor;
+            if (theme.spacebarBrandColor != null) out.spacebarBrandColor = theme.spacebarBrandColor;
+            if (theme.showSpacebarBrand != DEFAULT_MODE) out.showSpacebarBrand = theme.showSpacebarBrand;
+            if (theme.spaceImage) out.spaceImage = true;
+            if (theme.forceFlatColors) out.forceFlatColors = true;
+            if (theme.hideSecondary) out.hideSecondary = true;
+            if (theme.secondaryFontScalePercent != 100) out.secondaryFontScalePercent = theme.secondaryFontScalePercent;
+            if (!theme.secondaryAlign.isEmpty()) out.secondaryAlign = theme.secondaryAlign;
+            if (theme.secondaryOffsetX != 0) out.secondaryOffsetX = theme.secondaryOffsetX;
+            if (theme.secondaryOffsetY != 0) out.secondaryOffsetY = theme.secondaryOffsetY;
+            if (theme.secondaryOpacityPercent != 100) out.secondaryOpacityPercent = theme.secondaryOpacityPercent;
+            out.labelSizes.putAll(theme.labelSizes);
+            out.labelOffsetsX.putAll(theme.labelOffsetsX);
+            out.labelOffsetsY.putAll(theme.labelOffsetsY);
+            return out;
+        }
+
         public void resetTypography() {
+            labelSizes.clear();
+            labelOffsetsX.clear();
+            labelOffsetsY.clear();
             fontScalePercent = 100;
             mainOffsetX = 0;
             mainOffsetY = 0;
@@ -162,6 +255,7 @@ public final class ThemeStudioEngine {
             toolbarBgColor = null;
             spacebarBrandColor = null;
             showSpacebarBrand = DEFAULT_MODE;
+            spaceImage = false;
             forceFlatColors = false;
         }
 
@@ -187,6 +281,9 @@ public final class ThemeStudioEngine {
         try {
             JSONObject o = new JSONObject();
             o.put("enabled", cfg.enabled);
+            o.put("labelSizes", new JSONObject(cfg.labelSizes));
+            o.put("labelOffsetsX", new JSONObject(cfg.labelOffsetsX));
+            o.put("labelOffsetsY", new JSONObject(cfg.labelOffsetsY));
             o.put("fontScalePercent", clamp(cfg.fontScalePercent, 70, 140));
             o.put("mainOffsetX", clamp(cfg.mainOffsetX, -30, 30));
             o.put("mainOffsetY", clamp(cfg.mainOffsetY, -30, 30));
@@ -207,6 +304,7 @@ public final class ThemeStudioEngine {
             putNullableInt(o, "toolbarBgColor", cfg.toolbarBgColor);
             putNullableInt(o, "spacebarBrandColor", cfg.spacebarBrandColor);
             o.put("showSpacebarBrand", cfg.showSpacebarBrand);
+            o.put("spaceImage", cfg.spaceImage);
             o.put("forceFlatColors", cfg.forceFlatColors);
             o.put("hideSecondary", cfg.hideSecondary);
             o.put("secondaryFontScalePercent", clamp(cfg.secondaryFontScalePercent, 50, 200));
@@ -220,12 +318,33 @@ public final class ThemeStudioEngine {
         }
     }
 
+    private static void readLabelOffsets(JSONObject offsets, java.util.Map<String, Integer> target) {
+        if (offsets == null) return;
+        java.util.Iterator<String> keys = offsets.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            int offset = clamp(offsets.optInt(key), -30, 30);
+            if (offset != 0) target.put(key, offset);
+        }
+    }
+
     public static ThemeConfig configFromJson(String json) {
         ThemeConfig cfg = new ThemeConfig();
         if (json == null || json.trim().isEmpty()) return cfg;
         try {
             JSONObject o = new JSONObject(json);
             cfg.enabled = o.optBoolean("enabled", false);
+            JSONObject sizes = o.optJSONObject("labelSizes");
+            if (sizes != null) {
+                java.util.Iterator<String> keys = sizes.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    int size = clamp(sizes.optInt(key, 100), 50, 180);
+                    if (size != 100) cfg.labelSizes.put(key, size);
+                }
+            }
+            readLabelOffsets(o.optJSONObject("labelOffsetsX"), cfg.labelOffsetsX);
+            readLabelOffsets(o.optJSONObject("labelOffsetsY"), cfg.labelOffsetsY);
             cfg.fontScalePercent = clamp(o.optInt("fontScalePercent", 100), 70, 140);
             cfg.mainOffsetX = clamp(o.optInt("mainOffsetX", 0), -30, 30);
             cfg.mainOffsetY = clamp(o.optInt("mainOffsetY", 0), -30, 30);
@@ -246,6 +365,7 @@ public final class ThemeStudioEngine {
             cfg.toolbarBgColor = optNullableInt(o, "toolbarBgColor");
             cfg.spacebarBrandColor = optNullableInt(o, "spacebarBrandColor");
             cfg.showSpacebarBrand = clamp(o.optInt("showSpacebarBrand", DEFAULT_MODE), DEFAULT_MODE, ON);
+            cfg.spaceImage = o.optBoolean("spaceImage", false);
             cfg.forceFlatColors = o.optBoolean("forceFlatColors", false);
             cfg.hideSecondary = o.optBoolean("hideSecondary", false);
             cfg.secondaryFontScalePercent = clamp(o.optInt("secondaryFontScalePercent", 100), 50, 200);
@@ -434,9 +554,12 @@ public final class ThemeStudioEngine {
                 }
             }
 
-            // 1.5. Force flat colors: replace .9.png bitmap assets with solid RECTANGLE layer shapes
-            // referencing their fallback_color so SwiftKey's asset loader never NPEs on empty resolutions.
-            if (cfg.forceFlatColors) {
+            // 1.5. Force flat colors / palette / seamless key surfaces
+            if (hasAnyColorOrSecondaryAlpha(cfg) || cfg.forceFlatColors || cfg.seamless == ON) {
+                new StudioStyle(root).apply(cfg);
+                modified = true;
+            }
+            if (cfg.forceFlatColors && !root.has("primary_layout")) {
                 JSONObject assets = root.optJSONObject("assets");
                 if (assets != null) {
                     java.util.List<String> keysToFlatten = new java.util.ArrayList<>();
@@ -546,7 +669,7 @@ public final class ThemeStudioEngine {
                         modified = true;
                     }
 
-                    if (cfg.seamless != DEFAULT_MODE && ("base".equals(keyType) || "base_with_top_text".equals(keyType))) {
+                    if (cfg.seamless != DEFAULT_MODE && ("base".equals(keyType) || "base_with_top_text".equals(keyType) || keyObj.has("seamless"))) {
                         keyObj.put("seamless", cfg.seamless == ON);
                         modified = true;
                     }

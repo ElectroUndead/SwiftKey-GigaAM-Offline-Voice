@@ -15,6 +15,70 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class ThemeStudioEngineTest {
+    @Test public void numberPadOffsetsCombineWithoutChangingNumberRow() {
+        ThemeStudioEngine.ThemeConfig config = new ThemeStudioEngine.ThemeConfig();
+        String five = ThemeStudioEngine.numberPadLabel("5");
+        String comma = ThemeStudioEngine.numberPadLabel(",");
+        config.labelOffsetsX.put(ThemeStudioEngine.NUMBER_PAD_GROUP, 10);
+        config.labelOffsetsY.put(ThemeStudioEngine.NUMBER_PAD_GROUP, -8);
+        config.labelOffsetsX.put(five, -6);
+        config.labelOffsetsY.put(comma, 21);
+        config.labelOffsetsX.put("5", 3);
+        config.labelSizes.put(five, 150);
+
+        config = ThemeStudioEngine.configFromJson(ThemeStudioEngine.configToJson(config));
+        assertEquals(4, config.effectiveLabelOffsetX(five));
+        assertEquals(-8, config.effectiveLabelOffsetY(five));
+        assertEquals(13, config.effectiveLabelOffsetY(comma));
+        assertEquals(-8, config.effectiveLabelOffsetY(ThemeStudioEngine.numberPadLabel(".")));
+        assertEquals(3, config.effectiveLabelOffsetX("5"));
+        assertEquals(0, config.effectiveLabelOffsetY("5"));
+        assertEquals(1.5f, config.labelScale(five), .001f);
+        assertEquals(1f, config.labelScale("5"), .001f);
+    }
+
+    @Test public void keyOffsetsAreIndependentAndSurviveSaving() {
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.labelOffsetsY.put("En/Ru", -8);
+        cfg.labelOffsetsY.put("5", 12);
+        cfg.labelOffsetsY.put("123", 7);
+        cfg.labelOffsetsX.put("En/Ru", 14);
+        cfg.labelOffsetsX.put("123", -11);
+        ThemeStudioEngine.ThemeConfig copy = cfg.copy();
+        cfg.resetTypography();
+        assertTrue(cfg.labelOffsetsY.isEmpty());
+        assertTrue(cfg.labelOffsetsX.isEmpty());
+        copy = ThemeStudioEngine.configFromJson(ThemeStudioEngine.configToJson(copy));
+        assertEquals(-8, copy.labelOffsetY("En"));
+        assertEquals(7, copy.labelOffsetY("?123"));
+        assertEquals(12, copy.labelOffsetY("5"));
+        assertEquals(0, copy.labelOffsetY("е"));
+        assertEquals(14, copy.labelOffsetX("En"));
+        assertEquals(-11, copy.labelOffsetX("?123"));
+        assertEquals(0, copy.labelOffsetX("5"));
+        assertEquals(0, ThemeStudioEngine.configFromJson("{\"labelOffsetsY\":{\"5\":12}}").labelOffsetX("5"));
+        assertEquals(0, ThemeStudioEngine.configFromJson("{}").labelOffsetY("5"));
+    }
+    @org.junit.Test public void independentLabelSizes() {
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.labelSizes.put("En/Ru", 120);
+        cfg.labelSizes.put("123", 80);
+        cfg.labelSizes.put("1", 106);
+        cfg.labelSizes.put("₽", 132);
+        cfg.labelSizes.put("\\", 94);
+        cfg.labelSizes.put("↵", 150);
+        ThemeStudioEngine.ThemeConfig copy = cfg.copy();
+        cfg.resetTypography();
+        assertTrue(cfg.labelSizes.isEmpty());
+        copy = ThemeStudioEngine.configFromJson(ThemeStudioEngine.configToJson(copy));
+        assertEquals(1.2f, copy.labelScale("Ru / En"), .001f);
+        assertEquals(.8f, copy.labelScale("?123"), .001f);
+        assertEquals(1.06f, copy.labelScale("1"), .001f);
+        assertEquals(1.32f, copy.labelScale("₽"), .001f);
+        assertEquals(.94f, copy.labelScale("\\"), .001f);
+        assertEquals(1.5f, copy.labelScale("Enter"), .001f);
+        assertEquals(1f, copy.labelScale("е"), .001f);
+    }
 
     private static final String SAMPLE_STYLE = "{\n"
             + "  \"name\": \"Duo Light\",\n"
@@ -200,6 +264,30 @@ public class ThemeStudioEngineTest {
     }
 
     @Test
+    public void flattenOnlyReferencedSurfaces() throws Exception {
+        String json="{assets:{shared:{resolutions:{mdpi:{path:'key.9.png'}}}},primary_layout:{keyboard_keys:{base:{background:{unpressed:{asset:'shared'}}}}},icons:{enter:{asset:'shared'}}}";
+        StudioStyle original=new StudioStyle(new JSONObject(json));
+        assertTrue(original.hasTextures());
+        assertTrue(original.supports("keyBgColor"));
+        assertFalse(original.supports("toolbarBgColor"));
+        ThemeStudioEngine.ThemeConfig cfg=new ThemeStudioEngine.ThemeConfig();
+        cfg.enabled=true;
+        cfg.keyBgColor=0xff123456;
+        assertTrue(new StudioStyle(new JSONObject(ThemeStudioEngine.applyTweaks(json,cfg))).hasTextures());
+        cfg.forceFlatColors=true;
+        String flatJson = ThemeStudioEngine.applyTweaks(json, cfg);
+        StudioStyle flat=new StudioStyle(new JSONObject(flatJson));
+        assertFalse(flat.hasTextures());
+        assertEquals(cfg.keyBgColor,flat.color(flat.background("base",false),false));
+        String colorKey = flat.background("base", false).getString("color");
+        assertTrue("Color ref must exist in root.palette to prevent SwiftKey Unknown theme color crash",
+                new JSONObject(flatJson).getJSONObject("palette").has(colorKey));
+        assertEquals(cfg.keyBgColor.intValue(),
+                new JSONObject(flatJson).getJSONObject("palette").getInt(colorKey));
+        assertTrue(flat.assets.getJSONObject("shared").has("resolutions"));
+    }
+
+    @Test
     public void inspectThemeDetectsNinePatchAndAdaptiveAndFlattensSafely() throws Exception {
         String textured = "{\n"
                 + "  \"name\": \"Fluent Adaptive\",\n"
@@ -238,5 +326,56 @@ public class ThemeStudioEngineTest {
         assertEquals("dark_primary_key_background", shape.getJSONObject("solid").getString("color"));
         assertEquals(1, assets.getJSONObject("D Func BG").getJSONObject("resolutions").length());
         assertEquals(1, assets.getJSONObject("Enter Icon").getJSONObject("resolutions").length());
+    }
+
+    @Test
+    public void globalAndThemeProfilesComposeForLivePreview() {
+        ThemeStudioEngine.ThemeConfig global = new ThemeStudioEngine.ThemeConfig();
+        global.enabled = true;
+        global.paddingOverride = true;
+        global.padH = 4f;
+        global.padV = 5f;
+        global.secondaryOffsetY = -12;
+        global.labelOffsetsY.put("5", 10);
+
+        ThemeStudioEngine.ThemeConfig theme = new ThemeStudioEngine.ThemeConfig();
+        theme.enabled = true;
+        theme.paddingOverride = true;
+        theme.padH = 2f;
+        theme.padV = 6f;
+        theme.labelOffsetsY.put("5", 20);
+
+        ThemeStudioEngine.ThemeConfig off = new ThemeStudioEngine.ThemeConfig();
+        ThemeStudioEngine.ThemeConfig base = ThemeStudioEngine.ThemeConfig.composeConfig(global, off);
+        assertTrue(base.enabled);
+        assertEquals(4f, base.padH, 0.01f);
+        assertEquals(-12, base.secondaryOffsetY);
+
+        ThemeStudioEngine.ThemeConfig merged = ThemeStudioEngine.ThemeConfig.composeConfig(global, theme);
+        assertTrue(merged.enabled);
+        assertEquals(2f, merged.padH, 0.01f);
+        assertEquals(6f, merged.padV, 0.01f);
+        assertEquals(-12, merged.secondaryOffsetY);
+        assertEquals(20, merged.effectiveLabelOffsetY("5"));
+    }
+
+    @Test
+    public void studioStylePaddingAndSeamlessFallBackToBase() throws Exception {
+        StudioStyle style = new StudioStyle(new JSONObject(SAMPLE_STYLE));
+        JSONObject shiftPad = style.padding("shift");
+        assertEquals(7, shiftPad.getInt("top"));
+        assertEquals(4, shiftPad.getInt("bottom"));
+        assertEquals(6, shiftPad.getInt("left"));
+        assertEquals(6, shiftPad.getInt("right"));
+        JSONObject spacePad = style.padding("spacebar");
+        assertEquals(8, spacePad.getInt("top"));
+        assertFalse(style.isSeamless("backspace"));
+
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.enabled = true;
+        cfg.seamless = ThemeStudioEngine.ON;
+        StudioStyle seamlessStyle = new StudioStyle(new JSONObject(ThemeStudioEngine.applyTweaks(SAMPLE_STYLE, cfg)));
+        assertTrue(seamlessStyle.isSeamless("base"));
+        assertTrue(seamlessStyle.isSeamless("shift"));
     }
 }

@@ -58,7 +58,7 @@ public final class ModSettings {
     public static final boolean RAINBOW_TRAIL_DEFAULT = true;
     public static final boolean KEY_RIPPLE_DEFAULT = true;
     public static final int RIPPLE_OVER_KEYS_OPACITY_DEFAULT = 55;
-    public static final boolean WATERMARK_HINTS_DEFAULT = true;
+    public static final boolean WATERMARK_HINTS_DEFAULT = false;
     public static final int WATERMARK_OPACITY_DEFAULT = 5;
     public static final int WATERMARK_SIZE_DEFAULT = 400;
     public static final int WATERMARK_OFFSET_X_DEFAULT = 0;
@@ -97,6 +97,8 @@ public final class ModSettings {
     private static volatile int watermarkSize = WATERMARK_SIZE_DEFAULT;
     private static volatile int watermarkOffsetX = WATERMARK_OFFSET_X_DEFAULT;
     private static volatile int watermarkOffsetY = WATERMARK_OFFSET_Y_DEFAULT;
+    public static final String FLOW_HIGH_SENSITIVITY = "flow_high_sensitivity";
+    private static volatile boolean flowHighSensitivity;
     private static volatile boolean twoThumbMode = TWO_THUMB_MODE_DEFAULT;
     private static volatile boolean textEditPanel = TEXT_EDIT_PANEL_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
@@ -140,6 +142,7 @@ public final class ModSettings {
     }
 
     private static void load(SharedPreferences p) {
+        flowHighSensitivity = p.getBoolean(FLOW_HIGH_SENSITIVITY, false);
         rainbowTrail = p.getBoolean(RAINBOW_TRAIL, RAINBOW_TRAIL_DEFAULT);
         keyRipple = p.getBoolean(KEY_RIPPLE, KEY_RIPPLE_DEFAULT);
         rippleOverKeysOpacity = p.getInt(RIPPLE_OVER_KEYS_OPACITY, RIPPLE_OVER_KEYS_OPACITY_DEFAULT);
@@ -165,7 +168,12 @@ public final class ModSettings {
         glassEdge = p.getInt(GLASS_EDGE, GLASS_EDGE_DEFAULT);
         glassTint = p.getInt(GLASS_TINT, GLASS_TINT_DEFAULT);
         glassDispersion = p.getInt(GLASS_DISPERSION, GLASS_DISPERSION_DEFAULT);
+        boolean wasDebugging = debugLogging;
         debugLogging = p.getBoolean(DEBUG_LOGGING, DEBUG_LOGGING_DEFAULT);
+        if (wasDebugging != debugLogging) {
+            if (debugLogging) ModJournal.record(ModJournal.Event.ENABLED);
+            else ModJournal.clear();
+        }
     }
 
     /**
@@ -214,6 +222,10 @@ public final class ModSettings {
     public static float glassDispersion() { return glassDispersion / 100f; }
 
     /** Writes every Liquid Glass tuning value back to its default. */
+    public static float flowThreshold(float stockThreshold) {
+        return flowHighSensitivity ? stockThreshold * 0.7f : stockThreshold;
+    }
+
     public static void resetLiquidGlass(SharedPreferences p) {
         p.edit()
                 .putBoolean(GLASS_LENS, GLASS_LENS_DEFAULT)

@@ -21,6 +21,11 @@ public final class ToolbarHooks {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    public static void resetToStock(Context context) {
+        prefs(context).edit().remove("order").putBoolean("enabled", false).apply();
+        refresh();
+    }
+
     /** Replaces the native six-slot customiser entry without changing the other menu buttons. */
     public static void bindEditor(View entry, View.OnClickListener originalListener) {
         entry.setOnClickListener(clicked -> {

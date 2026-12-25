@@ -2,6 +2,9 @@ package hooman.morphe.patches.swiftkey.mods
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableField
@@ -59,6 +62,43 @@ internal val keyDrawHookPatch = bytecodePatch(
         }
         val keyDrawableClass = mutableClassDefBy(factoryMethod.returnType)
         val keyDrawableType = keyDrawableClass.type
+        val factory = mutableClassDefBy(factoryMethod.definingClass).methods.single { it.toString() == factoryMethod.toString() }
+        val init = factory.instructions.withIndex().single {
+            (it.value as? ReferenceInstruction)?.reference?.toString() == "$keyDrawableType-><init>([Landroid/graphics/drawable/Drawable;)V"
+        }
+        val instance = (init.value as FiveRegisterInstruction).registerC
+        // The factory reuses p4 after construction. Capture the style while it is still an enum.
+        val padField = "Loc0/w0;->patch_numberPad:Z"
+        val modelFactory = if (factoryParameters[2] == "Loc0/w0;") {
+            runCatching { mutableClassDefBy("Lob0/d1;") }.getOrNull()?.methods?.singleOrNull {
+                it.toString().endsWith("->a(Lkj0/f;Loc0/b1;Loc0/w0;Loc0/e1;Lob0/x0;Lf30/e;)Loc0/v1;")
+            }
+        } else null
+        if (modelFactory != null) {
+            val areaClass = mutableClassDefBy(factoryParameters[2])
+            areaClass.instanceFields.add(MutableField(ImmutableField(
+                areaClass.type, "patch_numberPad", "Z", AccessFlags.PUBLIC.value, null, null, null,
+            )))
+            // SwiftKey keeps the alphabet's layout ID even for the symbols layer and
+            // clears parsed widths after layout. The positioned area still holds the slot.
+            modelFactory.addInstructions(0, """
+                move-object/from16 v0, p0
+                iget v1, v0, Lkj0/f;->h:I
+                move-object/from16 v2, p2
+                iget-object v3, v2, Loc0/w0;->a:Landroid/graphics/RectF;
+                invoke-virtual {v3}, Landroid/graphics/RectF;->width()F
+                move-result v3
+                invoke-static {v1, v3}, $EXTENSION_CLASS_DESCRIPTOR->isNumberPadKey(IF)Z
+                move-result v1
+                iput-boolean v1, v2, $padField
+            """.trimIndent())
+            factory.addInstructions(init.index + 1, """
+                iget-boolean v2, p3, $padField
+                invoke-static {v$instance, p4, v2}, $EXTENSION_CLASS_DESCRIPTOR->markKey($LAYER_DRAWABLE${OBJECT}Z)V
+            """.trimIndent())
+        } else {
+            factory.addInstructions(init.index + 1, "invoke-static {v$instance, p4}, $EXTENSION_CLASS_DESCRIPTOR->markSpace($LAYER_DRAWABLE$OBJECT)V")
+        }
         if (keyDrawableClass.superclass != LAYER_DRAWABLE) {
             throw PatchException("The key drawable $keyDrawableType is not a direct LayerDrawable subclass")
         }

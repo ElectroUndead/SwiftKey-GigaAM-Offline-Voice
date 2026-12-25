@@ -1,10 +1,15 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
+import android.app.ActionBar;
 import android.app.Activity;
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.DisplayCutout;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -13,6 +18,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toolbar;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -24,6 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
+import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 
 public final class GigaAmSettingsActivity extends Activity {
     private static final String ONNX_BASE_URL =
@@ -52,37 +60,74 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnDownloadUk;
     private Button btnCancel;
 
+    private boolean maybeRouteModScreen() {
+        Intent incoming = getIntent();
+        String route = incoming != null ? incoming.getStringExtra("mod_screen") : null;
+        if (route == null || route.isEmpty()) return false;
+        Intent target = null;
+        if ("mods".equals(route)) {
+            target = ModsSettingsScreen.intent(this);
+        } else if ("appearance".equals(route)) {
+            target = ModsSettingsScreen.appearanceIntent(this);
+        } else if ("typing".equals(route)) {
+            target = ModsSettingsScreen.typingIntent(this);
+        } else if ("backup".equals(route)) {
+            target = ModsSettingsScreen.backupIntent(this);
+        } else if ("theme_studio".equals(route)) {
+            target = ThemeStudioScreen.intent(this);
+        }
+        if (target == null) return false;
+        startActivity(target);
+        finish();
+        return true;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(Build.VERSION.SDK_INT >= 29
+                ? android.R.style.Theme_DeviceDefault_DayNight
+                : android.R.style.Theme_DeviceDefault_Light);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(savedInstanceState);
+        if (maybeRouteModScreen()) return;
         GigaAmVoiceConfig.init(this);
-        setTitle(I18n.tr("Голосовой ввод GigaAM (SwiftKey)", "GigaAM voice input (SwiftKey)", "Dictado por voz GigaAM (SwiftKey)"));
+        String title = I18n.tr("Голосовой ввод GigaAM", "GigaAM voice input", "Dictado por voz GigaAM");
+        setTitle(title);
 
         float density = getResources().getDisplayMetrics().density;
-        int pad = (int) (20 * density);
-        int gap = (int) (12 * density);
+        int pad = (int) (16 * density);
+        int gap = (int) (10 * density);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, dp(8), pad, dp(24));
+        scroll.addView(root);
+
+        Toolbar toolbar = new Toolbar(this);
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.addView(toolbar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        outer.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        outer.setOnApplyWindowInsetsListener((view, insets) -> {
             int left = insets.getSystemWindowInsetLeft();
             int top = insets.getSystemWindowInsetTop();
             int right = insets.getSystemWindowInsetRight();
             int bottom = insets.getSystemWindowInsetBottom();
-            if (android.os.Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
-                android.view.DisplayCutout cutout = insets.getDisplayCutout();
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                DisplayCutout cutout = insets.getDisplayCutout();
                 left = Math.max(left, cutout.getSafeInsetLeft());
                 top = Math.max(top, cutout.getSafeInsetTop());
                 right = Math.max(right, cutout.getSafeInsetRight());
                 bottom = Math.max(bottom, cutout.getSafeInsetBottom());
             }
-            view.setPadding(left, top, right, bottom);
+            view.setPadding(left, top, right, 0);
+            scroll.setPadding(0, 0, 0, bottom);
             return insets;
         });
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-        scroll.addView(root);
 
         TextView header = new TextView(this);
         header.setText(I18n.tr("Движок голосового ввода в SwiftKey", "Voice input engine in SwiftKey", "Motor de dictado por voz de SwiftKey"));
@@ -253,7 +298,19 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(btnCancel, cancelLp);
 
         refreshStatus();
-        setContentView(scroll);
+        setContentView(outer);
+        setActionBar(toolbar);
+        ActionBar bar = getActionBar();
+        if (bar != null) {
+            bar.setTitle(title);
+            bar.setDisplayHomeAsUpEnabled(true);
+        }
+        toolbar.setNavigationOnClickListener(v -> finish());
+        outer.requestApplyInsets();
+    }
+
+    private int dp(int value) {
+        return ModUiStyle.dp(this, value);
     }
 
     @Override
@@ -276,10 +333,19 @@ public final class GigaAmSettingsActivity extends Activity {
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         statusView.setText(
-                "ONNX GigaAM v4: " + (onnxDir != null ? I18n.tr("установлена (", "installed (", "instalado (") + onnxDir.getAbsolutePath() + ")" : I18n.tr("не скачана", "not downloaded", "no descargado"))
-                        + "\n\nGGUF GigaAM-Dev: " + (ggufFile != null ? I18n.tr("установлена (", "installed (", "instalado (") + ggufFile.getName() + ")" : I18n.tr("не скачана", "not downloaded", "no descargado"))
-                        + (GigaAmVoiceConfig.hasUkrainian() ? "\n\nONNX GigaAM Ukrainian: " + (ukDir != null ? I18n.tr("установлена (", "installed (", "instalado (") + ukDir.getAbsolutePath() + ")" : I18n.tr("не скачана", "not downloaded", "no descargado")) : "")
+                "ONNX GigaAM v4: " + (onnxDir != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
+                        + "\nGGUF GigaAM-Dev: " + (ggufFile != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
+                        + (GigaAmVoiceConfig.hasUkrainian() ? "\nONNX GigaAM Ukrainian: " + (ukDir != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado")) : "")
         );
+        btnDownloadOnnx.setText(onnxDir != null
+                ? I18n.tr("Переустановить GigaAM v4 (ONNX, ~247 МБ)", "Reinstall GigaAM v4 (ONNX, ~247 MB)", "Reinstalar GigaAM v4 (ONNX, ~247 MB)")
+                : I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
+        btnDownloadGguf.setText(ggufFile != null
+                ? I18n.tr("Переустановить GigaAM-Dev (GGUF, ~250 МБ)", "Reinstall GigaAM-Dev (GGUF, ~250 MB)", "Reinstalar GigaAM-Dev (GGUF, ~250 MB)")
+                : I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
+        btnDownloadUk.setText(ukDir != null
+                ? I18n.tr("Переустановить GigaAM Ukrainian (ONNX, ~225 МБ)", "Reinstall GigaAM Ukrainian (ONNX, ~225 MB)", "Reinstalar GigaAM Ukrainian (ONNX, ~225 MB)")
+                : I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);

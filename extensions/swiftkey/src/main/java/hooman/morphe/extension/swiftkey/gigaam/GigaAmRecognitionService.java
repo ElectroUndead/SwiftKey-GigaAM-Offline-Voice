@@ -1,5 +1,8 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
+import app.morphe.extension.swiftkey.mods.settings.ModJournal;
+import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+
 import android.content.Intent;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -54,6 +57,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
 
     @Override
     protected void onStartListening(Intent recognizerIntent, Callback listener) {
+        ModSettings.preferences(this);
         activeInstance = this;
         GigaAmVoiceConfig.init(this);
         GigaAmVoiceHook.finishComposingOnStart();
@@ -76,7 +80,8 @@ public final class GigaAmRecognitionService extends RecognitionService {
         } else {
             sessionEngine = configured;
         }
-        Log.i(TAG, "onStartListening lang=" + activeLanguage + " (extra=" + langExtra + ", kbLang=" + kbLang + ") sessionEngine=" + sessionEngine);
+        ModJournal.record(GigaAmVoiceConfig.ENGINE_GGUF.equals(sessionEngine)
+                ? ModJournal.Event.VOICE_GGUF : ModJournal.Event.VOICE_ONNX);
         recording.set(true);
         cancelled.set(false);
         stopRequested.set(false);
@@ -87,6 +92,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
 
     @Override
     protected void onStopListening(Callback listener) {
+        ModJournal.record(ModJournal.Event.VOICE_STOP);
         Log.i(TAG, "onStopListening called");
         stopRequested.set(true);
         recording.set(false);
@@ -104,6 +110,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
 
     @Override
     protected void onCancel(Callback listener) {
+        ModJournal.record(ModJournal.Event.VOICE_CANCEL);
         boolean onStopMode = !GigaAmVoiceConfig.isStreamingMode(this);
         Log.i(TAG, "onCancel called (onStopMode=" + onStopMode + ", recording=" + recording.get() + ")");
         if (recording.get() || stopRequested.get()) {
@@ -204,7 +211,6 @@ public final class GigaAmRecognitionService extends RecognitionService {
                                 try {
                                     String phrase = decodeAudio(phraseSnap);
                                     if (phrase != null && !phrase.isEmpty()) {
-                                        Log.i(TAG, "Continuous chunk commit: " + phrase);
                                         hasComposing.set(false);
                                         GigaAmVoiceHook.commitStreamingFinal(phrase);
                                     } else if (hasComposing.getAndSet(false)) {
@@ -269,7 +275,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
                 safeError(listener, SpeechRecognizer.ERROR_NO_MATCH);
                 return;
             }
-            Log.i(TAG, "Sending final results: " + text);
+            ModJournal.record(ModJournal.Event.VOICE_RESULT);
             if (streaming) {
                 GigaAmVoiceHook.commitStreamingFinal(text);
                 if (!cancelSeen.get()) {
@@ -488,6 +494,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
     }
 
     private static void safeError(Callback l, int code) {
+        ModJournal.record(ModJournal.Event.VOICE_ERROR);
         try { l.error(code); } catch (RemoteException ignored) {}
     }
 }
