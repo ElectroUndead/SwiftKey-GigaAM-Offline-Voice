@@ -780,7 +780,7 @@ public final class ThemeStudioScreen {
             previewHost.setVisibility(live ? View.GONE : View.VISIBLE);
         }
         if (live) {
-            ThemeStudioRuntime.applyLivePreview(config, false);
+            ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
             openTestKeyboard();
         } else {
             hideTestKeyboard();
@@ -2817,6 +2817,9 @@ public final class ThemeStudioScreen {
             public void onStopTrackingTouch(SeekBar seekBar) {
                 dragging = false;
                 recordChange();
+                if (config.hasStyleJsonOverrides()) {
+                    ThemeStudioRuntime.applyLivePreview(config, true);
+                }
             }
         });
         wrap.addView(sb);

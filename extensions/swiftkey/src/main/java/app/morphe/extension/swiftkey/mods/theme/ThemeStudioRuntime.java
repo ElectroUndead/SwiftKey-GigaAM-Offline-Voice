@@ -211,12 +211,15 @@ public final class ThemeStudioRuntime {
         }
     }
 
+    private static boolean lastLiveHadStyleOverrides = false;
+
     static synchronized void endThemePreview() {
         String restore = themeBeforePreview;
         themeBeforePreview = null;
         previewingSlotId = null;
         boolean hadLive = livePreviewOverride != null;
         livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
         updateEffectiveCacheLocked();
         if (restore != null && nativeThemes != null) nativeThemes.patch_previewTheme(restore);
         else if (hadLive) refreshActiveTheme();
@@ -226,13 +229,16 @@ public final class ThemeStudioRuntime {
         themeBeforePreview = null;
         previewingSlotId = null;
         livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
         updateEffectiveCacheLocked();
     }
 
     static synchronized void applyLivePreview(ThemeStudioEngine.ThemeConfig edited, boolean reloadStyle) {
         livePreviewOverride = edited != null ? edited.copy() : null;
         updateEffectiveCacheLocked();
-        if (reloadStyle) {
+        boolean hasStyle = cachedConfig != null && cachedConfig.enabled && cachedConfig.hasStyleJsonOverrides();
+        if (reloadStyle || (lastLiveHadStyleOverrides && !hasStyle)) {
+            lastLiveHadStyleOverrides = hasStyle;
             refreshActiveTheme();
         } else {
             invalidateLiveKeyboardView();
