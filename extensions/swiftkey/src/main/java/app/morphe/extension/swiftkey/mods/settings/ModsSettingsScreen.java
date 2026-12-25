@@ -549,7 +549,7 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "kirhe_tufi_arr", true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "kirhe_tufi_arr", false);
             }
             Toast.makeText(activity, I18n.tr(
                     "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda) + раскладка Kirhe со стрелками",
@@ -628,7 +628,7 @@ public final class ModsSettingsScreen {
             if (cfg != null && cfg.enabled) {
                 String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
                 String shortName = I18n.tr("Правки вкл", "Edits on", "Activo");
-                if (selId != null && selId.toLowerCase(Locale.ROOT).contains("tufi_grey_fioled")) {
+                if (selId != null && selId.toLowerCase(Locale.ROOT).contains("tufi")) {
                     shortName = "Tufi";
                 }
                 setBadge(badgeThemeStudio, shortName, ModUiStyle.BADGE_OK);

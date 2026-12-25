@@ -328,10 +328,25 @@ public final class ThemeStudioRuntime {
     private static NativeThemePreview nativeThemes;
     private static String nativeThemeId;
     private static String themeBeforePreview;
+    private static String pendingNativeThemeId;
 
     public static synchronized void rememberNativeTheme(Object manager, String id) {
         if (!(manager instanceof NativeThemePreview)) return;
         nativeThemes = (NativeThemePreview) manager;
+        if (pendingNativeThemeId != null && !pendingNativeThemeId.isEmpty()
+                && !pendingNativeThemeId.equalsIgnoreCase(id)) {
+            final String toApply = pendingNativeThemeId;
+            final NativeThemePreview previewRef = nativeThemes;
+            pendingNativeThemeId = null;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    previewRef.patch_previewTheme(toApply);
+                } catch (Throwable ignored) {
+                }
+            });
+        } else if (pendingNativeThemeId != null && pendingNativeThemeId.equalsIgnoreCase(id)) {
+            pendingNativeThemeId = null;
+        }
         boolean changed = id != null && !id.equals(nativeThemeId);
         boolean switchedFromAnother = changed && nativeThemeId != null && !nativeThemeId.isEmpty();
         nativeThemeId = id;
@@ -1711,15 +1726,20 @@ public final class ThemeStudioRuntime {
         if (themeId != null && !themeId.isEmpty()) {
             ThemeSlot target = null;
             for (ThemeSlot s : listThemes(context)) {
-                if (themeId.equalsIgnoreCase(s.id)) {
+                if (themeId.equalsIgnoreCase(s.id) || themeId.equalsIgnoreCase(s.assetDir)) {
                     target = s;
                     break;
                 }
             }
             if (target != null) {
                 selectTheme(context, target.id);
-                tryOnTheme(target);
-                commitThemePreview();
+                if (nativeThemes != null && !target.assetDir.isEmpty()) {
+                    pendingNativeThemeId = null;
+                    tryOnTheme(target);
+                    commitThemePreview();
+                } else if (!target.assetDir.isEmpty()) {
+                    pendingNativeThemeId = target.assetDir;
+                }
             }
         }
         ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
