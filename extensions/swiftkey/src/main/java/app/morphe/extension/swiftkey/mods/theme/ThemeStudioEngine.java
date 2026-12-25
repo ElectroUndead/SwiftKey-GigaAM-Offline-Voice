@@ -409,38 +409,66 @@ public final class ThemeStudioEngine {
         public final String themeName;
         public final int ninePatchAssetCount;
         public final int flattenableAssetCount;
+        public final int gradientAssetCount;
         public final boolean isDynamicAdaptive;
         public final boolean hasPalette;
+        public final boolean hasPrimaryLayout;
 
         public ThemeCapabilities(String themeName, int ninePatchAssetCount, int flattenableAssetCount,
                                  boolean isDynamicAdaptive, boolean hasPalette) {
+            this(themeName, ninePatchAssetCount, flattenableAssetCount, 0, isDynamicAdaptive, hasPalette, true);
+        }
+
+        public ThemeCapabilities(String themeName, int ninePatchAssetCount, int flattenableAssetCount,
+                                 int gradientAssetCount, boolean isDynamicAdaptive,
+                                 boolean hasPalette, boolean hasPrimaryLayout) {
             this.themeName = themeName;
             this.ninePatchAssetCount = ninePatchAssetCount;
             this.flattenableAssetCount = flattenableAssetCount;
+            this.gradientAssetCount = gradientAssetCount;
             this.isDynamicAdaptive = isDynamicAdaptive;
             this.hasPalette = hasPalette;
+            this.hasPrimaryLayout = hasPrimaryLayout;
         }
 
         public boolean hasNinePatchBackgrounds() {
             return ninePatchAssetCount > 0;
         }
+
+        public boolean hasGradientBackgrounds() {
+            return gradientAssetCount > 0;
+        }
+
+        public boolean hasTexturedSurfaces() {
+            return ninePatchAssetCount > 0 || gradientAssetCount > 0;
+        }
+
+        public boolean hasLimitations(boolean forceFlatColors) {
+            if (!hasPrimaryLayout || !hasPalette) return true;
+            if (isDynamicAdaptive) return true;
+            return !forceFlatColors && hasTexturedSurfaces();
+        }
     }
 
-    /** Automatically inspects {@code style.json} to detect .9.png backgrounds and adaptive palettes. */
+    /** Automatically inspects {@code style.json} to detect .9.png backgrounds, gradients, and adaptive palettes. */
     public static ThemeCapabilities inspectTheme(String rawJson) {
         if (rawJson == null || rawJson.trim().isEmpty()) {
-            return new ThemeCapabilities("", 0, 0, false, false);
+            return new ThemeCapabilities("", 0, 0, 0, false, false, false);
         }
         try {
             JSONObject root = new JSONObject(rawJson);
             String name = root.optString("name", "").trim();
             JSONObject palette = root.optJSONObject("palette");
             boolean hasPalette = palette != null && palette.length() > 0;
+            JSONObject primary = root.optJSONObject("primary_layout");
+            JSONObject keys = primary != null ? primary.optJSONObject("keyboard_keys") : null;
+            boolean hasPrimaryLayout = keys != null && keys.length() > 0;
             boolean dynamic = name.toLowerCase(Locale.US).contains("adaptive")
                     || (palette != null && palette.toString().toLowerCase(Locale.US).contains("dynamic"));
 
             int nineCount = 0;
             int flatCount = 0;
+            int gradCount = 0;
             JSONObject assets = root.optJSONObject("assets");
             if (assets != null) {
                 Iterator<String> it = assets.keys();
@@ -454,11 +482,22 @@ public final class ThemeStudioEngine {
                             flatCount++;
                         }
                     }
+                    org.json.JSONArray layers = asset.optJSONArray("layers");
+                    if (layers != null) {
+                        for (int i = 0; i < layers.length(); i++) {
+                            JSONObject layer = layers.optJSONObject(i);
+                            JSONObject shape = layer != null ? layer.optJSONObject("asset") : null;
+                            if (shape != null && shape.optJSONObject("gradient") != null) {
+                                gradCount++;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
-            return new ThemeCapabilities(name, nineCount, flatCount, dynamic, hasPalette);
+            return new ThemeCapabilities(name, nineCount, flatCount, gradCount, dynamic, hasPalette, hasPrimaryLayout);
         } catch (Throwable t) {
-            return new ThemeCapabilities("", 0, 0, false, false);
+            return new ThemeCapabilities("", 0, 0, 0, false, false, false);
         }
     }
 

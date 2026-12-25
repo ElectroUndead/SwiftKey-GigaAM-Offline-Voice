@@ -126,6 +126,7 @@ public final class ThemeStudioScreen {
     private LinearLayout controlsHost;
     private TextView activeThemeTv;
     private TextView statusBadge;
+    private TextView themeLimitsBanner;
     private TextView toggleLabelTv;
     private Switch enabledSwitch;
     private Button saveBtn;
@@ -253,6 +254,21 @@ public final class ThemeStudioScreen {
         });
         toggleRow.addView(enabledSwitch);
         root.addView(toggleRow);
+
+        themeLimitsBanner = label("", 11, android.R.attr.textColorPrimary);
+        themeLimitsBanner.setPadding(dp(10), dp(6), dp(10), dp(6));
+        themeLimitsBanner.setMaxLines(2);
+        themeLimitsBanner.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        themeLimitsBanner.setBackground(roundRect(
+                isSystemDark() ? 0xFF2D2414 : 0xFFFFF6E0,
+                dp(8), dp(1), isSystemDark() ? 0xFF6B5022 : 0xFFE5BA5D));
+        themeLimitsBanner.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF5C3D00);
+        themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
+        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlbLp.setMargins(dp(10), dp(2), dp(10), dp(4));
+        themeLimitsBanner.setVisibility(View.GONE);
+        root.addView(themeLimitsBanner, tlbLp);
 
         // Mode toggle: Preview (for key tap & multi-select) vs Live keyboard (100% native SwiftKey render)
         LinearLayout modeRow = new LinearLayout(activity);
@@ -510,6 +526,133 @@ public final class ThemeStudioScreen {
                 ? I18n.tr(" · есть несохранённые правки", " · unsaved changes", " · cambios sin guardar")
                 : "";
         statusBadge.setText(state + dirtyStr);
+        updateThemeLimitsBanner();
+    }
+
+    private String shortActiveThemeName(ThemeStudioEngine.ThemeCapabilities caps) {
+        if (ThemeStudioRuntime.hasCustomStyle(activity) && (config == null || config.enabled)) {
+            String customName = ThemeStudioRuntime.getCustomStyleName(activity);
+            if (customName != null && !customName.trim().isEmpty()) return customName.trim();
+        }
+        String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
+        if (!ThemeStudioRuntime.GLOBAL_THEME_ID.equals(selId)) {
+            for (ThemeStudioRuntime.ThemeSlot slot : ThemeStudioRuntime.listThemes(activity)) {
+                if (selId.equals(slot.id) && slot.displayName != null && !slot.displayName.isEmpty()) {
+                    return slot.displayName;
+                }
+            }
+        }
+        if (caps != null && caps.themeName != null && !caps.themeName.isEmpty()) return caps.themeName;
+        String last = ThemeStudioRuntime.getLastThemeName();
+        if (last != null && !last.trim().isEmpty()) return last.trim();
+        return I18n.tr("текущая тема", "current theme", "tema actual");
+    }
+
+    private void updateThemeLimitsBanner() {
+        if (themeLimitsBanner == null) return;
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
+        boolean flatOn = config != null && config.forceFlatColors;
+        if (caps == null || !caps.hasLimitations(flatOn)) {
+            themeLimitsBanner.setVisibility(View.GONE);
+            return;
+        }
+        String name = shortActiveThemeName(caps);
+        String msg;
+        if (!caps.hasPrimaryLayout || !caps.hasPalette) {
+            msg = I18n.tr(
+                    "⚠ Тема «" + name + "»: некастомный или неполный стиль — часть настроек (отступы, цвета) может быть ограничена. Подробнее ▸",
+                    "⚠ Theme “" + name + "”: external/incomplete style — some tweaks (spacing, colors) may be limited. Details ▸",
+                    "⚠ Tema «" + name + "»: estilo incompleto — algunos ajustes pueden estar limitados. Detalles ▸");
+        } else if (caps.isDynamicAdaptive && caps.hasNinePatchBackgrounds()) {
+            msg = I18n.tr(
+                    "⚠ Адаптивная тема «" + name + "» (.9.png): цвета и часть отступов/бесшовности ограничены системой и текстурами. Подробнее ▸",
+                    "⚠ Adaptive theme “" + name + "” (.9.png): colors and some spacing/seamless tweaks are limited by system & textures. Details ▸",
+                    "⚠ Tema adaptativo «" + name + "» (.9.png): colores y algunos ajustes están limitados. Detalles ▸");
+        } else if (caps.isDynamicAdaptive) {
+            msg = I18n.tr(
+                    "⚠ Адаптивная тема «" + name + "»: цвета управляются системой, часть настроек стиля может быть ограничена. Подробнее ▸",
+                    "⚠ Adaptive theme “" + name + "”: colors follow system palette, some style tweaks may be limited. Details ▸",
+                    "⚠ Tema adaptativo «" + name + "»: los colores siguen al sistema; algunos ajustes pueden estar limitados. Detalles ▸");
+        } else if (caps.hasNinePatchBackgrounds()) {
+            msg = I18n.tr(
+                    "⚠ Тема «" + name + "» на текстурах (.9.png): часть настроек (цвета, бесшовность, padding) ограничена. Подробнее ▸",
+                    "⚠ Textured theme “" + name + "” (.9.png): some tweaks (colors, seamless, padding) are limited. Details ▸",
+                    "⚠ Tema con texturas «" + name + "» (.9.png): algunos ajustes (colores, bordes, padding) están limitados. Detalles ▸");
+        } else {
+            msg = I18n.tr(
+                    "⚠ Тема «" + name + "» с градиентами: изменение цветов фона и клавиш требует «Однотонную заливку». Подробнее ▸",
+                    "⚠ Gradient theme “" + name + "”: recoloring background/keys requires Solid fills. Details ▸",
+                    "⚠ Tema con degradados «" + name + "»: cambiar colores requiere relleno sólido. Detalles ▸");
+        }
+        themeLimitsBanner.setText(msg);
+        themeLimitsBanner.setVisibility(View.VISIBLE);
+    }
+
+    private void showThemeLimitsDialog() {
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
+        boolean flatOn = config != null && config.forceFlatColors;
+        String name = shortActiveThemeName(caps);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(I18n.tr("Выбрана тема: «" + name + "».\n\n",
+                "Selected theme: “" + name + "”.\n\n",
+                "Tema seleccionado: «" + name + "».\n\n"));
+
+        sb.append(I18n.tr("Что может быть ограничено:\n",
+                "What may be limited:\n",
+                "Qué puede estar limitado:\n"));
+        if (!caps.hasPrimaryLayout || !caps.hasPalette) {
+            sb.append(I18n.tr("• Внешняя/незагруженная тема: настройки style.json (внутренний padding, цвета палитры, бесшовность) могут не применяться.\n",
+                    "• External/unloaded theme: style.json overrides (inner padding, palette colors, seamless) may not apply.\n",
+                    "• Tema externo: los ajustes de style.json pueden no aplicarse.\n"));
+        }
+        if (caps.isDynamicAdaptive) {
+            sb.append(I18n.tr("• Адаптивная палитра (Material You): система может перебивать часть цветов темы.\n",
+                    "• Adaptive palette (Material You): Android may override some theme colors.\n",
+                    "• Paleta adaptativa: Android puede sobrescribir algunos colores.\n"));
+        }
+        if (caps.hasNinePatchBackgrounds() && !flatOn) {
+            sb.append(I18n.tr("• Текстуры клавиш (.9.png): цвета фона и клавиш, а также «Бесшовные клавиши» запечены в картинки. Включите «Однотонную заливку», чтобы разблокировать их.\n",
+                    "• Textured keycaps (.9.png): background/key colors and Seamless keys are baked into images. Enable Solid fills to unlock them.\n",
+                    "• Texturas (.9.png): los colores y bordes están en imágenes. Activa el relleno sólido para desbloquearlos.\n"));
+            sb.append(I18n.tr("• Внутренний отступ (padding): меняет отступ букв внутри клавиши, но не зазор в текстуре. Для зазора между клавишами используйте «Зазор между клавишами» во вкладке «Отступы».\n",
+                    "• Inner padding: shifts labels inside the key, not baked texture margins. Use Key gap in Spacing to adjust gaps between keys.\n",
+                    "• Padding interior: mueve el texto dentro de la tecla; usa Espacio entre teclas para el hueco real.\n"));
+        } else if (caps.hasGradientBackgrounds() && !flatOn) {
+            sb.append(I18n.tr("• Градиенты на поверхностях: перекраска фона и клавиш заблокирована, пока не включена «Однотонная заливка».\n",
+                    "• Gradient surfaces: recoloring keys/background is locked until Solid fills is enabled.\n",
+                    "• Degradados: cambiar colores requiere activar el relleno sólido.\n"));
+        }
+
+        sb.append(I18n.tr("\nЧто работает всегда на любой теме:\n"
+                        + "• Размер и сдвиг шрифта (общий и по отдельным клавишам)\n"
+                        + "• Живой зазор между клавишами (вкладка «Отступы»)\n"
+                        + "• Свои картинки/иконки, режим «Фон + текст» и автоконтраст\n"
+                        + "• Масштаб, сдвиг, прозрачность и скрытие подсказок",
+                "\nAlways works on every theme:\n"
+                        + "• Font size & offsets (global and per-key)\n"
+                        + "• Live Key gap between keys (Spacing tab)\n"
+                        + "• Custom icons/images, Bg + text mode & auto-contrast\n"
+                        + "• Hint scale, offset, opacity & visibility",
+                "\nSiempre funciona en cualquier tema:\n"
+                        + "• Tamaño y desplazamiento de fuente\n"
+                        + "• Espacio entre teclas en vivo\n"
+                        + "• Imágenes/iconos propios y modo Fondo + texto\n"
+                        + "• Escala, opacidad y visibilidad de pistas"));
+
+        AlertDialog.Builder b = new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Ограничения выбранной темы", "Selected theme limitations", "Limitaciones del tema"))
+                .setMessage(sb.toString())
+                .setPositiveButton(android.R.string.ok, null);
+        if (caps.hasTexturedSurfaces() && !flatOn) {
+            b.setNeutralButton(
+                    I18n.tr("Включить однотонную заливку", "Enable solid fills", "Activar relleno sólido"),
+                    (d, w) -> {
+                        config.forceFlatColors = true;
+                        onColorEdited();
+                    });
+        }
+        b.show();
     }
 
     private final java.util.ArrayDeque<String> undo = new java.util.ArrayDeque<>();
@@ -1944,6 +2087,25 @@ public final class ThemeStudioScreen {
     }
 
     private void renderSpacingTab() {
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
+        boolean flatOn = config != null && config.forceFlatColors;
+        if (caps != null && (caps.hasNinePatchBackgrounds() && !flatOn || !caps.hasPrimaryLayout)) {
+            String name = shortActiveThemeName(caps);
+            TextView warn = label(
+                    I18n.tr("⚠ На теме «" + name + "» «Зазор между клавишами» ниже работает всегда, а «Бесшовные клавиши» и «Внутренний отступ (padding)» могут быть ограничены текстурами темы.",
+                            "⚠ On “" + name + "”, Key gap below always works, while Seamless keys and Inner padding may be limited by theme textures.",
+                            "⚠ En «" + name + "», Espacio entre teclas funciona siempre, pero Bordes y Padding pueden estar limitados."),
+                    12, android.R.attr.textColorPrimary);
+            warn.setPadding(dp(10), dp(8), dp(10), dp(8));
+            warn.setBackground(roundRect(
+                    isSystemDark() ? 0xFF2D2414 : 0xFFFFF6E0,
+                    dp(10), dp(1), isSystemDark() ? 0xFF6B5022 : 0xFFE5BA5D));
+            warn.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF5C3D00);
+            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wlp.setMargins(0, 0, 0, dp(10));
+            controlsHost.addView(warn, wlp);
+        }
         controlsHost.addView(sectionCard(
                 I18n.tr("Зазор между клавишами", "Key gap", "Espacio entre teclas"),
                 card -> {
@@ -2063,13 +2225,33 @@ public final class ThemeStudioScreen {
     }
 
     private void renderColorsTab() {
-        boolean textures = sourceStyle != null && sourceStyle.hasTextures();
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
+        boolean textures = (sourceStyle != null && sourceStyle.hasTextures())
+                || (caps != null && caps.hasTexturedSurfaces());
+        boolean adaptive = caps != null && caps.isDynamicAdaptive;
         controlsHost.addView(sectionCard(
                 I18n.tr("Совместимость темы", "Theme compatibility", "Compatibilidad del tema"),
                 card -> {
-            String badge = textures ? I18n.tr("В теме есть текстуры или градиенты. Однотонная заливка заменит их на клавишах и фоне. Иконки сохранятся.","Solid fills replace background textures and gradients, keeping icons.","El relleno sustituye las texturas y conserva los iconos.")
-                    : I18n.tr("Доступность цветов зависит от выбранной темы.","Color controls depend on this theme.","Los colores dependen del tema.");
-            TextView badgeTv = label(badge,12,android.R.attr.textColorSecondary);
+            String name = shortActiveThemeName(caps);
+            String badge;
+            if (adaptive && textures) {
+                badge = I18n.tr("Тема «" + name + "» адаптивная и с текстурами: часть цветов задаётся системой, а на клавишах используются картинки. Однотонная заливка разблокирует перекраску клавиш и фона.",
+                        "“" + name + "” is adaptive and textured: Android controls some colors and keys use images. Solid fills unlock key/background recoloring.",
+                        "«" + name + "» es adaptativo y con texturas. El relleno sólido desbloquea el cambio de colores.");
+            } else if (adaptive) {
+                badge = I18n.tr("Тема «" + name + "» адаптивная (Material You): система может переопределять часть цветов палитры.",
+                        "“" + name + "” is adaptive (Material You): the system may override parts of the palette.",
+                        "«" + name + "» es adaptativo: el sistema puede sobrescribir parte de la paleta.");
+            } else if (textures) {
+                badge = I18n.tr("В теме «" + name + "» есть текстуры или градиенты. Однотонная заливка заменит их на клавишах и фоне, чтобы заработали все цвета. Иконки сохранятся.",
+                        "“" + name + "” uses textures or gradients. Solid fills replace them on keys and background so all colors work, keeping icons.",
+                        "«" + name + "» usa texturas o degradados. El relleno sólido permite cambiar colores conservando iconos.");
+            } else {
+                badge = I18n.tr("Тема «" + name + "» поддерживает полную настройку цветов палитры.",
+                        "“" + name + "” supports full palette color customization.",
+                        "«" + name + "» admite la personalización completa de colores.");
+            }
+            TextView badgeTv = label(badge, 12, android.R.attr.textColorSecondary);
                     badgeTv.setPadding(0, 0, 0, dp(textures ? 8 : 2));
                     card.addView(badgeTv);
 
@@ -2155,6 +2337,7 @@ public final class ThemeStudioScreen {
         config.enabled = true;
         enabledSwitch.setChecked(true);
         markDirty();
+        updateThemeLimitsBanner();
         renderPreview();
         renderCurrentTab();
     }

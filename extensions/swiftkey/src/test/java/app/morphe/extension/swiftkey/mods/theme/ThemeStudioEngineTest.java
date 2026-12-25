@@ -305,11 +305,34 @@ public class ThemeStudioEngineTest {
         assertEquals(1, caps.flattenableAssetCount);
         assertTrue(caps.isDynamicAdaptive);
         assertTrue(caps.hasPalette);
+        assertTrue(caps.hasLimitations(false));
+        assertTrue(caps.hasLimitations(true));
+
+        String gradientTheme = "{\n"
+                + "  \"name\": \"Dark\",\n"
+                + "  \"palette\": {\"background_color\": -16777216},\n"
+                + "  \"primary_layout\": {\"keyboard_keys\": {\"base\": {\"seamless\": false}}},\n"
+                + "  \"assets\": {\"Key BG\": {\"layers\": [{\"asset\": {\"shape\": \"RECTANGLE\", \"gradient\": {\"colors\": []}}}]}}\n"
+                + "}";
+        ThemeStudioEngine.ThemeCapabilities gradCaps = ThemeStudioEngine.inspectTheme(gradientTheme);
+        assertFalse(gradCaps.hasNinePatchBackgrounds());
+        assertTrue(gradCaps.hasGradientBackgrounds());
+        assertEquals(1, gradCaps.gradientAssetCount);
+        assertTrue(gradCaps.hasPrimaryLayout);
+        assertTrue(gradCaps.hasLimitations(false));
+        assertFalse(gradCaps.hasLimitations(true));
 
         ThemeStudioEngine.ThemeCapabilities flatCaps = ThemeStudioEngine.inspectTheme(SAMPLE_STYLE);
         assertFalse(flatCaps.hasNinePatchBackgrounds());
+        assertFalse(flatCaps.hasGradientBackgrounds());
         assertEquals(0, flatCaps.ninePatchAssetCount);
         assertFalse(flatCaps.isDynamicAdaptive);
+        assertTrue(flatCaps.hasPrimaryLayout);
+        assertFalse(flatCaps.hasLimitations(false));
+
+        ThemeStudioEngine.ThemeCapabilities emptyCaps = ThemeStudioEngine.inspectTheme("");
+        assertFalse(emptyCaps.hasPrimaryLayout);
+        assertTrue(emptyCaps.hasLimitations(false));
 
         ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
         cfg.enabled = true;
