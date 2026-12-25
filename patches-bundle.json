@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-23T14:42:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.27-gigaam-mods",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nHotfix: Text editing panel now matches the actual keyboard_frame height across small/default/tall keyboards and number row, scales icons and labels dynamically to avoid clipping on ultra-low heights, uses WindowInsets bottom inset, and tunes swipe-down threshold (26dp) for low keyboards. Plus all 0.7.26 features (spacebar-only swipe-down hitbox, 19 patches, GigaAM ONNX/GGUF/Ukrainian, 5x6 Text editing panel, custom layout import/export, RU/EN/ES UI, 29 custom layouts, 67 extra themes, iOS sounds, compact ~100 MB APKs).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.27-gigaam-mods/swiftkey-clipboard-patches-0.7.27.mpp",
+  "created_at": "2026-12-26T00:40:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.1",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nBeta branch for Microsoft SwiftKey Beta 9.13.22.5 (com.touchtype.swiftkey.beta): 24 patches — Theme Studio with per-key sizing, portable ZIP export/import, undo/redo, JSON auto-repair and Quick Start presets (Tufi 4PDA with Tufi Custom(4pda) 76th theme, < > arrows & 82% font, Liquid Glass, Keys Cafe), Liquid Glass, Keys Cafe backlit glow, Layout Studio, optional iOS Emoji & Ukrainian GigaAM, offline GigaAM voice (ONNX & GGUF), Text editing panel, 29+ custom layouts and 76 extra themes.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.1/swiftkey-clipboard-patches-0.7.31-beta.1.mpp",
   "signature_download_url": "",
-  "version": "0.7.27"
+  "version": "0.7.31-beta.1"
 }
