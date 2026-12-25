@@ -193,7 +193,7 @@ public final class ThemeStudioScreen {
         LinearLayout topStrip = new LinearLayout(activity);
         topStrip.setOrientation(LinearLayout.HORIZONTAL);
         topStrip.setGravity(Gravity.CENTER_VERTICAL);
-        topStrip.setPadding(dp(8), 0, dp(4), 0);
+        topStrip.setPadding(dp(10), dp(4), dp(8), dp(4));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -208,47 +208,48 @@ public final class ThemeStudioScreen {
         chooseThemeBtn.setText(I18n.tr("Выбрать", "Choose", "Elegir"));
         chooseThemeBtn.setSingleLine(true);
         chooseThemeBtn.setGravity(Gravity.CENTER);
-        chooseThemeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        chooseThemeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         chooseThemeBtn.setTypeface(Typeface.DEFAULT_BOLD);
         chooseThemeBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
-        chooseThemeBtn.setPadding(dp(8), 0, dp(4), 0);
+        chooseThemeBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
+        chooseThemeBtn.setMinHeight(dp(36));
         chooseThemeBtn.setBackground(roundRect(
                 isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
                 dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
         chooseThemeBtn.setOnClickListener(v -> showThemePickerDialog());
         LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cbp.setMargins(dp(6), 0, dp(8), 0);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        cbp.setMargins(dp(6), 0, dp(6), 0);
         topStrip.addView(chooseThemeBtn, cbp);
 
         themeLimitsBanner = new TextView(activity);
         themeLimitsBanner.setText("⚠");
         themeLimitsBanner.setContentDescription(I18n.tr("Проверка темы", "Theme check", "Comprobación del tema"));
         themeLimitsBanner.setGravity(Gravity.CENTER);
-        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         themeLimitsBanner.setBackground(roundRect(
                 isSystemDark() ? 0xFF3A2D16 : 0xFFFFF3CD,
                 dp(10), dp(1), isSystemDark() ? 0xFF7D5D26 : 0xFFE5BA5D));
         themeLimitsBanner.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF7A5200);
         themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
         themeLimitsBanner.setVisibility(View.GONE);
-        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(34), dp(30));
-        tlbLp.setMargins(0, 0, dp(4), 0);
+        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        tlbLp.setMargins(0, 0, dp(6), 0);
         topStrip.addView(themeLimitsBanner, tlbLp);
 
         TextView topResetBtn = new TextView(activity);
         topResetBtn.setText("↺");
         topResetBtn.setContentDescription(I18n.tr("Сбросить", "Reset", "Restablecer"));
         topResetBtn.setGravity(Gravity.CENTER);
-        topResetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        topResetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         topResetBtn.setTypeface(Typeface.DEFAULT_BOLD);
         topResetBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
         topResetBtn.setBackground(roundRect(
                 isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
                 dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
         topResetBtn.setOnClickListener(v -> confirmReset());
-        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(34), dp(30));
-        rbp.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        rbp.setMargins(0, 0, dp(2), 0);
         topStrip.addView(topResetBtn, rbp);
         root.addView(topStrip);
 
