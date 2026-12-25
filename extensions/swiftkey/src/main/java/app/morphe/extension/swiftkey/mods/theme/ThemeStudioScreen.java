@@ -958,8 +958,8 @@ public final class ThemeStudioScreen {
 
         float scale = eff.fontScalePercent / 100f;
         float secScale = eff.secondaryFontScalePercent / 100f;
-        float mainSp = Math.max(12f, Math.min(32f, 22.0f * scale));
-        float hintSp = Math.max(7.5f, Math.min(16f, 10.0f * secScale));
+        float mainSp = Math.max(13f, Math.min(32f, 24.0f * scale));
+        float hintSp = Math.max(8.5f, Math.min(16f, 11.0f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -1153,6 +1153,16 @@ public final class ThemeStudioScreen {
         if (useBold && useItalic) tfStyle = Typeface.BOLD_ITALIC;
         else if (useBold) tfStyle = Typeface.BOLD;
         else if (useItalic) tfStyle = Typeface.ITALIC;
+        Typeface liveTf = "top_text_style".equals(field)
+                ? ThemeStudioRuntime.liveHintTypeface()
+                : ThemeStudioRuntime.liveMainTypeface();
+        if (liveTf != null) {
+            return (eff.bold == ThemeStudioEngine.DEFAULT_MODE
+                    && eff.italic == ThemeStudioEngine.DEFAULT_MODE
+                    && eff.light == ThemeStudioEngine.DEFAULT_MODE)
+                    ? liveTf
+                    : Typeface.create(liveTf, tfStyle);
+        }
         return useLight ? Typeface.create("sans-serif-light", tfStyle) : Typeface.defaultFromStyle(tfStyle);
     }
 
@@ -1227,11 +1237,24 @@ public final class ThemeStudioScreen {
             if (visibleRows.isEmpty()) return false;
 
             int baseRowDp = visibleRows.size() <= 4 ? 50 : 46;
-            float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(12f, mainSp * 0.90f);
+            float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(13f, mainSp * 0.92f);
+            float liveMainRatio = ThemeStudioRuntime.liveMainTextSizeRatio();
+            float liveHintRatio = ThemeStudioRuntime.liveHintTextSizeRatio();
+            float scaledSpDensity = activity.getResources().getDisplayMetrics().scaledDensity;
+            if (liveMainRatio > 0f && scaledSpDensity > 0f) {
+                float capped = Math.min(0.54f, liveMainRatio);
+                rowScaleSp = (dp(baseRowDp) * capped * (eff.fontScalePercent / 100f)) / scaledSpDensity;
+            }
+            float effHintSp = hintSp;
+            if (liveHintRatio > 0f && scaledSpDensity > 0f) {
+                float cappedH = Math.min(0.25f, liveHintRatio);
+                effHintSp = (dp(baseRowDp) * cappedH * (eff.secondaryFontScalePercent / 100f)) / scaledSpDensity;
+            }
             currentSecTypeface = secTf;
             for (var source : visibleRows) {
                 double hFactor = (source.height > 0.4 && source.height <= 1.3) ? source.height : 1.0;
-                currentRowHeightDp = Math.max(36, (int) Math.round(baseRowDp * hFactor));
+                currentRowHeightDp = Math.max(38, (int) Math.round(baseRowDp * hFactor));
+                float rowKeySp = (float) (rowScaleSp * Math.min(1.0, hFactor / 0.95));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 for (var key : source.keys) {
@@ -1251,10 +1274,10 @@ public final class ThemeStudioScreen {
                             || ThemeStudioRuntime.isLanguageLabel(label);
                     int bg = isEnter ? accent : (isFunc ? funcBg : keyBg);
                     int fg = isEnter ? Color.WHITE : (space ? brandColor : textColor);
-                    float keySp = space ? 12.5f
-                            : (label.length() >= 3 ? rowScaleSp * 0.68f : (label.length() == 2 ? rowScaleSp * 0.78f : rowScaleSp));
+                    float keySp = space ? 13.0f
+                            : (label.length() >= 3 ? rowKeySp * 0.64f : (label.length() == 2 ? rowKeySp * 0.78f : rowKeySp));
                     row.addView(buildPreviewKey(label, hint.isEmpty() ? null : hint, w, bg, fg, secColor,
-                            tf, keySp, hintSp, gapH, gapV, radius, false));
+                            tf, keySp, effHintSp, gapH, gapV, radius, false));
                 }
                 host.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1502,6 +1525,7 @@ public final class ThemeStudioScreen {
             mainTv.setEllipsize(null);
             mainTv.setIncludeFontPadding(false);
             mainTv.setTypeface(tf);
+            mainTv.setTextScaleX(ThemeStudioRuntime.liveMainTextScaleX());
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp * eff.labelScale(target));
             mainTv.setTextColor(textColor);
             mainTv.setGravity(showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER);
@@ -1510,7 +1534,7 @@ public final class ThemeStudioScreen {
                 mainTv.setTranslationY((bottom - top) * offsetY / 100f);
             });
             if (showHint) {
-                mainTv.setPadding(0, dp(centeredHint ? 14 : 11), 0, dp(3));
+                mainTv.setPadding(0, dp(centeredHint ? 12 : 8), 0, dp(2));
             }
             cell.addView(mainTv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

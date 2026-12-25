@@ -189,6 +189,13 @@ public final class KeyDrawHook {
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
+                    if (!ThemeStudioRuntime.hasCapturedLiveFont()
+                            && !state.space && !state.numberPad
+                            && drawable.getNumberOfLayers() > 1
+                            && !isCandidateOrToolbarDrawable(drawable, state)) {
+                        probeLiveFontMetrics(drawable);
+                    }
+
                     boolean glassEnabled = liquidGlassActive();
                     if ((glassEnabled || ThemeStudioRuntime.hasLiveLabelTransforms())
                             && drawable.getNumberOfLayers() > 1
@@ -503,20 +510,73 @@ public final class KeyDrawHook {
                 || "РђРќР“".equals(compact);
     }
 
+    private static void probeLiveFontMetrics(LayerDrawable drawable) {
+        Rect b = drawable.getBounds();
+        int h = b.height();
+        if (h <= 20) return;
+        Drawable layer1 = drawable.getDrawable(1);
+        if (layer1 == null) return;
+        Drawable mainLayer = layer1;
+        Drawable hintLayer = null;
+        if (layer1 instanceof StackedLabels) {
+            StackedLabels sl = (StackedLabels) layer1;
+            hintLayer = sl.patch_hint();
+            mainLayer = sl.patch_letter();
+        } else if (drawable.getNumberOfLayers() > 2) {
+            hintLayer = drawable.getDrawable(2);
+        }
+        if (mainLayer != null && ThemeStudioRuntime.liveMainTextSizeRatio() <= 0f) {
+            langTextProbe.reset();
+            try {
+                mainLayer.draw(langTextProbe);
+                if (langTextProbe.text != null && langTextProbe.text.length() == 1
+                        && Character.isLetter(langTextProbe.text.charAt(0))
+                        && langTextProbe.textSize > 0f) {
+                    ThemeStudioRuntime.captureLiveMainFont(
+                            langTextProbe.typeface, langTextProbe.textSize / h, langTextProbe.textScaleX);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (hintLayer != null && ThemeStudioRuntime.liveHintTextSizeRatio() <= 0f) {
+            langTextProbe.reset();
+            try {
+                hintLayer.draw(langTextProbe);
+                if (langTextProbe.text != null && !langTextProbe.text.isEmpty()
+                        && langTextProbe.textSize > 0f) {
+                    ThemeStudioRuntime.captureLiveHintFont(
+                            langTextProbe.typeface, langTextProbe.textSize / h);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     /** Records the first drawn text string and its paint color without drawing pixels. */
     private static final class LabelTextProbe extends Canvas {
         String text;
         int color = 0xFFFFFFFF;
+        android.graphics.Typeface typeface;
+        float textSize;
+        float textScaleX = 1f;
 
         void reset() {
             text = null;
             color = 0xFFFFFFFF;
+            typeface = null;
+            textSize = 0f;
+            textScaleX = 1f;
         }
 
         private void capture(CharSequence drawn, Paint drawnWith) {
             if (text != null || drawn == null || drawn.length() == 0) return;
             text = drawn.toString();
-            if (drawnWith != null) color = drawnWith.getColor();
+            if (drawnWith != null) {
+                color = drawnWith.getColor();
+                typeface = drawnWith.getTypeface();
+                textSize = drawnWith.getTextSize();
+                textScaleX = drawnWith.getTextScaleX();
+            }
         }
 
         @Override

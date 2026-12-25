@@ -123,6 +123,40 @@ public final class ThemeStudioRuntime {
     private static volatile int langKeyIconVersion = 0;
     private static volatile boolean cachedLangKeyTint = false;
     private static volatile String lastThemeName = "";
+    private static volatile android.graphics.Typeface liveMainTypeface = null;
+    private static volatile float liveMainTextSizeRatio = 0f;
+    private static volatile float liveMainTextScaleX = 1f;
+    private static volatile android.graphics.Typeface liveHintTypeface = null;
+    private static volatile float liveHintTextSizeRatio = 0f;
+
+    public static boolean hasCapturedLiveFont() {
+        return liveMainTextSizeRatio > 0f && liveHintTextSizeRatio > 0f;
+    }
+
+    public static void captureLiveMainFont(android.graphics.Typeface tf, float sizeRatio, float scaleX) {
+        if (sizeRatio > 0.15f && sizeRatio < 0.95f) {
+            boolean first = liveMainTextSizeRatio <= 0f;
+            liveMainTypeface = tf;
+            liveMainTextSizeRatio = sizeRatio;
+            if (scaleX > 0.5f && scaleX < 1.5f) liveMainTextScaleX = scaleX;
+            if (first) ThemeStudioScreen.notifyActiveLayoutChanged();
+        }
+    }
+
+    public static void captureLiveHintFont(android.graphics.Typeface tf, float sizeRatio) {
+        if (sizeRatio > 0.08f && sizeRatio < 0.55f) {
+            boolean first = liveHintTextSizeRatio <= 0f;
+            liveHintTypeface = tf;
+            liveHintTextSizeRatio = sizeRatio;
+            if (first) ThemeStudioScreen.notifyActiveLayoutChanged();
+        }
+    }
+
+    public static android.graphics.Typeface liveMainTypeface() { return liveMainTypeface; }
+    public static float liveMainTextSizeRatio() { return liveMainTextSizeRatio; }
+    public static float liveMainTextScaleX() { return liveMainTextScaleX; }
+    public static android.graphics.Typeface liveHintTypeface() { return liveHintTypeface; }
+    public static float liveHintTextSizeRatio() { return liveHintTextSizeRatio; }
 
     public interface NativeThemePreview {
         void patch_previewTheme(String id);
