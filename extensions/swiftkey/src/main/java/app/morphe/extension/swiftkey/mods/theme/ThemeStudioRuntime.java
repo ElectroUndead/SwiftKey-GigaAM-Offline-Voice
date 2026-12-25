@@ -111,6 +111,8 @@ public final class ThemeStudioRuntime {
     private static volatile float cachedFontScale = 1.0f;
     private static volatile float cachedMainOffsetX = 0.0f;
     private static volatile float cachedMainOffsetY = 0.0f;
+    private static volatile float cachedKeyGapH = 0.0f;
+    private static volatile float cachedKeyGapV = 0.0f;
     private static volatile float cachedSecondaryFontScale = 1.0f;
     private static volatile float cachedSecondaryOffsetX = 0.0f;
     private static volatile float cachedSecondaryOffsetY = 0.0f;
@@ -415,6 +417,21 @@ public final class ThemeStudioRuntime {
     /** Vertical shift fraction (-0.30..0.30) for main key label layer. */
     public static float mainOffsetY() {
         return cachedMainOffsetY;
+    }
+
+    /** Horizontal visual gap adjustment between keys in dp (-4..12; 0 = theme default). */
+    public static float keyGapH() {
+        return cachedKeyGapH;
+    }
+
+    /** Vertical visual gap adjustment between keys in dp (-4..12; 0 = theme default). */
+    public static float keyGapV() {
+        return cachedKeyGapV;
+    }
+
+    /** True when either horizontal or vertical key gap override is non-zero. */
+    public static boolean hasKeyGap() {
+        return cachedKeyGapH != 0.0f || cachedKeyGapV != 0.0f;
     }
 
     /** Scale multiplier (0.50..2.00) for secondary hint label layers. */
@@ -1167,6 +1184,8 @@ public final class ThemeStudioRuntime {
             cachedFontScale = Math.max(0.7f, Math.min(1.4f, cfg.fontScalePercent / 100f));
             cachedMainOffsetX = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetX / 100f));
             cachedMainOffsetY = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetY / 100f));
+            cachedKeyGapH = Math.max(-4f, Math.min(12f, cfg.keyGapH));
+            cachedKeyGapV = Math.max(-4f, Math.min(12f, cfg.keyGapV));
             cachedSecondaryFontScale = Math.max(0.5f, Math.min(2.0f, cfg.secondaryFontScalePercent / 100f));
             cachedSecondaryOffsetX = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetX / 100f));
             cachedSecondaryOffsetY = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetY / 100f));
@@ -1176,6 +1195,8 @@ public final class ThemeStudioRuntime {
             cachedFontScale = 1.0f;
             cachedMainOffsetX = 0.0f;
             cachedMainOffsetY = 0.0f;
+            cachedKeyGapH = 0.0f;
+            cachedKeyGapV = 0.0f;
             cachedSecondaryFontScale = 1.0f;
             cachedSecondaryOffsetX = 0.0f;
             cachedSecondaryOffsetY = 0.0f;

@@ -407,7 +407,7 @@ public final class KeyDrawHook {
                         }
                     }
                     if (state.space && ThemeStudioRuntime.replaceSpaceBrand()) {
-                        if (background != null) background.draw(canvas);
+                        drawKeyBackground(drawable, background, state, canvas);
                         if (liquidGlassActive()) {
                             GlassTilt.onDraw(drawable);
                             drawLiquidGlass(state, canvas);
@@ -428,7 +428,8 @@ public final class KeyDrawHook {
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
-                    if (!ThemeStudioRuntime.hasCapturedLiveFont()
+                    if (mirrorCaptureList == null
+                            && !ThemeStudioRuntime.hasCapturedLiveFont()
                             && !state.space && !state.numberPad
                             && drawable.getNumberOfLayers() > 1
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
@@ -436,15 +437,17 @@ public final class KeyDrawHook {
                     }
 
                     boolean glassEnabled = liquidGlassActive();
-                    if ((glassEnabled || ThemeStudioRuntime.hasLiveLabelTransforms())
-                            && drawable.getNumberOfLayers() > 1
+                    boolean hasGap = ThemeStudioRuntime.hasKeyGap();
+                    if ((glassEnabled || hasGap || ThemeStudioRuntime.hasLiveLabelTransforms())
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
-                        if (background != null) background.draw(canvas);
+                        drawKeyBackground(drawable, background, state, canvas);
                         if (glassEnabled) {
                             GlassTilt.onDraw(drawable);
                             drawLiquidGlass(state, canvas);
                         }
-                        drawTransformedLabelLayers(drawable, canvas);
+                        if (drawable.getNumberOfLayers() > 1) {
+                            drawTransformedLabelLayers(drawable, canvas);
+                        }
                         return;
                     }
                 }
@@ -456,6 +459,61 @@ public final class KeyDrawHook {
             }
         }
         ((KeyDrawable) drawable).patch_drawLayers(canvas);
+    }
+
+    /**
+     * Draws layer 0 (key background), adjusting its bounds when Theme Studio's live key gap
+     * override is non-zero. Works uniformly across vector and 9-patch themes without distorting
+     * corners, and clips to the key cell when expanding (negative gap) so neighbors never overlap.
+     */
+    static void drawKeyBackground(LayerDrawable drawable, Drawable background, State state, Canvas canvas) {
+        if (background == null) return;
+        float gapH = ThemeStudioRuntime.keyGapH();
+        float gapV = ThemeStudioRuntime.keyGapV();
+        if (gapH == 0f && gapV == 0f) {
+            background.draw(canvas);
+            return;
+        }
+        Rect orig = background.getBounds();
+        int w = orig.width();
+        int h = orig.height();
+        if (w <= 4 || h <= 4) {
+            background.draw(canvas);
+            return;
+        }
+        int dx = Math.round(gapH * GLASS_DP * 0.5f);
+        int dy = Math.round(gapV * GLASS_DP * 0.5f);
+        int maxDx = Math.max(0, (w - Math.max(12, w / 4)) / 2);
+        int maxDy = Math.max(0, (h - Math.max(12, h / 4)) / 2);
+        if (dx > maxDx) dx = maxDx;
+        if (dy > maxDy) dy = maxDy;
+        int minDx = -Math.max(0, w / 4);
+        int minDy = -Math.max(0, h / 4);
+        if (dx < minDx) dx = minDx;
+        if (dy < minDy) dy = minDy;
+
+        int savedL = orig.left, savedT = orig.top, savedR = orig.right, savedB = orig.bottom;
+        int l = savedL + dx;
+        int t = savedT + dy;
+        int r = savedR - dx;
+        int b = savedB - dy;
+        if (r <= l || b <= t) {
+            background.draw(canvas);
+            return;
+        }
+        boolean clipToCell = dx < 0 || dy < 0;
+        int save = clipToCell ? canvas.save() : -1;
+        if (clipToCell) {
+            canvas.clipRect(drawable.getBounds());
+        }
+        background.setBounds(l, t, r, b);
+        if (state != null) state.background.set(l, t, r, b);
+        try {
+            background.draw(canvas);
+        } finally {
+            background.setBounds(savedL, savedT, savedR, savedB);
+            if (save >= 0) canvas.restoreToCount(save);
+        }
     }
 
     /** Liquid glass only decorates stock themes, never a Theme Studio custom style. */
@@ -736,7 +794,7 @@ public final class KeyDrawHook {
         String s = raw.trim().toUpperCase(Locale.US);
         if (s.isEmpty() || s.length() > 10) return false;
         String compact = s.replace(" ", "").replace("/", "").replace("-", "")
-                .replace("В·", "").replace("вЂў", "").replace(".", "")
+                .replace("·", "").replace("•", "").replace(".", "")
                 .replace(",", "").replace("|", "").replace("\\", "")
                 .replace("\n", "").replace("\r", "");
         return "EN".equals(compact)
@@ -745,8 +803,8 @@ public final class KeyDrawHook {
                 || "RUEN".equals(compact)
                 || "ENG".equals(compact)
                 || "RUS".equals(compact)
-                || "Р РЈРЎ".equals(compact)
-                || "РђРќР“".equals(compact);
+                || "РУС".equals(compact)
+                || "АНГ".equals(compact);
     }
 
     private static void probeLiveFontMetrics(LayerDrawable drawable) {

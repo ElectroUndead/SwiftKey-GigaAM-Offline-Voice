@@ -90,7 +90,10 @@ public final class ThemeStudioEngine {
         public int italic = DEFAULT_MODE; // -1 default, 0 false, 1 true
         public int light = DEFAULT_MODE;  // -1 default, 0 false, 1 true
 
-        // Key spacing (padding in dp units used by SwiftKey style.json)
+        // Key spacing: real gap between keys (live in KeyDrawHook) + inner padding (style.json)
+        /** -4.0..12.0 dp; 0 = theme default, positive widens gap between keys, negative narrows it. */
+        public float keyGapH = 0.0f;
+        public float keyGapV = 0.0f;
         public boolean paddingOverride = false;
         public float padH = 4.0f; // left & right
         public float padV = 5.0f; // top & bottom
@@ -150,6 +153,8 @@ public final class ThemeStudioEngine {
             return enabled && (!labelSizes.isEmpty() || !labelOffsetsX.isEmpty() || !labelOffsetsY.isEmpty() || fontScalePercent != 100
                     || mainOffsetX != 0
                     || mainOffsetY != 0
+                    || keyGapH != 0.0f
+                    || keyGapV != 0.0f
                     || secondaryFontScalePercent != 100
                     || secondaryOffsetX != 0
                     || secondaryOffsetY != 0
@@ -169,6 +174,8 @@ public final class ThemeStudioEngine {
             c.bold = bold;
             c.italic = italic;
             c.light = light;
+            c.keyGapH = keyGapH;
+            c.keyGapV = keyGapV;
             c.paddingOverride = paddingOverride;
             c.padH = padH;
             c.padV = padV;
@@ -205,6 +212,8 @@ public final class ThemeStudioEngine {
             if (theme.bold != DEFAULT_MODE) out.bold = theme.bold;
             if (theme.italic != DEFAULT_MODE) out.italic = theme.italic;
             if (theme.light != DEFAULT_MODE) out.light = theme.light;
+            if (theme.keyGapH != 0.0f) out.keyGapH = theme.keyGapH;
+            if (theme.keyGapV != 0.0f) out.keyGapV = theme.keyGapV;
             if (theme.paddingOverride) {
                 out.paddingOverride = true;
                 out.padH = theme.padH;
@@ -248,6 +257,8 @@ public final class ThemeStudioEngine {
         }
 
         public void resetSpacing() {
+            keyGapH = 0.0f;
+            keyGapV = 0.0f;
             paddingOverride = false;
             padH = 4.0f;
             padV = 5.0f;
@@ -300,6 +311,8 @@ public final class ThemeStudioEngine {
             o.put("bold", cfg.bold);
             o.put("italic", cfg.italic);
             o.put("light", cfg.light);
+            o.put("keyGapH", roundHalf(clampF(cfg.keyGapH, -4f, 12f)));
+            o.put("keyGapV", roundHalf(clampF(cfg.keyGapV, -4f, 12f)));
             o.put("paddingOverride", cfg.paddingOverride);
             o.put("padH", roundHalf(clampF(cfg.padH, 0f, 16f)));
             o.put("padV", roundHalf(clampF(cfg.padV, 0f, 16f)));
@@ -361,6 +374,8 @@ public final class ThemeStudioEngine {
             cfg.bold = clamp(o.optInt("bold", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.italic = clamp(o.optInt("italic", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.light = clamp(o.optInt("light", DEFAULT_MODE), DEFAULT_MODE, ON);
+            cfg.keyGapH = roundHalf(clampF((float) o.optDouble("keyGapH", 0.0), -4f, 12f));
+            cfg.keyGapV = roundHalf(clampF((float) o.optDouble("keyGapV", 0.0), -4f, 12f));
             cfg.paddingOverride = o.optBoolean("paddingOverride", false);
             cfg.padH = roundHalf(clampF((float) o.optDouble("padH", 4.0), 0f, 16f));
             cfg.padV = roundHalf(clampF((float) o.optDouble("padV", 5.0), 0f, 16f));

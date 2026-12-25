@@ -88,9 +88,11 @@ public final class ThemeStudioScreen {
     public static void notifyActiveLayoutChanged() {
         ThemeStudioScreen s = activeScreen.get();
         if (s != null && s.activity != null && !s.activity.isFinishing()) {
-            s.activity.runOnUiThread(() -> {
-                if (s.previewPage == 0) s.renderPreview();
-            });
+            Runnable task = () -> {
+                if (!s.renderingPreview && s.previewPage == 0 && !s.liveKeyboardMode) s.renderPreview();
+            };
+            if (s.previewHost != null) s.previewHost.post(task);
+            else s.activity.runOnUiThread(task);
         }
     }
 
@@ -104,6 +106,7 @@ public final class ThemeStudioScreen {
     private int previewPage;
     private boolean multiSelectMode = false;
     private boolean liveKeyboardMode = false;
+    private boolean renderingPreview = false;
     private TextView modePreviewBtn;
     private TextView modeLiveBtn;
     private MirrorKeyboardView activeMirrorView;
@@ -926,7 +929,17 @@ public final class ThemeStudioScreen {
     }
 
     private void renderPreview(LinearLayout host, int pageIndex) {
+        if (host == previewHost && renderingPreview) return;
         boolean picking = host == iconPreview;
+        if (host == previewHost) renderingPreview = true;
+        try {
+            renderPreviewBody(host, pageIndex, picking);
+        } finally {
+            if (host == previewHost) renderingPreview = false;
+        }
+    }
+
+    private void renderPreviewBody(LinearLayout host, int pageIndex, boolean picking) {
         host.removeAllViews();
 
         org.json.JSONObject basePal = readActiveBasePalette();
@@ -1632,16 +1645,19 @@ public final class ThemeStudioScreen {
         int ml = 0, mt = 0, mr = 0, mb = 0;
         boolean typeSeamless = (previewStyle != null && previewStyle.isSeamless("base"))
                 || eff.seamless == ThemeStudioEngine.ON;
-        if (eff.paddingOverride) {
-            ml = typeSeamless ? 0 : Math.max(0, Math.min(dp(5), dpFloat(eff.padH * 0.35f)));
-            mr = typeSeamless ? 0 : Math.max(0, Math.min(dp(5), dpFloat(eff.padH * 0.35f)));
-            mt = Math.max(0, Math.min(dp(5), dpFloat(eff.padV * 0.35f)));
-            mb = Math.max(0, Math.min(dp(5), dpFloat(eff.padV * 0.35f)));
-        } else if (previewStyle == null || surface instanceof android.graphics.drawable.ColorDrawable) {
+        if (previewStyle == null || surface instanceof android.graphics.drawable.ColorDrawable) {
             ml = typeSeamless ? 0 : dp(1);
             mr = typeSeamless ? 0 : dp(1);
             mt = dp(1);
             mb = dp(1);
+        }
+        if (eff.keyGapH != 0f || eff.keyGapV != 0f) {
+            int gh = Math.max(0, Math.round(dpFloat(eff.keyGapH * 0.5f)));
+            int gv = Math.max(0, Math.round(dpFloat(eff.keyGapV * 0.5f)));
+            ml = Math.max(0, ml + gh);
+            mr = Math.max(0, mr + gh);
+            mt = Math.max(0, mt + gv);
+            mb = Math.max(0, mb + gv);
         }
         FrameLayout slot = new FrameLayout(activity);
         FrameLayout.LayoutParams cellLp = new FrameLayout.LayoutParams(
@@ -1814,13 +1830,56 @@ public final class ThemeStudioScreen {
 
     private void renderSpacingTab() {
         controlsHost.addView(sectionCard(
-                I18n.tr("Интервалы между клавишами", "Key spacing", "Espaciado entre teclas"),
+                I18n.tr("Зазор между клавишами", "Key gap", "Espacio entre teclas"),
+                card -> {
+                    card.addView(intSlider(
+                            I18n.tr("По горизонтали", "Horizontal", "Horizontal"),
+                            -8, 24, 1, Math.round(config.keyGapH * 2f), "%+.1f dp", 2f,
+                            val -> {
+                                config.keyGapH = val / 2f;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
+                            I18n.tr("По вертикали", "Vertical", "Vertical"),
+                            -8, 24, 1, Math.round(config.keyGapV * 2f), "%+.1f dp", 2f,
+                            val -> {
+                                config.keyGapV = val / 2f;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    TextView gapNote = label(
+                            I18n.tr("Меняет расстояние между самими клавишами в реальном времени на любой теме (минус — ближе, плюс — больше зазор).",
+                                    "Adjusts the gap between keys live on any theme (negative = tighter, positive = wider gap).",
+                                    "Ajusta el espacio entre teclas en tiempo real en cualquier tema (negativo = más juntas, positivo = mayor espacio)."),
+                            12, android.R.attr.textColorSecondary);
+                    gapNote.setPadding(0, dp(2), 0, dp(8));
+                    card.addView(gapNote);
+
+                    card.addView(triStateSelector(
+                            I18n.tr("Бесшовные клавиши (seamless)", "Seamless keys", "Teclas sin bordes"),
+                            config.seamless,
+                            val -> {
+                                config.seamless = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                }));
+
+        controlsHost.addView(sectionCard(
+                I18n.tr("Внутренний отступ содержимого (padding)", "Inner key padding", "Margen interior (padding)"),
                 card -> {
                     LinearLayout row = new LinearLayout(activity);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(0, 0, 0, dp(8));
-                    row.addView(label(I18n.tr("Переопределять отступы (padding)", "Override key padding", "Sobrescribir padding"),
+                    row.addView(label(I18n.tr("Переопределять внутренний отступ", "Override inner padding", "Sobrescribir padding interior"),
                             14, android.R.attr.textColorPrimary),
                             new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     Switch sw = new Switch(activity);
@@ -1878,16 +1937,13 @@ public final class ThemeStudioScreen {
                     card.addView(hSlider);
                     card.addView(vSlider);
 
-                    card.addView(triStateSelector(
-                            I18n.tr("Бесшовные клавиши (seamless)", "Seamless keys", "Teclas sin bordes"),
-                            config.seamless,
-                            val -> {
-                                config.seamless = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
+                    TextView padNote = label(
+                            I18n.tr("Задаёт отступ от краёв клавиши до букв и иконок внутри (пишется в style.json).",
+                                    "Sets inner padding from key edges to letters and icons inside (written to style.json).",
+                                    "Define el margen interior desde los bordes de la tecla hasta las letras e iconos (se guarda en style.json)."),
+                            12, android.R.attr.textColorSecondary);
+                    padNote.setPadding(0, dp(2), 0, 0);
+                    card.addView(padNote);
                 }));
     }
 
@@ -3143,6 +3199,9 @@ public final class ThemeStudioScreen {
     }
 
     private static String formatSlider(String fmt, int v, float divisor) {
+        if (v == 0 && fmt != null && fmt.startsWith("%+")) {
+            fmt = "%" + fmt.substring(2);
+        }
         return divisor == 1f
                 ? String.format(Locale.US, fmt, v)
                 : String.format(Locale.US, fmt, v / divisor);

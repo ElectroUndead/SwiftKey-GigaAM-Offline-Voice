@@ -378,4 +378,39 @@ public class ThemeStudioEngineTest {
         assertTrue(seamlessStyle.isSeamless("base"));
         assertTrue(seamlessStyle.isSeamless("shift"));
     }
+
+    @Test
+    public void keyGapRoundTripClampComposeAndReset() {
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.enabled = true;
+        cfg.keyGapH = 3.5f;
+        cfg.keyGapV = -2.0f;
+        assertTrue(cfg.hasAnyEffect());
+        assertFalse(cfg.hasStyleJsonOverrides());
+
+        ThemeStudioEngine.ThemeConfig restored = ThemeStudioEngine.configFromJson(ThemeStudioEngine.configToJson(cfg));
+        assertEquals(3.5f, restored.keyGapH, 0.01f);
+        assertEquals(-2.0f, restored.keyGapV, 0.01f);
+
+        cfg.keyGapH = 99f;
+        cfg.keyGapV = -99f;
+        ThemeStudioEngine.ThemeConfig clamped = ThemeStudioEngine.configFromJson(ThemeStudioEngine.configToJson(cfg));
+        assertEquals(12.0f, clamped.keyGapH, 0.01f);
+        assertEquals(-4.0f, clamped.keyGapV, 0.01f);
+
+        ThemeStudioEngine.ThemeConfig global = new ThemeStudioEngine.ThemeConfig();
+        global.enabled = true;
+        global.keyGapH = 2.0f;
+        global.keyGapV = 1.5f;
+        ThemeStudioEngine.ThemeConfig theme = new ThemeStudioEngine.ThemeConfig();
+        theme.enabled = true;
+        theme.keyGapH = 5.0f;
+        ThemeStudioEngine.ThemeConfig merged = ThemeStudioEngine.ThemeConfig.composeConfig(global, theme);
+        assertEquals(5.0f, merged.keyGapH, 0.01f);
+        assertEquals(1.5f, merged.keyGapV, 0.01f);
+
+        merged.resetSpacing();
+        assertEquals(0.0f, merged.keyGapH, 0.01f);
+        assertEquals(0.0f, merged.keyGapV, 0.01f);
+    }
 }
