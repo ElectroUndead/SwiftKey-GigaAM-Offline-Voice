@@ -661,6 +661,34 @@ public final class ThemeStudioScreen {
             out.addAll(pageDigitTargets(pageIndex));
             return new java.util.ArrayList<>(out);
         }
+        if (pageIndex == 0) {
+            String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry();
+            byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
+            if (bytes != null && bytes.length > 0) {
+                try {
+                    var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+                    if (layout != null && !layout.rows.isEmpty()) {
+                        int shown = 0;
+                        for (var row : layout.rows) {
+                            if (row.keys.isEmpty()) continue;
+                            boolean hasSpace = false;
+                            for (var key : row.keys) {
+                                if (key.isSpacebar()) {
+                                    hasSpace = true;
+                                    continue;
+                                }
+                                String lbl = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
+                                if (lbl != null && !lbl.isEmpty()) out.add(lbl);
+                            }
+                            shown++;
+                            if (hasSpace || shown >= 6) break;
+                        }
+                        if (!out.isEmpty()) return new java.util.ArrayList<>(out);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         String[] rows = {"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"};
         if (pageIndex == 1) rows = new String[]{"1234567890", "@#₽&_-()=%", "{\"*':/!?+⌫"};
         if (pageIndex == 2) rows = new String[]{"$€¥¢©®™~¿", "⇥[]{}<>^¡", "1`;÷\\|¦¬⌫"};
@@ -850,10 +878,6 @@ public final class ThemeStudioScreen {
         frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackground(roundRect(bg, dp(14), dp(1), darkPreview ? 0xFF2D3038 : 0xFFCFD4DC));
         frame.setClipToOutline(true);
-        if (!picking) frame.setOnClickListener(v -> {
-            simulatePressed = !simulatePressed;
-            renderPreview();
-        });
 
         // Mini toolbar bar
         LinearLayout bar = new LinearLayout(activity);
@@ -882,6 +906,7 @@ public final class ThemeStudioScreen {
                     if (previewPage != page) selectedKeys.clear();
                     previewPage = page;
                     syncKeyboardPage();
+                    renderCurrentTab();
                 }
                 renderPreview(host, page);
             });
@@ -910,6 +935,7 @@ public final class ThemeStudioScreen {
                             multiSelectMode = true;
                             selectedKeys.clear();
                             renderPreview(host, pageIndex);
+                            renderCurrentTab();
                         }), gapLp);
             } else {
                 multiBar.addView(multiChip(
@@ -917,18 +943,21 @@ public final class ThemeStudioScreen {
                         0xff2b3040, 0xfff5f6fa, v -> {
                             selectedKeys.addAll(pageDigitTargets(pageIndex));
                             renderPreview(host, pageIndex);
+                            renderCurrentTab();
                         }), gapLp);
                 multiBar.addView(multiChip(
                         I18n.tr("Все", "All", "Todo"),
                         0xff2b3040, 0xfff5f6fa, v -> {
                             selectedKeys.addAll(pageAllTargets(pageIndex));
                             renderPreview(host, pageIndex);
+                            renderCurrentTab();
                         }), gapLp);
                 multiBar.addView(multiChip(
                         I18n.tr("Снять", "Clear", "Limpiar"),
                         0xff2b3040, 0xfff5f6fa, v -> {
                             selectedKeys.clear();
                             renderPreview(host, pageIndex);
+                            renderCurrentTab();
                         }), gapLp);
                 int selCount = selectedKeys.size();
                 multiBar.addView(multiChip(
@@ -941,6 +970,7 @@ public final class ThemeStudioScreen {
                     multiSelectMode = false;
                     selectedKeys.clear();
                     renderPreview(host, pageIndex);
+                    renderCurrentTab();
                 }));
             }
             frame.addView(multiBar);
@@ -959,6 +989,12 @@ public final class ThemeStudioScreen {
                 movePad.setOnClickListener(v -> editKey(groupTitle, ThemeStudioEngine.NUMBER_PAD_GROUP));
                 keysWrap.addView(movePad);
             }
+            frame.addView(keysWrap);
+            host.addView(frame);
+            return;
+        }
+
+        if (pageIndex == 0 && addRealLetterRows(keysWrap, keyBg, funcBg, accent, textColor, brandColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, eff)) {
             frame.addView(keysWrap);
             host.addView(frame);
             return;
@@ -999,6 +1035,54 @@ public final class ThemeStudioScreen {
 
         frame.addView(keysWrap);
         host.addView(frame);
+    }
+
+    private boolean addRealLetterRows(LinearLayout host, int keyBg, int funcBg, int accent,
+                                      int textColor, int brandColor, int secColor,
+                                      Typeface tf, float mainSp, float hintSp,
+                                      int gapH, int gapV, float radius,
+                                      ThemeStudioEngine.ThemeConfig eff) {
+        String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry();
+        byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
+        if (bytes == null || bytes.length == 0) return false;
+        try {
+            var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+            if (layout == null || layout.rows.isEmpty()) return false;
+            int shown = 0;
+            for (var source : layout.rows) {
+                if (source.keys.isEmpty()) continue;
+                boolean hasSpace = false;
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (var key : source.keys) {
+                    boolean space = key.isSpacebar();
+                    if (space) hasSpace = true;
+                    String label = space
+                            ? ((eff.showSpacebarBrand == ThemeStudioEngine.OFF) ? "" : "SwiftKey")
+                            : app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
+                    String hint = space ? "" : app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
+                    float w = (float) (key.width > 0.05 ? key.width : 10.0);
+                    boolean isEnter = "↵".equals(label) || "⏎".equals(label);
+                    boolean isFunc = "123".equals(label) || "abc".equals(label) || "En/Ru".equals(label)
+                            || "⇧".equals(label) || "⌫".equals(label) || "{&=".equals(label)
+                            || "<".equals(label) || ">".equals(label) || "◀".equals(label) || "▶".equals(label)
+                            || ThemeStudioRuntime.isLanguageLabel(label);
+                    int bg = isEnter ? accent : (isFunc ? funcBg : keyBg);
+                    int fg = isEnter ? Color.WHITE : (space ? brandColor : textColor);
+                    float keySp = space ? 10.5f
+                            : (label.length() >= 3 ? mainSp * 0.58f : (label.length() == 2 ? mainSp * 0.72f : mainSp));
+                    row.addView(buildPreviewKey(label, hint.isEmpty() ? null : hint, w, bg, fg, secColor,
+                            tf, keySp, hintSp, gapH, gapV, radius, false));
+                }
+                host.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                shown++;
+                if (hasSpace || shown >= 6) break;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private void addNumberPadRows(LinearLayout host, int keyBg, int textColor, int secColor,
@@ -1095,6 +1179,7 @@ public final class ThemeStudioScreen {
                     if ("SwiftKey".equals(target)) return;
                     if (!selectedKeys.remove(target)) selectedKeys.add(target);
                     renderPreview();
+                    renderCurrentTab();
                     return;
                 }
                 if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target);
@@ -1218,6 +1303,66 @@ public final class ThemeStudioScreen {
     }
 
     private void renderFontTab() {
+        if (multiSelectMode && !selectedKeys.isEmpty()) {
+            String first = selectedKeys.iterator().next();
+            int initSize = Math.round(100 * config.labelScale(first));
+            int initOffX = config.labelOffsetX(first);
+            int initOffY = config.labelOffsetY(first);
+            controlsHost.addView(sectionCard(
+                    I18n.tr("Выбранные клавиши (" + selectedKeys.size() + ")",
+                            "Selected keys (" + selectedKeys.size() + ")",
+                            "Teclas seleccionadas (" + selectedKeys.size() + ")"),
+                    card -> {
+                        card.addView(intSlider(
+                                I18n.tr("Размер выбранных клавиш", "Selected keys size", "Tamaño de teclas seleccionadas"),
+                                50, 180, 2, initSize, "%d%%",
+                                val -> {
+                                    for (String t : selectedKeys) {
+                                        String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                        if (val == 100) config.labelSizes.remove(k);
+                                        else config.labelSizes.put(k, val);
+                                    }
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(intSlider(
+                                I18n.tr("Сдвиг X выбранных (влево/вправо)", "Selected offset X", "Desplazamiento X seleccionado"),
+                                -30, 30, 1, initOffX, "%d%%",
+                                val -> {
+                                    for (String t : selectedKeys) {
+                                        String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                        if (val == 0) config.labelOffsetsX.remove(k);
+                                        else config.labelOffsetsX.put(k, val);
+                                    }
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(intSlider(
+                                I18n.tr("Сдвиг Y выбранных (вверх/вниз)", "Selected offset Y", "Desplazamiento Y seleccionado"),
+                                -30, 30, 1, initOffY, "%d%%",
+                                val -> {
+                                    for (String t : selectedKeys) {
+                                        String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                        if (val == 0) config.labelOffsetsY.remove(k);
+                                        else config.labelOffsetsY.put(k, val);
+                                    }
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        Button resetSel = fullWidthButton(I18n.tr("Сбросить выбранные", "Reset selected", "Restablecer selección"));
+                        resetSel.setOnClickListener(v -> {
+                            applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0);
+                            renderCurrentTab();
+                        });
+                        card.addView(resetSel);
+                    }));
+        }
         controlsHost.addView(sectionCard(
                 I18n.tr("Размер и начертание шрифта", "Font size & weight", "Tamaño y grosor de fuente"),
                 card -> {

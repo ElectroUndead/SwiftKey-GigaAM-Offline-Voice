@@ -114,6 +114,12 @@ public final class CustomLayoutsRuntime {
     private static volatile Set<String> overrideEntryNames = Collections.emptySet();
     private static volatile boolean overridesInitialized = false;
     private static volatile String previewEntryName = null;
+    private static volatile String lastLetterLayoutEntry = null;
+
+    public static String getActiveLetterLayoutEntry() {
+        String e = lastLetterLayoutEntry;
+        return (e != null && !e.isEmpty()) ? e : "keyboard_layout_standard_russian_win";
+    }
     private static volatile byte[] previewBytes = null;
     private static volatile long previewStamp = 0L;
     private static volatile WeakReference<Object> layoutCacheRef = new WeakReference<>(null);
@@ -492,6 +498,10 @@ public final class CustomLayoutsRuntime {
     public static synchronized InputStream openLayoutResource(Resources res, int resId) {
         try {
             String entryName = safeEntryName(res, resId);
+            if (entryName != null && !entryName.isEmpty() && !isSpecialLayoutEntry(entryName)
+                    && (entryName.startsWith("keyboard_layout_") || entryName.startsWith("custom_"))) {
+                lastLetterLayoutEntry = entryName;
+            }
             byte[] pBytes = previewBytes;
             if (pBytes != null && shouldSubstitutePreview(entryName)) {
                 Log.i(TAG, "Serving Layout Studio test preview: " + previewEntryName + " for " + entryName);
