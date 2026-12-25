@@ -41,7 +41,7 @@ public class SwiftKeyLayoutCodecTest {
                 count++;
             }
         }
-        assertEquals("Expected all 87 custom layouts to round-trip", 87, count);
+        assertEquals("Expected all 93 custom layouts to round-trip", 93, count);
     }
 
     @Test

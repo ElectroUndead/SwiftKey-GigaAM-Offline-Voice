@@ -129,6 +129,9 @@ public final class ThemeStudioEngine {
         /** 1..100 percent alpha applied to secondary character palette colors. */
         public int secondaryOpacityPercent = 100;
 
+        /** Optional custom layout preset bound to this theme ("" = default, "none" = disabled, e.g. "kirhe_tufi_arr"). */
+        public String boundLayoutPreset = "";
+
         public boolean hasStyleJsonOverrides() {
             return bold != DEFAULT_MODE
                     || italic != DEFAULT_MODE
@@ -163,6 +166,7 @@ public final class ThemeStudioEngine {
                     || secondaryOffsetX != 0
                     || secondaryOffsetY != 0
                     || spaceImage
+                    || (boundLayoutPreset != null && !boundLayoutPreset.isEmpty())
                     || hasStyleJsonOverrides());
         }
 
@@ -204,6 +208,7 @@ public final class ThemeStudioEngine {
             c.secondaryOffsetX = secondaryOffsetX;
             c.secondaryOffsetY = secondaryOffsetY;
             c.secondaryOpacityPercent = secondaryOpacityPercent;
+            c.boundLayoutPreset = boundLayoutPreset != null ? boundLayoutPreset : "";
             return c;
         }
 
@@ -246,6 +251,7 @@ public final class ThemeStudioEngine {
             if (theme.secondaryOffsetX != 0) out.secondaryOffsetX = theme.secondaryOffsetX;
             if (theme.secondaryOffsetY != 0) out.secondaryOffsetY = theme.secondaryOffsetY;
             if (theme.secondaryOpacityPercent != 100) out.secondaryOpacityPercent = theme.secondaryOpacityPercent;
+            if (theme.boundLayoutPreset != null && !theme.boundLayoutPreset.isEmpty()) out.boundLayoutPreset = theme.boundLayoutPreset;
             out.labelSizes.putAll(theme.labelSizes);
             out.labelOffsetsX.putAll(theme.labelOffsetsX);
             out.labelOffsetsY.putAll(theme.labelOffsetsY);
@@ -301,6 +307,7 @@ public final class ThemeStudioEngine {
 
         public void resetAll() {
             enabled = false;
+            boundLayoutPreset = "";
             resetTypography();
             resetSpacing();
             resetColors();
@@ -347,6 +354,7 @@ public final class ThemeStudioEngine {
             o.put("secondaryOffsetX", clamp(cfg.secondaryOffsetX, -30, 50));
             o.put("secondaryOffsetY", clamp(cfg.secondaryOffsetY, -30, 50));
             o.put("secondaryOpacityPercent", clamp(cfg.secondaryOpacityPercent, 0, 100));
+            o.put("boundLayoutPreset", cfg.boundLayoutPreset != null ? cfg.boundLayoutPreset : "");
             return o.toString(2);
         } catch (Throwable t) {
             return "{}";
@@ -413,6 +421,7 @@ public final class ThemeStudioEngine {
             cfg.secondaryOffsetX = clamp(o.optInt("secondaryOffsetX", 0), -30, 50);
             cfg.secondaryOffsetY = clamp(o.optInt("secondaryOffsetY", 0), -30, 50);
             cfg.secondaryOpacityPercent = clamp(o.optInt("secondaryOpacityPercent", 100), 0, 100);
+            cfg.boundLayoutPreset = o.optString("boundLayoutPreset", "");
         } catch (Throwable ignored) {
         }
         return cfg;

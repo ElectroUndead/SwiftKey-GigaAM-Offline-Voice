@@ -2689,7 +2689,76 @@ public final class ThemeStudioScreen {
                 }));
     }
 
+    private String boundLayoutDisplayName(String code) {
+        if (code == null || code.isEmpty()) {
+            String sel = ThemeStudioRuntime.getSelectedThemeId(activity);
+            if (sel != null && sel.toLowerCase(Locale.ROOT).contains("tufi_grey_fioled")) {
+                return I18n.tr("Кирхе кастом Tufi (по умолчанию для темы)", "Kirhe Custom Tufi (theme default)", "Kirhe Custom Tufi");
+            }
+            return I18n.tr("По умолчанию (как в SwiftKey)", "Default (SwiftKey)", "Predeterminado");
+        }
+        switch (code) {
+            case "none": return I18n.tr("Отключено (не менять раскладку)", "Disabled (keep layout)", "Desactivado");
+            case "kirhe_tufi_arr": return I18n.tr("Кирхе кастом Tufi (стрелки)", "Kirhe Custom Tufi (arrows)", "Kirhe Custom Tufi");
+            case "kirhe_arr": return I18n.tr("Kirhe (стрелки)", "Kirhe (arrows)", "Kirhe (flechas)");
+            case "kirhe_ruen_arr": return I18n.tr("Kirhe RU+EN (стрелки)", "Kirhe RU+EN (arrows)", "Kirhe RU+EN");
+            case "win_arr": return I18n.tr("Стандартная (стрелки)", "Standard (arrows)", "Estándar (flechas)");
+            default: return code;
+        }
+    }
+
+    private void showBoundLayoutPicker() {
+        final String[] codes = {"", "kirhe_tufi_arr", "kirhe_arr", "kirhe_ruen_arr", "win_arr", "none"};
+        final String[] labels = {
+                I18n.tr("По умолчанию", "Default", "Predeterminado"),
+                I18n.tr("Кирхе кастом Tufi (стрелки рядом с пробелом)", "Kirhe Custom Tufi (space arrows)", "Kirhe Custom Tufi"),
+                I18n.tr("Kirhe (стрелки рядом с пробелом)", "Kirhe (space arrows)", "Kirhe"),
+                I18n.tr("Kirhe RU+EN (стрелки рядом с пробелом)", "Kirhe RU+EN (space arrows)", "Kirhe RU+EN"),
+                I18n.tr("Стандартная (стрелки рядом с пробелом)", "Standard (space arrows)", "Estándar"),
+                I18n.tr("Отключено (не менять раскладку)", "Disabled", "Desactivado")
+        };
+        int checked = 0;
+        String cur = config.boundLayoutPreset != null ? config.boundLayoutPreset : "";
+        for (int i = 0; i < codes.length; i++) {
+            if (codes[i].equals(cur)) {
+                checked = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Раскладка для этой темы", "Layout bound to this theme", "Diseño para este tema"))
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    config.boundLayoutPreset = codes[which];
+                    config.enabled = true;
+                    enabledSwitch.setChecked(true);
+                    markDirty();
+                    dialog.dismiss();
+                    renderCurrentTab();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void renderFilesTab() {
+        controlsHost.addView(sectionCard(
+                I18n.tr("Привязка раскладки к теме", "Bind layout to theme", "Vincular diseño al tema"),
+                card -> {
+                    card.addView(label(
+                            I18n.tr("Автоматически включает выбранную раскладку (RU и EN) при выборе этой темы.",
+                                    "Automatically switches to the chosen layout (RU & EN) whenever this theme is active.",
+                                    "Cambia automáticamente al diseño elegido cuando este tema está activo."),
+                            12, android.R.attr.textColorSecondary));
+                    TextView curLbl = label(
+                            I18n.tr("Сейчас: ", "Current: ", "Actual: ") + boundLayoutDisplayName(config.boundLayoutPreset),
+                            13, android.R.attr.textColorPrimary);
+                    curLbl.setPadding(0, dp(6), 0, dp(8));
+                    card.addView(curLbl);
+                    Button pickLayoutBtn = fullWidthButton(
+                            I18n.tr("Выбрать раскладку для этой темы", "Choose layout for this theme", "Elegir diseño"));
+                    pickLayoutBtn.setOnClickListener(v -> showBoundLayoutPicker());
+                    card.addView(pickLayoutBtn);
+                }));
+
         controlsHost.addView(sectionCard(
                 I18n.tr("Быстрые пресеты", "Quick presets", "Ajustes rápidos"),
                 card -> {

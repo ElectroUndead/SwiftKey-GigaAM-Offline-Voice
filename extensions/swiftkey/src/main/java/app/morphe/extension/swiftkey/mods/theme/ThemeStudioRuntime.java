@@ -834,6 +834,20 @@ public final class ThemeStudioRuntime {
         return cachedSelectedThemeId;
     }
 
+    private static volatile String lastEffectiveBoundLayout = "";
+
+    public static String getActiveBoundLayoutPreset() {
+        ThemeStudioEngine.ThemeConfig cfg = cachedConfig;
+        if (cfg != null && cfg.boundLayoutPreset != null && !cfg.boundLayoutPreset.isEmpty()) {
+            return "none".equals(cfg.boundLayoutPreset) ? "" : cfg.boundLayoutPreset;
+        }
+        String live = nativeThemeId != null ? nativeThemeId : cachedSelectedThemeId;
+        if (live != null && live.toLowerCase(java.util.Locale.ROOT).contains("tufi_grey_fioled")) {
+            return "kirhe_tufi_arr";
+        }
+        return "";
+    }
+
     private static void updateEffectiveCacheLocked() {
         ThemeStudioEngine.ThemeConfig global = profileFromDisk(GLOBAL_THEME_ID);
         ThemeStudioEngine.ThemeConfig profile;
@@ -849,6 +863,11 @@ public final class ThemeStudioRuntime {
         }
         cachedConfig = ThemeStudioEngine.ThemeConfig.composeConfig(global, profile);
         updateFastCaches(cachedConfig);
+        String newBound = getActiveBoundLayoutPreset();
+        if (!newBound.equals(lastEffectiveBoundLayout)) {
+            lastEffectiveBoundLayout = newBound;
+            app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
+        }
     }
 
     static ThemeStudioEngine.ThemeConfig previewConfigFor(ThemeStudioEngine.ThemeConfig edited) {
