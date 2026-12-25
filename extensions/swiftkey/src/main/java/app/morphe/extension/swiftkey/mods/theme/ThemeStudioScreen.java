@@ -93,6 +93,8 @@ public final class ThemeStudioScreen {
     private boolean simulatePressed = false;
     private static final int NUMBER_PAD_PAGE = 3;
     private int previewPage;
+    private boolean multiSelectMode = false;
+    private final java.util.LinkedHashSet<String> selectedKeys = new java.util.LinkedHashSet<>();
     private boolean dirty = false;
     private String pendingIconRuleLabel = "En / Ru";
     private boolean replacingIcon;
@@ -582,6 +584,117 @@ public final class ThemeStudioScreen {
         renderPreview();
     }
 
+    private void applyLabels(java.util.Collection<String> targets, int size, int offsetX, int offsetY) {
+        if (targets == null || targets.isEmpty()) return;
+        for (String target : targets) {
+            String key = ThemeStudioEngine.ThemeConfig.labelKey(target);
+            if (offsetX == 0) config.labelOffsetsX.remove(key);
+            else config.labelOffsetsX.put(key, offsetX);
+            if (offsetY == 0) config.labelOffsetsY.remove(key);
+            else config.labelOffsetsY.put(key, offsetY);
+            if (size == 100) config.labelSizes.remove(key);
+            else config.labelSizes.put(key, size);
+        }
+        config.enabled = true;
+        enabledSwitch.setChecked(true);
+        markDirty();
+        renderPreview();
+    }
+
+    private void editSelectedKeys() {
+        if (selectedKeys.isEmpty()) return;
+        String first = selectedKeys.iterator().next();
+        int[] size = {Math.round(100 * config.labelScale(first))};
+        int[] offsetX = {config.labelOffsetX(first)};
+        int[] offsetY = {config.labelOffsetY(first)};
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(12), dp(18), 0);
+        TextView sample = label("1 2 3", 20, android.R.attr.textColorPrimary);
+        sample.setGravity(Gravity.CENTER);
+        sample.setTextSize(20f * size[0] / 100);
+        box.addView(sample, -1, dp(52));
+        box.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
+                50, 180, 2, size[0], "%d%%", value -> {
+                    size[0] = value;
+                    sample.setTextSize(20f * value / 100);
+                }));
+        sample.setTranslationX(dp(58) * offsetX[0] / 100f);
+        box.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
+                -30, 30, 1, offsetX[0], "%d%%", value -> {
+                    offsetX[0] = value;
+                    sample.setTranslationX(dp(58) * value / 100f);
+                }));
+        sample.setTranslationY(dp(58) * offsetY[0] / 100f);
+        box.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
+                -30, 30, 1, offsetY[0], "%d%%", value -> {
+                    offsetY[0] = value;
+                    sample.setTranslationY(dp(58) * value / 100f);
+                }));
+        String title = I18n.tr("Выбранные клавиши (" + selectedKeys.size() + ")",
+                "Selected keys (" + selectedKeys.size() + ")",
+                "Teclas seleccionadas (" + selectedKeys.size() + ")");
+        new AlertDialog.Builder(activity).setTitle(title).setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"),
+                        (d, w) -> applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0))
+                .setPositiveButton(android.R.string.ok,
+                        (d, w) -> applyLabels(new java.util.ArrayList<>(selectedKeys), size[0], offsetX[0], offsetY[0]))
+                .show();
+    }
+
+    private java.util.List<String> pageDigitTargets(int pageIndex) {
+        java.util.List<String> out = new java.util.ArrayList<>(10);
+        String digits = "1234567890";
+        for (int i = 0; i < digits.length(); i++) {
+            String d = digits.substring(i, i + 1);
+            if (pageIndex == 1) out.add(ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(d));
+            else if (pageIndex == NUMBER_PAD_PAGE) out.add(ThemeStudioEngine.numberPadLabel(d));
+            else out.add(d);
+        }
+        return out;
+    }
+
+    private java.util.List<String> pageAllTargets(int pageIndex) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (pageIndex == NUMBER_PAD_PAGE) {
+            out.addAll(pageDigitTargets(pageIndex));
+            return new java.util.ArrayList<>(out);
+        }
+        String[] rows = {"1234567890", "йцукенгшщзхъ", "фывапролджэ", "⇧ячсмитьбю⌫"};
+        if (pageIndex == 1) rows = new String[]{"1234567890", "@#₽&_-()=%", "{\"*':/!?+⌫"};
+        if (pageIndex == 2) rows = new String[]{"$€¥¢©®™~¿", "⇥[]{}<>^¡", "1`;÷\\|¦¬⌫"};
+        for (int r = 0; r < rows.length; r++) {
+            for (int i = 0; i < rows[r].length(); i++) {
+                String lbl = rows[r].substring(i, i + 1);
+                if (pageIndex != 0 && r == 2 && i == 0) lbl = pageIndex == 1 ? "{&=" : "123";
+                if (pageIndex == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(lbl)) {
+                    out.add(ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(lbl));
+                } else {
+                    out.add(lbl);
+                }
+            }
+        }
+        out.add(pageIndex == 0 ? "123" : "abc");
+        if (pageIndex == 0) out.add("En/Ru");
+        if (pageIndex != 2) out.add(",");
+        for (String key : pageIndex == 2 ? new String[]{"×", "§", "¶", "°"} : new String[]{"."}) out.add(key);
+        out.add("↵");
+        return new java.util.ArrayList<>(out);
+    }
+
+    private TextView multiChip(String text, int bgColor, int fgColor, View.OnClickListener onClick) {
+        TextView chip = new TextView(activity);
+        chip.setText(text);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        chip.setTextColor(fgColor);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(8), dp(4), dp(8), dp(4));
+        chip.setBackground(roundRect(bgColor, dp(8), 0, 0));
+        chip.setOnClickListener(onClick);
+        return chip;
+    }
+
     private void markDirty() {
         if (restoring) return;
         if (!dragging) recordChange();
@@ -766,6 +879,7 @@ public final class ThemeStudioScreen {
             tab.setOnClickListener(v -> {
                 if (picking) iconPage = page;
                 else {
+                    if (previewPage != page) selectedKeys.clear();
                     previewPage = page;
                     syncKeyboardPage();
                 }
@@ -779,6 +893,58 @@ public final class ThemeStudioScreen {
             updateArrows();
         }
         frame.addView(bar);
+
+        if (!picking) {
+            LinearLayout multiBar = new LinearLayout(activity);
+            multiBar.setOrientation(LinearLayout.HORIZONTAL);
+            multiBar.setGravity(Gravity.CENTER_VERTICAL);
+            multiBar.setBackgroundColor(toolbarBg);
+            multiBar.setPadding(dp(8), dp(2), dp(8), dp(5));
+            LinearLayout.LayoutParams gapLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            gapLp.setMargins(0, 0, dp(6), 0);
+            if (!multiSelectMode) {
+                multiBar.addView(multiChip(
+                        I18n.tr("Выбор клавиш", "Multi-select", "Selección múltiple"),
+                        0xff2b3040, 0xfff5f6fa, v -> {
+                            multiSelectMode = true;
+                            selectedKeys.clear();
+                            renderPreview(host, pageIndex);
+                        }), gapLp);
+            } else {
+                multiBar.addView(multiChip(
+                        I18n.tr("Цифры", "Digits", "Dígitos"),
+                        0xff2b3040, 0xfff5f6fa, v -> {
+                            selectedKeys.addAll(pageDigitTargets(pageIndex));
+                            renderPreview(host, pageIndex);
+                        }), gapLp);
+                multiBar.addView(multiChip(
+                        I18n.tr("Все", "All", "Todo"),
+                        0xff2b3040, 0xfff5f6fa, v -> {
+                            selectedKeys.addAll(pageAllTargets(pageIndex));
+                            renderPreview(host, pageIndex);
+                        }), gapLp);
+                multiBar.addView(multiChip(
+                        I18n.tr("Снять", "Clear", "Limpiar"),
+                        0xff2b3040, 0xfff5f6fa, v -> {
+                            selectedKeys.clear();
+                            renderPreview(host, pageIndex);
+                        }), gapLp);
+                int selCount = selectedKeys.size();
+                multiBar.addView(multiChip(
+                        I18n.tr("Изменить (" + selCount + ")", "Edit (" + selCount + ")", "Editar (" + selCount + ")"),
+                        selCount > 0 ? 0xff3759c8 : 0xff2b3040,
+                        selCount > 0 ? Color.WHITE : 0xff8a90a2, v -> {
+                            if (!selectedKeys.isEmpty()) editSelectedKeys();
+                        }), gapLp);
+                multiBar.addView(multiChip("✕", 0xff2b3040, 0xfff5f6fa, v -> {
+                    multiSelectMode = false;
+                    selectedKeys.clear();
+                    renderPreview(host, pageIndex);
+                }));
+            }
+            frame.addView(multiBar);
+        }
 
         LinearLayout keysWrap = new LinearLayout(activity);
         keysWrap.setOrientation(LinearLayout.VERTICAL);
@@ -920,8 +1086,17 @@ public final class ThemeStudioScreen {
         cell.setBackground(surface);
         cell.setPadding(0,0,0,0);
         cell.setContentDescription(label);
+        if (multiSelectMode && iconPicker == null && selectedKeys.contains(target)) {
+            cell.setForeground(roundRect(0x333759c8, radius, dp(2), 0xff4f86ff));
+        }
         cell.setOnClickListener(v -> {
             if (iconPicker == null) {
+                if (multiSelectMode) {
+                    if ("SwiftKey".equals(target)) return;
+                    if (!selectedKeys.remove(target)) selectedKeys.add(target);
+                    renderPreview();
+                    return;
+                }
                 if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target);
                 return;
             }
