@@ -116,9 +116,17 @@ public final class CustomLayoutsRuntime {
     private static volatile String previewEntryName = null;
     private static volatile String lastLetterLayoutEntry = null;
 
-    public static String getActiveLetterLayoutEntry() {
+    public static String getActiveLetterLayoutEntry(Context context) {
         String e = lastLetterLayoutEntry;
-        return (e != null && !e.isEmpty()) ? e : "keyboard_layout_standard_russian_win";
+        if (e != null && !e.isEmpty()) return e;
+        List<String> overrides = listOverrides(context);
+        String fallback = null;
+        for (String name : overrides) {
+            if (isSpecialLayoutEntry(name)) continue;
+            if (name.contains("_ru_")) return name;
+            if (fallback == null) fallback = name;
+        }
+        return fallback != null ? fallback : "keyboard_layout_standard_russian_win";
     }
     private static volatile byte[] previewBytes = null;
     private static volatile long previewStamp = 0L;
@@ -500,7 +508,11 @@ public final class CustomLayoutsRuntime {
             String entryName = safeEntryName(res, resId);
             if (entryName != null && !entryName.isEmpty() && !isSpecialLayoutEntry(entryName)
                     && (entryName.startsWith("keyboard_layout_") || entryName.startsWith("custom_"))) {
+                boolean changed = !entryName.equals(lastLetterLayoutEntry);
                 lastLetterLayoutEntry = entryName;
+                if (changed) {
+                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen.notifyActiveLayoutChanged();
+                }
             }
             byte[] pBytes = previewBytes;
             if (pBytes != null && shouldSubstitutePreview(entryName)) {

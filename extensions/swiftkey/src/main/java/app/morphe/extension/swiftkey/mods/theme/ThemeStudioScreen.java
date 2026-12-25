@@ -85,6 +85,15 @@ public final class ThemeStudioScreen {
 
     private static WeakReference<ThemeStudioScreen> activeScreen = new WeakReference<>(null);
 
+    public static void notifyActiveLayoutChanged() {
+        ThemeStudioScreen s = activeScreen.get();
+        if (s != null && s.activity != null && !s.activity.isFinishing()) {
+            s.activity.runOnUiThread(() -> {
+                if (s.previewPage == 0) s.renderPreview();
+            });
+        }
+    }
+
     private final Activity activity;
     private ThemeStudioEngine.ThemeConfig config;
     private ThemeStudioEngine.ThemeConfig previewConfig;
@@ -662,7 +671,7 @@ public final class ThemeStudioScreen {
             return new java.util.ArrayList<>(out);
         }
         if (pageIndex == 0) {
-            String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry();
+            String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
             byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
             if (bytes != null && bytes.length > 0) {
                 try {
@@ -1042,7 +1051,7 @@ public final class ThemeStudioScreen {
                                       Typeface tf, float mainSp, float hintSp,
                                       int gapH, int gapV, float radius,
                                       ThemeStudioEngine.ThemeConfig eff) {
-        String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry();
+        String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
         byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
         if (bytes == null || bytes.length == 0) return false;
         try {
