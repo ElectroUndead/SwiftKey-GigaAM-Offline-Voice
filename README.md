@@ -20,9 +20,9 @@
 | :---: |
 | <img src="docs/screenshots/demo-effects.gif" width="460" alt="Liquid Glass, Keys Cafe and Rainbow swipe live effects" /> |
 
-| Theme Studio (live customization) | Layout Studio (visual editor) |
-| :---: | :---: |
-| <img src="docs/screenshots/demo-theme-studio.gif" width="260" alt="Theme Studio live customization demo" /> | <img src="docs/screenshots/demo-layout-studio.gif" width="260" alt="Layout Studio customization demo" /> |
+| Theme Studio (live customization) | Batch Key Icons (39 keys at once) | Layout Studio (visual editor) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/demo-theme-studio.gif" width="230" alt="Theme Studio live customization demo" /> | <img src="docs/screenshots/demo-batch-icons.gif" width="230" alt="Batch key icons applied to 39 keys at once" /> | <img src="docs/screenshots/demo-layout-studio.gif" width="230" alt="Layout Studio customization demo" /> |
 
 ### Keyboards, Themes & Text Editing Panel
 
