@@ -68,11 +68,39 @@ val themeStudioPatch = bytecodePatch(
                     invoke-virtual {p0, v0}, Lmd0/l;->g(Lmd0/e0;)Ljr/t;
                     return-void
                 """.trimIndent()) })
+                manager.methods.add(MutableMethod(ImmutableMethod(manager.type, "patch_selectTheme",
+                    listOf(com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Ljava/lang/String;", emptySet(), null)),
+                    "V", AccessFlags.PUBLIC.value or AccessFlags.FINAL.value, emptySet(), emptySet(),
+                    ImmutableMethodImplementation(6, emptyList(), emptyList(), emptyList())
+                )).apply { addInstructions(0, """
+                    const/4 v0, 0x1
+                    const/4 v1, 0x0
+                    invoke-virtual {p0, p1, v0, v1, v1}, Lmd0/l;->a(Ljava/lang/String;ZLjr/k0;Ljava/util/concurrent/Executor;)Ljr/q0;
+                    return-void
+                """.trimIndent()) })
                 activate.addInstructions(0, """
                     iget-object v0, p1, Lmd0/e0;->a:Ljava/lang/String;
                     invoke-static {p0, v0}, $THEME_STUDIO_RUNTIME->rememberNativeTheme(Ljava/lang/Object;Ljava/lang/String;)V
                 """.trimIndent())
+                manager.methods.filter { it.name == "<init>" }.forEach { ctor ->
+                    val retIdx = ctor.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+                    if (retIdx >= 0) {
+                        ctor.addInstructions(
+                            retIdx,
+                            "invoke-static {p0}, $THEME_STUDIO_RUNTIME->rememberNativeThemeManager(Ljava/lang/Object;)V",
+                        )
+                    }
+                }
             }
+        }
+
+        runCatching { mutableClassDefBy("Lmd0/k;") }.getOrNull()?.let { callback ->
+            callback.methods.singleOrNull {
+                it.name == "a" && it.parameterTypes.joinToString("") == "Ljava/lang/Throwable;" && it.returnType == "V"
+            }?.addInstructions(
+                0,
+                "invoke-static {p1}, $THEME_STUDIO_RUNTIME->logThemeLoadFailure(Ljava/lang/Throwable;)V",
+            )
         }
 
         runCatching { mutableClassDefBy("Lob0/f0;") }.getOrNull()?.let { controller ->

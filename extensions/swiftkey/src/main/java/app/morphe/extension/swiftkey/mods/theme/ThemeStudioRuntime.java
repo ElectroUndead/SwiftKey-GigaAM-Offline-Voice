@@ -193,6 +193,11 @@ public final class ThemeStudioRuntime {
 
     public interface NativeThemePreview {
         void patch_previewTheme(String id);
+        void patch_selectTheme(String id);
+    }
+
+    public static void logThemeLoadFailure(Throwable t) {
+        Log.e(TAG, "Native theme load failed", t);
     }
 
     public interface NativePagePreview {
@@ -330,6 +335,24 @@ public final class ThemeStudioRuntime {
     private static String themeBeforePreview;
     private static String pendingNativeThemeId;
 
+    public static synchronized void rememberNativeThemeManager(Object manager) {
+        if (!(manager instanceof NativeThemePreview)) return;
+        nativeThemes = (NativeThemePreview) manager;
+        if (pendingNativeThemeId != null && !pendingNativeThemeId.isEmpty()) {
+            final String toApply = pendingNativeThemeId;
+            final NativeThemePreview previewRef = nativeThemes;
+            pendingNativeThemeId = null;
+            Log.i(TAG, "Applying deferred native theme on manager init: " + toApply);
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    previewRef.patch_selectTheme(toApply);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Deferred native theme switch failed: " + toApply, t);
+                }
+            });
+        }
+    }
+
     public static synchronized void rememberNativeTheme(Object manager, String id) {
         if (!(manager instanceof NativeThemePreview)) return;
         nativeThemes = (NativeThemePreview) manager;
@@ -338,10 +361,12 @@ public final class ThemeStudioRuntime {
             final String toApply = pendingNativeThemeId;
             final NativeThemePreview previewRef = nativeThemes;
             pendingNativeThemeId = null;
+            Log.i(TAG, "Applying deferred native theme on theme change: " + toApply);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 try {
-                    previewRef.patch_previewTheme(toApply);
-                } catch (Throwable ignored) {
+                    previewRef.patch_selectTheme(toApply);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Deferred native theme switch failed: " + toApply, t);
                 }
             });
         } else if (pendingNativeThemeId != null && pendingNativeThemeId.equalsIgnoreCase(id)) {
@@ -1735,9 +1760,15 @@ public final class ThemeStudioRuntime {
                 selectTheme(context, target.id);
                 if (nativeThemes != null && !target.assetDir.isEmpty()) {
                     pendingNativeThemeId = null;
-                    tryOnTheme(target);
-                    commitThemePreview();
+                    themeBeforePreview = null;
+                    previewingSlotId = null;
+                    livePreviewOverride = null;
+                    lastLiveHadStyleOverrides = false;
+                    updateEffectiveCacheLocked();
+                    Log.i(TAG, "QuickStart selecting native theme immediately: " + target.assetDir);
+                    nativeThemes.patch_selectTheme(target.assetDir);
                 } else if (!target.assetDir.isEmpty()) {
+                    Log.i(TAG, "QuickStart deferring native theme until manager init: " + target.assetDir);
                     pendingNativeThemeId = target.assetDir;
                 }
             }
