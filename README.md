@@ -14,17 +14,29 @@
 
 ## Screenshots
 
+### Keyboards, Themes & Text Editing Panel
+
+| Text Editing Panel (5×6) | Liquid Glass |
+| :---: | :---: |
+| <img src="docs/screenshots/text-editing-panel.png" width="380" alt="Text Editing Panel 5x6" /> | <img src="docs/screenshots/theme-liquid-glass.png" width="380" alt="Liquid Glass keyboard effect" /> |
+
+| Tufi 4PDA + Kirhe layout | DeZ641 Dark |
+| :---: | :---: |
+| <img src="docs/screenshots/theme-tufi-4pda.png" width="380" alt="Tufi 4PDA theme and Kirhe layout" /> | <img src="docs/screenshots/theme-dez641-dark.png" width="380" alt="DeZ641 Dark AMOLED theme" /> |
+
+| Duo Light | Blue Classic |
+| :---: | :---: |
+| <img src="docs/screenshots/theme-duo-light.png" width="380" alt="Duo Light theme" /> | <img src="docs/screenshots/theme-blue-classic.png" width="380" alt="Blue Classic theme" /> |
+
+### Mod Settings & Studios
+
 | Mod settings & Quick Start | Appearance & Effects | Theme Studio |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/mods-settings.png" width="240" alt="SwiftKey Reborn Mod settings" /> | <img src="docs/screenshots/effects-appearance.png" width="240" alt="Appearance and key effects" /> | <img src="docs/screenshots/theme-studio.png" width="240" alt="Theme Studio live editor" /> |
 
-| Layout Studio | Tufi 4PDA + Kirhe Tufi layout | Offline GigaAM dictation |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/layout-studio.png" width="240" alt="Layout Studio visual editor" /> | <img src="docs/screenshots/keyboard-tufi-4pda.png" width="240" alt="SwiftKey Reborn Tufi 4PDA keyboard" /> | <img src="docs/screenshots/dictation-gigaam.png" width="240" alt="Offline GigaAM dictation" /> |
-
-| About SwiftKey Reborn | Support the author (Boosty & 4PDA) | Morphe Manager remote source |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/about-reborn.png" width="240" alt="About SwiftKey Reborn" /> | <img src="docs/screenshots/support-boosty.png" width="240" alt="Support the author via Boosty and 4PDA" /> | <img src="docs/screenshots/morphe-manager.png" width="240" alt="Morphe Manager remote source" /> |
+| Layout Studio | About SwiftKey Reborn |
+| :---: | :---: |
+| <img src="docs/screenshots/layout-studio.png" width="240" alt="Layout Studio visual editor" /> | <img src="docs/screenshots/about-reborn.png" width="240" alt="About SwiftKey Reborn" /> |
 
 > **Author:** ElectroUndead — [github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice). Mods are taken from [M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/swiftkey-clipboard-patches) and [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods); layouts and themes are by Tanh and 4PDA. The full credits list is in the "Attribution" section below.
 
