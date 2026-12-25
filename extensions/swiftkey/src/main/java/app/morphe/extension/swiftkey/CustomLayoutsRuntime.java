@@ -381,10 +381,18 @@ public final class CustomLayoutsRuntime {
      * untouched without isolating "-" in its own group.
      */
     public static float digitScaleFactor(String bottomLabel) {
+        return digitScaleFactor(bottomLabel, null);
+    }
+
+    public static float digitScaleFactor(String bottomLabel, String topHint) {
         if (bottomLabel != null && bottomLabel.length() == 1) {
             char c = bottomLabel.charAt(0);
             if (c >= '0' && c <= '9') {
-                return 0.78f;
+                // Keys with a top hint (e.g. Kirhe number row with @ № $₽...) bypass SwiftKey's
+                // 0.65f non-stacked wrapper and enter StackedLabels at full scale, where 0.78f
+                // still renders digits oversized and clips their bottom edge.
+                boolean hasTopHint = topHint != null && !topHint.isEmpty();
+                return hasTopHint ? 0.58f : 0.78f;
             }
         }
         return 1.0f;

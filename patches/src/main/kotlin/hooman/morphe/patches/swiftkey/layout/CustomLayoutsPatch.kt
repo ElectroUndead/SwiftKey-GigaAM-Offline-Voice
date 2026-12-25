@@ -716,6 +716,14 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
         Triple(tIdx, insertIdx, targetReg)
     }.sortedByDescending { it.second }
 
+    val topHintField = lInsns.firstOrNull {
+        it.opcode == Opcode.IGET_OBJECT &&
+            ((it as? ReferenceInstruction)?.reference as? FieldReference)?.let { fr ->
+                fr.definingClass == e1Type && fr.type == "Ljava/lang/String;"
+            } == true
+    }?.let { (it as ReferenceInstruction).reference as FieldReference }
+        ?: throw PatchException("Could not find top hint string field on $e1Type in $labelMethod")
+
     for ((tIdx, insertIdx, targetReg) in hooks) {
         val anchor = lMethod.implementation!!.instructions[insertIdx]
         val skipLabel = "skip_digit_scale_$tIdx"
@@ -726,7 +734,9 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
                 move-object/from16 v7, p1
                 invoke-virtual {v7}, $bottomLabelMethod
                 move-result-object v7
-                invoke-static {v7}, $RUNTIME_CLASS->digitScaleFactor(Ljava/lang/String;)F
+                move-object/from16 v8, p1
+                iget-object v8, v8, $topHintField
+                invoke-static {v7, v8}, $RUNTIME_CLASS->digitScaleFactor(Ljava/lang/String;Ljava/lang/String;)F
                 move-result v7
                 const/high16 v8, 0x3f800000
                 cmpl-float v8, v7, v8
