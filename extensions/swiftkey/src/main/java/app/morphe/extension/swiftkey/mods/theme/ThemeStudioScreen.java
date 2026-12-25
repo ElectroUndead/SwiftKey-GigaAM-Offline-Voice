@@ -103,6 +103,9 @@ public final class ThemeStudioScreen {
     private static final int NUMBER_PAD_PAGE = 3;
     private int previewPage;
     private boolean multiSelectMode = false;
+    private boolean liveKeyboardMode = false;
+    private TextView modePreviewBtn;
+    private TextView modeLiveBtn;
     private final java.util.LinkedHashSet<String> selectedKeys = new java.util.LinkedHashSet<>();
     private boolean dirty = false;
     private String pendingIconRuleLabel = "En / Ru";
@@ -236,10 +239,41 @@ public final class ThemeStudioScreen {
             config.enabled = checked;
             selectedPalette = null;
             markDirty();
+            ThemeStudioRuntime.applyLivePreview(config, true);
             renderPreview();
         });
         toggleRow.addView(enabledSwitch);
         root.addView(toggleRow);
+
+        // Mode toggle: Preview (for key tap & multi-select) vs Live keyboard (100% native SwiftKey render)
+        LinearLayout modeRow = new LinearLayout(activity);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        modeRow.setGravity(Gravity.CENTER_VERTICAL);
+        modeRow.setPadding(dp(10), dp(2), dp(10), dp(4));
+        modePreviewBtn = new TextView(activity);
+        modePreviewBtn.setText(I18n.tr("Превью", "Preview", "Vista previa"));
+        modePreviewBtn.setSingleLine(true);
+        modePreviewBtn.setGravity(Gravity.CENTER);
+        modePreviewBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        modePreviewBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+        modePreviewBtn.setOnClickListener(v -> setLiveKeyboardMode(false));
+
+        modeLiveBtn = new TextView(activity);
+        modeLiveBtn.setText(I18n.tr("Живая клавиатура", "Live keyboard", "Teclado real"));
+        modeLiveBtn.setSingleLine(true);
+        modeLiveBtn.setGravity(Gravity.CENTER);
+        modeLiveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        modeLiveBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+        modeLiveBtn.setOnClickListener(v -> setLiveKeyboardMode(true));
+
+        LinearLayout.LayoutParams mpLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        mpLp.setMargins(0, 0, dp(4), 0);
+        LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        mlLp.setMargins(dp(4), 0, 0, 0);
+        modeRow.addView(modePreviewBtn, mpLp);
+        modeRow.addView(modeLiveBtn, mlLp);
+        root.addView(modeRow);
+        updateModeToggleUi();
 
         // Pinned live keyboard preview
         previewHost = new LinearLayout(activity);
@@ -258,6 +292,9 @@ public final class ThemeStudioScreen {
                 isSystemDark() ? 0xFF1C1D22 : 0xFFFFFFFF,
                 dp(12), dp(1), isSystemDark() ? 0xFF2B2D36 : 0xFFDCE1E8));
         testInput = new EditText(activity);
+        if (Build.VERSION.SDK_INT >= 26) {
+            testInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
         testInput.setSingleLine(true);
         testInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
         testInput.setBackground(null);
@@ -732,11 +769,53 @@ public final class ThemeStudioScreen {
         return chip;
     }
 
+    private void setLiveKeyboardMode(boolean live) {
+        if (liveKeyboardMode == live) {
+            if (live) openTestKeyboard();
+            return;
+        }
+        liveKeyboardMode = live;
+        updateModeToggleUi();
+        if (previewHost != null) {
+            previewHost.setVisibility(live ? View.GONE : View.VISIBLE);
+        }
+        if (live) {
+            ThemeStudioRuntime.applyLivePreview(config, false);
+            openTestKeyboard();
+        } else {
+            hideTestKeyboard();
+            renderPreview();
+        }
+    }
+
+    private void updateModeToggleUi() {
+        if (modePreviewBtn == null || modeLiveBtn == null) return;
+        int accent = themeColor(android.R.attr.colorAccent);
+        int idleBg = isSystemDark() ? 0xFF262832 : 0xFFE9ECEF;
+        int idleFg = themeColor(android.R.attr.textColorPrimary);
+        int lum = ((accent >> 16) & 0xFF) * 299 + ((accent >> 8) & 0xFF) * 587 + (accent & 0xFF) * 114;
+        int activeFg = lum < 140000 ? Color.WHITE : 0xFF0B1220;
+        modePreviewBtn.setTextColor(!liveKeyboardMode ? activeFg : idleFg);
+        modePreviewBtn.setTypeface(!liveKeyboardMode ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        modePreviewBtn.setBackground(roundRect(!liveKeyboardMode ? accent : idleBg, dp(10), 0, 0));
+        modeLiveBtn.setTextColor(liveKeyboardMode ? activeFg : idleFg);
+        modeLiveBtn.setTypeface(liveKeyboardMode ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        modeLiveBtn.setBackground(roundRect(liveKeyboardMode ? accent : idleBg, dp(10), 0, 0));
+    }
+
+    private void hideTestKeyboard() {
+        if (testInput == null) return;
+        InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(testInput.getWindowToken(), 0);
+        testInput.clearFocus();
+    }
+
     private void markDirty() {
         if (restoring) return;
         if (!dragging) recordChange();
         dirty = true;
         updateStatusBadge();
+        ThemeStudioRuntime.applyLivePreview(config, !dragging && config.hasStyleJsonOverrides());
     }
 
     private void renderTabs() {
@@ -876,8 +955,8 @@ public final class ThemeStudioScreen {
 
         float scale = eff.fontScalePercent / 100f;
         float secScale = eff.secondaryFontScalePercent / 100f;
-        float mainSp = Math.max(11f, Math.min(26f, 19.5f * scale));
-        float hintSp = Math.max(7f, Math.min(16f, 10.5f * secScale));
+        float mainSp = Math.max(12f, Math.min(32f, 23.0f * scale));
+        float hintSp = Math.max(8f, Math.min(18f, 12.5f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -1143,8 +1222,8 @@ public final class ThemeStudioScreen {
             var visibleRows = selectVisibleLetterRows(layout, showNumberRow, showEmojiKey, showArrows);
             if (visibleRows.isEmpty()) return false;
 
-            int baseRowDp = visibleRows.size() <= 4 ? 46 : 40;
-            float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(11f, mainSp * 0.92f);
+            int baseRowDp = visibleRows.size() <= 4 ? 50 : 42;
+            float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(12f, mainSp * 0.90f);
             currentSecTypeface = secTf;
             for (var source : visibleRows) {
                 double hFactor = (source.height > 0.4 && source.height <= 1.3) ? source.height : 1.0;
@@ -1401,7 +1480,7 @@ public final class ThemeStudioScreen {
                 mainTv.setTranslationY((bottom - top) * offsetY / 100f);
             });
             if (showHint) {
-                mainTv.setPadding(0, dp(centeredHint ? 11 : 5), 0, 0);
+                mainTv.setPadding(0, dp(centeredHint ? 13 : 8), 0, 0);
             }
             cell.addView(mainTv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1418,7 +1497,7 @@ public final class ThemeStudioScreen {
             int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
             FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
-            hlp.setMargins(dp(2), dp(2), dp(2), 0);
+            hlp.setMargins(dp(2), dp(2), dp(3), 0);
             cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
                 hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);

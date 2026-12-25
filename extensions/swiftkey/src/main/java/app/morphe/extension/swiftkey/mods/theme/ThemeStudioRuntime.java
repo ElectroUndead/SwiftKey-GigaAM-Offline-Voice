@@ -105,6 +105,7 @@ public final class ThemeStudioRuntime {
     private static volatile String cachedSelectedThemeId = GLOBAL_THEME_ID;
     private static volatile ThemeStudioEngine.ThemeConfig cachedConfig = new ThemeStudioEngine.ThemeConfig();
     private static volatile ThemeStudioEngine.ThemeConfig selectedConfig = new ThemeStudioEngine.ThemeConfig();
+    private static volatile ThemeStudioEngine.ThemeConfig livePreviewOverride = null;
     private static volatile String previewingSlotId;
     private static volatile String cachedCustomStyle = null;
     private static volatile float cachedFontScale = 1.0f;
@@ -180,14 +181,49 @@ public final class ThemeStudioRuntime {
         String restore = themeBeforePreview;
         themeBeforePreview = null;
         previewingSlotId = null;
+        boolean hadLive = livePreviewOverride != null;
+        livePreviewOverride = null;
         updateEffectiveCacheLocked();
         if (restore != null && nativeThemes != null) nativeThemes.patch_previewTheme(restore);
+        else if (hadLive) refreshActiveTheme();
     }
 
     static synchronized void commitThemePreview() {
         themeBeforePreview = null;
         previewingSlotId = null;
+        livePreviewOverride = null;
         updateEffectiveCacheLocked();
+    }
+
+    static synchronized void applyLivePreview(ThemeStudioEngine.ThemeConfig edited, boolean reloadStyle) {
+        livePreviewOverride = edited != null ? edited.copy() : null;
+        updateEffectiveCacheLocked();
+        if (reloadStyle) {
+            refreshActiveTheme();
+        } else {
+            invalidateLiveKeyboardView();
+        }
+    }
+
+    private static void invalidateLiveKeyboardView() {
+        try {
+            android.inputmethodservice.InputMethodService ime =
+                    hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
+            if (ime == null || !ime.isInputViewShown() || ime.getWindow() == null || ime.getWindow().getWindow() == null) return;
+            android.view.View decor = ime.getWindow().getWindow().getDecorView();
+            if (decor != null) invalidateTree(decor);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void invalidateTree(android.view.View view) {
+        view.invalidate();
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                invalidateTree(vg.getChildAt(i));
+            }
+        }
     }
 
     static synchronized void selectActiveThemeOnOpen(Context context) {
@@ -512,7 +548,9 @@ public final class ThemeStudioRuntime {
     private static void updateEffectiveCacheLocked() {
         ThemeStudioEngine.ThemeConfig global = profileFromDisk(GLOBAL_THEME_ID);
         ThemeStudioEngine.ThemeConfig profile;
-        if (previewingSlotId != null) {
+        if (livePreviewOverride != null) {
+            profile = livePreviewOverride;
+        } else if (previewingSlotId != null) {
             profile = profileFromDisk(previewingSlotId);
         } else if (nativeThemeId != null) {
             String liveId = slotIdForNativeTheme(nativeThemeId);
@@ -532,6 +570,7 @@ public final class ThemeStudioRuntime {
     }
 
     private static ThemeStudioEngine.ThemeConfig resolveConfigForTheme(String themeName) {
+        if (livePreviewOverride != null) return cachedConfig;
         if (portableStyle) return cachedConfig;
         String id = (themeName != null && !themeName.isEmpty()) ? normalizeThemeId(themeName) : cachedSelectedThemeId;
         return ThemeStudioEngine.ThemeConfig.composeConfig(profileFromDisk(GLOBAL_THEME_ID), profileFromDisk(id));
