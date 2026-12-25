@@ -246,6 +246,114 @@ final class StudioStyle {
         return (r * 299 + g * 587 + b * 114) < 128000;
     }
 
+    private static double relativeLuminance(int argb) {
+        double r = linearChannel(((argb >> 16) & 0xff) / 255.0);
+        double g = linearChannel(((argb >> 8) & 0xff) / 255.0);
+        double b = linearChannel((argb & 0xff) / 255.0);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    private static double linearChannel(double c) {
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    static double contrastRatio(int fg, int bg) {
+        double l1 = relativeLuminance(fg);
+        double l2 = relativeLuminance(bg);
+        double hi = Math.max(l1, l2);
+        double lo = Math.min(l1, l2);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
+    private int resolveSurfaceColor(JSONObject ref, boolean dark, int fallback) {
+        if (ref == null || ref.length() == 0) return fallback;
+        Integer direct = color(ref, dark);
+        if (direct != null && (direct >>> 24) > 32) return direct;
+        JSONObject a = child(assets, variant(ref, dark).optString("asset"));
+        Integer fb = color(child(a, "fallback_color"), dark);
+        if (fb != null && (fb >>> 24) > 32) return fb;
+        fb = color(child(a, "fallback_color"), !dark);
+        if (fb != null && (fb >>> 24) > 32) return fb;
+        return fallback;
+    }
+
+    private void overrideTextStyleColor(JSONObject textStyleRef, String prefix, int colorValue) throws Exception {
+        if (textStyleRef == null) return;
+        JSONObject textStyles = root.optJSONObject("text_styles");
+        if (textStyles == null) {
+            textStyles = styles;
+            root.put("text_styles", textStyles);
+        }
+        for (String state : new String[]{"pressed", "unpressed"}) {
+            String id = textStyleRef.optString(state, "");
+            if (id.isEmpty()) continue;
+            JSONObject src = textStyles.optJSONObject(id);
+            JSONObject copy = src != null ? new JSONObject(src.toString()) : new JSONObject();
+            copy.put("color", literal(colorValue));
+            String name = "studio_" + prefix + "_" + id;
+            textStyles.put(name, copy);
+            styles.put(name, copy);
+            textStyleRef.put(state, name);
+        }
+    }
+
+    private void applyCandidateTextColor(int colorValue) throws Exception {
+        JSONObject pal = root.optJSONObject("palette");
+        if (pal == null) {
+            pal = palette;
+            root.put("palette", pal);
+        }
+        for (String key : new String[]{
+                "light_secondary_candidates", "dark_secondary_candidates",
+                "Middle Candidate", "Secondary Candidates", "Secondary Candidates Dark"
+        }) {
+            if (pal.has(key) || key.contains("secondary_candidates")) {
+                pal.put(key, colorValue);
+                palette.put(key, colorValue);
+            }
+        }
+        JSONObject candidates = layout.optJSONObject("candidates");
+        if (candidates != null) {
+            for (Iterator<String> it = candidates.keys(); it.hasNext(); ) {
+                String k = it.next();
+                JSONObject item = candidates.optJSONObject(k);
+                if (item == null) continue;
+                JSONObject tsRef = item.optJSONObject("text_style");
+                if (tsRef != null) {
+                    overrideTextStyleColor(tsRef, "cand_" + k, colorValue);
+                }
+            }
+        }
+        JSONObject toolbar = root.optJSONObject("toolbar");
+        if (toolbar != null && toolbar.has("button_color")) {
+            toolbar.put("button_color", literal(colorValue));
+        }
+    }
+
+    private void applySpacebarBrandColor(int colorValue) throws Exception {
+        JSONObject pal = root.optJSONObject("palette");
+        if (pal == null) {
+            pal = palette;
+            root.put("palette", pal);
+        }
+        for (String key : new String[]{
+                "light_spacebar_branding", "dark_spacebar_branding",
+                "Spacebar Branding", "Spacebar Branding Dark"
+        }) {
+            if (pal.has(key) || key.contains("spacebar_branding")) {
+                pal.put(key, colorValue);
+                palette.put(key, colorValue);
+            }
+        }
+        JSONObject spaceObj = keys.optJSONObject("spacebar");
+        if (spaceObj != null) {
+            JSONObject tsRef = spaceObj.optJSONObject("text_style");
+            if (tsRef != null) {
+                overrideTextStyleColor(tsRef, "spacebar", colorValue);
+            }
+        }
+    }
+
     void apply(ThemeStudioEngine.ThemeConfig c) throws Exception {
         boolean dark = "DARK".equalsIgnoreCase(root.optString("shade"));
         if (c.backgroundColor != null) dark = isDarkColor(c.backgroundColor);
@@ -256,7 +364,46 @@ final class StudioStyle {
         boolean seamless = c.seamless == ThemeStudioEngine.ON;
         paint(layout,"background",c.backgroundColor,c.forceFlatColors,bg,dark,false);
         paint(child(root,"toolbar"),"background",c.toolbarBgColor,c.forceFlatColors,c.backgroundColor!=null?c.backgroundColor:bg,dark,false);
-        if (c.spacebarBrandColor!=null && palette.has("Spacebar Branding")) palette.put("Spacebar Branding",c.spacebarBrandColor);
+
+        if (c.spacebarBrandColor != null) {
+            applySpacebarBrandColor(c.spacebarBrandColor);
+        } else if (c.autoContrastTopAndSpace) {
+            int spaceBg = c.keyBgColor != null
+                    ? c.keyBgColor
+                    : resolveSurfaceColor(background("spacebar", false), dark, key);
+            Integer curSpaceText = color(text("spacebar", "text_style"), dark);
+            if (curSpaceText == null) {
+                String pKey = dark ? "dark_spacebar_branding" : "light_spacebar_branding";
+                if (palette.opt(pKey) instanceof Number) curSpaceText = palette.optInt(pKey);
+                else if (palette.opt("Spacebar Branding") instanceof Number) curSpaceText = palette.optInt("Spacebar Branding");
+            }
+            if (curSpaceText == null || contrastRatio(curSpaceText, spaceBg) < 4.5) {
+                applySpacebarBrandColor(isDarkColor(spaceBg) ? 0xFFF1F5F9 : 0xFF111827);
+            }
+        }
+
+        if (c.candidateTextColor != null) {
+            applyCandidateTextColor(c.candidateTextColor);
+        } else if (c.autoContrastTopAndSpace) {
+            int candBg = c.toolbarBgColor != null
+                    ? c.toolbarBgColor
+                    : resolveSurfaceColor(child(child(layout, "candidates"), "background"), dark,
+                    resolveSurfaceColor(child(child(root, "toolbar"), "background"), dark,
+                            c.backgroundColor != null ? c.backgroundColor : bg));
+            Integer curCandText = null;
+            JSONObject alt = child(child(layout, "candidates"), "alternative");
+            String altStyleId = child(alt, "text_style").optString("unpressed", "");
+            if (!altStyleId.isEmpty()) {
+                curCandText = color(child(child(styles, altStyleId), "color"), dark);
+            }
+            if (curCandText == null) {
+                String pKey = dark ? "dark_secondary_candidates" : "light_secondary_candidates";
+                if (palette.opt(pKey) instanceof Number) curCandText = palette.optInt(pKey);
+            }
+            if (curCandText == null || contrastRatio(curCandText, candBg) < 4.5) {
+                applyCandidateTextColor(isDarkColor(candBg) ? 0xFFF8FAFC : 0xFF111827);
+            }
+        }
         for (Iterator<String> it=keys.keys();it.hasNext();) {
             String type=it.next();
             JSONObject obj=child(keys,type), states=child(obj,"background");

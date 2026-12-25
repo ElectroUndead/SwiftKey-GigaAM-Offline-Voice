@@ -2565,11 +2565,39 @@ public final class ThemeStudioScreen {
                                 config.toolbarBgColor = c;
                                 onColorEdited();
                             }));
+                    card.addView(colorRow("candidateTextColor", I18n.tr("Текст подсказок и буфера", "Candidate & clipboard text", "Texto de sugerencias"),
+                            config.candidateTextColor, c -> {
+                                config.candidateTextColor = c;
+                                onColorEdited();
+                            }));
                     card.addView(colorRow("spacebarBrandColor", I18n.tr("Подпись на пробеле", "Spacebar branding", "Texto de barra espaciadora"),
                             config.spacebarBrandColor, c -> {
                                 config.spacebarBrandColor = c;
                                 onColorEdited();
                             }));
+                    LinearLayout autoContrastRow = new LinearLayout(activity);
+                    autoContrastRow.setOrientation(LinearLayout.HORIZONTAL);
+                    autoContrastRow.setGravity(Gravity.CENTER_VERTICAL);
+                    autoContrastRow.setPadding(0, dp(6), 0, dp(4));
+                    LinearLayout autoContrastText = new LinearLayout(activity);
+                    autoContrastText.setOrientation(LinearLayout.VERTICAL);
+                    autoContrastText.addView(label(
+                            I18n.tr("Автоконтраст пробела и подсказок", "Auto-contrast spacebar & suggestions", "Contraste automático"),
+                            14, android.R.attr.textColorPrimary));
+                    autoContrastText.addView(label(
+                            I18n.tr("Подтягивает цвет надписи на пробеле и верхней панели, если они сливаются с фоном.",
+                                    "Adjusts spacebar and top bar text when contrast against background is too low.",
+                                    "Ajusta el texto de espacio y sugerencias si el contraste es bajo."),
+                            11, android.R.attr.textColorSecondary));
+                    autoContrastRow.addView(autoContrastText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    Switch autoContrastSw = new Switch(activity);
+                    autoContrastSw.setChecked(config.autoContrastTopAndSpace);
+                    autoContrastSw.setOnCheckedChangeListener((btn, checked) -> {
+                        config.autoContrastTopAndSpace = checked;
+                        onColorEdited();
+                    });
+                    autoContrastRow.addView(autoContrastSw);
+                    card.addView(autoContrastRow);
                     card.addView(triStateSelector(
                             I18n.tr("Показывать надпись на пробеле", "Show spacebar brand", "Mostrar marca en espacio"),
                             config.showSpacebarBrand,

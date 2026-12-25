@@ -108,7 +108,9 @@ public final class ThemeStudioEngine {
         public Integer secondaryTextColor;
         public Integer accentColor;
         public Integer toolbarBgColor;
+        public Integer candidateTextColor;
         public Integer spacebarBrandColor;
+        public boolean autoContrastTopAndSpace = false;
         public int showSpacebarBrand = DEFAULT_MODE; // -1 default, 0 hide, 1 show
         public boolean spaceImage;
         /** Strips .9.png resolution maps on assets with non-transparent fallback_color so palette colors apply cleanly. */
@@ -141,7 +143,9 @@ public final class ThemeStudioEngine {
                     || secondaryTextColor != null
                     || accentColor != null
                     || toolbarBgColor != null
+                    || candidateTextColor != null
                     || spacebarBrandColor != null
+                    || autoContrastTopAndSpace
                     || showSpacebarBrand != DEFAULT_MODE
                     || forceFlatColors
                     || hideSecondary
@@ -188,7 +192,9 @@ public final class ThemeStudioEngine {
             c.secondaryTextColor = secondaryTextColor;
             c.accentColor = accentColor;
             c.toolbarBgColor = toolbarBgColor;
+            c.candidateTextColor = candidateTextColor;
             c.spacebarBrandColor = spacebarBrandColor;
+            c.autoContrastTopAndSpace = autoContrastTopAndSpace;
             c.showSpacebarBrand = showSpacebarBrand;
             c.spaceImage = spaceImage;
             c.forceFlatColors = forceFlatColors;
@@ -228,7 +234,9 @@ public final class ThemeStudioEngine {
             if (theme.secondaryTextColor != null) out.secondaryTextColor = theme.secondaryTextColor;
             if (theme.accentColor != null) out.accentColor = theme.accentColor;
             if (theme.toolbarBgColor != null) out.toolbarBgColor = theme.toolbarBgColor;
+            if (theme.candidateTextColor != null) out.candidateTextColor = theme.candidateTextColor;
             if (theme.spacebarBrandColor != null) out.spacebarBrandColor = theme.spacebarBrandColor;
+            if (theme.autoContrastTopAndSpace) out.autoContrastTopAndSpace = true;
             if (theme.showSpacebarBrand != DEFAULT_MODE) out.showSpacebarBrand = theme.showSpacebarBrand;
             if (theme.spaceImage) out.spaceImage = true;
             if (theme.forceFlatColors) out.forceFlatColors = true;
@@ -274,7 +282,9 @@ public final class ThemeStudioEngine {
             secondaryTextColor = null;
             accentColor = null;
             toolbarBgColor = null;
+            candidateTextColor = null;
             spacebarBrandColor = null;
+            autoContrastTopAndSpace = false;
             showSpacebarBrand = DEFAULT_MODE;
             spaceImage = false;
             forceFlatColors = false;
@@ -325,7 +335,9 @@ public final class ThemeStudioEngine {
             putNullableInt(o, "secondaryTextColor", cfg.secondaryTextColor);
             putNullableInt(o, "accentColor", cfg.accentColor);
             putNullableInt(o, "toolbarBgColor", cfg.toolbarBgColor);
+            putNullableInt(o, "candidateTextColor", cfg.candidateTextColor);
             putNullableInt(o, "spacebarBrandColor", cfg.spacebarBrandColor);
+            o.put("autoContrastTopAndSpace", cfg.autoContrastTopAndSpace);
             o.put("showSpacebarBrand", cfg.showSpacebarBrand);
             o.put("spaceImage", cfg.spaceImage);
             o.put("forceFlatColors", cfg.forceFlatColors);
@@ -388,7 +400,9 @@ public final class ThemeStudioEngine {
             cfg.secondaryTextColor = optNullableInt(o, "secondaryTextColor");
             cfg.accentColor = optNullableInt(o, "accentColor");
             cfg.toolbarBgColor = optNullableInt(o, "toolbarBgColor");
+            cfg.candidateTextColor = optNullableInt(o, "candidateTextColor");
             cfg.spacebarBrandColor = optNullableInt(o, "spacebarBrandColor");
+            cfg.autoContrastTopAndSpace = o.optBoolean("autoContrastTopAndSpace", false);
             cfg.showSpacebarBrand = clamp(o.optInt("showSpacebarBrand", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.spaceImage = o.optBoolean("spaceImage", false);
             cfg.forceFlatColors = o.optBoolean("forceFlatColors", false);
@@ -829,7 +843,12 @@ public final class ThemeStudioEngine {
                 modified |= applyColorPair(palette, cfg.textColor, "main_text", "dark_main_text");
                 modified |= applyColorPair(palette, cfg.accentColor, "accent_color", "dark_accent_color");
                 modified |= applyColorPair(palette, cfg.toolbarBgColor, "light_toolbar_background", "dark_toolbar_background");
-                modified |= applyColorPair(palette, cfg.spacebarBrandColor, "light_spacebar_branding", "dark_spacebar_branding");
+                modified |= applyColorPair(palette, cfg.candidateTextColor,
+                        "light_secondary_candidates", "dark_secondary_candidates",
+                        "Middle Candidate", "Secondary Candidates", "Secondary Candidates Dark");
+                modified |= applyColorPair(palette, cfg.spacebarBrandColor,
+                        "light_spacebar_branding", "dark_spacebar_branding",
+                        "Spacebar Branding", "Spacebar Branding Dark");
 
                 // Secondary characters: hide overrides opacity to 0; otherwise color + opacity.
                 if (cfg.hideSecondary) {
@@ -951,7 +970,9 @@ public final class ThemeStudioEngine {
                 || cfg.secondaryTextColor != null
                 || cfg.accentColor != null
                 || cfg.toolbarBgColor != null
+                || cfg.candidateTextColor != null
                 || cfg.spacebarBrandColor != null
+                || cfg.autoContrastTopAndSpace
                 || cfg.hideSecondary
                 || cfg.secondaryOpacityPercent < 100;
     }
