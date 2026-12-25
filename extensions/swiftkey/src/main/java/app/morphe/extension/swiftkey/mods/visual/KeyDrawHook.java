@@ -101,6 +101,7 @@ public final class KeyDrawHook {
         String mainLabel;
         boolean space;
         boolean numberPad;
+        boolean nonKeyStyle;
         Bitmap customIcon;
         ThemeStudioRuntime.KeyIconRule customIconRule;
         int langTextColor;
@@ -175,24 +176,48 @@ public final class KeyDrawHook {
             Canvas canvas = new Canvas(mirrorBitmap);
             drawAncestorBackground(frame, canvas);
             java.util.ArrayList<CapturedKey> keys = new java.util.ArrayList<>(64);
-            mirrorCaptureList = keys;
-            mirrorCapturePage = pageIndex;
+            // Prefer SwiftKey's exact normalized key geometry from KeyboardView (works identically
+            // on Android 15/16/17 regardless of Canvas.getMatrix() behavior during offscreen draws).
+            collectKeysFromRippleView(frame, frame, 0f, 0f, pageIndex, keys);
+            boolean usedRipple = keys.size() >= 8;
+            if (!usedRipple) {
+                keys.clear();
+                mirrorCaptureList = keys;
+                mirrorCapturePage = pageIndex;
+            }
             try {
                 frame.draw(canvas);
             } finally {
                 mirrorCaptureList = null;
             }
-            if (keys.isEmpty()) {
+            if (!usedRipple && hasCollapsedKeyBounds(keys)) {
+                keys.clear();
                 collectKeysFromRippleView(frame, frame, 0f, 0f, pageIndex, keys);
             }
-            Log.i(TAG, "captureLiveKeyboard: " + w + "x" + h + " keys=" + keys.size() + " page=" + pageIndex);
-            if (keys.isEmpty()) return null;
+            Log.i(TAG, "captureLiveKeyboard: " + w + "x" + h + " keys=" + keys.size()
+                    + " page=" + pageIndex + " src=" + (usedRipple ? "model" : "draw"));
+            // Ignore transient mid-reload frames (e.g. 2 keys while SwiftKey rebuilds the theme).
+            if (keys.size() < 8) return null;
             return new MirrorSnapshot(mirrorBitmap, keys);
         } catch (Throwable t) {
             mirrorCaptureList = null;
             Log.w(TAG, "captureLiveKeyboard failed", t);
             return null;
         }
+    }
+
+    private static boolean hasCollapsedKeyBounds(java.util.List<CapturedKey> keys) {
+        if (keys == null || keys.size() < 4) return false;
+        int sameOrigin = 0;
+        float firstL = keys.get(0).bounds.left;
+        float firstT = keys.get(0).bounds.top;
+        for (int i = 1; i < keys.size(); i++) {
+            RectF r = keys.get(i).bounds;
+            if (Math.abs(r.left - firstL) < 2f && Math.abs(r.top - firstT) < 2f) {
+                sameOrigin++;
+            }
+        }
+        return sameOrigin >= 3;
     }
 
     private static void collectKeysFromRippleView(
@@ -357,12 +382,21 @@ public final class KeyDrawHook {
     public static void markKey(LayerDrawable key, Object style, boolean numberPad) {
         if (!(style instanceof Enum)) return;
         String name = ((Enum<?>) style).name();
-        boolean space = "SPACE".equals(name) || "LSSB".equals(name) || "EMPTY_SPACE".equals(name);
-        if (space || numberPad) {
+        String upper = name.toUpperCase(Locale.US);
+        boolean space = "SPACE".equals(upper) || "LSSB".equals(upper) || "EMPTY_SPACE".equals(upper);
+        boolean nonKey = upper.contains("CANDIDATE")
+                || upper.contains("PREDICTION")
+                || upper.contains("SUGGESTION")
+                || upper.contains("TOOLBAR")
+                || upper.contains("RIBBON")
+                || upper.contains("CLIPBOARD")
+                || upper.contains("COMPLETION");
+        if (space || numberPad || nonKey) {
             State state = stateOf(key, true);
             if (state != null) {
                 state.space = space;
                 state.numberPad = numberPad;
+                if (nonKey) state.nonKeyStyle = true;
             }
         }
     }
@@ -673,8 +707,15 @@ public final class KeyDrawHook {
         State state = (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides())
                 ? stateOf(drawable, true) : null;
         ThemeStudioRuntime.KeyIconRule matchedRule = null;
-        if (mainLayer != null && state != null) {
+        if (mainLayer != null && state != null && !state.nonKeyStyle) {
             matchedRule = resolveCustomKeyIconRule(mainLayer, state);
+            // Extra guard: a single-character label on a wide non-spacebar pill (e.g. candidate
+            // suggestion "Я" or "И" drawn without a KeyboardView callback) must never receive a
+            // custom key background image.
+            if (matchedRule != null && !state.space && h > 0f && w > h * 1.9f
+                    && state.mainLabel != null && state.mainLabel.trim().length() == 1) {
+                matchedRule = null;
+            }
         }
 
         // If a custom image is set to "Fill key" or "Bg + text" (center-crop), draw it over the
@@ -768,10 +809,11 @@ public final class KeyDrawHook {
 
     /**
      * Returns true when this drawable is hosted by the prediction/candidate strip or toolbar
-     * rather than a keyboard key, so Theme Studio font scale and X/Y offsets never shift words
-     * in the suggestion bar.
+     * rather than a keyboard key, so Theme Studio font scale, offsets, and custom key images
+     * never leak into the suggestion bar or toolbar.
      */
     private static boolean isCandidateOrToolbarDrawable(LayerDrawable drawable, State state) {
+        if (state != null && state.nonKeyStyle) return true;
         if (state != null && state.hint != null) return false;
         Drawable.Callback cb = drawable.getCallback();
         if (state != null && state.stripChecked && state.stripCallback == cb) {
@@ -780,12 +822,23 @@ public final class KeyDrawHook {
         boolean strip = false;
         if (cb instanceof android.view.View) {
             android.view.View v = (android.view.View) cb;
+            boolean sawKeyboard = false;
             int depth = 0;
-            while (v != null && depth < 4) {
+            while (v != null && depth < 12) {
+                if (v instanceof KeyPressRipple.KeyboardView) {
+                    sawKeyboard = true;
+                    break;
+                }
                 String cls = v.getClass().getName().toLowerCase(Locale.US);
                 if (cls.contains("candidate") || cls.contains("prediction") || cls.contains("suggestion")
-                        || cls.contains("toolbar") || cls.contains("ribbon")) {
+                        || cls.contains("toolbar") || cls.contains("ribbon") || cls.contains("completion")) {
                     strip = true;
+                    break;
+                }
+                if (cls.equals("com.touchtype.keyboard.view.frames.keyboardframe")
+                        || (cls.contains("keyboard") && !cls.contains("candidate")
+                        && !cls.contains("toolbar") && !cls.contains("ribbon") && !cls.contains("strip"))) {
+                    sawKeyboard = true;
                     break;
                 }
                 int id = v.getId();
@@ -794,7 +847,8 @@ public final class KeyDrawHook {
                         String entry = v.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
                         if (entry.contains("candidate") || entry.contains("prediction")
                                 || entry.contains("suggestion") || entry.contains("toolbar")
-                                || entry.contains("ribbon") || entry.contains("strip")) {
+                                || entry.contains("ribbon") || entry.contains("strip")
+                                || entry.contains("completion")) {
                             strip = true;
                             break;
                         }
@@ -804,6 +858,9 @@ public final class KeyDrawHook {
                 android.view.ViewParent p = v.getParent();
                 v = p instanceof android.view.View ? (android.view.View) p : null;
                 depth++;
+            }
+            if (!strip && !sawKeyboard) {
+                strip = true;
             }
         }
         if (state != null) {

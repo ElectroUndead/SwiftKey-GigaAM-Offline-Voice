@@ -1451,13 +1451,13 @@ public final class ThemeStudioScreen {
                 multiBar.addView(multiChip(
                         I18n.tr("Цифры", "Digits", "Dígitos"),
                         0xff2b3040, 0xfff5f6fa, v -> {
-                            selectedKeys.addAll(pageDigitTargets(pageIndex));
+                            addTargetsToSelection(pageDigitTargets(pageIndex));
                             onMultiSelectionChanged(host, pageIndex);
                         }), gapLp);
                 multiBar.addView(multiChip(
                         I18n.tr("Все", "All", "Todo"),
                         0xff2b3040, 0xfff5f6fa, v -> {
-                            selectedKeys.addAll(pageAllTargets(pageIndex));
+                            addTargetsToSelection(pageAllTargets(pageIndex));
                             onMultiSelectionChanged(host, pageIndex);
                         }), gapLp);
                 multiBar.addView(multiChip(
@@ -1907,14 +1907,14 @@ public final class ThemeStudioScreen {
         if (surface != null) surface.getPadding(bgPad);
         cell.setPadding(bgPad.left, Math.min(bgPad.top, dp(2)), bgPad.right, Math.min(bgPad.bottom, dp(1)));
         cell.setContentDescription(label);
-        if (multiSelectMode && iconPicker == null && selectedKeys.contains(target)) {
+        if (multiSelectMode && iconPicker == null && isTargetSelected(target)) {
             cell.setForeground(roundRect(0x333759c8, radius, dp(2), 0xff4f86ff));
         }
         cell.setOnClickListener(v -> {
             if (iconPicker == null) {
                 if (multiSelectMode) {
                     if ("SwiftKey".equals(target)) return;
-                    if (!selectedKeys.remove(target)) selectedKeys.add(target);
+                    toggleTargetSelection(target);
                     renderPreview();
                     renderCurrentTab();
                     return;
@@ -3266,7 +3266,7 @@ public final class ThemeStudioScreen {
                 int n = Math.min(snapshot.keys.size(), targets.size());
                 for (int i = 0; i < n; i++) {
                     String t = targets.get(i);
-                    if (t != null && selectedKeys.contains(t)) {
+                    if (t != null && isTargetSelected(t)) {
                         android.graphics.RectF kb = snapshot.keys.get(i).bounds;
                         tmpRect.set(kb.left * sx, kb.top * sy, kb.right * sx, kb.bottom * sy);
                         canvas.drawRoundRect(tmpRect, r, r, selFill);
@@ -3356,10 +3356,50 @@ public final class ThemeStudioScreen {
         }
     }
 
+    private static String selectionKey(String target) {
+        if (target == null) return "";
+        String t = target.trim();
+        if (t.length() == 1) return t.toLowerCase(Locale.ROOT);
+        return t;
+    }
+
+    private boolean isTargetSelected(String target) {
+        if (target == null || selectedKeys.isEmpty()) return false;
+        if (selectedKeys.contains(target)) return true;
+        String norm = selectionKey(target);
+        for (String existing : selectedKeys) {
+            if (selectionKey(existing).equals(norm)) return true;
+        }
+        return false;
+    }
+
+    private void toggleTargetSelection(String target) {
+        if (target == null || target.isEmpty()) return;
+        String norm = selectionKey(target);
+        java.util.Iterator<String> it = selectedKeys.iterator();
+        boolean removed = false;
+        while (it.hasNext()) {
+            if (selectionKey(it.next()).equals(norm)) {
+                it.remove();
+                removed = true;
+            }
+        }
+        if (!removed) selectedKeys.add(target);
+    }
+
+    private void addTargetsToSelection(java.util.Collection<String> targets) {
+        if (targets == null) return;
+        for (String t : targets) {
+            if (t != null && !t.isEmpty() && !isTargetSelected(t)) {
+                selectedKeys.add(t);
+            }
+        }
+    }
+
     private void handleMirrorKeyTap(String label, String target) {
         if (iconPicker == null) {
             if (multiSelectMode) {
-                if (!selectedKeys.remove(target)) selectedKeys.add(target);
+                toggleTargetSelection(target);
                 onMultiSelectionChanged(previewHost, previewPage);
                 return;
             }
