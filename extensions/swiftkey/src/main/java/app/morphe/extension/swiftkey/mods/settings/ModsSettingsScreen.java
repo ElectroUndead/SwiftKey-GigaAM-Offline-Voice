@@ -82,6 +82,14 @@ public final class ModsSettingsScreen {
     private static final String EXTRA_APPEARANCE_SCREEN = "app.morphe.swiftkey.APPEARANCE_SETTINGS";
     private static final String EXTRA_TYPING_SCREEN = "app.morphe.swiftkey.TYPING_SETTINGS";
     private static final String EXTRA_BACKUP_SCREEN = "app.morphe.swiftkey.BACKUP_SETTINGS";
+    private static final String EXTRA_ABOUT_SCREEN = "app.morphe.swiftkey.ABOUT_MOD";
+    private static final String URL_GITHUB_REPO = "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice";
+    private static final String URL_GITHUB_RELEASES_API = "https://api.github.com/repos/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases?per_page=10";
+    private static final String URL_TELEGRAM = "https://t.me/swiftkey_reborn";
+    private static final String URL_BOOSTY = "https://boosty.to/electroundead";
+    private static final String URL_4PDA_PROFILE = "https://4pda.to/forum/index.php?showuser=1951052";
+    private static final String URL_MORPHE_MAIN = "https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json";
+    private static final String URL_MORPHE_BETA = "https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/beta/patches-bundle.json";
     private static final String GIGAAM_SETTINGS_ACTIVITY = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity";
     private static final String TOOLBAR_SETTINGS_ACTIVITY = "app.morphe.extension.swiftkey.ToolbarSettingsActivity";
     private static final String MAC_CLIPBOARD_ACTIVITY = "app.morphe.extension.swiftkey.MacClipboardSettingsActivity";
@@ -128,6 +136,11 @@ public final class ModsSettingsScreen {
         return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_BACKUP_SCREEN, true);
     }
 
+    /** Opens the About SwiftKey Reborn sub-screen. */
+    public static Intent aboutIntent(Context context) {
+        return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_ABOUT_SCREEN, true);
+    }
+
     private static boolean isModsScreen(Activity activity) {
         Intent intent = activity.getIntent();
         return intent != null && intent.getBooleanExtra(EXTRA_MODS_SETTINGS, false);
@@ -148,6 +161,11 @@ public final class ModsSettingsScreen {
         return intent != null && intent.getBooleanExtra(EXTRA_BACKUP_SCREEN, false);
     }
 
+    private static boolean isAboutScreen(Activity activity) {
+        Intent intent = activity.getIntent();
+        return intent != null && intent.getBooleanExtra(EXTRA_ABOUT_SCREEN, false);
+    }
+
     /** Called first in the host's onCreate, before super.onCreate. */
     public static void beforeCreate(Activity activity) {
         if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
@@ -159,7 +177,8 @@ public final class ModsSettingsScreen {
             return;
         }
         if (!isModsScreen(activity) && !isAppearanceScreen(activity)
-                && !isTypingScreen(activity) && !isBackupScreen(activity)) return;
+                && !isTypingScreen(activity) && !isBackupScreen(activity)
+                && !isAboutScreen(activity)) return;
         // DayNight follows the system dark mode; it needs API 29.
         activity.setTheme(Build.VERSION.SDK_INT >= 29
                 ? android.R.style.Theme_DeviceDefault_DayNight
@@ -193,6 +212,12 @@ public final class ModsSettingsScreen {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
             activeScreens.put(activity, screen);
             screen.buildBackup();
+            return true;
+        }
+        if (isAboutScreen(activity)) {
+            ModsSettingsScreen screen = new ModsSettingsScreen(activity);
+            activeScreens.put(activity, screen);
+            screen.buildAbout();
             return true;
         }
         if (!isModsScreen(activity)) return false;
@@ -368,6 +393,18 @@ public final class ModsSettingsScreen {
         ModUiStyle.styleSecondaryButton(exportLogsButton, activity, 12);
         exportLogsButton.setOnClickListener(v -> showLogPreview());
         list.addView(exportLogsButton, ModUiStyle.fullWidthButtonParams(activity, 8, 12));
+
+        header(I18n.tr("О моде и поддержка", "About & support", "Acerca de y apoyo"));
+
+        list.addView(ModUiStyle.navCard(activity,
+                I18n.tr("О SwiftKey Reborn", "About SwiftKey Reborn", "Acerca de SwiftKey Reborn"),
+                I18n.tr("Автор, проверка обновлений, GitHub, Telegram и источник Morphe.",
+                        "Author, updates, GitHub, Telegram and Morphe patches source.",
+                        "Autor, actualizaciones, GitHub, Telegram y fuente Morphe."),
+                "v" + ModBuildVersion.VALUE, ModUiStyle.BADGE_NEUTRAL, null,
+                () -> activity.startActivity(aboutIntent(activity))));
+
+        list.addView(createSupportCard());
 
         addVersionFooter();
 
@@ -680,6 +717,480 @@ public final class ModsSettingsScreen {
         footer.setAlpha(0.8f);
         list.addView(footer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private LinearLayout createSupportCard() {
+        boolean dark = ModUiStyle.isDark(activity);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(16), dp(14));
+        card.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF1A2029 : 0xFFF3F5F8,
+                dp(22), dp(1), dark ? 0xFF2B3442 : 0xFFD9E1EC));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> showSupportDialog());
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.setMargins(dp(14), dp(8), dp(14), dp(6));
+        card.setLayoutParams(cardLp);
+
+        TextView heartBadge = new TextView(activity);
+        heartBadge.setText("\u2665");
+        heartBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        heartBadge.setTextColor(dark ? 0xFFF8BBD0 : 0xFFD81B60);
+        heartBadge.setGravity(Gravity.CENTER);
+        heartBadge.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF471F31 : 0xFFFCE4EC, dp(22), 0, 0));
+        LinearLayout.LayoutParams heartLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        heartLp.rightMargin = dp(14);
+        card.addView(heartBadge, heartLp);
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView title = new TextView(activity);
+        title.setText(I18n.tr("Поддержать автора", "Support the author", "Apoyar al autor"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setTextColor(dark ? 0xFFF2F5FA : 0xFF141820);
+        textCol.addView(title);
+
+        TextView sub = new TextView(activity);
+        sub.setText(I18n.tr("Угостить чашечкой кофе \u2615\u2764\uFE0F",
+                "Buy me a coffee \u2615\u2764\uFE0F",
+                "Inv\u00edtame a un caf\u00e9 \u2615\u2764\uFE0F"));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        sub.setTextColor(dark ? 0xFF9AA7B8 : 0xFF5A6678);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2);
+        textCol.addView(sub, subLp);
+
+        card.addView(textCol, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return card;
+    }
+
+    private void showSupportDialog() {
+        boolean dark = ModUiStyle.isDark(activity);
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(20), dp(20), dp(20));
+        root.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF141922 : 0xFFFFFFFF,
+                dp(22), dp(1), dark ? 0xFF2B3442 : 0xFFD9E1EC));
+
+        TextView title = new TextView(activity);
+        title.setText(I18n.tr("Поддержать автора \u2615", "Support the author \u2615", "Apoyar al autor \u2615"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setTextColor(dark ? 0xFFF2F5FA : 0xFF141820);
+        root.addView(title);
+
+        TextView sub = new TextView(activity);
+        sub.setText(I18n.tr("Угостить чашечкой кофе", "Buy me a coffee", "Inv\u00edtame a un caf\u00e9"));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        sub.setTextColor(dark ? 0xFF9AA7B8 : 0xFF5A6678);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(4);
+        subLp.bottomMargin = dp(16);
+        root.addView(sub, subLp);
+
+        LinearLayout boostyBtn = new LinearLayout(activity);
+        boostyBtn.setOrientation(LinearLayout.HORIZONTAL);
+        boostyBtn.setGravity(Gravity.CENTER_VERTICAL);
+        boostyBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+        boostyBtn.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF28180F : 0xFFFFF3E8,
+                dp(16), dp(1), 0xFFE87B24));
+        boostyBtn.setClickable(true);
+        boostyBtn.setFocusable(true);
+
+        LinearLayout btnText = new LinearLayout(activity);
+        btnText.setOrientation(LinearLayout.VERTICAL);
+
+        TextView bTitle = new TextView(activity);
+        bTitle.setText("Boosty (Visa / Mastercard)");
+        bTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        bTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        bTitle.setTextColor(0xFFF58B33);
+        btnText.addView(bTitle);
+
+        TextView bSub = new TextView(activity);
+        bSub.setText(I18n.tr("Visa / Mastercard / СБП \u00b7 Разовый донат",
+                "Visa / Mastercard \u00b7 One-time donation",
+                "Visa / Mastercard \u00b7 Donaci\u00f3n puntual"));
+        bSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        bSub.setTextColor(dark ? 0xFFD4C5B9 : 0xFF6B5A4E);
+        LinearLayout.LayoutParams bSubLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bSubLp.topMargin = dp(3);
+        btnText.addView(bSub, bSubLp);
+
+        boostyBtn.addView(btnText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = new TextView(activity);
+        arrow.setText("\u2192");
+        arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        arrow.setTextColor(0xFFF58B33);
+        boostyBtn.addView(arrow);
+
+        root.addView(boostyBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout pdaBtn = new LinearLayout(activity);
+        pdaBtn.setOrientation(LinearLayout.HORIZONTAL);
+        pdaBtn.setGravity(Gravity.CENTER_VERTICAL);
+        pdaBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+        pdaBtn.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF122134 : 0xFFEBF4FF,
+                dp(16), dp(1), 0xFF3B82F6));
+        pdaBtn.setClickable(true);
+        pdaBtn.setFocusable(true);
+
+        LinearLayout pdaText = new LinearLayout(activity);
+        pdaText.setOrientation(LinearLayout.VERTICAL);
+
+        TextView pTitle = new TextView(activity);
+        pTitle.setText(I18n.tr("4PDA (+ в репутацию)", "4PDA (+ reputation)", "4PDA (+ reputaci\u00f3n)"));
+        pTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        pTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        pTitle.setTextColor(dark ? 0xFF60A5FA : 0xFF1D4ED8);
+        pdaText.addView(pTitle);
+
+        TextView pSub = new TextView(activity);
+        pSub.setText(I18n.tr("Отблагодарить плюсом в репутацию на 4PDA",
+                "Thank with a +1 reputation on 4PDA",
+                "Agradecer con +1 de reputaci\u00f3n en 4PDA"));
+        pSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        pSub.setTextColor(dark ? 0xFFBFD4EE : 0xFF475569);
+        LinearLayout.LayoutParams pSubLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pSubLp.topMargin = dp(3);
+        pdaText.addView(pSub, pSubLp);
+
+        pdaBtn.addView(pdaText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView pArrow = new TextView(activity);
+        pArrow.setText("\u2192");
+        pArrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        pArrow.setTextColor(dark ? 0xFF60A5FA : 0xFF1D4ED8);
+        pdaBtn.addView(pArrow);
+
+        LinearLayout.LayoutParams pdaLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pdaLp.topMargin = dp(10);
+        root.addView(pdaBtn, pdaLp);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setView(root)
+                .create();
+        boostyBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            openUrl(URL_BOOSTY);
+        });
+        pdaBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            openUrl(URL_4PDA_PROFILE);
+        });
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+    }
+
+    private void buildAbout() {
+        String screenTitle = I18n.tr("О SwiftKey Reborn", "About SwiftKey Reborn", "Acerca de SwiftKey Reborn");
+        activity.setTitle(screenTitle);
+        boolean dark = ModUiStyle.isDark(activity);
+
+        list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(20), 0, dp(28));
+
+        String pkgName = activity.getPackageName();
+        boolean isBeta = pkgName != null && pkgName.endsWith(".beta");
+        String swiftKeyVersion = "";
+        try {
+            android.content.pm.PackageInfo info = activity.getPackageManager().getPackageInfo(pkgName, 0);
+            if (info.versionName != null) swiftKeyVersion = info.versionName;
+        } catch (Throwable ignored) {
+        }
+
+        TextView brand = new TextView(activity);
+        brand.setText(isBeta ? "SwiftKey Reborn Beta" : "SwiftKey Reborn");
+        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        brand.setTextColor(dark ? 0xFF8AB4F8 : 0xFF1A64D6);
+        brand.setGravity(Gravity.CENTER_HORIZONTAL);
+        list.addView(brand, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView ver = new TextView(activity);
+        ver.setText(I18n.tr("Версия v", "Version v", "Versi\u00f3n v") + ModBuildVersion.VALUE);
+        ver.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        ver.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        ver.setTextColor(dark ? 0xFFE8EEF8 : 0xFF1C2330);
+        ver.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        verLp.topMargin = dp(6);
+        list.addView(ver, verLp);
+
+        TextView updateStatus = new TextView(activity);
+        updateStatus.setText(I18n.tr("Проверка обновлений\u2026", "Checking for updates\u2026", "Comprobando actualizaciones\u2026"));
+        updateStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        updateStatus.setTextColor(dark ? 0xFF8AB4F8 : 0xFF1A64D6);
+        updateStatus.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        updLp.topMargin = dp(6);
+        updLp.bottomMargin = dp(18);
+        list.addView(updateStatus, updLp);
+
+        LinearLayout infoCard = new LinearLayout(activity);
+        infoCard.setOrientation(LinearLayout.VERTICAL);
+        infoCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        infoCard.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF141922 : 0xFFF3F5F8,
+                dp(18), dp(1), dark ? 0xFF2B3442 : 0xFFD9E1EC));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        icLp.setMargins(dp(16), 0, dp(16), dp(14));
+        infoCard.addView(aboutInfoRow(
+                I18n.tr("База SwiftKey", "SwiftKey base", "Base de SwiftKey"),
+                swiftKeyVersion.isEmpty() ? "\u2014" : swiftKeyVersion, dark));
+
+        View divider = new View(activity);
+        divider.setBackgroundColor(dark ? 0xFF263040 : 0xFFD9E1EC);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(10);
+        divLp.bottomMargin = dp(10);
+        infoCard.addView(divider, divLp);
+
+        infoCard.addView(aboutInfoRow(
+                I18n.tr("Пакет", "Package", "Paquete"),
+                pkgName != null ? pkgName : "\u2014", dark));
+        list.addView(infoCard, icLp);
+
+        TextView credits = new TextView(activity);
+        credits.setText(I18n.tr("ElectroUndead \u2022 На базе M1zir, gusruben, Tanh, 4PDA",
+                "ElectroUndead \u2022 Based on M1zir, gusruben, Tanh, 4PDA",
+                "ElectroUndead \u2022 Basado en M1zir, gusruben, Tanh, 4PDA"));
+        credits.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        credits.setTextColor(dark ? 0xFF8C98A8 : 0xFF5A6678);
+        credits.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        crLp.setMargins(dp(16), 0, dp(16), dp(24));
+        list.addView(credits, crLp);
+
+        final String[] latestUrlHolder = new String[] { URL_GITHUB_REPO + "/releases" };
+        Runnable checkUpdatesTask = () -> checkLatestReleaseAsync(isBeta, updateStatus, latestUrlHolder);
+
+        list.addView(aboutPillButton(
+                I18n.tr("Проверить обновления", "Check for updates", "Buscar actualizaciones"),
+                dark ? 0xFF223656 : 0xFFDCE8FA,
+                dark ? 0xFF355485 : 0xFF93B8F2,
+                dark ? 0xFF8AB4F8 : 0xFF1557B8,
+                checkUpdatesTask));
+
+        list.addView(aboutPillButton(
+                "GitHub (ElectroUndead/SwiftKey Reborn)",
+                dark ? 0xFF1D1631 : 0xFFF3EEFF,
+                dark ? 0xFF7E57C2 : 0xFF9575CD,
+                dark ? 0xFFCEB3FA : 0xFF5E35B1,
+                () -> openUrl(URL_GITHUB_REPO)));
+
+        list.addView(aboutPillButton(
+                "Telegram (@swiftkey_reborn)",
+                dark ? 0xFF102433 : 0xFFE6F4FB,
+                dark ? 0xFF39A2DB : 0xFF29B6F6,
+                dark ? 0xFF7DD3FC : 0xFF0277BD,
+                () -> openUrl(URL_TELEGRAM)));
+
+        String morpheUrl = isBeta ? URL_MORPHE_BETA : URL_MORPHE_MAIN;
+        list.addView(aboutPillButton(
+                I18n.tr("Источник патчей для Morphe", "Morphe patches source", "Fuente de parches Morphe"),
+                dark ? 0xFF0E2620 : 0xFFE5F6F1,
+                dark ? 0xFF26A69A : 0xFF4DB6AC,
+                dark ? 0xFF6EE7B7 : 0xFF00796B,
+                () -> copyToClipboard(morpheUrl,
+                        I18n.tr("Ссылка источника Morphe скопирована",
+                                "Morphe source URL copied",
+                                "URL de fuente Morphe copiada"))));
+
+        View spacer = new View(activity);
+        list.addView(spacer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
+        list.addView(createSupportCard());
+
+        updateStatus.setOnClickListener(v -> openUrl(latestUrlHolder[0]));
+        checkUpdatesTask.run();
+
+        attachScrollRoot(screenTitle);
+    }
+
+    private LinearLayout aboutInfoRow(String key, String value, boolean dark) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView k = new TextView(activity);
+        k.setText(key);
+        k.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        k.setTextColor(dark ? 0xFF9AA7B8 : 0xFF5A6678);
+        row.addView(k, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView v = new TextView(activity);
+        v.setText(value);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        v.setTextColor(dark ? 0xFFEAF0F8 : 0xFF141820);
+        v.setGravity(Gravity.END);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        vLp.leftMargin = dp(12);
+        row.addView(v, vLp);
+        return row;
+    }
+
+    private TextView aboutPillButton(String text, int fillColor, int strokeColor, int textColor, Runnable onClick) {
+        TextView btn = new TextView(activity);
+        btn.setText(text);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        btn.setTextColor(textColor);
+        btn.setGravity(Gravity.CENTER);
+        btn.setSingleLine(true);
+        btn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btn.setPadding(dp(18), dp(14), dp(18), dp(14));
+        btn.setBackground(ModUiStyle.roundedRect(fillColor, dp(26), dp(1), strokeColor));
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        btn.setOnClickListener(v -> onClick.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(6), dp(16), dp(6));
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private void checkLatestReleaseAsync(boolean isBeta, TextView statusView, String[] latestUrlHolder) {
+        statusView.setText(I18n.tr("Проверка обновлений\u2026", "Checking for updates\u2026", "Comprobando actualizaciones\u2026"));
+        new Thread(() -> {
+            String foundTag = null;
+            String foundUrl = null;
+            try {
+                java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                        new java.net.URL(URL_GITHUB_RELEASES_API).openConnection();
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "SwiftKeyReborn/" + ModBuildVersion.VALUE);
+                if (conn.getResponseCode() == 200) {
+                    java.io.BufferedReader br = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    br.close();
+                    org.json.JSONArray arr = new org.json.JSONArray(sb.toString());
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject rel = arr.getJSONObject(i);
+                        boolean pre = rel.optBoolean("prerelease", false);
+                        if (isBeta == pre) {
+                            foundTag = rel.optString("tag_name", "");
+                            foundUrl = rel.optString("html_url", "");
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            final String tag = foundTag;
+            final String url = foundUrl;
+            activity.runOnUiThread(() -> {
+                if (tag == null || tag.isEmpty()) {
+                    statusView.setText(I18n.tr("Не удалось проверить обновления",
+                            "Could not check for updates",
+                            "No se pudo comprobar actualizaciones"));
+                    return;
+                }
+                if (url != null && !url.isEmpty()) latestUrlHolder[0] = url;
+                String normTag = tag.startsWith("v") ? tag.substring(1) : tag;
+                String cur = ModBuildVersion.VALUE;
+                if (!isRemoteNewer(normTag, cur)) {
+                    statusView.setText(I18n.tr("Установлена актуальная версия",
+                            "Up to date",
+                            "Est\u00e1s al d\u00eda"));
+                } else {
+                    statusView.setText(I18n.tr("Доступно обновление: ", "Update available: ", "Actualizaci\u00f3n disponible: ") + tag);
+                }
+            });
+        }).start();
+    }
+
+    private static boolean isRemoteNewer(String remote, String current) {
+        if (remote == null || current == null) return false;
+        int[] r = parseVersionParts(remote);
+        int[] c = parseVersionParts(current);
+        int len = Math.max(r.length, c.length);
+        for (int i = 0; i < len; i++) {
+            int rv = i < r.length ? r[i] : 0;
+            int cv = i < c.length ? c[i] : 0;
+            if (rv != cv) return rv > cv;
+        }
+        return false;
+    }
+
+    private static int[] parseVersionParts(String ver) {
+        String[] tokens = ver.split("[^0-9]+");
+        java.util.ArrayList<Integer> nums = new java.util.ArrayList<>();
+        for (String t : tokens) {
+            if (!t.isEmpty()) {
+                try {
+                    nums.add(Integer.parseInt(t));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        int[] out = new int[nums.size()];
+        for (int i = 0; i < nums.size(); i++) out[i] = nums.get(i);
+        return out;
+    }
+
+    private void openUrl(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(intent);
+        } catch (Throwable e) {
+            Toast.makeText(activity, url, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void copyToClipboard(String text, String toastMsg) {
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Morphe source", text));
+            }
+            Toast.makeText(activity, toastMsg, Toast.LENGTH_SHORT).show();
+        } catch (Throwable e) {
+            Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void buildTyping() {

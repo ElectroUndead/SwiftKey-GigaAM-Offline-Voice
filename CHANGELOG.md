@@ -1,3 +1,10 @@
+# 0.7.31-beta.4 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **«About SwiftKey Reborn» screen & «Support the author» card (Boosty + 4PDA)**:
+  - Added a dedicated **About SwiftKey Reborn** section at the bottom of **Mod settings** showing the mod version, SwiftKey base version, package name, credits, live GitHub update check (with proper beta/prerelease version comparison), **GitHub**, **Telegram (`@swiftkey_reborn`)**, and **Morphe patches source** (1-tap copy).
+  - Added a **Support the author** card and modal dialog with **Boosty (Visa / Mastercard)** and **4PDA (+1 reputation)** links (`RU` / `EN` / `ES` localized).
+- **Updated anonymized English screenshots in `README.md` (`docs/screenshots/`)**: added clean live screenshots of **Mod settings**, **Appearance & Effects**, **Theme Studio**, **Layout Studio**, **About SwiftKey Reborn**, **Support the author (Boosty & 4PDA)**, **Tufi 4PDA**, and **Offline GigaAM dictation**.
+
 # 0.7.31-beta.3 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
 
 - **Rebrand to SwiftKey Reborn & new app icon patch (`SwiftKey Reborn branding`, enabled by default)**:

@@ -8,19 +8,23 @@
 
 **SwiftKey Reborn** (formerly *SwiftKey + GigaAM + mods*) is a Morphe patch suite for Microsoft SwiftKey adding offline Russian/English/Ukrainian voice input (**GigaAM v4 ONNX**, **GigaAM-Dev GGUF**, **GigaAM Ukrainian**), **Theme Studio**, **Layout Studio**, **Liquid Glass**, **Keys Cafe effects**, **79 themes**, **31 custom layouts**, **Text editing panel**, **iOS emoji**, and custom **SwiftKey Reborn** branding.
 
-- **Beta (`beta` branch, `v0.7.31-beta.3`)** targets **Microsoft SwiftKey Beta `9.13.22.5`** (`com.touchtype.swiftkey.beta`) — **25 public patches** (including **SwiftKey Reborn branding** with the new Reborn + `BETA` launcher icon and `SwiftKey Reborn Beta` app name).
+- **Beta (`beta` branch, `v0.7.31-beta.4`)** targets **Microsoft SwiftKey Beta `9.13.22.5`** (`com.touchtype.swiftkey.beta`) — **25 public patches** (including **SwiftKey Reborn branding** with the Reborn + `BETA` launcher icon, `SwiftKey Reborn Beta` app name, **About SwiftKey Reborn** with update check / Telegram `@swiftkey_reborn` / Morphe source, and **Support the author** with Boosty & 4PDA).
 - **Release (`main` branch, `v0.7.27-gigaam-mods`)** targets **Microsoft SwiftKey `9.13.21.4`** (`com.touchtype.swiftkey`).
 - Repository URL stays `ElectroUndead/SwiftKey-GigaAM-Offline-Voice` so existing Morphe Manager remote source links continue working without interruption.
 
 ## Screenshots
 
-| Tufi 4PDA + Kirhe Tufi layout | Offline GigaAM dictation | Mod settings & Quick Start |
+| Mod settings & Quick Start | Appearance & Effects | Theme Studio |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/keyboard-tufi-4pda.png" width="240" alt="SwiftKey Reborn Tufi 4PDA keyboard" /> | <img src="docs/screenshots/dictation-gigaam.png" width="240" alt="Offline GigaAM dictation in Google Keep" /> | <img src="docs/screenshots/mods-settings.png" width="240" alt="SwiftKey Reborn Mod settings" /> |
+| <img src="docs/screenshots/mods-settings.png" width="240" alt="SwiftKey Reborn Mod settings" /> | <img src="docs/screenshots/effects-appearance.png" width="240" alt="Appearance and key effects" /> | <img src="docs/screenshots/theme-studio.png" width="240" alt="Theme Studio live editor" /> |
 
-| SwiftKey Reborn Beta app icon | Morphe Manager remote source |
-| :---: | :---: |
-| <img src="docs/screenshots/app-info-beta.png" width="240" alt="SwiftKey Reborn Beta icon and app label" /> | <img src="docs/screenshots/morphe-manager.png" width="240" alt="Morphe Manager remote source" /> |
+| Layout Studio | Tufi 4PDA + Kirhe Tufi layout | Offline GigaAM dictation |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/layout-studio.png" width="240" alt="Layout Studio visual editor" /> | <img src="docs/screenshots/keyboard-tufi-4pda.png" width="240" alt="SwiftKey Reborn Tufi 4PDA keyboard" /> | <img src="docs/screenshots/dictation-gigaam.png" width="240" alt="Offline GigaAM dictation" /> |
+
+| About SwiftKey Reborn | Support the author (Boosty & 4PDA) | Morphe Manager remote source |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/about-reborn.png" width="240" alt="About SwiftKey Reborn" /> | <img src="docs/screenshots/support-boosty.png" width="240" alt="Support the author via Boosty and 4PDA" /> | <img src="docs/screenshots/morphe-manager.png" width="240" alt="Morphe Manager remote source" /> |
 
 > **Author:** ElectroUndead — [github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice). Mods are taken from [M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/swiftkey-clipboard-patches) and [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods); layouts and themes are by Tanh and 4PDA. The full credits list is in the "Attribution" section below.
 
@@ -69,7 +73,7 @@
 6. Open **SwiftKey Settings → GigaAM Voice Input (SwiftKey)**.
 7. Download the model you need and select it in the settings.
 
-Ready-made `.mpp` files are available in GitHub releases ([v0.7.27-gigaam-mods](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.27-gigaam-mods) for release `9.13.21.4` and [v0.7.31-beta.3](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.3) for beta `9.13.22.5`), or you can connect them directly as remote sources in Morphe Manager.
+Ready-made `.mpp` files are available in GitHub releases ([v0.7.27-gigaam-mods](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.27-gigaam-mods) for release `9.13.21.4` and [v0.7.31-beta.4](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.4) for beta `9.13.22.5`), or you can connect them directly as remote sources in Morphe Manager.
 
 Ready-made APKs (release, clone and beta `9.13.22.5`, slim `arm64-v8a`, no stock Whisper and no extra language packs) and both `.mpp` files are on Yandex Disk ([folder with current builds](https://yadi.sk/d/JdJRbO2WQrChTQ)). The regular `com.touchtype.swiftkey` package is signed with its own key, so the official store version has to be removed before installing; the clone and the beta install alongside the original. x86 and x86_64 builds for emulators do not contain the GigaAM libraries (they are arm64 only), so offline dictation does not work in them.
 
