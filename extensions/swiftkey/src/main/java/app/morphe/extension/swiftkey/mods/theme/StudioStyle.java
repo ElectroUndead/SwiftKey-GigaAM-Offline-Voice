@@ -76,8 +76,8 @@ final class StudioStyle {
     String topContentAlignment(String type) {
         JSONObject ref = child(child(keys, type), "top_text_style");
         String align = ref.optString("top_content_alignment", "");
-        if (align.isEmpty() && !"base".equals(type)) {
-            align = child(child(keys, "base"), "top_text_style").optString("top_content_alignment", "");
+        if (align.isEmpty() && "base".equals(type)) {
+            return "CENTER";
         }
         return align.isEmpty() ? "CENTER" : align;
     }
@@ -88,6 +88,9 @@ final class StudioStyle {
 
     Integer iconColor(String type, boolean dark) {
         JSONObject ic = child(child(keys, type), "icon_color");
+        if (ic.length() == 0 && "arrow".equals(type)) {
+            ic = child(child(keys, "function"), "icon_color");
+        }
         if (ic.length() == 0 && !"function".equals(type)) {
             ic = child(child(keys, "function"), "icon_color");
         }

@@ -932,6 +932,9 @@ public final class ThemeStudioScreen {
         Integer inkMain = previewStyle != null ? previewStyle.color(previewStyle.text("base", "text_style"), paletteDark) : null;
         Integer inkSec = previewStyle != null ? previewStyle.color(previewStyle.text("base", "top_text_style"), paletteDark) : null;
         Integer inkBrand = previewStyle != null ? previewStyle.color(previewStyle.text("spacebar", "text_style"), paletteDark) : null;
+        if (inkBrand == null && previewStyle != null) {
+            inkBrand = previewStyle.color(previewStyle.text("lssb", "text_style"), paletteDark);
+        }
 
         int bg = surfaceBg != null ? surfaceBg : (baseBg != null ? baseBg : (darkPreview ? 0xFF121316 : 0xFFE6E8EC));
         int keyBg = surfaceKey != null ? surfaceKey : (baseKeyBg != null ? baseKeyBg : (darkPreview ? 0xFF2B2D34 : 0xFFFFFFFF));
@@ -955,8 +958,8 @@ public final class ThemeStudioScreen {
 
         float scale = eff.fontScalePercent / 100f;
         float secScale = eff.secondaryFontScalePercent / 100f;
-        float mainSp = Math.max(12f, Math.min(32f, 23.0f * scale));
-        float hintSp = Math.max(8f, Math.min(18f, 12.5f * secScale));
+        float mainSp = Math.max(12f, Math.min(32f, 22.0f * scale));
+        float hintSp = Math.max(7.5f, Math.min(16f, 10.0f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -1150,7 +1153,7 @@ public final class ThemeStudioScreen {
         if (useBold && useItalic) tfStyle = Typeface.BOLD_ITALIC;
         else if (useBold) tfStyle = Typeface.BOLD;
         else if (useItalic) tfStyle = Typeface.ITALIC;
-        return Typeface.create(useLight ? "sans-serif-light" : "sans-serif", tfStyle);
+        return useLight ? Typeface.create("sans-serif-light", tfStyle) : Typeface.defaultFromStyle(tfStyle);
     }
 
     private java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> selectVisibleLetterRows(
@@ -1219,28 +1222,30 @@ public final class ThemeStudioScreen {
             boolean showNumberRow = readSwiftKeyBoolPref("pref_keyboard_show_number_row", false);
             boolean showEmojiKey = readSwiftKeyBoolPref("pref_dedicated_emoji_key", true);
             boolean showArrows = readSwiftKeyBoolPref("pref_arrows_key", false);
+            boolean showVoiceKey = readSwiftKeyBoolPref("pref_voice_enabled", true);
             var visibleRows = selectVisibleLetterRows(layout, showNumberRow, showEmojiKey, showArrows);
             if (visibleRows.isEmpty()) return false;
 
-            int baseRowDp = visibleRows.size() <= 4 ? 50 : 42;
+            int baseRowDp = visibleRows.size() <= 4 ? 50 : 46;
             float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(12f, mainSp * 0.90f);
             currentSecTypeface = secTf;
             for (var source : visibleRows) {
                 double hFactor = (source.height > 0.4 && source.height <= 1.3) ? source.height : 1.0;
-                currentRowHeightDp = Math.max(30, (int) Math.round(baseRowDp * hFactor));
+                currentRowHeightDp = Math.max(36, (int) Math.round(baseRowDp * hFactor));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 for (var key : source.keys) {
                     boolean space = key.isSpacebar();
                     String label = space
                             ? ((eff.showSpacebarBrand == ThemeStudioEngine.OFF) ? "" : "SwiftKey")
-                            : app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
-                    String hint = space ? "" : app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
+                            : previewKeyDisplayText(key);
+                    String hint = space ? "" : previewKeyHintText(key, showEmojiKey, showVoiceKey);
                     float w = (float) (key.width > 0.05 ? key.width : 10.0);
                     boolean isEnter = "↵".equals(label) || "⏎".equals(label);
                     boolean isFunc = "123".equals(label) || "abc".equals(label) || "En/Ru".equals(label)
                             || "⇧".equals(label) || "⌫".equals(label) || "{&=".equals(label)
                             || "☺".equals(label) || "🌐".equals(label)
+                            || ",".equals(label) || ".".equals(label)
                             || "<".equals(label) || ">".equals(label) || "‹".equals(label) || "›".equals(label)
                             || "↑".equals(label) || "↓".equals(label) || "◀".equals(label) || "▶".equals(label)
                             || ThemeStudioRuntime.isLanguageLabel(label);
@@ -1334,6 +1339,28 @@ public final class ThemeStudioScreen {
         return buildPreviewKey(main, hint, weight, bg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, false);
     }
 
+    private static String previewKeyDisplayText(app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Key key) {
+        if (key == null) return "";
+        if (key.isSpacebar()) return "␣";
+        String lbl = key.label != null ? key.label : "";
+        if (!lbl.isEmpty() && !lbl.startsWith("icon_") && !lbl.startsWith("label_")) {
+            return lbl;
+        }
+        return app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
+    }
+
+    private static String previewKeyHintText(app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Key key,
+                                             boolean showEmojiKey, boolean showVoiceKey) {
+        if (key == null || key.hint == null || key.hint.isEmpty()) return "";
+        if ("icon_CommaKey".equals(key.hint) || "icon_VoiceKey".equals(key.hint) || "icon_MicrophoneKey".equals(key.hint)) {
+            return showVoiceKey ? "🎤" : "";
+        }
+        if ("icon_IMEGoKeyTop".equals(key.hint)) {
+            return showEmojiKey ? "" : "☺";
+        }
+        return app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
+    }
+
     private static String themeIconName(String label) {
         if (label == null) return null;
         switch (label) {
@@ -1379,11 +1406,12 @@ public final class ThemeStudioScreen {
         String type;
         switch (target) {
             case "SwiftKey": type="spacebar"; break;
-            case "↵": type="go"; break;
+            case "↵": case "⏎": type="go"; break;
             case "⇧": type="shift"; break;
             case "⌫": type="backspace"; break;
             case "123": case "abc": type="123"; break;
-            case "En/Ru": case "{&=": case "☺": case "🌐": case "‹": case "›": case "<": case ">": case "↑": case "↓": type="function"; break;
+            case "‹": case "›": case "<": case ">": case "↑": case "↓": type="arrow"; break;
+            case ",": case ".": case "En/Ru": case "{&=": case "☺": case "🌐": type="function"; break;
             default: type="base";
         }
         android.graphics.drawable.Drawable surface = roundRect(bg,radius,0,0);
@@ -1457,8 +1485,10 @@ public final class ThemeStudioScreen {
             if (iconTint != null) {
                 iv.setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
             }
-            int iconSize = Math.max(dp(14), Math.round(dp(22) * eff.labelScale(target)));
-            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
+            int iconSize = Math.max(dp(14), Math.round(dp(showHint ? 18 : 22) * eff.labelScale(target)));
+            int iconGravity = showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER;
+            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, iconGravity);
+            if (showHint) ilp.bottomMargin = dp(4);
             cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 iv.setTranslationX((right - left) * offsetX / 100f);
                 iv.setTranslationY((bottom - top) * offsetY / 100f);
@@ -1474,35 +1504,56 @@ public final class ThemeStudioScreen {
             mainTv.setTypeface(tf);
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp * eff.labelScale(target));
             mainTv.setTextColor(textColor);
-            mainTv.setGravity(Gravity.CENTER);
+            mainTv.setGravity(showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER);
             cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 mainTv.setTranslationX((right - left) * offsetX / 100f);
                 mainTv.setTranslationY((bottom - top) * offsetY / 100f);
             });
             if (showHint) {
-                mainTv.setPadding(0, dp(centeredHint ? 13 : 8), 0, 0);
+                mainTv.setPadding(0, dp(centeredHint ? 14 : 11), 0, dp(3));
             }
             cell.addView(mainTv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
         if (showHint) {
-            TextView hintTv = new TextView(activity);
-            hintTv.setText(hint);
-            hintTv.setSingleLine(true);
-            hintTv.setIncludeFontPadding(false);
-            hintTv.setTypeface(currentSecTypeface);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
-            hintTv.setTextColor(secColor);
-            int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
-            FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
-            hlp.setMargins(dp(2), dp(2), dp(3), 0);
-            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
-                hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
-            });
-            cell.addView(hintTv, hlp);
+            android.graphics.drawable.Drawable hintIcon = resolveThemeIcon(hint);
+            if (hintIcon != null) {
+                ImageView hiv = new ImageView(activity);
+                hiv.setImageDrawable(hintIcon.mutate());
+                hiv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                int hintTint = "☺".equals(hint)
+                        ? (previewStyle != null && previewStyle.iconColor("shift", paletteDark) != null
+                                ? previewStyle.iconColor("shift", paletteDark) : textColor)
+                        : secColor;
+                hiv.setColorFilter(hintTint, PorterDuff.Mode.SRC_IN);
+                int hSize = Math.max(dp(10), Math.round(dp(13) * (eff.secondaryFontScalePercent / 100f)));
+                int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
+                FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(hSize, hSize, align);
+                hlp.setMargins(dp(2), dp(3), dp(3), 0);
+                cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    hiv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
+                    hiv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
+                });
+                cell.addView(hiv, hlp);
+            } else {
+                TextView hintTv = new TextView(activity);
+                hintTv.setText(hint);
+                hintTv.setSingleLine(true);
+                hintTv.setIncludeFontPadding(false);
+                hintTv.setTypeface(currentSecTypeface);
+                hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
+                hintTv.setTextColor(secColor);
+                int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
+                FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
+                hlp.setMargins(dp(2), dp(2), dp(3), 0);
+                cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
+                    hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
+                });
+                cell.addView(hintTv, hlp);
+            }
         }
 
         int ml = 0, mt = 0, mr = 0, mb = 0;
