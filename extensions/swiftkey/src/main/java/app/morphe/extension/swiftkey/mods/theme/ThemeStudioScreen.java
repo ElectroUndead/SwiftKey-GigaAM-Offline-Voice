@@ -2712,10 +2712,6 @@ public final class ThemeStudioScreen {
 
     private String boundLayoutDisplayName(String code) {
         if (code == null || code.isEmpty()) {
-            String sel = ThemeStudioRuntime.getSelectedThemeId(activity);
-            if (sel != null && sel.toLowerCase(Locale.ROOT).contains("tufi_grey_fioled")) {
-                return I18n.tr("Кирхе кастом Tufi (по умолчанию для темы)", "Kirhe Custom Tufi (theme default)", "Kirhe Custom Tufi");
-            }
             return I18n.tr("По умолчанию (как в SwiftKey)", "Default (SwiftKey)", "Predeterminado");
         }
         switch (code) {
@@ -2739,9 +2735,9 @@ public final class ThemeStudioScreen {
                 I18n.tr("Отключено", "Disabled", "Desactivado")
         };
         final String[] descs = {
-                I18n.tr("Автоматически для Tufi Custom(4pda), без привязки для остальных тем",
-                        "Automatic for Tufi Custom(4pda), unbound for other themes",
-                        "Automático para Tufi Custom(4pda)"),
+                I18n.tr("Без привязки — используется ваша раскладка SwiftKey",
+                        "Unbound — uses your current SwiftKey layout",
+                        "Sin vincular — usa tu distribución actual"),
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("kirhe_tufi_arr"),
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("kirhe_arr"),
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("kirhe_ruen_arr"),

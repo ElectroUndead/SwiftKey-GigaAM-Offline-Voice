@@ -881,10 +881,6 @@ public final class ThemeStudioRuntime {
         if (cfg != null && cfg.boundLayoutPreset != null && !cfg.boundLayoutPreset.isEmpty()) {
             return "none".equals(cfg.boundLayoutPreset) ? "" : cfg.boundLayoutPreset;
         }
-        String live = nativeThemeId != null ? nativeThemeId : cachedSelectedThemeId;
-        if (live != null && live.toLowerCase(java.util.Locale.ROOT).contains("tufi_grey_fioled")) {
-            return "kirhe_tufi_arr";
-        }
         return "";
     }
 
@@ -1746,6 +1742,16 @@ public final class ThemeStudioRuntime {
             String boundLayoutPreset,
             boolean autoContrast
     ) {
+        return applyQuickStartPreset(context, themeId, boundLayoutPreset, autoContrast, 0);
+    }
+
+    public static synchronized boolean applyQuickStartPreset(
+            Context context,
+            String themeId,
+            String boundLayoutPreset,
+            boolean autoContrast,
+            int fontScalePercent
+    ) {
         if (context == null) return false;
         ensureInitialized(context);
         if (themeId != null && !themeId.isEmpty()) {
@@ -1778,6 +1784,9 @@ public final class ThemeStudioRuntime {
         cfg.autoContrastTopAndSpace = autoContrast;
         if (boundLayoutPreset != null) {
             cfg.boundLayoutPreset = boundLayoutPreset;
+        }
+        if (fontScalePercent >= 70 && fontScalePercent <= 140) {
+            cfg.fontScalePercent = fontScalePercent;
         }
         return saveConfig(context, cfg);
     }
