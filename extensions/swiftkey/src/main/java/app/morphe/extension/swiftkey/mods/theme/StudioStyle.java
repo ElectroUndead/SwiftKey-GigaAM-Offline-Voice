@@ -62,6 +62,25 @@ final class StudioStyle {
         return child(child(styles, id), "color");
     }
 
+    JSONObject textStyleObj(String type, String field) {
+        JSONObject ref = child(child(keys, type), field);
+        String id = ref.optString("unpressed");
+        if (id.isEmpty() && !"base".equals(type)) {
+            ref = child(child(keys, "base"), field);
+            id = ref.optString("unpressed");
+        }
+        return child(styles, id);
+    }
+
+    String topContentAlignment(String type) {
+        JSONObject ref = child(child(keys, type), "top_text_style");
+        String align = ref.optString("top_content_alignment", "");
+        if (align.isEmpty() && !"base".equals(type)) {
+            align = child(child(keys, "base"), "top_text_style").optString("top_content_alignment", "");
+        }
+        return align.isEmpty() ? "CENTER" : align;
+    }
+
     boolean textured(JSONObject ref) {
         return textured(ref,0);
     }

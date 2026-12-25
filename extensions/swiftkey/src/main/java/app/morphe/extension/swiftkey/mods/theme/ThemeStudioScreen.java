@@ -670,6 +670,9 @@ public final class ThemeStudioScreen {
             out.addAll(pageDigitTargets(pageIndex));
             return new java.util.ArrayList<>(out);
         }
+        boolean showNumberRow = readSwiftKeyBoolPref("pref_keyboard_show_number_row", false);
+        boolean showEmojiKey = readSwiftKeyBoolPref("pref_dedicated_emoji_key", true);
+        boolean showArrows = readSwiftKeyBoolPref("pref_arrows_key", false);
         if (pageIndex == 0) {
             String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
             byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
@@ -677,20 +680,12 @@ public final class ThemeStudioScreen {
                 try {
                     var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
                     if (layout != null && !layout.rows.isEmpty()) {
-                        int shown = 0;
-                        for (var row : layout.rows) {
-                            if (row.keys.isEmpty()) continue;
-                            boolean hasSpace = false;
+                        for (var row : selectVisibleLetterRows(layout, showNumberRow, showEmojiKey, showArrows)) {
                             for (var key : row.keys) {
-                                if (key.isSpacebar()) {
-                                    hasSpace = true;
-                                    continue;
-                                }
+                                if (key.isSpacebar()) continue;
                                 String lbl = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
                                 if (lbl != null && !lbl.isEmpty()) out.add(lbl);
                             }
-                            shown++;
-                            if (hasSpace || shown >= 6) break;
                         }
                         if (!out.isEmpty()) return new java.util.ArrayList<>(out);
                     }
@@ -870,18 +865,13 @@ public final class ThemeStudioScreen {
         int gapH = 0;
         int gapV = 0;
 
-        int tfStyle = Typeface.NORMAL;
-        boolean useBold = (eff.bold == ThemeStudioEngine.ON);
-        boolean useItalic = (eff.italic == ThemeStudioEngine.ON);
-        if (useBold && useItalic) tfStyle = Typeface.BOLD_ITALIC;
-        else if (useBold) tfStyle = Typeface.BOLD;
-        else if (useItalic) tfStyle = Typeface.ITALIC;
-        Typeface tf = Typeface.create(eff.light == ThemeStudioEngine.ON ? "sans-serif-light" : "sans-serif", tfStyle);
+        Typeface tf = resolvePreviewTypeface(previewStyle, "base", "text_style", eff);
+        Typeface secTf = resolvePreviewTypeface(previewStyle, "base", "top_text_style", eff);
 
         float scale = eff.fontScalePercent / 100f;
         float secScale = eff.secondaryFontScalePercent / 100f;
-        float mainSp = Math.max(10f, Math.min(20f, 14.5f * scale));
-        float hintSp = Math.max(6f, Math.min(13f, 8.5f * secScale));
+        float mainSp = Math.max(11f, Math.min(26f, 19.5f * scale));
+        float hintSp = Math.max(7f, Math.min(16f, 10.5f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -1003,7 +993,7 @@ public final class ThemeStudioScreen {
             return;
         }
 
-        if (pageIndex == 0 && addRealLetterRows(keysWrap, keyBg, funcBg, accent, textColor, brandColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, eff)) {
+        if (pageIndex == 0 && addRealLetterRows(keysWrap, keyBg, funcBg, accent, textColor, brandColor, secColor, tf, secTf, mainSp, hintSp, gapH, gapV, radius, eff)) {
             frame.addView(keysWrap);
             host.addView(frame);
             return;
@@ -1046,9 +1036,93 @@ public final class ThemeStudioScreen {
         host.addView(frame);
     }
 
+    private boolean readSwiftKeyBoolPref(String key, boolean defaultValue) {
+        try {
+            android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+            if (prefs != null && prefs.contains(key)) {
+                return prefs.getBoolean(key, defaultValue);
+            }
+            Context de = activity.createDeviceProtectedStorageContext();
+            android.content.SharedPreferences dePrefs = android.preference.PreferenceManager.getDefaultSharedPreferences(de);
+            if (dePrefs != null && dePrefs.contains(key)) {
+                return dePrefs.getBoolean(key, defaultValue);
+            }
+        } catch (Throwable ignored) {
+        }
+        return defaultValue;
+    }
+
+    private Typeface resolvePreviewTypeface(StudioStyle style, String keyType, String field,
+                                            ThemeStudioEngine.ThemeConfig eff) {
+        org.json.JSONObject ts = style != null ? style.textStyleObj(keyType, field) : null;
+        boolean baseBold = ts != null && ts.optBoolean("bold", false);
+        boolean baseItalic = ts != null && ts.optBoolean("italic", false);
+        boolean baseLight = ts != null && ts.optBoolean("light", false);
+        boolean useBold = eff.bold == ThemeStudioEngine.DEFAULT_MODE ? baseBold : (eff.bold == ThemeStudioEngine.ON);
+        boolean useItalic = eff.italic == ThemeStudioEngine.DEFAULT_MODE ? baseItalic : (eff.italic == ThemeStudioEngine.ON);
+        boolean useLight = eff.light == ThemeStudioEngine.DEFAULT_MODE ? baseLight : (eff.light == ThemeStudioEngine.ON);
+        int tfStyle = Typeface.NORMAL;
+        if (useBold && useItalic) tfStyle = Typeface.BOLD_ITALIC;
+        else if (useBold) tfStyle = Typeface.BOLD;
+        else if (useItalic) tfStyle = Typeface.ITALIC;
+        return Typeface.create(useLight ? "sans-serif-light" : "sans-serif", tfStyle);
+    }
+
+    private java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> selectVisibleLetterRows(
+            app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Layout layout,
+            boolean showNumberRow, boolean showEmojiKey, boolean showArrows) {
+        java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> mainRows = new java.util.ArrayList<>();
+        java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> spaceRows = new java.util.ArrayList<>();
+        app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row arrowRow = null;
+        for (var row : layout.rows) {
+            if (row.keys.isEmpty()) continue;
+            if (row.flags == 0x3) {
+                if (showNumberRow) mainRows.add(row);
+                continue;
+            }
+            if (row.flags == 0x1) {
+                if (arrowRow == null) arrowRow = row;
+                continue;
+            }
+            boolean hasSpace = false;
+            for (var k : row.keys) {
+                if (k.isSpacebar()) {
+                    hasSpace = true;
+                    break;
+                }
+            }
+            if (hasSpace) {
+                spaceRows.add(row);
+            } else if (spaceRows.isEmpty()) {
+                mainRows.add(row);
+            }
+        }
+        app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row chosenSpace = null;
+        for (var sr : spaceRows) {
+            boolean hasSmiley = false, hasGlobe = false, hasSpecial = false;
+            for (var k : sr.keys) {
+                String lbl = k.label != null ? k.label : "";
+                if ("icon_smiley".equals(lbl)) hasSmiley = true;
+                else if ("icon_LayoutSwitchingKey".equals(lbl)) hasGlobe = true;
+                else if (".com".equals(lbl) || "@".equals(lbl) || "/".equals(lbl)) hasSpecial = true;
+            }
+            if (!hasSpecial && !hasGlobe && hasSmiley == showEmojiKey) {
+                chosenSpace = sr;
+                break;
+            }
+        }
+        if (chosenSpace == null && !spaceRows.isEmpty()) chosenSpace = spaceRows.get(0);
+        if (chosenSpace != null) mainRows.add(chosenSpace);
+        if (showArrows && arrowRow != null) mainRows.add(arrowRow);
+        return mainRows;
+    }
+
+    private Typeface currentSecTypeface = Typeface.DEFAULT;
+    private int currentRowHeightDp = 38;
+
     private boolean addRealLetterRows(LinearLayout host, int keyBg, int funcBg, int accent,
                                       int textColor, int brandColor, int secColor,
-                                      Typeface tf, float mainSp, float hintSp,
+                                      Typeface tf, Typeface secTf, float mainSp, float hintSp,
                                       int gapH, int gapV, float radius,
                                       ThemeStudioEngine.ThemeConfig eff) {
         String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
@@ -1057,15 +1131,22 @@ public final class ThemeStudioScreen {
         try {
             var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
             if (layout == null || layout.rows.isEmpty()) return false;
-            int shown = 0;
-            for (var source : layout.rows) {
-                if (source.keys.isEmpty()) continue;
-                boolean hasSpace = false;
+            boolean showNumberRow = readSwiftKeyBoolPref("pref_keyboard_show_number_row", false);
+            boolean showEmojiKey = readSwiftKeyBoolPref("pref_dedicated_emoji_key", true);
+            boolean showArrows = readSwiftKeyBoolPref("pref_arrows_key", false);
+            var visibleRows = selectVisibleLetterRows(layout, showNumberRow, showEmojiKey, showArrows);
+            if (visibleRows.isEmpty()) return false;
+
+            int baseRowDp = visibleRows.size() <= 4 ? 46 : 40;
+            float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(11f, mainSp * 0.92f);
+            currentSecTypeface = secTf;
+            for (var source : visibleRows) {
+                double hFactor = (source.height > 0.4 && source.height <= 1.3) ? source.height : 1.0;
+                currentRowHeightDp = Math.max(30, (int) Math.round(baseRowDp * hFactor));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 for (var key : source.keys) {
                     boolean space = key.isSpacebar();
-                    if (space) hasSpace = true;
                     String label = space
                             ? ((eff.showSpacebarBrand == ThemeStudioEngine.OFF) ? "" : "SwiftKey")
                             : app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
@@ -1074,22 +1155,44 @@ public final class ThemeStudioScreen {
                     boolean isEnter = "↵".equals(label) || "⏎".equals(label);
                     boolean isFunc = "123".equals(label) || "abc".equals(label) || "En/Ru".equals(label)
                             || "⇧".equals(label) || "⌫".equals(label) || "{&=".equals(label)
-                            || "<".equals(label) || ">".equals(label) || "◀".equals(label) || "▶".equals(label)
+                            || "☺".equals(label) || "🌐".equals(label)
+                            || "<".equals(label) || ">".equals(label) || "‹".equals(label) || "›".equals(label)
+                            || "↑".equals(label) || "↓".equals(label) || "◀".equals(label) || "▶".equals(label)
                             || ThemeStudioRuntime.isLanguageLabel(label);
                     int bg = isEnter ? accent : (isFunc ? funcBg : keyBg);
                     int fg = isEnter ? Color.WHITE : (space ? brandColor : textColor);
-                    float keySp = space ? 10.5f
-                            : (label.length() >= 3 ? mainSp * 0.58f : (label.length() == 2 ? mainSp * 0.72f : mainSp));
+                    float keySp = space ? 12.5f
+                            : (label.length() >= 3 ? rowScaleSp * 0.68f : (label.length() == 2 ? rowScaleSp * 0.78f : rowScaleSp));
                     row.addView(buildPreviewKey(label, hint.isEmpty() ? null : hint, w, bg, fg, secColor,
                             tf, keySp, hintSp, gapH, gapV, radius, false));
                 }
                 host.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                shown++;
-                if (hasSpace || shown >= 6) break;
+            }
+            currentRowHeightDp = 38;
+            boolean hasOptionalNumberRow = false;
+            for (var r : layout.rows) {
+                if (r.flags == 0x3) {
+                    hasOptionalNumberRow = true;
+                    break;
+                }
+            }
+            if (hasOptionalNumberRow && !showNumberRow) {
+                TextView note = new TextView(activity);
+                note.setText(I18n.tr(
+                        "Ряд цифр скрыт (выключен в настройках SwiftKey → Раскладка и клавиши)",
+                        "Number row hidden (off in SwiftKey Settings → Layout & keys)",
+                        "Fila numérica oculta (desactivada en ajustes de SwiftKey)"));
+                note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                note.setTextColor(secColor);
+                note.setGravity(Gravity.CENTER);
+                note.setPadding(dp(4), dp(3), dp(4), 0);
+                host.addView(note, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             return true;
         } catch (Throwable ignored) {
+            currentRowHeightDp = 38;
             return false;
         }
     }
@@ -1177,7 +1280,9 @@ public final class ThemeStudioScreen {
             if (hintInk!=null && eff.secondaryTextColor==null) secColor=applyOpacity(hintInk,eff.hideSecondary ? 0 : eff.secondaryOpacityPercent);
         }
         cell.setBackground(surface);
-        cell.setPadding(0,0,0,0);
+        android.graphics.Rect bgPad = new android.graphics.Rect();
+        if (surface != null) surface.getPadding(bgPad);
+        cell.setPadding(bgPad.left, bgPad.top, bgPad.right, bgPad.bottom);
         cell.setContentDescription(label);
         if (multiSelectMode && iconPicker == null && selectedKeys.contains(target)) {
             cell.setForeground(roundRect(0x333759c8, radius, dp(2), 0xff4f86ff));
@@ -1201,7 +1306,10 @@ public final class ThemeStudioScreen {
         });
 
         boolean showHint = hint != null && !hint.isEmpty() && !eff.hideSecondary && eff.secondaryOpacityPercent > 0;
-        boolean centeredHint = showHint && "CENTER".equals(eff.secondaryAlign);
+        String effectiveAlign = (eff.secondaryAlign != null && !eff.secondaryAlign.isEmpty())
+                ? eff.secondaryAlign
+                : (previewStyle != null ? previewStyle.topContentAlignment(type) : "CENTER");
+        boolean centeredHint = showHint && "CENTER".equals(effectiveAlign);
 
         boolean space = "SwiftKey".equals(target);
         Bitmap customIcon = (eff.enabled && (!space || eff.spaceImage))
@@ -1238,7 +1346,7 @@ public final class ThemeStudioScreen {
                 mainTv.setTranslationY((bottom - top) * offsetY / 100f);
             });
             if (showHint) {
-                mainTv.setPadding(0, dp(centeredHint ? 7 : 4), 0, 0);
+                mainTv.setPadding(0, dp(centeredHint ? 11 : 5), 0, 0);
             }
             cell.addView(mainTv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1249,12 +1357,13 @@ public final class ThemeStudioScreen {
             hintTv.setText(hint);
             hintTv.setSingleLine(true);
             hintTv.setIncludeFontPadding(false);
+            hintTv.setTypeface(currentSecTypeface);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
             hintTv.setTextColor(secColor);
             int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
             FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
-            hlp.setMargins(dp(2), dp(1), dp(2), 0);
+            hlp.setMargins(dp(2), dp(2), dp(2), 0);
             cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
                 hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
@@ -1281,7 +1390,7 @@ public final class ThemeStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         cellLp.setMargins(ml, mt, mr, mb);
         slot.addView(cell, cellLp);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), weight);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(currentRowHeightDp), weight);
         return wrapWithMargins(slot, lp);
     }
 
