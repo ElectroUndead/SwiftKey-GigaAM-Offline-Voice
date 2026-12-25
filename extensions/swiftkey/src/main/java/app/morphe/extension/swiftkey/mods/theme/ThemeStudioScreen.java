@@ -3747,48 +3747,76 @@ public final class ThemeStudioScreen {
                     activity.runOnUiThread(this::showPortableImportError);
                     return;
                 }
-                ImportedThemePayload payload = bytes != null && bytes.length <= 4 * 1024 * 1024
+                ImportedThemePayload payload = bytes != null && bytes.length <= ThemeStudioArchive.FILE_LIMIT
                         ? extractThemePayload(bytes) : null;
-                if (payload == null || payload.styleJson == null || !ThemeStudioEngine.isValidStyleJson(payload.styleJson)) {
-                    activity.runOnUiThread(() -> Toast.makeText(activity,
-                            I18n.tr("Неверный файл темы: нужен style.json или .zip с style.json",
-                                    "Invalid theme file: expected style.json or a .zip containing style.json",
-                                    "Archivo inválido"),
-                            Toast.LENGTH_LONG).show());
+                if (payload == null || payload.styleJson == null) {
+                    activity.runOnUiThread(() -> showImportLogDialog(
+                            I18n.tr("Не удалось импортировать тему", "Could not import theme", "No se pudo importar el tema"),
+                            I18n.tr("Не найден style.json. Выберите файл style.json или .zip с папкой темы.",
+                                    "style.json not found. Pick a style.json or a .zip containing a theme folder.",
+                                    "No se encontró style.json.")));
                     return;
                 }
+                ThemeJsonSanitizer.SanitizeResult sanitized = ThemeJsonSanitizer.sanitizeJson(payload.styleJson);
+                if (!sanitized.isOk() || !ThemeStudioEngine.isValidStyleJson(sanitized.cleanedJson)) {
+                    ModJournal.record(ModJournal.Event.THEME_ERROR);
+                    String errDetail = sanitized.errorMessage != null
+                            ? sanitized.errorMessage
+                            : I18n.tr("JSON разобран, но не похож на тему SwiftKey (нет primary_layout / palette / assets).",
+                                    "JSON parsed, but does not look like a SwiftKey theme (missing primary_layout / palette / assets).",
+                                    "El JSON no parece un tema de SwiftKey.");
+                    final String logText = ThemeJsonSanitizer.formatErrorLog(sanitized.fixes, errDetail);
+                    activity.runOnUiThread(() -> showImportLogDialog(
+                            I18n.tr("Лог импорта темы (ошибка)", "Theme import log (error)", "Registro de importación (error)"),
+                            logText));
+                    return;
+                }
+                ThemeJsonSanitizer.AssetReconcileResult reconciled =
+                        ThemeJsonSanitizer.reconcileAssets(sanitized.parsed, payload.assets);
+                final java.util.List<String> allFixes = new java.util.ArrayList<>(sanitized.fixes);
+                allFixes.addAll(reconciled.fixes);
+                final java.util.List<String> allWarnings = new java.util.ArrayList<>(sanitized.warnings);
+                allWarnings.addAll(reconciled.warnings);
+
                 ThemeStudioRuntime.clearCustomAssets(activity);
-                boolean ok = ThemeStudioRuntime.saveCustomStyle(activity, payload.styleJson);
+                boolean ok = ThemeStudioRuntime.saveCustomStyle(activity, sanitized.cleanedJson);
                 ModJournal.record(ok ? ModJournal.Event.THEME_IMPORT : ModJournal.Event.THEME_ERROR);
                 int assetCount = 0;
-                if (ok && !payload.assets.isEmpty()) {
-                    for (Map.Entry<String, byte[]> e : payload.assets.entrySet()) {
+                if (ok && !reconciled.assets.isEmpty()) {
+                    for (Map.Entry<String, byte[]> e : reconciled.assets.entrySet()) {
                         if (ThemeStudioRuntime.saveCustomThemeAsset(activity, e.getKey(), e.getValue())) {
                             assetCount++;
                         }
                     }
                 }
                 final int savedAssets = assetCount;
+                final String finalStyleJson = sanitized.cleanedJson;
                 activity.runOnUiThread(() -> {
                     if (ok) {
                         config.enabled = true;
                         enabledSwitch.setChecked(true);
                         ThemeStudioRuntime.saveConfig(activity, config);
                         saved = snapshot = state();
-            dirty = false;
+                        dirty = false;
                         selectedPalette = null;
                         updateStatusBadge();
                         renderPreview();
                         renderCurrentTab();
-                        String name = ThemeStudioEngine.extractThemeName(payload.styleJson, "Custom");
-                        String msg = savedAssets > 0
-                                ? I18n.tr("Импортирована тема: " + name + " (текстур: " + savedAssets + "). Перезапустите клавиатуру.",
-                                "Imported theme: " + name + " (assets: " + savedAssets + "). Reopen keyboard.",
-                                "Tema importado: " + name)
-                                : I18n.tr("Импортирована тема: " + name + ". Переоткройте клавиатуру.",
-                                "Imported theme: " + name + ". Reopen keyboard.",
-                                "Tema importado: " + name);
-                        Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                        String name = ThemeStudioEngine.extractThemeName(finalStyleJson, "Custom");
+                        if (!allFixes.isEmpty() || !allWarnings.isEmpty()) {
+                            showImportLogDialog(
+                                    I18n.tr("Лог импорта темы", "Theme import log", "Registro de importación"),
+                                    ThemeJsonSanitizer.formatLog(name, allFixes, allWarnings));
+                        } else {
+                            String msg = savedAssets > 0
+                                    ? I18n.tr("Импортирована тема: " + name + " (текстур: " + savedAssets + "). Перезапустите клавиатуру.",
+                                    "Imported theme: " + name + " (assets: " + savedAssets + "). Reopen keyboard.",
+                                    "Tema importado: " + name)
+                                    : I18n.tr("Импортирована тема: " + name + ". Переоткройте клавиатуру.",
+                                    "Imported theme: " + name + ". Reopen keyboard.",
+                                    "Tema importado: " + name);
+                            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                        }
                     }
                 });
             }).start();
@@ -3890,6 +3918,27 @@ public final class ThemeStudioScreen {
                 activity.runOnUiThread(this::showPortableImportError);
             }
         }).start();
+    }
+
+    private void showImportLogDialog(String title, String logText) {
+        new AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage(logText)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(I18n.tr("Копировать лог", "Copy log", "Copiar registro"), (d, w) -> {
+                    try {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Theme Import Log", logText));
+                            Toast.makeText(activity,
+                                    I18n.tr("Лог скопирован", "Log copied", "Registro copiado"),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                })
+                .show();
     }
 
     private void showPortableImportError() {

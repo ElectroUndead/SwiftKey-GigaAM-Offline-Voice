@@ -103,12 +103,15 @@ final class ThemeStudioArchive {
         if (!files.containsKey(MANIFEST)) return null;
         if (!hasEndRecord(bytes)) throw new IOException("Incomplete theme ZIP");
         try {
-            JSONObject manifest = new JSONObject(text(files.remove(MANIFEST)));
+            ThemeJsonSanitizer.SanitizeResult manifestRes = ThemeJsonSanitizer.sanitizeJson(text(files.remove(MANIFEST)));
+            if (!manifestRes.isOk()) throw new IOException("Invalid theme ZIP manifest: " + manifestRes.errorMessage);
+            JSONObject manifest = manifestRes.parsed;
             if (!FORMAT.equals(manifest.getString("format")) || manifest.getInt("version") != 1) {
                 throw new IOException("Unsupported theme ZIP version");
             }
-            String styleJson = text(files.remove("style.json"));
-            new JSONObject(styleJson);
+            ThemeJsonSanitizer.SanitizeResult styleRes = ThemeJsonSanitizer.sanitizeJson(text(files.remove("style.json")));
+            if (!styleRes.isOk()) throw new IOException("Invalid theme ZIP style.json: " + styleRes.errorMessage);
+            String styleJson = styleRes.cleanedJson;
             Map<String, byte[]> icons = new LinkedHashMap<>();
             Map<String, byte[]> textures = new LinkedHashMap<>();
             for (Map.Entry<String, byte[]> file : files.entrySet()) {
