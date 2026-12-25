@@ -132,9 +132,14 @@ public final class ThemeStudioRuntime {
     }
 
     private static volatile NativePagePreview nativePages;
+    private static volatile int activePageAction = 2;
 
     public static void rememberNativePage(Object controller) {
         nativePages = (NativePagePreview) controller;
+    }
+
+    public static void rememberNativePageAction(int action) {
+        activePageAction = action;
     }
 
     static void previewKeyboardPage(int page) {
@@ -346,16 +351,23 @@ public final class ThemeStudioRuntime {
                 || !cachedConfig.labelOffsetsX.isEmpty() || !cachedConfig.labelOffsetsY.isEmpty());
     }
 
+    private static String scopedLabelKey(String text) {
+        if ((activePageAction == 5 || activePageAction == 6) && ThemeStudioEngine.ThemeConfig.isSingleDigit(text)) {
+            return ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(text);
+        }
+        return text;
+    }
+
     public static float labelOffsetX(String text) {
-        return cachedConfig.enabled ? cachedConfig.effectiveLabelOffsetX(text) / 100f : 0f;
+        return cachedConfig.enabled ? cachedConfig.effectiveLabelOffsetX(scopedLabelKey(text)) / 100f : 0f;
     }
 
     public static float labelOffsetY(String text) {
-        return cachedConfig.enabled ? cachedConfig.effectiveLabelOffsetY(text) / 100f : 0f;
+        return cachedConfig.enabled ? cachedConfig.effectiveLabelOffsetY(scopedLabelKey(text)) / 100f : 0f;
     }
 
     public static float labelScale(String text) {
-        return cachedConfig.enabled ? cachedConfig.labelScale(text) : 1f;
+        return cachedConfig.enabled ? cachedConfig.labelScale(scopedLabelKey(text)) : 1f;
     }
 
     private static boolean isLangFamilyKey(String compact) {

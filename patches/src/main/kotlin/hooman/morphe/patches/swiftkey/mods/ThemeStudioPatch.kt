@@ -110,6 +110,8 @@ val themeStudioPatch = bytecodePatch(
                 """.trimIndent()) })
                 constructor.addInstructions(constructor.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID },
                     "invoke-static {p0}, $THEME_STUDIO_RUNTIME->rememberNativePage(Ljava/lang/Object;)V")
+                handle.addInstructions(0,
+                    "invoke-static {p2}, $THEME_STUDIO_RUNTIME->rememberNativePageAction(I)V")
             }
         }
 

@@ -72,6 +72,16 @@ public final class ThemeStudioEngine {
             if (key.equals("ENTER") || key.equals("⏎") || key.equals("ВВОД")) return "↵";
             return key;
         }
+
+        public static boolean isSingleDigit(String text) {
+            if (text == null) return false;
+            String s = text.trim();
+            return s.length() == 1 && s.charAt(0) >= '0' && s.charAt(0) <= '9';
+        }
+
+        public static String symbolsDigitLabel(String text) {
+            return isSingleDigit(text) ? "123:" + text.trim() : text;
+        }
         /** -30..30 percent of key width; applied live to main label layer via KeyDrawHook. */
         public int mainOffsetX = 0;
         /** -30..30 percent of key height; applied live to main label layer via KeyDrawHook. */

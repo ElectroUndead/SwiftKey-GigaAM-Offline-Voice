@@ -893,7 +893,9 @@ public final class ThemeStudioScreen {
         FrameLayout cell = new FrameLayout(activity);
         ThemeStudioEngine.ThemeConfig eff = previewConfig != null ? previewConfig : config;
         String label = main.isEmpty() ? "SwiftKey" : main;
-        String target = numberPad ? ThemeStudioEngine.numberPadLabel(label) : label;
+        String target = numberPad ? ThemeStudioEngine.numberPadLabel(label)
+                : (previewPage == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(label)
+                        ? ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(label) : label);
         int offsetX = eff.mainOffsetX + eff.effectiveLabelOffsetX(target);
         int offsetY = eff.mainOffsetY + eff.effectiveLabelOffsetY(target);
         String type;
