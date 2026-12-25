@@ -45,8 +45,9 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
-            // Keep stock extractNativeLibs="false": libs are stored uncompressed
-            // in the APK (see docs/BUILDING.md), so nothing is unpacked into /data.
+            // Set extractNativeLibs="true" so compressed .so files produced by Morphe Manager
+            // and Morphe CLI install cleanly without res=-2 and keep APK size around ~120-125 MB.
+            (app as org.w3c.dom.Element).setAttribute("android:extractNativeLibs", "true")
             val service = doc.createElement("service")
             service.setAttribute("android:name", SERVICE_CLASS)
             service.setAttribute("android:exported", "false")
@@ -62,24 +63,6 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             activity.setAttribute("android:exported", "true")
             activity.setAttribute("android:label", "@string/gigaam_voice_label")
             app.appendChild(activity)
-        }
-
-        document("res/xml/prefsx_home_screen.xml").use { doc ->
-            val screen = doc.documentElement
-            val pref = doc.createElement("Preference")
-            pref.setAttribute("android:key", "gigaam_voice_settings")
-            pref.setAttribute("android:title", "@string/gigaam_voice_title")
-            pref.setAttribute("android:summary", "@string/gigaam_voice_summary")
-            val intent = doc.createElement("intent")
-            intent.setAttribute("android:targetPackage", packageName)
-            intent.setAttribute("android:targetClass", SETTINGS_CLASS)
-            pref.appendChild(intent)
-            val firstChild = screen.firstChild
-            if (firstChild != null) {
-                screen.insertBefore(pref, firstChild)
-            } else {
-                screen.appendChild(pref)
-            }
         }
 
         val libs = listOf(

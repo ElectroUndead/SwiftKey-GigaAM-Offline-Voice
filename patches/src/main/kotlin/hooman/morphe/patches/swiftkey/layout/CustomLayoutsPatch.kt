@@ -39,6 +39,7 @@ private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_ru_lim_arr" to "Russian compact (arrows)",
     "custom_layout_ru_kirhe_ruen_arr" to "Kirhe RU+EN (arrows)",
     "custom_layout_ru_kirhe_arr" to "Kirhe RU (arrows)",
+    "custom_layout_ru_kirhe_tufi_arr" to "Kirhe Custom Tufi RU (arrows)",
     "custom_layout_ru_jazzuri_arr" to "Jazzuri (arrows)",
     "custom_layout_ru_chyk_arr" to "Kureichyk 9 keys (arrows)",
     "custom_layout_ru_llerik_arr" to "Llerik 8 keys (arrows)",
@@ -51,6 +52,8 @@ private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_en_fullpc" to "Full PC (EN)",
     "custom_layout_en_qwerty_arr" to "QWERTY (arrows)",
     "custom_layout_en_kirhe_enru_arr" to "Kirhe EN+RU (arrows)",
+    "custom_layout_en_kirhe_arr" to "Kirhe EN (arrows)",
+    "custom_layout_en_kirhe_tufi_arr" to "Kirhe Custom Tufi EN (arrows)",
     "custom_layout_en_chyk_arr" to "Kureichyk EN (arrows)",
     "custom_layout_en_llerik_arr" to "Llerik EN (arrows)",
     "custom_layout_en_srow_arr" to "Symbols Row EN (arrows)",
@@ -117,6 +120,7 @@ private val customLayoutsResourcesPatch = resourcePatch(
                 "custom_layout_ru_lim_arr" to "Русская компакт (стрелки)",
                 "custom_layout_ru_kirhe_ruen_arr" to "Kirhe RU+EN (стрелки)",
                 "custom_layout_ru_kirhe_arr" to "Kirhe RU (стрелки)",
+                "custom_layout_ru_kirhe_tufi_arr" to "Кирхе кастом Tufi RU (стрелки)",
                 "custom_layout_ru_jazzuri_arr" to "Jazzuri (стрелки)",
                 "custom_layout_ru_chyk_arr" to "Курейчик 9 кл. (стрелки)",
                 "custom_layout_ru_llerik_arr" to "Llerik 8 кл. (стрелки)",
@@ -131,6 +135,7 @@ private val customLayoutsResourcesPatch = resourcePatch(
                 "custom_layout_en_qwerty_arr" to "QWERTY (стрелки)",
                 "custom_layout_en_kirhe_enru_arr" to "Kirhe EN+RU (стрелки)",
                 "custom_layout_en_kirhe_arr" to "Kirhe EN (стрелки)",
+                "custom_layout_en_kirhe_tufi_arr" to "Кирхе кастом Tufi EN (стрелки)",
                 "custom_layout_en_chyk_arr" to "Курейчик EN (стрелки)",
                 "custom_layout_en_llerik_arr" to "Llerik EN (стрелки)",
                 "custom_layout_en_srow_arr" to "Символьный ряд EN (стрелки)",
@@ -253,6 +258,11 @@ val customLayoutsPatch = bytecodePatch(
         // 5. Hook SwiftKey's raw layout stream wrapper (Lbd0/e;.<init>(I, Resources)V) so
         // user-imported layout JSON files from Mod settings override bundled resources at runtime.
         hookLayoutResourceLoader()
+
+        // 6. Register SwiftKey's in-memory keyboard layout cache (Ll50/c; inside Lb1/a;)
+        // and native layout reloader (Lob0/f0;->t()V) so Layout Studio can swap or apply
+        // layouts instantly without restarting the process.
+        hookLayoutCacheAndReloader()
     }
 }
 
@@ -333,6 +343,127 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutResourceLoad
             iput-wide v0, p0, $longFieldRef
         """.trimIndent(),
     )
+}
+
+private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutCacheAndReloader() {
+    // 1. Find keyboard layout cache holder (Lb1/a;.<init>(Lob0/d1;)V in 9.13.21.4):
+    //    unique class with a K(...) method that builds Lob0/w0; and calls LinkedHashMap.get().
+    var cacheHolderType: String? = null
+    var cacheFieldRef: String? = null
+    var cacheCtorSig: String? = null
+    var layoutBuilderParamType: String? = null
+
+    classDefForEach { cls ->
+        if (cacheHolderType != null) return@classDefForEach
+        val fields = cls.instanceFields.toList()
+        if (fields.size != 2 || fields.any { it.type != "Ljava/lang/Object;" }) return@classDefForEach
+        val kMethod = cls.methods.firstOrNull { m ->
+            m.parameterTypes.size >= 15 &&
+                m.implementation?.instructions?.any { insn ->
+                    (insn as? ReferenceInstruction)?.reference?.toString()
+                        ?.contains("Ljava/util/LinkedHashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;") == true
+                } == true &&
+                m.implementation?.instructions?.any { insn ->
+                    (insn as? ReferenceInstruction)?.reference?.toString()
+                        ?.contains("getLocaleForBehaviour") == true
+                } == true
+        } ?: return@classDefForEach
+
+        val cacheCtor = cls.methods.firstOrNull { m ->
+            m.name == "<init>" && m.parameterTypes.size == 1 &&
+                m.implementation?.instructions?.any { insn ->
+                    insn.opcode == Opcode.NEW_INSTANCE &&
+                        (insn as? ReferenceInstruction)?.reference?.toString()?.let { ref ->
+                            m.implementation!!.instructions.any { i2 ->
+                                i2.opcode == Opcode.INVOKE_DIRECT &&
+                                    (i2 as? ReferenceInstruction)?.reference?.toString()
+                                        ?.startsWith("$ref-><init>(IIZ)V") == true
+                            }
+                        } == true
+                } == true
+        } ?: return@classDefForEach
+
+        // Determine which Object field receives the cache instance (the second field put in cacheCtor).
+        val putInsns = cacheCtor.implementation!!.instructions.filter { it.opcode == Opcode.IPUT_OBJECT }
+        val cachePut = putInsns.lastOrNull() as? ReferenceInstruction ?: return@classDefForEach
+        val fieldRef = (cachePut.reference as FieldReference)
+        cacheHolderType = cls.type
+        cacheFieldRef = "${cls.type}->${fieldRef.name}:${fieldRef.type}"
+        cacheCtorSig = cacheCtor.toString()
+        layoutBuilderParamType = cacheCtor.parameterTypes[0].toString()
+        // suppress unused warning
+        kMethod.name
+    }
+
+    if (cacheHolderType != null && cacheFieldRef != null && cacheCtorSig != null) {
+        val ctor = mutableClassDefBy(cacheHolderType!!).methods.single { it.toString() == cacheCtorSig }
+        val retIdx = ctor.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+        if (retIdx >= 0) {
+            ctor.addInstructions(
+                retIdx,
+                """
+                    iget-object v0, p0, $cacheFieldRef
+                    invoke-static {v0}, $RUNTIME_CLASS->registerLayoutCache(Ljava/lang/Object;)V
+                """.trimIndent(),
+            )
+        }
+    }
+
+    // 2. Find native layout reloader (Lob0/f0; in 9.13.21.4):
+    //    class implementing onSharedPreferenceChanged with string "pref_last_cross_profile_synced_timestamp",
+    //    exactly 1 instance field, and a zero-arg void method that triggers keyboard reload (h0.i + r1.w).
+    var reloaderType: String? = null
+    var reloaderCtorSig: String? = null
+    var reloadMethodName: String? = null
+
+    classDefForEach { cls ->
+        if (reloaderType != null) return@classDefForEach
+        if (cls.instanceFields.toList().size != 1) return@classDefForEach
+        val hasPref = cls.methods.any { m ->
+            m.name == "onSharedPreferenceChanged" &&
+                m.implementation?.instructions?.any { insn ->
+                    insn is ReferenceInstruction && insn.reference is StringReference &&
+                        (insn.reference as StringReference).string == "pref_last_cross_profile_synced_timestamp"
+                } == true
+        }
+        if (!hasPref) return@classDefForEach
+
+        val ctor = cls.methods.firstOrNull { m ->
+            m.name == "<init>" && m.parameterTypes.size == 1 && m.implementation != null
+        } ?: return@classDefForEach
+
+        val reloadM = cls.methods.firstOrNull { m ->
+            m.parameterTypes.isEmpty() && m.returnType == "V" && m.name != "<init>" && m.name != "<clinit>" &&
+                m.implementation?.instructions?.let { seq ->
+                    val list = seq.toList()
+                    list.size in 8..20 && list.any {
+                        it.opcode == Opcode.NEW_INSTANCE
+                    } && list.count {
+                        it.opcode == Opcode.INVOKE_VIRTUAL
+                    } >= 3
+                } == true
+        } ?: return@classDefForEach
+
+        reloaderType = cls.type
+        reloaderCtorSig = ctor.toString()
+        reloadMethodName = reloadM.name
+    }
+
+    if (reloaderType != null && reloaderCtorSig != null && reloadMethodName != null) {
+        val ctor = mutableClassDefBy(reloaderType!!).methods.single { it.toString() == reloaderCtorSig }
+        val retIdx = ctor.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+        if (retIdx >= 0) {
+            ctor.addInstructions(
+                retIdx,
+                """
+                    const-string p1, "$reloadMethodName"
+                    invoke-static {p0, p1}, $RUNTIME_CLASS->registerLayoutReloader(Ljava/lang/Object;Ljava/lang/String;)V
+                """.trimIndent(),
+            )
+        }
+    }
+    // Silence unused var
+    layoutBuilderParamType?.length
 }
 
 private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAndDigitScale() {
@@ -586,6 +717,14 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
         Triple(tIdx, insertIdx, targetReg)
     }.sortedByDescending { it.second }
 
+    val topHintField = lInsns.firstOrNull {
+        it.opcode == Opcode.IGET_OBJECT &&
+            ((it as? ReferenceInstruction)?.reference as? FieldReference)?.let { fr ->
+                fr.definingClass == e1Type && fr.type == "Ljava/lang/String;"
+            } == true
+    }?.let { (it as ReferenceInstruction).reference as FieldReference }
+        ?: throw PatchException("Could not find top hint string field on $e1Type in $labelMethod")
+
     for ((tIdx, insertIdx, targetReg) in hooks) {
         val anchor = lMethod.implementation!!.instructions[insertIdx]
         val skipLabel = "skip_digit_scale_$tIdx"
@@ -621,7 +760,9 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
                 move-object/from16 $s1, p1
                 invoke-virtual {$s1}, $bottomLabelMethod
                 move-result-object $s1
-                invoke-static {$s1}, $RUNTIME_CLASS->digitScaleFactor(Ljava/lang/String;)F
+                move-object/from16 $s2, p1
+                iget-object $s2, $s2, $topHintField
+                invoke-static {$s1, $s2}, $RUNTIME_CLASS->digitScaleFactor(Ljava/lang/String;Ljava/lang/String;)F
                 move-result $s1
                 const/high16 $s2, 0x3f800000
                 cmpl-float $s2, $s1, $s2

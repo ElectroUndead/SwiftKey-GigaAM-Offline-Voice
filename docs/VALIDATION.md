@@ -1,12 +1,46 @@
+## 0.7.28 source checks
+
+The catalog check covers all 75 IDs and style paths against SwiftKey 9.13.21.4. Darkness Transparent was selected on Vivo before the wider index cleanup. The other themes have not been individually tested on a device.
+
+## Historical results
+
 # Validation
 
-> The sections below describe the validation history. The current acceptance of bundles **0.7.17** (25 patches, SwiftKey 9.13.21.4) and **0.7.18-beta.1** (25 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
+> The sections below describe the validation history. The current acceptance of bundles **0.7.25** (19 patches, SwiftKey 9.13.21.4) and **0.7.25-beta.1** (19 patches, SwiftKey Beta 9.13.22.5) is summarized in the top section; earlier acceptances (`0.7.16`, `0.7.15`, `0.7.11`, `0.7.10`, `0.7.1`, `0.6.0`) are kept below.
 
-## Current bundle 0.7.17 / 0.7.18-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+## Historical bundle 0.7.25 / 0.7.25-beta.1 (2026-12-23, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.22: replaced Unicode symbols on all 24 graphic buttons of the Text editing panel with a uniform `24×24` vector `KeyIconDrawable` (`25dp`, `1.8dp` stroke) and aligned the overlay top edge to `282dp` cleanly below the prediction strip; verified visually on physical Vivo V2419A and via `--validate --bytecode-mode FULL` (`18/18` standalone, `19/19` clone, `18/18` beta).
+
+## Bundle 0.7.22 / 0.7.22-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.21: streamlined Morphe Manager list to 19 public patches (hid 4 technical patches as internal dependencies of GigaAM, merged 3 privacy patches into `Disable telemetry and tracking`); verified `--validate --bytecode-mode FULL` (`18/18` standalone, `19/19` clone, `18/18` beta).
+
+## Bundle 0.7.21 / 0.7.21-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.20: hid `Fix dash and hyphen spacing` from the public Morphe list as an internal dependency of `Custom layouts`; verified `--validate --bytecode-mode FULL` (`24/24` standalone, `25/25` clone, `24/24` beta) and confirmed `res/raw/punctuation_default.json` rules applied automatically.
+
+## Bundle 0.7.20 / 0.7.20-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.19: lowered Text editing panel overlay height to `272dp` so SwiftKey's prediction/candidate strip stays fully visible above the panel; verified visually on physical Vivo V2419A.
+
+## Bundle 0.7.19 / 0.7.19-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
+
+Changes since 0.7.18: added separate Morphe patch **Text editing panel** (`default = true`, 5x6 D-pad overlay invoked by swipe down on spacebar with cursor, direct `setSelection` selection mode, word/line select, case toggle, clipboard actions, monochrome clipboard icon, haptic feedback & press highlight) and a live toggle in Mod settings.
+
+- `gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain`: BUILD SUCCESSFUL on both `main` (`0.7.19`) and `beta` (`0.7.19-beta.1`).
+- Morphe `--validate --bytecode-mode FULL`:
+  - `main` standalone (`com.touchtype.swiftkey`): **25/25**, `success=true`, `failedPatches=[]`, `171 129 495 B`;
+  - `main` clone (`com.touchtype.swiftkey.modded`): **26/26**, `success=true`, `failedPatches=[]`, `171 129 495 B`;
+  - `beta` (`com.touchtype.swiftkey.beta`, `9.13.22.5`): **25/25**, `success=true`, `failedPatches=[]`, `287 869 283 B`.
+- Packaging checks: `arm64-v8a` only, `assets/ggml-small-q4_1.bin` absent, `extractNativeLibs="false"`, all `.so` (18/16), `resources.arsc` and `res/raw/fx_*` (13) stored (`ZIP_STORED`), `zipalign -P 16 -f 4` verified, signed with the same keystore.
+- Live check on physical **Vivo V2419A** (Android 17, OriginOS 7, ADB): `standalone`, `clone` and `beta` installed via `adb install -r` (`Success`) and launched with zero `AndroidRuntime:E` errors; 5x6 Text editing panel (`✎`, `Aa`, `≡`, `<···>` + arrows, Cut/Copy/Paste, Tab/Enter/Space) verified live in **Google Keep** and **WPS Office**; Mod settings toggle verified visually.
+
+## Bundle 0.7.18 / 0.7.18-beta.1 (2026-12-22, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
 Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod settings; RU/EN/ES device-language UI localization (PR #2 by `50P15`, Closes #1); "Not enough space" fix (`extractNativeLibs="false"` kept, `.so` stored uncompressed and 16 KB aligned); single-language `Kirhe` layouts restored (29 layouts: 17 RU + 12 EN); full English translation of repo/docs and Morphe Manager author credits.
 
-- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.17`) and `beta` (`0.7.18-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
+- `gradlew.bat buildAndroid :extensions:swiftkey:test --no-daemon`: BUILD SUCCESSFUL on both `main` (`0.7.18`) and `beta` (`0.7.18-beta.1`), including `I18nTest` and `ToolbarSettingsActivityTest` (RU / EN / ES).
 - Morphe `--validate --bytecode-mode FULL`:
   - `main` standalone (`com.touchtype.swiftkey`): **24/24**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
   - `main` clone (`com.touchtype.swiftkey.modded`): **25/25**, `success=true`, `failedPatches=[]`, `171 125 399 B`;
@@ -17,7 +51,7 @@ Changes since 0.7.16: runtime custom layout import (`.json` / `.zip`) in Mod set
 
 ## Bundle 0.7.16 / 0.7.16-beta.1 (2026-12-21, SwiftKey 9.13.21.4 and Beta 9.13.22.5)
 
-Change 0.7.16 vs 0.7.15: `Kirhe` keeps only paired layouts — the regular RU+EN/EN+RU pair and the arrow pair; the four single-language Kirhe layouts were removed (25 custom layouts: RU15 + EN10). A separate pair with arrows at the top right of the digits (the former 0.7.17) was cancelled by the owner and never published.
+Change 0.7.16 vs 0.7.15: `Kirhe` keeps only paired layouts — the regular RU+EN/EN+RU pair and the arrow pair; the four single-language Kirhe layouts were removed (25 custom layouts: RU15 + EN10). A separate pair with arrows at the top right of the digits (the former 0.7.18) was cancelled by the owner and never published.
 
 - Morphe `--validate --bytecode-mode FULL`: main **24/24** (`com.touchtype.swiftkey`) and **25/25** (`com.touchtype.swiftkey.modded`) on stock 9.13.21.4; beta **24/24** (`com.touchtype.swiftkey.beta`) on stock beta 9.13.22.5 (APKMirror bundle, only base + arm64 + en/ru + xxhdpi merged: 44.7 MB, `res/raw-*/lp.zip` exactly en+ru), `failed=0`.
 - Extension JVM tests and catalog generation: `gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain` — passed (main and beta worktree).

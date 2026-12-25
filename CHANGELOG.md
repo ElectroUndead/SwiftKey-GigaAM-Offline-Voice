@@ -1,3 +1,39 @@
+# 0.7.31-beta.1 SwiftKey Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Full `0.7.26`–`0.7.31` port to Microsoft SwiftKey Beta 9.13.22.5 (`com.touchtype.swiftkey.beta`)**: all **24 public Morphe patches** adapted and verified with `--validate --bytecode-mode FULL` (0 errors), including updated obfuscated hooks for Flow thresholds (`Lgd0/j;`), Theme Studio (`Lud0/l;`, `Lud0/k;`, `Lob0/e0;`), KeyDrawHook (`Lob0/c1;`, `Lxc0/u0;`), iOS Emoji (`Lif0/c;`, `Lif0/b;`) and safe `$s1/$s2` scratch registers in `CustomLayoutsPatch`.
+- **Theme Studio (live `style.json` editor)**:
+  - 1:1 live keyboard mirror preview (`KeyboardFrame` + live SwiftKey `Paint` typeface/metrics) with instant apply and collapsible compact header.
+  - Independent main/hint font scale, X/Y offsets, per-key sizing, multi-select key editing (digit/all presets, inline sliders), live key gap & inner padding controls, separate digit sizing between main and `123` layouts.
+  - Custom PNG key icons & backgrounds: upload in Files tab, assign per key or batch-assign in multi-select, `Fill key` (center-crop) and `Bg + text` with automatic label contrast, candidate text color and spacebar/candidate auto-contrast.
+  - Portable `.zip` theme export/import (bundles `style.json`, PNG assets and assignment rules), automatic JSON auto-repair on import with human-readable log, Undo/Redo, per-theme bound layout selector, and exact per-surface theme limitations check.
+- **Quick Start presets & redesigned Mod settings**:
+  - 1-tap **Quick Start** cards: **Classic**, **Tufi 4PDA** (`Tufi Custom(4pda)` carbon/purple theme + standard `< >` arrows with default symbols via `win_arr` + compact `82%` font), and **Liquid Glass**.
+  - Grouped settings with live status badges, human-readable layout descriptions, advanced spoilers, built-in keyboard test widget, and **Backup & reset (`.zip`)** for all mod settings, themes and custom layouts.
+- **79 unique themes & Android 17 9-patch fix**:
+  - `12` stock Beta themes + `67` bundled themes (including **`Tufi Custom(4pda)`** / `tufi_grey_fioled`), merged without duplicates.
+  - Repaired `npTc` chunk order (moved before `IDAT`) and cleared `wasDeserialized` across 350+ `.9.png` assets (including all 30 Tufi `.9.png` files) for Android 17's Rust PNG decoder.
+- **Liquid Glass & Keys Cafe effects**:
+  - Tunable **Liquid Glass** (press lens/jelly, tilt highlights, frost blur) and separate **Keys Cafe effects** Morphe patch with 5 live styles and backlit `SCREEN` glow.
+- **Layout Studio (separate Morphe patch)**:
+  - Visual key/row editor with lossless binary codec, docked inline key editor, Undo/Redo, `123`/`#+=`/phone layers, 4PDA layout presets, Landscape Compact preset, and hardened **JBak2 XML/ZIP importer** (`CP1251`, picker, codes, `longCode`).
+- **Optional patches & Text editing panel**:
+  - Added optional **iOS emoji** (`AppleColorEmoji.ttf`) and **GigaAM Ukrainian** (ONNX CTC + auto-switch by layout) Morphe patches.
+  - **Text editing panel (`TextEditOverlay`)**: adaptive height matching `keyboard_frame`, spacebar-only swipe-down hitbox, launch from SwiftKey toolbar, localized `ABC` key.
+- **Packaging & fixes**:
+  - `extractNativeLibs="true"` with compressed `lib/arm64-v8a/*.so`, `ZIP_STORED` `res/raw/fx_*` and `resources.arsc`, removed `assets/ggml-small-q4_1.bin`, `armeabi-v7a` and extra `res/raw-*/lp.zip` (kept `res/raw/lp.zip`, `ru`, `en`); splash icon dark-mode background fix for Android 12+/OriginOS.
+
+## 0.7.28 (unreleased)
+
+- Edit layouts in Layout Studio, import JBak2 XML or ZIP files and preview keys. Theme Studio edits keyboard styles.
+- Use Mod settings to back up settings, test the keyboard and adjust Liquid Glass. If the glass effect does not appear immediately, close and reopen the keyboard.
+- Select **Keys Cafe effects** for touch and swipe animations. **iOS key sounds** changes sounds only.
+- Select **GigaAM Ukrainian** alongside offline voice input to enable the Ukrainian model, download controls and layout switching. Punctuation depends on the model.
+- Extra keyboard themes keeps 9 stock themes and adds 66. Each ID appears once, including `Darkness_Transparent`.
+
+# 0.7.25 SwiftKey 9.13.21.4 & Beta 9.13.22.5 (2026-12-23)
+
+- **Dynamic Mod settings visibility:** every optional toggle, dependent slider and section header (**Visual effects**, **Typing**, **Custom layouts**) in *SwiftKey Settings → Mod settings* now appears only when its Morphe patch was actually applied (`isPatchEnabled()`), so builds without optional patches no longer show dead switches. The **Debugging** section stays always visible.
+
 # 0.7.17 SwiftKey 9.13.21.4 & Beta 9.13.22.5 (2026-12-22)
 
 - **Runtime custom layout import (`.json` / `.zip`) in Mod settings:** added a "Custom layouts" section in *SwiftKey Settings → Mod settings* allowing users to import modified SwiftKey layout files (`.json` or `.zip` archives with multiple layouts at once) directly on the phone without rebuilding the APK. Known filenames (such as `keyboard_layout_custom_ru_kirhe_arr.json`) auto-detect their slot with an option to pick another slot; overrides are stored in device-protected storage, survive app restarts, and can be reverted individually via **Reset**.
@@ -179,7 +215,38 @@
 
 # Changelog
 
-## 0.7.18-beta.1 (2026-12-22)
+## 0.7.23 / 0.7.23-beta.1 (2026-12-22)
+
+- **Text editing panel polish:**
+  - Replaced mixed-size Unicode symbols on all 24 graphic buttons with a uniform `24×24` vector `KeyIconDrawable` (`25dp`, `1.8dp` stroke) so every arrow, D-pad chevron, selection, cut, backspace, clipboard, pencil and space icon matches visually.
+  - Aligned the overlay top edge to `282dp` so the top keyboard row never peeks out while SwiftKey's prediction/candidate strip stays fully visible above the panel.
+- Verified `--validate --bytecode-mode FULL` against stock SwiftKey 9.13.21.4 (`18/18` standalone, `19/19` clone) and Beta 9.13.22.5 (`18/18`).
+
+## 0.7.22 / 0.7.22-beta.1 (2026-12-22)
+
+- **Streamlined Morphe Manager patch list (19 public patches):**
+  - Hid 4 technical patches (`Mod settings screen`, `Microsoft sign-in without browser check`, `Enable backups`, `English (US) by default`) and wired them as automatic internal dependencies of `Offline GigaAM v4 voice input`.
+  - Merged `Disable telemetry`, `Disable tracking` and `Disable cloud sign-in prompt` into a single **Disable telemetry and tracking** patch.
+- Verified `--validate --bytecode-mode FULL` against stock SwiftKey 9.13.21.4 (`18/18` standalone, `19/19` clone) and Beta 9.13.22.5 (`18/18`).
+
+## 0.7.21 / 0.7.21-beta.1 (2026-12-22)
+
+- **Cleaner Morphe patch list:** hid `Fix dash and hyphen spacing` from the public Morphe Manager list and wired it as an automatic internal dependency of `Custom layouts` (25 public patches, 10 enabled by default; `res/raw/punctuation_default.json` still receives the dash/hyphen spacing fix automatically).
+- Verified `--validate --bytecode-mode FULL` against stock SwiftKey 9.13.21.4 (`24/24` standalone, `25/25` clone) and Beta 9.13.22.5 (`24/24`).
+
+## 0.7.20 / 0.7.20-beta.1 (2026-12-22)
+
+- **Text editing panel height fix:** lowered the 5x6 text editing overlay to `272dp` so it sits cleanly below SwiftKey's prediction/candidate strip without clipping suggestions.
+- Built and verified on physical Vivo V2419A (Android 17, OriginOS 7): `standalone` (25/25), `clone` (26/26) and `beta` (25/25).
+
+## 0.7.19 / 0.7.19-beta.1 (2026-12-22)
+
+- **New patch: Text editing panel (`default = true`)** — swipe down on the spacebar to open a 5x6 text-editing overlay right on top of the keyboard (3x3 D-pad cursor navigation with auto-repeat, `<···>` selection mode toggle via direct `InputConnection.setSelection`, home/end of line & text, word jump, select word `✎`, select line `≡`, case toggle `Aa`, delete word left/right `a←`/`→b`, Undo/Redo, Cut/Copy/Paste/Select All with monochrome clipboard icon, Tab/Enter/Space, haptic feedback and press highlight).
+- **Mod settings toggle:** added "Text editing panel" switch in Mod settings under Input to toggle the swipe-down gesture on the fly without reinstalling.
+- Patch count: **26 public patches** (11 enabled by default).
+- Built and verified on physical Vivo V2419A (Android 17, OriginOS 7): `standalone` (25/25), `clone` (26/26) for SwiftKey 9.13.21.4 and `beta` (25/25) for SwiftKey Beta 9.13.22.5; live editing & selection verified in Google Keep and WPS Office.
+
+## 0.7.18 (2026-12-22)
 
 - **Экспорт раскладок (.json) на лету:** в «Настройках мода -> Пользовательские раскладки» добавлена кнопка «Экспортировать раскладку (.json)» для выгрузки любой встроенной или изменённой раскладки в файл (совместимо со SwiftkeyLayoutEditor и обратным импортом без пересборки APK). Добавлен запасной путь сохранения через MediaStore.Downloads.
 

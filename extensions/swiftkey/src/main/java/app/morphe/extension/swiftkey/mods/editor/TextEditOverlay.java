@@ -16,6 +16,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -28,6 +29,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
@@ -35,6 +37,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import java.lang.ref.WeakReference;
@@ -96,14 +99,41 @@ public final class TextEditOverlay {
                 trackingSwipe = false;
                 return false;
             }
+            View keyFrame = findKeyboardFrame(ims, inputArea);
+            if (keyFrame != null && keyFrame.getWidth() > 0 && keyFrame.getHeight() > 0) {
+                int[] loc = new int[2];
+                keyFrame.getLocationOnScreen(loc);
+                float rx = ev.getRawX() - loc[0];
+                float ry = ev.getRawY() - loc[1];
+                int w = keyFrame.getWidth();
+                int h = keyFrame.getHeight();
+                int bottomInset = resolveBottomInset(keyFrame);
+                float kbdBottom = Math.max(0f, h - bottomInset);
+                float spaceRowHeight = 56f * density;
+                float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.78f);
+                boolean inSpaceX = rx >= w * 0.34f && rx <= w * 0.66f;
+                boolean inSpaceY = ry >= spaceTop && ry <= kbdBottom;
+                if (inSpaceX && inSpaceY) {
+                    trackingSwipe = true;
+                    downX = ev.getRawX();
+                    downY = ev.getRawY();
+                } else {
+                    trackingSwipe = false;
+                }
+                return false;
+            }
             int[] loc = new int[2];
             inputArea.getLocationOnScreen(loc);
             float rx = ev.getRawX() - loc[0];
             float ry = ev.getRawY() - loc[1];
             int w = inputArea.getWidth();
             int h = inputArea.getHeight();
-            boolean inSpaceX = rx >= w * 0.22f && rx <= w * 0.78f;
-            boolean inSpaceY = ry >= h * 0.72f && ry <= h;
+            int bottomInset = resolveBottomInset(inputArea);
+            float kbdBottom = Math.max(0f, h - bottomInset);
+            float spaceRowHeight = 56f * density;
+            float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.80f);
+            boolean inSpaceX = rx >= w * 0.34f && rx <= w * 0.66f;
+            boolean inSpaceY = ry >= spaceTop && ry <= kbdBottom;
             if (inSpaceX && inSpaceY) {
                 trackingSwipe = true;
                 downX = ev.getRawX();
@@ -117,8 +147,8 @@ public final class TextEditOverlay {
         if (trackingSwipe && action == MotionEvent.ACTION_MOVE) {
             float dx = ev.getRawX() - downX;
             float dy = ev.getRawY() - downY;
-            float minDy = 36f * density;
-            if (dy >= minDy && Math.abs(dy) > Math.abs(dx) * 1.5f) {
+            float minDy = 26f * density;
+            if (dy >= minDy && Math.abs(dy) > Math.abs(dx) * 1.6f) {
                 trackingSwipe = false;
                 MotionEvent cancel = MotionEvent.obtain(ev);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -131,7 +161,8 @@ public final class TextEditOverlay {
                 show(ims);
                 return true;
             }
-            if (Math.abs(dx) > 40f * density && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+            // Cancel quickly on upward or sideways gestures so Flow/cursor sliding never triggers panel
+            if (dy < -16f * density || (Math.abs(dx) > 28f * density && Math.abs(dx) > Math.abs(dy) * 1.2f)) {
                 trackingSwipe = false;
             }
             return false;
@@ -141,6 +172,23 @@ public final class TextEditOverlay {
             trackingSwipe = false;
         }
         return false;
+    }
+
+    private static int resolveBottomInset(View inputArea) {
+        int inset = inputArea.getPaddingBottom();
+        try {
+            WindowInsets wi = inputArea.getRootWindowInsets();
+            if (wi != null) {
+                int navBottom = Build.VERSION.SDK_INT >= 30
+                        ? wi.getInsets(WindowInsets.Type.navigationBars()).bottom
+                        : wi.getSystemWindowInsetBottom();
+                if (navBottom > inset) {
+                    inset = navBottom;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return Math.max(0, inset);
     }
 
     public static void show(InputMethodService ims) {
@@ -159,10 +207,10 @@ public final class TextEditOverlay {
 
                 selectMode = false;
                 selAnchor = -1;
-                View panel = buildPanel(ims);
-                panel.setTag(OVERLAY_TAG);
-
                 int panelH = computeKeyboardBodyHeight(ims, inputArea);
+                int bottomInset = resolveBottomInset(inputArea);
+                View panel = buildPanel(ims, panelH, bottomInset);
+                panel.setTag(OVERLAY_TAG);
 
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, panelH);
@@ -170,7 +218,9 @@ public final class TextEditOverlay {
                 inputArea.addView(panel, lp);
                 overlayRef = new WeakReference<>(panel);
                 visible = true;
-                Log.i(TAG, "TextEditOverlay shown (5x6, panelH=" + panelH + ", inputH=" + inputArea.getHeight() + ")");
+                Log.i(TAG, "TextEditOverlay shown (5x6, panelH=" + panelH
+                        + ", inputH=" + inputArea.getHeight()
+                        + ", bottomInset=" + bottomInset + ")");
             } catch (Throwable t) {
                 Log.e(TAG, "Failed to show TextEditOverlay", t);
             }
@@ -203,21 +253,69 @@ public final class TextEditOverlay {
         });
     }
 
-    private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea) {
-        // 282dp aligns right at the top boundary of the key area, completely covering
-        // the top row of keys while leaving SwiftKey's toolbar and prediction strip untouched.
-        return dp(ims, 282);
+    private static View findKeyboardFrame(InputMethodService ims, View inputArea) {
+        if (ims == null || inputArea == null) return null;
+        String pkg = ims.getPackageName();
+        String[] candidates = {"keyboard_frame", "keyboard_frame_keyboard_view", "keyboard_frame_flow_view"};
+        for (String name : candidates) {
+            try {
+                int id = ims.getResources().getIdentifier(name, "id", pkg);
+                if (id != 0) {
+                    View v = inputArea.findViewById(id);
+                    if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
+                        return v;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 
-    private static View buildPanel(InputMethodService ims) {
+    private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea) {
+        int fallback = dp(ims, 282);
+        if (inputArea == null) return fallback;
+        int inputH = inputArea.getHeight();
+        if (inputH <= 0) return fallback;
+
+        View keyFrame = findKeyboardFrame(ims, inputArea);
+        if (keyFrame != null) {
+            int[] rootLoc = new int[2];
+            int[] kfLoc = new int[2];
+            inputArea.getLocationOnScreen(rootLoc);
+            keyFrame.getLocationOnScreen(kfLoc);
+            int inputBottom = rootLoc[1] + inputH;
+            int exactH = inputBottom - kfLoc[1];
+            if (exactH >= dp(ims, 120) && exactH <= inputH) {
+                Log.i(TAG, "computeKeyboardBodyHeight keyboard_frame=" + exactH
+                        + " (kfH=" + keyFrame.getHeight() + ", inputH=" + inputH + ")");
+                return exactH;
+            }
+        }
+        return Math.min(fallback, inputH);
+    }
+
+    private static int currentIconSizePx = 0;
+    private static int currentIconTopPadPx = 0;
+    private static float currentLabelScale = 1f;
+
+    private static View buildPanel(InputMethodService ims, int panelH, int bottomInset) {
         Context ctx = ims;
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#0B0C0F"));
         int pad = dp(ctx, 6);
-        root.setPadding(pad, dp(ctx, 4), pad, dp(ctx, 36));
+        int bottomPad = Math.max(dp(ctx, 6), bottomInset + dp(ctx, 4));
+        int topPad = panelH < dp(ctx, 190) ? dp(ctx, 2) : dp(ctx, 4);
+        root.setPadding(pad, topPad, pad, bottomPad);
         root.setClickable(true);
         root.setFocusable(true);
+
+        int availH = Math.max(dp(ctx, 120), panelH - topPad - bottomPad - dp(ctx, 14));
+        int rowH = availH / 5;
+        currentIconSizePx = Math.max(dp(ctx, 16), Math.min(dp(ctx, 25), Math.round(rowH * 0.64f)));
+        currentIconTopPadPx = Math.max(0, (rowH - currentIconSizePx) / 2);
+        currentLabelScale = Math.max(0.75f, Math.min(1f, rowH / (float) dp(ctx, 46)));
 
         // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Clipboard
         LinearLayout r1 = makeRow(ctx);
@@ -254,7 +352,7 @@ public final class TextEditOverlay {
 
         // Row 4: ABC, Case Toggle (Aa), Select Word | Left, Select Toggle (<···>), Right
         LinearLayout r4 = makeRow(ctx);
-        r4.addView(makeKey(ctx, "АБВ", 1f, false, false, null, () -> hide(ims)));
+        r4.addView(makeKey(ctx, I18n.tr("АБВ", "ABC", "ABC"), 1f, false, false, null, () -> hide(ims)));
         r4.addView(makeKey(ctx, "Aa", 1f, false, false, null, () -> toggleCase(ims)));
         r4.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_WORD), () -> selectCurrentWord(ims)));
         r4.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.LEFT), () -> moveHorizontal(ims, -1, false)));
@@ -320,17 +418,18 @@ public final class TextEditOverlay {
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
         tv.setTextColor(Color.parseColor("#E5E7EB"));
-        float sp = label.length() >= 3 ? 17f : 20f;
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        float baseSp = label.length() >= 3 ? 17f : 20f;
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * currentLabelScale);
         tv.setTypeface(Typeface.DEFAULT);
         if (icon != null) {
-            int sz = dp(ctx, 25);
+            int sz = currentIconSizePx > 0 ? currentIconSizePx : dp(ctx, 25);
+            int topIconPad = currentIconSizePx > 0 ? currentIconTopPadPx : dp(ctx, 9);
             icon.setBounds(0, 0, sz, sz);
             tv.setText("");
             tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1f);
             tv.setCompoundDrawables(null, icon, null, null);
             tv.setCompoundDrawablePadding(0);
-            tv.setPadding(0, dp(ctx, 9), 0, 0);
+            tv.setPadding(0, topIconPad, 0, 0);
         }
         Drawable normalBg = bordered ? makeBorderBg(ctx, "#111318", "#4B5563") : null;
         Drawable pressedBg = makeBorderBg(ctx, "#2A3242", "#60A5FA");
@@ -472,7 +571,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performSelectAll(InputMethodService ims) {
+    public static void performSelectAll(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.selectAll)) {
@@ -480,7 +579,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performCopy(InputMethodService ims) {
+    public static void performCopy(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.copy)) {
@@ -509,7 +608,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performPaste(InputMethodService ims) {
+    public static void performPaste(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.paste)) {

@@ -2,6 +2,7 @@
 package app.morphe.extension.swiftkey.mods.visual;
 
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -90,12 +91,13 @@ public final class KeyHintWatermark {
      * @return false, so the key draws only its main label, centred as usual.
      */
     public static boolean showStockTopText(boolean original) {
+        if (ThemeStudioRuntime.hideSecondary()) return false;
         return !ModSettings.watermarkHints() && original;
     }
 
     /** Injected at the start of the top-and-bottom content's render. */
     public static void onRenderHintContent(Object content, Object renderer, Object style) {
-        if (!ModSettings.watermarkHints() || !(content instanceof HintContent)) return;
+        if (!ModSettings.watermarkHints() || ThemeStudioRuntime.hideSecondary() || !(content instanceof HintContent)) return;
         try {
             pendingHint = ((HintContent) content).patch_buildHint(renderer, style);
         } catch (Throwable t) {
@@ -124,11 +126,12 @@ public final class KeyHintWatermark {
      * @return false to let the key draw stock.
      */
     static boolean drawLayers(LayerDrawable drawable, Canvas canvas, KeyDrawHook.State state) {
-        if (!ModSettings.watermarkHints()) return false;
+        if (!ModSettings.watermarkHints() || ThemeStudioRuntime.hideSecondary()) return false;
 
         int layers = drawable.getNumberOfLayers();
         Drawable background = drawable.getDrawable(0);
-        if (background != null) background.draw(canvas);
+        KeyDrawHook.drawKeyBackground(drawable, background, state, canvas);
+        KeyDrawHook.drawLiquidGlass(state, canvas);
 
         try {
             drawWatermark(drawable, canvas, state);
@@ -137,10 +140,7 @@ public final class KeyHintWatermark {
             logError("Could not draw a key hint watermark", t);
         }
 
-        for (int i = 1; i < layers; i++) {
-            Drawable layer = drawable.getDrawable(i);
-            if (layer != null) layer.draw(canvas);
-        }
+        KeyDrawHook.drawTransformedLabelLayers(drawable, canvas);
         return true;
     }
 

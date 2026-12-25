@@ -20,7 +20,6 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import hooman.morphe.patches.swiftkey.Localized
 import hooman.morphe.patches.swiftkey.addLocalizedStrings
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
-import org.w3c.dom.Element
 
 private const val TOOLBAR = "Lcom/touchtype/keyboard/toolbar/Toolbar;"
 private const val BRIDGE = "Lapp/morphe/extension/swiftkey/ToolbarBridge;"
@@ -80,24 +79,7 @@ private val customToolbarResources = resourcePatch {
                 setAttribute("android:parentActivityName", "com.touchtype.materialsettingsx.NavigationActivity")
             })
         }
-        document("res/xml/prefsx_home_screen.xml").use { doc ->
-            val preference = doc.createElement("Preference").apply {
-                setAttribute("android:key", "swiftkey_clean_toolbar_editor")
-                setAttribute("android:title", "@string/clean_toolbar_title")
-                setAttribute("android:summary", "@string/clean_toolbar_summary")
-                setAttribute("android:icon", "@drawable/clean_toolbar_icon")
-                setAttribute("android:persistent", "false")
-                appendChild(doc.createElement("intent").apply {
-                    setAttribute("android:targetPackage", packageName)
-                    setAttribute("android:targetClass", ACTIVITY)
-                })
-            }
-            val root = doc.documentElement
-            val anchor = (0 until root.childNodes.length).mapNotNull { root.childNodes.item(it) as? Element }
-                .singleOrNull { it.getAttribute("android:key") == "@string/pref_home_launch_layout_and_keys_prefs" }
-                ?: throw PatchException("SwiftKey layout/settings preference changed")
-            root.insertBefore(preference, anchor.nextSibling)
-        }
+
     }
 }
 

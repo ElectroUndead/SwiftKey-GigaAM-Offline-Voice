@@ -20,6 +20,9 @@ import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -31,22 +34,24 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects;
+import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbSwipe;
 import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
 import app.morphe.extension.swiftkey.mods.visual.KeyHintWatermark;
 import app.morphe.extension.swiftkey.mods.visual.KeyPressRipple;
 import app.morphe.extension.swiftkey.mods.visual.RainbowTrailPatch;
+import hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
@@ -74,15 +79,29 @@ public final class ModsSettingsScreen {
     // setup and finishes at once. The Mods screen skips that onCreate after super.onCreate.
     private static final String HOST_ACTIVITY = "com.touchtype.installer.none.NoInstaller";
     private static final String EXTRA_MODS_SETTINGS = "app.morphe.swiftkey.MODS_SETTINGS";
+    private static final String EXTRA_APPEARANCE_SCREEN = "app.morphe.swiftkey.APPEARANCE_SETTINGS";
+    private static final String EXTRA_TYPING_SCREEN = "app.morphe.swiftkey.TYPING_SETTINGS";
+    private static final String EXTRA_BACKUP_SCREEN = "app.morphe.swiftkey.BACKUP_SETTINGS";
+    private static final String GIGAAM_SETTINGS_ACTIVITY = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity";
+    private static final String TOOLBAR_SETTINGS_ACTIVITY = "app.morphe.extension.swiftkey.ToolbarSettingsActivity";
+    private static final String MAC_CLIPBOARD_ACTIVITY = "app.morphe.extension.swiftkey.MacClipboardSettingsActivity";
     private static final int REQUEST_IMPORT_LAYOUT = 0x534B;
     private static final int REQUEST_EXPORT_LAYOUT = 0x534C;
+    private static final int REQUEST_EXPORT_BACKUP = 0x5360;
+    private static final int REQUEST_IMPORT_BACKUP = 0x534E;
 
-    private static WeakReference<ModsSettingsScreen> activeScreen = new WeakReference<>(null);
+    private static final java.util.WeakHashMap<Activity, ModsSettingsScreen> activeScreens = new java.util.WeakHashMap<>();
 
     private final Activity activity;
     private SharedPreferences preferences;
     private LinearLayout list;
     private LinearLayout importedLayoutsContainer;
+    private LinearLayout quickStartSlot;
+    private TextView badgeGigaAm;
+    private TextView badgeTyping;
+    private TextView badgeAppearance;
+    private TextView badgeThemeStudio;
+    private TextView badgeLayoutStudio;
     private String pendingExportEntryName;
 
     private ModsSettingsScreen(Activity activity) {
@@ -94,14 +113,53 @@ public final class ModsSettingsScreen {
         return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_MODS_SETTINGS, true);
     }
 
+    /** Opens the Appearance sub-screen with all key & visual effects. */
+    public static Intent appearanceIntent(Context context) {
+        return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_APPEARANCE_SCREEN, true);
+    }
+
+    /** Opens the Typing sub-screen with Flow sensitivity and typing mods. */
+    public static Intent typingIntent(Context context) {
+        return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_TYPING_SCREEN, true);
+    }
+
+    /** Opens the Backup & reset sub-screen. */
+    public static Intent backupIntent(Context context) {
+        return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_BACKUP_SCREEN, true);
+    }
+
     private static boolean isModsScreen(Activity activity) {
         Intent intent = activity.getIntent();
         return intent != null && intent.getBooleanExtra(EXTRA_MODS_SETTINGS, false);
     }
 
+    private static boolean isAppearanceScreen(Activity activity) {
+        Intent intent = activity.getIntent();
+        return intent != null && intent.getBooleanExtra(EXTRA_APPEARANCE_SCREEN, false);
+    }
+
+    private static boolean isTypingScreen(Activity activity) {
+        Intent intent = activity.getIntent();
+        return intent != null && intent.getBooleanExtra(EXTRA_TYPING_SCREEN, false);
+    }
+
+    private static boolean isBackupScreen(Activity activity) {
+        Intent intent = activity.getIntent();
+        return intent != null && intent.getBooleanExtra(EXTRA_BACKUP_SCREEN, false);
+    }
+
     /** Called first in the host's onCreate, before super.onCreate. */
     public static void beforeCreate(Activity activity) {
-        if (!isModsScreen(activity)) return;
+        if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
+            ThemeStudioScreen.beforeCreate(activity);
+            return;
+        }
+        if (LayoutStudioScreen.isPatchEnabled() && LayoutStudioScreen.isLayoutStudioIntent(activity)) {
+            LayoutStudioScreen.beforeCreate(activity);
+            return;
+        }
+        if (!isModsScreen(activity) && !isAppearanceScreen(activity)
+                && !isTypingScreen(activity) && !isBackupScreen(activity)) return;
         // DayNight follows the system dark mode; it needs API 29.
         activity.setTheme(Build.VERSION.SDK_INT >= 29
                 ? android.R.style.Theme_DeviceDefault_DayNight
@@ -117,17 +175,45 @@ public final class ModsSettingsScreen {
      * @return Whether this built the Mods screen, in which case the host's own onCreate must stop.
      */
     public static boolean onCreate(Activity activity) {
+        if (ThemeStudioScreen.onCreate(activity)) return true;
+        if (LayoutStudioScreen.isPatchEnabled() && LayoutStudioScreen.onCreate(activity)) return true;
+        if (isAppearanceScreen(activity)) {
+            ModsSettingsScreen screen = new ModsSettingsScreen(activity);
+            activeScreens.put(activity, screen);
+            screen.buildAppearance();
+            return true;
+        }
+        if (isTypingScreen(activity)) {
+            ModsSettingsScreen screen = new ModsSettingsScreen(activity);
+            activeScreens.put(activity, screen);
+            screen.buildTyping();
+            return true;
+        }
+        if (isBackupScreen(activity)) {
+            ModsSettingsScreen screen = new ModsSettingsScreen(activity);
+            activeScreens.put(activity, screen);
+            screen.buildBackup();
+            return true;
+        }
         if (!isModsScreen(activity)) return false;
         ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-        activeScreen = new WeakReference<>(screen);
+        activeScreens.put(activity, screen);
         screen.build();
         return true;
     }
 
     /** Called from the host activity's onActivityResult. */
     public static void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
-        if (!isModsScreen(activity)) return;
-        ModsSettingsScreen screen = activeScreen.get();
+        if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
+            ThemeStudioScreen.onActivityResult(activity, requestCode, resultCode, data);
+            return;
+        }
+        if (LayoutStudioScreen.isPatchEnabled() && LayoutStudioScreen.isLayoutStudioIntent(activity)) {
+            LayoutStudioScreen.onActivityResult(activity, requestCode, resultCode, data);
+            return;
+        }
+        if (!isModsScreen(activity) && !isBackupScreen(activity)) return;
+        ModsSettingsScreen screen = activeScreens.get(activity);
         if (screen != null && screen.activity == activity) {
             screen.handleActivityResult(requestCode, resultCode, data);
         }
@@ -135,12 +221,599 @@ public final class ModsSettingsScreen {
 
     private void build() {
         activity.setTitle(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
+        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         preferences = ModSettings.preferences(activity);
 
         list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
+
+        // Collapsible Quick Start onboarding & one-tap presets slot
+        quickStartSlot = new LinearLayout(activity);
+        quickStartSlot.setOrientation(LinearLayout.VERTICAL);
+        list.addView(quickStartSlot);
+        renderQuickStartSlot();
+
+        header(I18n.tr("Главное", "Main", "Principal"));
+
+        if (canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)) {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Голосовой ввод GigaAM (ONNX / GGUF)", "GigaAM voice input (ONNX / GGUF)", "Dictado por voz GigaAM (ONNX / GGUF)"),
+                    I18n.tr("Офлайн-диктовка, модели и режим работы.", "Offline dictation, models and engine mode.", "Dictado sin conexión, modelos y modo."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY))));
+            badgeGigaAm = ref[0];
+        }
+
+        {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Ввод", "Typing", "Escritura"),
+                    I18n.tr("Чувствительность Flow, заглавная I, ввод двумя пальцами и панель редактирования.",
+                            "Flow sensitivity, capital I, two-thumb mode, and text editing panel.",
+                            "Sensibilidad de Flow, I mayúscula, dos pulgares y panel de edición."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(typingIntent(activity))));
+            badgeTyping = ref[0];
+        }
+
+        header(I18n.tr("Дизайн и раскладки", "Design & layouts", "Diseño y teclados"));
+
+        {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Внешний вид", "Appearance", "Apariencia"),
+                    I18n.tr("Эффекты клавиш: Liquid Glass, Keys Cafe, рябь, водяные знаки и радужный след.",
+                            "Key effects: Liquid Glass, Keys Cafe, ripple, hint watermarks, and rainbow trail.",
+                            "Efectos de teclas: Liquid Glass, Keys Cafe, onda, marcas de agua y rastro arcoíris."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(appearanceIntent(activity))));
+            badgeAppearance = ref[0];
+        }
+
+        if (ThemeStudioRuntime.isPatchEnabled()) {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Студия тем (Theme Studio)", "Theme Studio", "Estudio de temas"),
+                    I18n.tr("Шрифт, отступы, цвета, иконки клавиш и импорт/экспорт тем.",
+                            "Font, spacing, colors, key icons, and theme import/export.",
+                            "Fuente, espaciado, colores, iconos e importar/exportar temas."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(ThemeStudioScreen.intent(activity))));
+            badgeThemeStudio = ref[0];
+        }
+
+        if (CustomLayoutsRuntime.isPatchEnabled() && LayoutStudioScreen.isPatchEnabled()) {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Редактор раскладок (Layout Studio)", "Layout Studio", "Layout Studio"),
+                    I18n.tr("Визуальный редактор клавиш, рядов и импорт раскладок.",
+                            "Visual key and row editor, plus layout import/export.",
+                            "Editor visual de teclas, filas e importación de distribuciones."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(LayoutStudioScreen.intent(activity, null))));
+            badgeLayoutStudio = ref[0];
+        }
+
+        header(I18n.tr("Инструменты", "Tools", "Herramientas"));
+
+        if (canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)) {
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Панель инструментов", "Toolbar settings", "Barra de herramientas"),
+                    I18n.tr("Выбор элементов, их количество и порядок на панели.",
+                            "Choose items, count and order on the toolbar.",
+                            "Elige los elementos de la barra, cuántos y en qué orden."),
+                    () -> activity.startActivity(activityIntent(TOOLBAR_SETTINGS_ACTIVITY))));
+        }
+
+        if (canOpenActivity(MAC_CLIPBOARD_ACTIVITY)) {
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Буфер обмена с Mac", "Mac clipboard sync", "Portapapeles con el Mac"),
+                    I18n.tr("Синхронизация буфера обмена между телефоном и Mac.",
+                            "Sync clipboard text between phone and Mac.",
+                            "Sincroniza el portapapeles entre el teléfono y el Mac."),
+                    () -> activity.startActivity(activityIntent(MAC_CLIPBOARD_ACTIVITY))));
+        }
+
+        list.addView(ModUiStyle.navCard(activity,
+                I18n.tr("Бэкап и сброс", "Backup & reset", "Copia y restablecer"),
+                I18n.tr("Сохранение и восстановление настроек, тем и раскладок в ZIP, полный сброс мода.",
+                        "Export or restore settings, themes, and layouts as ZIP, or reset all mod settings.",
+                        "Exporta o restaura ajustes, temas y distribuciones en ZIP, o restablece el mod."),
+                "ZIP", ModUiStyle.BADGE_NEUTRAL, null,
+                () -> activity.startActivity(backupIntent(activity))));
+
+        addKeyboardTestWidget();
+
+        if (CustomLayoutsRuntime.isPatchEnabled()) {
+            if (!LayoutStudioScreen.isPatchEnabled()) {
+                header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
+                TextView layoutHint = label(
+                        I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
+                                "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
+                                "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
+                        13, android.R.attr.textColorSecondary);
+                layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+                list.addView(layoutHint);
+
+                Button importLayoutButton = new Button(activity);
+                importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
+                ModUiStyle.styleSecondaryButton(importLayoutButton, activity, 12);
+                importLayoutButton.setOnClickListener(v -> startLayoutImport());
+                list.addView(importLayoutButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
+
+                Button exportLayoutButton = new Button(activity);
+                exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
+                ModUiStyle.styleSecondaryButton(exportLayoutButton, activity, 12);
+                exportLayoutButton.setOnClickListener(v -> startLayoutExport());
+                list.addView(exportLayoutButton, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
+            } else {
+                header(I18n.tr("Импортированные раскладки", "Imported layouts", "Distribuciones importadas"));
+            }
+
+            importedLayoutsContainer = new LinearLayout(activity);
+            importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
+            list.addView(importedLayoutsContainer);
+            refreshImportedLayoutsList();
+        }
+
+        header(I18n.tr("Отладка", "Debugging", "Depuración"));
+        toggle(I18n.tr("Журнал отладки", "Debug log", "Registro de depuración"), null,
+                ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
+
+        Button exportLogsButton = new Button(activity);
+        exportLogsButton.setText(I18n.tr("Посмотреть журнал", "View debug log", "Ver registro"));
+        ModUiStyle.styleSecondaryButton(exportLogsButton, activity, 12);
+        exportLogsButton.setOnClickListener(v -> showLogPreview());
+        list.addView(exportLogsButton, ModUiStyle.fullWidthButtonParams(activity, 8, 12));
+
+        addVersionFooter();
+
+        refreshMainBadges();
+        list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+            if (hasFocus) {
+                refreshMainBadges();
+                renderQuickStartSlot();
+                if (importedLayoutsContainer != null) refreshImportedLayoutsList();
+            }
+        });
+
+        attachScrollRoot(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
+    }
+
+    private void renderQuickStartSlot() {
+        if (quickStartSlot == null) return;
+        quickStartSlot.removeAllViews();
+        boolean hidden = preferences != null && preferences.getBoolean(ModSettings.QUICK_START_HIDDEN, false);
+        if (hidden) {
+            LinearLayout collapsed = new LinearLayout(activity);
+            collapsed.setOrientation(LinearLayout.HORIZONTAL);
+            collapsed.setGravity(Gravity.CENTER_VERTICAL);
+            collapsed.setPadding(dp(16), dp(6), dp(16), dp(2));
+            TextView showBtn = new TextView(activity);
+            showBtn.setText(I18n.tr("▸ Показать «Быстрый старт» и готовые наборы",
+                    "▸ Show Quick Start & presets",
+                    "▸ Mostrar Inicio rápido y ajustes"));
+            showBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            showBtn.setTextColor(ModUiStyle.accentColor(activity));
+            showBtn.setPadding(dp(4), dp(4), dp(4), dp(4));
+            showBtn.setOnClickListener(v -> {
+                preferences.edit().putBoolean(ModSettings.QUICK_START_HIDDEN, false).apply();
+                renderQuickStartSlot();
+            });
+            collapsed.addView(showBtn);
+            quickStartSlot.addView(collapsed);
+            return;
+        }
+
+        boolean dark = ModUiStyle.isDark(activity);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF1D2430 : 0xFFEFF5FF,
+                dp(14), dp(1), dark ? 0xFF2F3E57 : 0xFFC5D9F7));
+
+        LinearLayout topRow = new LinearLayout(activity);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(I18n.tr("Быстрый старт", "Quick start", "Inicio rápido"));
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleTv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        titleTv.setTextColor(ModUiStyle.primaryTextColor(activity));
+        topRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView hideBtn = new TextView(activity);
+        hideBtn.setText(I18n.tr("Скрыть", "Hide", "Ocultar"));
+        hideBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hideBtn.setTextColor(ModUiStyle.secondaryTextColor(activity));
+        hideBtn.setPadding(dp(8), dp(4), dp(4), dp(4));
+        hideBtn.setOnClickListener(v -> {
+            preferences.edit().putBoolean(ModSettings.QUICK_START_HIDDEN, true).apply();
+            renderQuickStartSlot();
+        });
+        topRow.addView(hideBtn);
+        card.addView(topRow);
+
+        // Voice model readiness line
+        if (canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)) {
+            boolean voiceReady = GigaAmVoiceConfig.isSelectedModelReady(activity);
+            boolean customVoice = GigaAmVoiceConfig.isCustomEngineSelected(activity);
+            LinearLayout voiceRow = new LinearLayout(activity);
+            voiceRow.setOrientation(LinearLayout.HORIZONTAL);
+            voiceRow.setGravity(Gravity.CENTER_VERTICAL);
+            voiceRow.setPadding(0, dp(8), 0, dp(6));
+
+            TextView voiceTv = new TextView(activity);
+            voiceTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            if (!customVoice) {
+                voiceTv.setText(I18n.tr("• Голосовой ввод: системный", "Voice input: system", "Voz: del sistema"));
+                voiceTv.setTextColor(ModUiStyle.secondaryTextColor(activity));
+            } else if (voiceReady) {
+                voiceTv.setText(I18n.tr("✓ Голос GigaAM готов к офлайн-диктовке",
+                        "✓ GigaAM voice model is ready",
+                        "✓ Modelo de voz GigaAM listo"));
+                voiceTv.setTextColor(dark ? 0xFF6EE7B7 : 0xFF166534);
+            } else {
+                voiceTv.setText(I18n.tr("⚠ Голос GigaAM: скачайте модель для диктовки",
+                        "⚠ GigaAM voice: download model first",
+                        "⚠ Voz GigaAM: descarga el modelo"));
+                voiceTv.setTextColor(dark ? 0xFFFDE68A : 0xFF92400E);
+            }
+            voiceRow.addView(voiceTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (customVoice && !voiceReady) {
+                Button dlBtn = new Button(activity);
+                dlBtn.setText(I18n.tr("Скачать", "Download", "Descargar"));
+                ModUiStyle.stylePrimaryButton(dlBtn, activity, 8);
+                dlBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                dlBtn.setMinHeight(0);
+                dlBtn.setMinimumHeight(0);
+                dlBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+                dlBtn.setOnClickListener(v -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY)));
+                voiceRow.addView(dlBtn, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+            }
+            card.addView(voiceRow);
+        }
+
+        TextView presetHint = new TextView(activity);
+        presetHint.setText(I18n.tr("Готовые наборы в 1 тап:", "One-tap presets:", "Ajustes en 1 toque:"));
+        presetHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        presetHint.setTextColor(ModUiStyle.secondaryTextColor(activity));
+        presetHint.setPadding(0, dp(2), 0, dp(6));
+        card.addView(presetHint);
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(quickPresetChip(
+                I18n.tr("Классика", "Classic", "Clásico"),
+                () -> applyQuickPreset("clean")), quickChipLp(dp(6)));
+        row.addView(quickPresetChip(
+                I18n.tr("Tufi 4PDA", "Tufi 4PDA", "Tufi 4PDA"),
+                () -> applyQuickPreset("tufi")), quickChipLp(dp(6)));
+        row.addView(quickPresetChip(
+                I18n.tr("Liquid Glass", "Liquid Glass", "Liquid Glass"),
+                () -> applyQuickPreset("glass")), quickChipLp(0));
+        card.addView(row);
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(dp(16), dp(4), dp(16), dp(6));
+        quickStartSlot.addView(card, clp);
+    }
+
+    private Button quickPresetChip(String text, Runnable action) {
+        Button b = new Button(activity);
+        b.setText(text);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        ModUiStyle.styleSecondaryButton(b, activity, 10);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
+    private LinearLayout.LayoutParams quickChipLp(int endMarginPx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        lp.setMarginEnd(endMarginPx);
+        return lp;
+    }
+
+    private void applyQuickPreset(String preset) {
+        SharedPreferences.Editor ed = preferences.edit();
+        if ("clean".equals(preset)) {
+            ed.putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.LIQUID_GLASS_ENABLED, false)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
+                    .putBoolean(ModSettings.RAINBOW_TRAIL, false)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Включён «Комфортный старт»: панель редактирования, автоконтраст и чистый ввод",
+                    "Applied Clean start: text edit panel, auto-contrast and clean keys",
+                    "Aplicado Inicio limpio"), Toast.LENGTH_LONG).show();
+        } else if ("tufi".equals(preset)) {
+            ed.putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .putBoolean(ModSettings.LIQUID_GLASS_ENABLED, false)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "win_arr", false, 82);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda), стрелки < > и шрифт 82%",
+                    "Applied Tufi 4PDA: Tufi Custom theme, < > arrows & 82% font",
+                    "Aplicado Tufi 4PDA"), Toast.LENGTH_LONG).show();
+        } else if ("glass".equals(preset)) {
+            ed.putBoolean(ModSettings.LIQUID_GLASS_ENABLED, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
+                    .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Включён набор «Liquid Glass»: стеклянные клавиши + рябь + автоконтраст",
+                    "Applied Liquid Glass: glass keys + ripple + auto-contrast",
+                    "Aplicado Liquid Glass"), Toast.LENGTH_LONG).show();
+        }
+        refreshMainBadges();
+        renderQuickStartSlot();
+    }
+
+    private void setBadge(TextView tv, String text, int tone) {
+        if (tv == null) return;
+        if (text == null || text.isEmpty()) {
+            tv.setVisibility(View.GONE);
+            return;
+        }
+        tv.setText(text);
+        ModUiStyle.styleBadge(tv, activity, tone);
+        tv.setVisibility(View.VISIBLE);
+    }
+
+    private void refreshMainBadges() {
+        if (badgeGigaAm != null) {
+            String eng = GigaAmVoiceConfig.getEngine(activity);
+            if (!GigaAmVoiceConfig.isCustomEngineSelected(activity)) {
+                setBadge(badgeGigaAm, I18n.tr("Системный", "System", "Sistema"), ModUiStyle.BADGE_NEUTRAL);
+            } else if (GigaAmVoiceConfig.isSelectedModelReady(activity)) {
+                String tag = GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) ? "GGUF"
+                        : (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng) ? "UA" : "ONNX");
+                setBadge(badgeGigaAm, tag + " · " + I18n.tr("готова", "ready", "listo"), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeGigaAm, I18n.tr("Не скачана", "Download", "Descargar"), ModUiStyle.BADGE_WARN);
+            }
+        }
+        if (badgeTyping != null && preferences != null) {
+            int count = 0;
+            if (preferences.getBoolean(ModSettings.FLOW_HIGH_SENSITIVITY, false)) count++;
+            if (preferences.getBoolean(ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT)) count++;
+            if (count > 0) {
+                setBadge(badgeTyping, I18n.tr("Вкл: " + count, "On: " + count, "Act: " + count), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeTyping, I18n.tr("Стандарт", "Default", "Normal"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+        if (badgeAppearance != null && preferences != null) {
+            int count = 0;
+            if (preferences.getBoolean(ModSettings.LIQUID_GLASS_ENABLED, ModSettings.LIQUID_GLASS_ENABLED_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT)) count++;
+            if (count > 0) {
+                setBadge(badgeAppearance, I18n.tr("Вкл: " + count, "On: " + count, "Act: " + count), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeAppearance, I18n.tr("Выкл", "Off", "No"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+        if (badgeThemeStudio != null && ThemeStudioRuntime.isPatchEnabled()) {
+            app.morphe.extension.swiftkey.mods.theme.ThemeStudioEngine.ThemeConfig cfg =
+                    ThemeStudioRuntime.loadConfig(activity);
+            if (cfg != null && cfg.enabled) {
+                String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
+                String shortName = I18n.tr("Правки вкл", "Edits on", "Activo");
+                if (selId != null && selId.toLowerCase(Locale.ROOT).contains("tufi")) {
+                    shortName = "Tufi";
+                }
+                setBadge(badgeThemeStudio, shortName, ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeThemeStudio, I18n.tr("Выкл", "Off", "No"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+        if (badgeLayoutStudio != null && CustomLayoutsRuntime.isPatchEnabled()) {
+            int overrides = CustomLayoutsRuntime.listOverrides(activity).size();
+            if (overrides > 0) {
+                setBadge(badgeLayoutStudio, I18n.tr("Правок: " + overrides, "Edited: " + overrides, "Edit: " + overrides), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeLayoutStudio, I18n.tr("31 пресет", "31 presets", "31 diseños"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+    }
+
+    private void addVersionFooter() {
+        String swiftKeyVersion = "";
+        long swiftKeyBuild = -1L;
+        try {
+            android.content.pm.PackageInfo info = activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), 0);
+            if (info.versionName != null) {
+                swiftKeyVersion = info.versionName;
+            }
+            swiftKeyBuild = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        } catch (Throwable ignored) {
+        }
+
+        StringBuilder footerText = new StringBuilder();
+        footerText.append(I18n.tr("Версия мода: ", "Mod version: ", "Versión del mod: "))
+                .append(ModBuildVersion.VALUE);
+        if (!swiftKeyVersion.isEmpty() || swiftKeyBuild >= 0) {
+            footerText.append("\nSwiftKey: ");
+            if (!swiftKeyVersion.isEmpty()) {
+                footerText.append(swiftKeyVersion);
+            }
+            if (swiftKeyBuild >= 0) {
+                if (!swiftKeyVersion.isEmpty()) footerText.append(" (");
+                footerText.append(swiftKeyBuild);
+                if (!swiftKeyVersion.isEmpty()) footerText.append(')');
+            }
+        }
+
+        TextView footer = label(footerText.toString(), 12, android.R.attr.textColorSecondary);
+        footer.setGravity(Gravity.CENTER_HORIZONTAL);
+        footer.setPadding(dp(16), dp(14), dp(16), dp(8));
+        footer.setAlpha(0.8f);
+        list.addView(footer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void buildTyping() {
+        String title = I18n.tr("Ввод", "Typing", "Escritura");
+        activity.setTitle(title);
+        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+        preferences = ModSettings.preferences(activity);
+
+        list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(8), 0, dp(24));
+
+        addKeyboardTestWidget();
+
+        header(title);
+        addFlowSensitivitySetting();
+        if (CapitalIPatch.isPatchEnabled()) {
+            toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
+                    ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
+        }
+        if (TwoThumbSwipe.isPatchEnabled()) {
+            toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
+                    ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
+        }
+        if (TextEditOverlay.isPatchEnabled()) {
+            toggle(I18n.tr("Панель редактирования текста", "Text editing panel", "Panel de edición de texto"),
+                    I18n.tr("Свайп вниз по пробелу открывает панель курсора, выделения и буфера обмена.",
+                            "Swipe down on the spacebar to open the cursor, selection, and clipboard panel.",
+                            "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
+                    ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
+        }
+
+        attachScrollRoot(title);
+    }
+
+    private void buildBackup() {
+        String title = I18n.tr("Бэкап и сброс", "Backup & reset", "Copia y restablecer");
+        activity.setTitle(title);
+        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+        preferences = ModSettings.preferences(activity);
+
+        list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(8), 0, dp(24));
+
+        header(I18n.tr("Бэкап мода", "Mod backup", "Copia del mod"));
+        TextView backupHint = label(
+                I18n.tr("Выберите, что сохранить в ZIP: темы, раскладки или другие настройки мода.",
+                        "Choose what to save in the ZIP: themes, layouts, or other mod settings.",
+                        "Elige qué guardar en el ZIP: temas, distribuciones u otros ajustes del mod."),
+                13, android.R.attr.textColorSecondary);
+        backupHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+        list.addView(backupHint);
+
+        Button exportBackupButton = new Button(activity);
+        exportBackupButton.setText(I18n.tr("Сохранить бэкап (.zip)", "Export backup (.zip)", "Exportar copia (.zip)"));
+        ModUiStyle.stylePrimaryButton(exportBackupButton, activity, 12);
+        exportBackupButton.setOnClickListener(v -> startBackupExport());
+        list.addView(exportBackupButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
+
+        Button importBackupButton = new Button(activity);
+        importBackupButton.setText(I18n.tr("Восстановить из бэкапа (.zip)", "Restore backup (.zip)", "Restaurar copia (.zip)"));
+        ModUiStyle.styleSecondaryButton(importBackupButton, activity, 12);
+        importBackupButton.setOnClickListener(v -> startBackupImport());
+        list.addView(importBackupButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
+
+        header(I18n.tr("Сброс", "Reset", "Restablecer"));
+        Button resetAllModsButton = new Button(activity);
+        resetAllModsButton.setText(I18n.tr("Сбросить все настройки мода", "Reset all mod settings", "Restablecer todo el mod"));
+        ModUiStyle.styleDangerButton(resetAllModsButton, activity, 12);
+        resetAllModsButton.setOnClickListener(v -> confirmResetAllModSettings());
+        list.addView(resetAllModsButton, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
+
+        attachScrollRoot(title);
+    }
+
+    private void confirmResetAllModSettings() {
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Сбросить все настройки мода?", "Reset all mod settings?", "¿Restablecer todo el mod?"))
+                .setMessage(I18n.tr(
+                        "Будут сброшены правки Студии тем и PNG-иконки, эффекты внешнего вида, пользовательские раскладки и панель инструментов.",
+                        "This resets Theme Studio tweaks and PNG icons, appearance effects, custom layouts, and toolbar settings.",
+                        "Se restablecerán los ajustes de Theme Studio e iconos PNG, efectos, distribuciones y barra."))
+                .setPositiveButton(I18n.tr("Сбросить всё", "Reset all", "Restablecer todo"), (d, which) -> {
+                    preferences.edit().clear().apply();
+                    if (ThemeStudioRuntime.isPatchEnabled()) {
+                        ThemeStudioRuntime.resetAllThemes(activity);
+                    }
+                    if (CustomLayoutsRuntime.isPatchEnabled()) {
+                        for (String entry : CustomLayoutsRuntime.listOverrides(activity)) {
+                            CustomLayoutsRuntime.deleteOverride(activity, entry);
+                        }
+                    }
+                    try {
+                        app.morphe.extension.swiftkey.ToolbarHooks.resetToStock(activity);
+                    } catch (Throwable ignored) {
+                    }
+                    Toast.makeText(activity,
+                            I18n.tr("Все настройки мода сброшены к заводским", "All mod settings reset to defaults", "Todos los ajustes restablecidos"),
+                            Toast.LENGTH_LONG).show();
+                    list.removeAllViews();
+                    if (isBackupScreen(activity)) {
+                        buildBackup();
+                    } else {
+                        build();
+                    }
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void buildAppearance() {
+        String title = I18n.tr("Внешний вид", "Appearance", "Apariencia");
+        activity.setTitle(title);
+        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+        preferences = ModSettings.preferences(activity);
+
+        list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(8), 0, dp(24));
+
+        populateAppearanceList();
+        attachScrollRoot(title);
+    }
+
+    private void populateAppearanceList() {
+        addKeyboardTestWidget();
+
+        header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
+        addLiquidGlassSettings();
+        addKeysCafeSettings();
 
         boolean hasRainbowTrail = RainbowTrailPatch.isPatchEnabled();
         boolean hasKeyRipple = KeyPressRipple.isPatchEnabled();
@@ -155,7 +828,7 @@ public final class ModsSettingsScreen {
             if (hasKeyRipple) {
                 View rippleOpacity = slider(I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                         0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-                toggle(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
+                toggleCollapsible(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
                         ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
                 list.addView(rippleOpacity);
             }
@@ -168,7 +841,7 @@ public final class ModsSettingsScreen {
                         -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
                 View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
                         -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-                toggle(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
+                toggleCollapsible(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
                         ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                         hintOpacity, hintSize, hintOffsetX, hintOffsetY);
                 list.addView(hintOpacity);
@@ -177,74 +850,51 @@ public final class ModsSettingsScreen {
                 list.addView(hintOffsetY);
             }
         }
+    }
 
-        boolean hasCapitalI = CapitalIPatch.isPatchEnabled();
-        boolean hasTwoThumb = TwoThumbSwipe.isPatchEnabled();
-        boolean hasTextEdit = TextEditOverlay.isPatchEnabled();
-        if (hasCapitalI || hasTwoThumb || hasTextEdit) {
-            header(I18n.tr("Ввод", "Typing", "Escritura"));
-            if (hasCapitalI) {
-                toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
-                        ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
-            }
-            if (hasTwoThumb) {
-                toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
-                        ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
-            }
-            if (hasTextEdit) {
-                toggle(I18n.tr("Панель редактирования текста", "Text editing panel", "Panel de edición de texto"),
-                        I18n.tr("Свайп вниз по пробелу открывает панель курсора, выделения и буфера обмена.",
-                                "Swipe down on the spacebar to open the cursor, selection, and clipboard panel.",
-                                "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
-                        ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
-            }
+    private void addKeysCafeSettings() {
+        if (!KeysCafeEffects.isPatchEnabled()) return;
+
+        Button effectPicker = new Button(activity);
+        String[] labels = {
+                I18n.tr("Искры", "Sparks", "Chispas"),
+                I18n.tr("Волна (рябь)", "Ripple", "Onda"),
+                I18n.tr("Пузырьки", "Bubbles", "Burbujas"),
+                I18n.tr("Комета (шлейф)", "Comet trail", "Cometa"),
+                I18n.tr("Неоновое свечение", "Neon glow", "Brillo neón")
+        };
+        String[] values = {
+                KeysCafeEffects.EFFECT_SPARKS,
+                KeysCafeEffects.EFFECT_RIPPLE,
+                KeysCafeEffects.EFFECT_BUBBLES,
+                KeysCafeEffects.EFFECT_COMET,
+                KeysCafeEffects.EFFECT_NEON_GLOW
+        };
+        String cur = ModSettings.keysCafeEffect();
+        String curLabel = labels[0];
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(cur)) curLabel = labels[i];
         }
+        effectPicker.setText(I18n.tr("Стиль эффекта: ", "Effect style: ", "Estilo: ") + curLabel);
+        ModUiStyle.styleSecondaryButton(effectPicker, activity, 12);
+        effectPicker.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Стиль эффекта Keys Cafe", "Keys Cafe effect style", "Estilo Keys Cafe"))
+                .setItems(labels, (d, which) -> {
+                    ModSettings.preferences(activity).edit()
+                            .putString(ModSettings.KEYS_CAFE_EFFECT, values[which])
+                            .apply();
+                    effectPicker.setText(I18n.tr("Стиль эффекта: ", "Effect style: ", "Estilo: ") + labels[which]);
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show());
 
-        if (CustomLayoutsRuntime.isPatchEnabled()) {
-            header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
-            TextView layoutHint = label(
-                    I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
-                            "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
-                            "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
-                    13, android.R.attr.textColorSecondary);
-            layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
-            list.addView(layoutHint);
+        toggleCollapsible("Keys Cafe",
+                I18n.tr("Анимация касаний и свайпов", "Touch and swipe effects", "Efectos de toque y deslizamiento"),
+                ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT, effectPicker);
+        list.addView(effectPicker, ModUiStyle.fullWidthButtonParams(activity, 4, 10));
+    }
 
-            Button importLayoutButton = new Button(activity);
-            importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
-            importLayoutButton.setOnClickListener(v -> startLayoutImport());
-            LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            importParams.setMargins(dp(16), dp(4), dp(16), dp(4));
-            list.addView(importLayoutButton, importParams);
-
-            Button exportLayoutButton = new Button(activity);
-            exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
-            exportLayoutButton.setOnClickListener(v -> startLayoutExport());
-            LinearLayout.LayoutParams exportLayoutParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            exportLayoutParams.setMargins(dp(16), dp(4), dp(16), dp(8));
-            list.addView(exportLayoutButton, exportLayoutParams);
-
-            importedLayoutsContainer = new LinearLayout(activity);
-            importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
-            list.addView(importedLayoutsContainer);
-            refreshImportedLayoutsList();
-        }
-
-        header(I18n.tr("Отладка", "Debugging", "Depuración"));
-        toggle(I18n.tr("Журнал отладки", "Debug log", "Registro de depuración"), null,
-                ModSettings.DEBUG_LOGGING, ModSettings.DEBUG_LOGGING_DEFAULT);
-
-        Button exportLogsButton = new Button(activity);
-        exportLogsButton.setText(I18n.tr("Экспорт логов", "Export logs", "Exportar registros"));
-        exportLogsButton.setOnClickListener(v -> exportLogs());
-        LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        int exportMargin = dp(16);
-        exportParams.setMargins(exportMargin, dp(8), exportMargin, dp(16));
-        list.addView(exportLogsButton, exportParams);
-
+    private void attachScrollRoot(String title) {
         ScrollView scroll = new ScrollView(activity);
         scroll.setClipToPadding(false);
         scroll.addView(list);
@@ -275,12 +925,37 @@ public final class ModsSettingsScreen {
         activity.setActionBar(toolbar);
         ActionBar bar = activity.getActionBar();
         if (bar != null) {
-            bar.setTitle(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
+            bar.setTitle(title);
             bar.setDisplayHomeAsUpEnabled(true);
         }
         // The host has no up handling of its own. Set after setActionBar, which sets its own listener.
         toolbar.setNavigationOnClickListener(v -> activity.finish());
         root.requestApplyInsets();
+    }
+
+    private Intent activityIntent(String className) {
+        return new Intent().setClassName(activity, className);
+    }
+
+    private boolean canOpenActivity(String className) {
+        return activity.getPackageManager().resolveActivity(activityIntent(className), 0) != null;
+    }
+
+    private void addNavSection(String title, String summary, String buttonText, Runnable onClick) {
+        header(title);
+        if (summary != null) {
+            TextView hint = label(summary, 13, android.R.attr.textColorSecondary);
+            hint.setPadding(dp(16), dp(2), dp(16), dp(8));
+            list.addView(hint);
+        }
+        Button btn = new Button(activity);
+        btn.setText(buttonText);
+        ModUiStyle.stylePrimaryButton(btn, activity, 12);
+        btn.setOnClickListener(v -> onClick.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        lp.setMargins(dp(16), dp(4), dp(16), dp(8));
+        list.addView(btn, lp);
     }
 
     private void header(String title) {
@@ -290,6 +965,113 @@ public final class ModsSettingsScreen {
         view.setTextColor(themeColor(android.R.attr.colorAccent));
         view.setPadding(dp(16), dp(20), dp(16), dp(4));
         list.addView(view);
+    }
+
+    private void addLiquidGlassSettings() {
+        LinearLayout group = new LinearLayout(activity);
+        group.setOrientation(LinearLayout.VERTICAL);
+
+        TextView note = label(I18n.tr(
+                "Несовместимо: свой стиль клавиш из Theme Studio (стекло отключается, пока он активен) "
+                        + "и кольцо подсветки поверх соседних клавиш. Совместимо: волна нажатия, "
+                        + "Keys Cafe, водяные знаки подсказок.",
+                "Not compatible: a custom key style from Theme Studio (glass turns off while it is active) "
+                        + "and the press ring over neighbouring keys. Compatible: press ripple, "
+                        + "Keys Cafe, hint watermarks.",
+                "Incompatible: estilo de teclas propio de Theme Studio (el cristal se desactiva mientras está activo) "
+                        + "y el anillo sobre las teclas vecinas. Compatible: onda de pulsación, "
+                        + "Keys Cafe, marcas de agua."),
+                13, android.R.attr.textColorSecondary);
+        note.setPadding(dp(16), dp(2), dp(16), dp(8));
+        group.addView(note);
+
+        group.addView(toggleRow(I18n.tr("Линза нажатой клавиши", "Pressed key lens", "Lente de tecla pulsada"),
+                I18n.tr("Увеличение и преломление символа под пальцем",
+                        "Magnifies and refracts the symbol under your finger",
+                        "Amplía y refracta el símbolo bajo el dedo"),
+                ModSettings.GLASS_LENS, ModSettings.GLASS_LENS_DEFAULT));
+        group.addView(toggleRow(I18n.tr("Пружинный отклик капли", "Springy drop response", "Respuesta elástica"),
+                I18n.tr("Упругий отскок клавиши при нажатии и отпускании",
+                        "Elastic bounce when a key is pressed and released",
+                        "Rebote elástico al pulsar y soltar"),
+                ModSettings.GLASS_JELLY, ModSettings.GLASS_JELLY_DEFAULT));
+        group.addView(toggleRow(I18n.tr("Блики от наклона телефона", "Tilt highlights", "Brillos por inclinación"),
+                I18n.tr("Блик на стекле следует за наклоном (датчик гравитации)",
+                        "The glare follows how you tilt the phone (gravity sensor)",
+                        "El brillo sigue la inclinación del teléfono"),
+                ModSettings.GLASS_TILT_LIGHT, ModSettings.GLASS_TILT_LIGHT_DEFAULT));
+
+        group.addView(slider(I18n.tr("Размытие под клавиатурой", "Blur under keyboard", "Desenfoque bajo el teclado"),
+                ModSettings.GLASS_FROST, 0, 100, 5, ModSettings.GLASS_FROST_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Плотность подложки", "Backdrop density", "Densidad del fondo"),
+                ModSettings.GLASS_BACKDROP, 0, 100, 5, ModSettings.GLASS_BACKDROP_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Толщина стекла", "Glass thickness", "Grosor del cristal"),
+                ModSettings.GLASS_THICKNESS, 0, 100, 5, ModSettings.GLASS_THICKNESS_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Глубина", "Depth", "Profundidad"),
+                ModSettings.GLASS_DEPTH, 0, 100, 5, ModSettings.GLASS_DEPTH_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Преломление", "Refraction", "Refracción"),
+                ModSettings.GLASS_REFRACTION, 0, 100, 5, ModSettings.GLASS_REFRACTION_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Упругость нажатия", "Press elasticity", "Elasticidad"),
+                ModSettings.GLASS_PRESS_SQUISH, 0, 100, 5, ModSettings.GLASS_PRESS_SQUISH_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Яркость бликов и кромки", "Highlight and edge brightness", "Brillo de bordes"),
+                ModSettings.GLASS_EDGE, 20, 100, 2, ModSettings.GLASS_EDGE_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Плотность оттенка стекла", "Glass tint density", "Densidad del tinte"),
+                ModSettings.GLASS_TINT, 20, 100, 2, ModSettings.GLASS_TINT_DEFAULT, "%d%%", 1f));
+        group.addView(slider(I18n.tr("Хроматическая дисперсия", "Chromatic dispersion", "Dispersión cromática"),
+                ModSettings.GLASS_DISPERSION, 0, 100, 2, ModSettings.GLASS_DISPERSION_DEFAULT, "%d%%", 1f));
+
+        Button reset = new Button(activity);
+        reset.setText(I18n.tr("Сбросить все значения по умолчанию", "Reset all to defaults",
+                "Restablecer valores"));
+        ModUiStyle.styleSecondaryButton(reset, activity, 12);
+        reset.setOnClickListener(v -> {
+            ModSettings.resetLiquidGlass(preferences);
+            rebuildAppearanceContent();
+        });
+        group.addView(reset, ModUiStyle.fullWidthButtonParams(activity, 4, 10));
+
+        toggleCollapsible("Liquid Glass",
+                I18n.tr("Стеклянное оформление клавиш", "Glass key styling", "Teclas de cristal"),
+                ModSettings.LIQUID_GLASS_ENABLED, ModSettings.LIQUID_GLASS_ENABLED_DEFAULT, group);
+        list.addView(group);
+    }
+
+    private void rebuildAppearanceContent() {
+        list.removeAllViews();
+        populateAppearanceList();
+    }
+
+    /** Adds a switch row whose dependents collapse (GONE) while the switch is off. */
+    private void toggleCollapsible(String title, String summary, String key, boolean fallback, View... dependents) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        LinearLayout text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.addView(label(title, 16, android.R.attr.textColorPrimary));
+        if (summary != null) text.addView(label(summary, 14, android.R.attr.textColorSecondary));
+        row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Switch toggle = new Switch(activity);
+        boolean on = preferences.getBoolean(key, fallback);
+        toggle.setChecked(on);
+        setCollapsed(on, dependents);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            preferences.edit().putBoolean(key, checked).apply();
+            setCollapsed(checked, dependents);
+        });
+        row.addView(toggle);
+        row.setOnClickListener(v -> toggle.toggle());
+        list.addView(row);
+    }
+
+    private static void setCollapsed(boolean visible, View... views) {
+        for (View view : views) {
+            view.setVisibility(visible ? View.VISIBLE : View.GONE);
+            setEnabledDeep(view, visible);
+        }
     }
 
     /**
@@ -367,6 +1149,216 @@ public final class ModsSettingsScreen {
         return row;
     }
 
+    private void addKeyboardTestWidget() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(ModUiStyle.isDark(activity) ? 0xFF1F222A : 0xFFF1F3F6);
+        bg.setStroke(dp(1), ModUiStyle.isDark(activity) ? 0xFF323746 : 0xFFD8DEE9);
+        card.setBackground(bg);
+
+        TextView title = label(
+                I18n.tr("Тест клавиатуры", "Keyboard test", "Prueba de teclado"),
+                14, android.R.attr.colorAccent);
+        title.setPadding(0, 0, 0, dp(6));
+        card.addView(title);
+
+        EditText field = new EditText(activity);
+        field.setPrivateImeOptions("morphe_keyboard_test");
+        field.setHint(I18n.tr("Нажмите, чтобы проверить эффекты и раскладку…",
+                "Tap to test effects and layout…",
+                "Toca para probar efectos y diseño…"));
+        field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        field.setSingleLine(false);
+        field.setMaxLines(2);
+        field.setMinHeight(dp(42));
+        field.setPadding(dp(10), dp(8), dp(10), dp(8));
+        android.graphics.drawable.GradientDrawable fieldBg = new android.graphics.drawable.GradientDrawable();
+        fieldBg.setCornerRadius(dp(10));
+        fieldBg.setColor(ModUiStyle.isDark(activity) ? 0xFF15171D : 0xFFFFFFFF);
+        fieldBg.setStroke(dp(1), ModUiStyle.isDark(activity) ? 0xFF383E4F : 0xFFCFD6E2);
+        field.setBackground(fieldBg);
+        card.addView(field, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = dp(8);
+
+        Button openBtn = new Button(activity);
+        openBtn.setText(I18n.tr("Открыть клавиатуру", "Open keyboard", "Abrir teclado"));
+        ModUiStyle.stylePrimaryButton(openBtn, activity, 10);
+        openBtn.setMinHeight(0);
+        openBtn.setMinimumHeight(0);
+        openBtn.setOnClickListener(v -> {
+            field.requestFocus();
+            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+        LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        openLp.setMarginEnd(dp(8));
+        actions.addView(openBtn, openLp);
+
+        Button clearBtn = new Button(activity);
+        clearBtn.setText(I18n.tr("Очистить", "Clear", "Borrar"));
+        ModUiStyle.styleSecondaryButton(clearBtn, activity, 10);
+        clearBtn.setMinHeight(0);
+        clearBtn.setMinimumHeight(0);
+        clearBtn.setOnClickListener(v -> field.setText(""));
+        actions.addView(clearBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+
+        card.addView(actions, actionsLp);
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.setMargins(dp(16), dp(8), dp(16), dp(4));
+        list.addView(card, cardLp);
+    }
+
+    private void startBackupExport() {
+        List<String> labels = new ArrayList<>();
+        List<Integer> sections = new ArrayList<>();
+        if (ThemeStudioRuntime.isPatchEnabled()) {
+            labels.add(I18n.tr("Темы, текстуры и иконки", "Themes, textures and icons", "Temas, texturas e iconos"));
+            sections.add(ModBackup.THEME);
+        }
+        if (CustomLayoutsRuntime.isPatchEnabled()) {
+            labels.add(I18n.tr("Раскладки", "Layouts", "Distribuciones"));
+            sections.add(ModBackup.LAYOUTS);
+        }
+        labels.add(I18n.tr("Другие настройки мода", "Other mod settings", "Otros ajustes del mod"));
+        sections.add(ModBackup.SETTINGS);
+        boolean[] checked = new boolean[sections.size()];
+        java.util.Arrays.fill(checked, true);
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Что сохранить в ZIP?", "What should the ZIP include?", "¿Qué guardar en el ZIP?"))
+                .setMultiChoiceItems(labels.toArray(new String[0]), checked, (d, which, selected) -> {
+                    checked[which] = selected;
+                    ((AlertDialog) d).getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setEnabled(selectedBackupSections(sections, checked) != 0);
+                })
+                .setPositiveButton(I18n.tr("Сохранить ZIP", "Save ZIP", "Guardar ZIP"),
+                        (d, which) -> openBackupExportPicker(selectedBackupSections(sections, checked)))
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .create();
+        dialog.show();
+    }
+
+    private static int selectedBackupSections(List<Integer> sections, boolean[] checked) {
+        int selected = 0;
+        for (int index = 0; index < checked.length; index++) {
+            if (checked[index]) selected |= sections.get(index);
+        }
+        return selected;
+    }
+
+    private void openBackupExportPicker(int sections) {
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        String fileName = "swiftkey-mod-backup-" + stamp + ".zip";
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/zip");
+            intent.putExtra(Intent.EXTRA_TITLE, fileName);
+            activity.startActivityForResult(intent, REQUEST_EXPORT_BACKUP | sections);
+        } catch (Throwable t) {
+            Toast.makeText(activity,
+                    I18n.tr("Не удалось открыть сохранение файла: ", "Could not open save dialog: ", "No se pudo abrir el diálogo para guardar: ") + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startBackupImport() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            activity.startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+        } catch (Throwable t) {
+            Toast.makeText(activity,
+                    I18n.tr("Не удалось открыть выбор файла: ", "Could not open file picker: ", "No se pudo abrir el selector de archivos: ") + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportBackupToUri(Uri uri, int sections) {
+        new Thread(() -> {
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+            String fileName = "swiftkey-mod-backup-" + stamp + ".zip";
+            try {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                ModBackup.Summary summary = ModBackup.exportBackup(activity, buffer, sections);
+                byte[] bytes = buffer.toByteArray();
+                try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IllegalStateException("Output stream unavailable");
+                    out.write(bytes);
+                    out.flush();
+                } catch (SecurityException sec) {
+                    String fallback = writeLayoutFallback(fileName, bytes);
+                    if (fallback == null) throw sec;
+                }
+                ModJournal.record(ModJournal.Event.BACKUP_SAVED);
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Бэкап сохранён (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + ")",
+                                "Backup saved (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + ")",
+                                "Copia guardada (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + ")"),
+                        Toast.LENGTH_LONG).show());
+            } catch (Throwable t) {
+                ModJournal.record(ModJournal.Event.BACKUP_ERROR);
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Ошибка бэкапа: ", "Backup failed: ", "Error de copia: ") + t.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void importBackupFromUri(Uri uri) {
+        new Thread(() -> {
+            try {
+                byte[] bytes;
+                try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IllegalStateException("Input stream unavailable");
+                    bytes = readStreamBytes(in, 24 * 1024 * 1024);
+                }
+                if (bytes == null || !isZipArchive(bytes)) {
+                    ModJournal.record(ModJournal.Event.BACKUP_ERROR);
+                    activity.runOnUiThread(() -> Toast.makeText(activity,
+                            I18n.tr("Выберите корректный архив бэкапа (.zip)",
+                                    "Select a valid backup archive (.zip)",
+                                    "Selecciona un archivo de copia válido (.zip)"),
+                            Toast.LENGTH_LONG).show());
+                    return;
+                }
+                ModBackup.Summary summary = ModBackup.restoreBackup(activity, bytes);
+                ModJournal.record(ModJournal.Event.BACKUP_RESTORED);
+                activity.runOnUiThread(() -> {
+                    if (isBackupScreen(activity)) {
+                        buildBackup();
+                    } else {
+                        build();
+                    }
+                    Toast.makeText(activity,
+                            I18n.tr("Восстановлено (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + "). Переоткройте клавиатуру.",
+                                    "Restored (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + "). Reopen keyboard.",
+                                    "Restaurado (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + "). Reabre el teclado."),
+                            Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable t) {
+                ModJournal.record(ModJournal.Event.BACKUP_ERROR);
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        I18n.tr("Ошибка восстановления: ", "Restore failed: ", "Error al restaurar: ") + t.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
     private void startLayoutImport() {
         try {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -417,6 +1409,14 @@ public final class ModsSettingsScreen {
         }
         Uri uri = data.getData();
         if (uri == null) return;
+        if (requestCode > REQUEST_EXPORT_BACKUP && requestCode <= (REQUEST_EXPORT_BACKUP | ModBackup.ALL)) {
+            exportBackupToUri(uri, requestCode & ModBackup.ALL);
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_BACKUP) {
+            importBackupFromUri(uri);
+            return;
+        }
         if (requestCode == REQUEST_EXPORT_LAYOUT) {
             String entryName = pendingExportEntryName;
             pendingExportEntryName = null;
@@ -669,6 +1669,10 @@ public final class ModsSettingsScreen {
 
             Button resetBtn = new Button(activity);
             resetBtn.setText(I18n.tr("Сбросить", "Reset", "Restablecer"));
+            ModUiStyle.styleSecondaryButton(resetBtn, activity, 10);
+            resetBtn.setPadding(dp(14), 0, dp(14), 0);
+            resetBtn.setMinHeight(0);
+            resetBtn.setMinimumHeight(0);
             resetBtn.setOnClickListener(v -> {
                 CustomLayoutsRuntime.deleteOverride(activity, entryName);
                 refreshImportedLayoutsList();
@@ -679,7 +1683,8 @@ public final class ModsSettingsScreen {
                                 "Restablecido a la integrada: " + title),
                         Toast.LENGTH_SHORT).show();
             });
-            row.addView(resetBtn);
+            row.addView(resetBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
             importedLayoutsContainer.addView(row);
         }
     }
@@ -725,8 +1730,30 @@ public final class ModsSettingsScreen {
                 && data[2] == 0x03 && data[3] == 0x04;
     }
 
-    private void exportLogs() {
-        Toast.makeText(activity, I18n.tr("Сбор логов…", "Collecting logs…", "Recopilando registros…"), Toast.LENGTH_SHORT).show();
+    private void showLogPreview() {
+        String report = ModJournal.report(activity, I18n.tr("Записей пока нет. Включите журнал отладки и повторите действие.",
+                "No events yet. Turn on debug logging and repeat the action.",
+                "Aún no hay eventos. Activa el registro y repite la acción."));
+        TextView text = new TextView(activity);
+        text.setText(report);
+        text.setTextIsSelectable(true);
+        text.setTextSize(13);
+        text.setTypeface(android.graphics.Typeface.MONOSPACE);
+        text.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(text);
+        LinearLayout body = new LinearLayout(activity);
+        body.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.min(dp(280), activity.getResources().getDisplayMetrics().heightPixels / 3)));
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Журнал отладки", "Debug log", "Registro de depuración"))
+                .setView(body)
+                .setPositiveButton(I18n.tr("Сохранить TXT", "Save TXT", "Guardar TXT"), (dialog, which) -> exportLogs(report))
+                .setNegativeButton(I18n.tr("Закрыть", "Close", "Cerrar"), null)
+                .show();
+    }
+
+    private void exportLogs(String report) {
         new Thread(() -> {
             try {
                 File dir = activity.getExternalFilesDir(null);
@@ -735,13 +1762,9 @@ public final class ModsSettingsScreen {
                 logs.mkdirs();
                 String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
                 File out = new File(logs, "swiftkey-log-" + stamp + ".txt");
-                Process process = new ProcessBuilder("logcat", "-d", "-t", "3000", "-v", "threadtime").start();
-                try (BufferedReader input = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
-                     BufferedWriter writer = new BufferedWriter(new FileWriter(out))) {
-                    String line;
-                    while ((line = input.readLine()) != null) writer.write(line + '\n');
+                try (FileOutputStream writer = new FileOutputStream(out)) {
+                    writer.write(report.getBytes(StandardCharsets.UTF_8));
                 }
-                process.waitFor();
                 String message = I18n.tr("Лог сохранён: ", "Log saved: ", "Registro guardado: ") + out.getAbsolutePath();
                 activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
             } catch (Exception e) {
@@ -757,6 +1780,28 @@ public final class ModsSettingsScreen {
                 : String.format(Locale.US, format, stored / divisor);
     }
 
+    private void addFlowSensitivitySetting() {
+        String title = I18n.tr("Чувствительность Flow", "Flow sensitivity", "Sensibilidad de Flow");
+        String[] modes = {
+                I18n.tr("Стандартная", "Standard", "Estándar"),
+                I18n.tr("Повышенная", "Higher", "Alta")
+        };
+        Button picker = new Button(activity);
+        ModUiStyle.styleSecondaryButton(picker, activity, 12);
+        picker.setText(title + ": " + modes[preferences.getBoolean(ModSettings.FLOW_HIGH_SENSITIVITY, false) ? 1 : 0]);
+        picker.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setSingleChoiceItems(modes, preferences.getBoolean(ModSettings.FLOW_HIGH_SENSITIVITY, false) ? 1 : 0,
+                        (dialog, which) -> {
+                            preferences.edit().putBoolean(ModSettings.FLOW_HIGH_SENSITIVITY, which == 1).apply();
+                            picker.setText(title + ": " + modes[which]);
+                            dialog.dismiss();
+                        })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show());
+        list.addView(picker, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
+    }
+
     private static void setEnabled(boolean enabled, View... views) {
         for (View view : views) setEnabledDeep(view, enabled);
     }
@@ -766,7 +1811,7 @@ public final class ModsSettingsScreen {
         view.setAlpha(enabled ? 1f : 0.4f);
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) group.getChildAt(i).setEnabled(enabled);
+            for (int i = 0; i < group.getChildCount(); i++) setEnabledDeep(group.getChildAt(i), enabled);
         }
     }
 

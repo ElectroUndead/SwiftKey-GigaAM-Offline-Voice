@@ -46,7 +46,7 @@ private fun Instruction.isBooleanValue() = opcode == Opcode.INVOKE_VIRTUAL && me
 } == true
 
 // Key content that stacks a top label (the long-press symbol) over a bottom one (the letter).
-private object HintContentToString : Fingerprint(
+internal object HintContentToString : Fingerprint(
     name = "toString",
     returnType = "Ljava/lang/String;",
     strings = listOf("{Bottom: ", ", Top: "),

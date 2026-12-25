@@ -9,18 +9,26 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.InflaterInputStream;
 
 /**
@@ -52,6 +60,126 @@ public final class CustomLayoutsRuntime {
         }
     }
 
+    /** Short human-readable explanation of a layout for pickers in Theme Studio and Layout Studio. */
+    public static String describeLayout(String keyOrEntryName) {
+        if (keyOrEntryName == null) return "";
+        String k = keyOrEntryName.toLowerCase(Locale.ROOT);
+        if (k.contains("kirhe_tufi")) {
+            return I18n.tr("Стрелки < > рядом с пробелом и допсимволы Kirhe (редакция Tufi)",
+                    "Cursor arrows < > next to spacebar + Kirhe hints (Tufi edition)",
+                    "Flechas < > junto al espacio + símbolos Kirhe (Tufi)");
+        }
+        if (k.contains("kirhe_ruen_arr") || k.contains("kirhe_enru_arr")) {
+            return I18n.tr("Стрелки < > рядом с пробелом, совмещённые RU+EN допсимволы",
+                    "Cursor arrows < > next to spacebar + combined RU+EN hints",
+                    "Flechas < > junto al espacio + símbolos RU+EN");
+        }
+        if (k.contains("kirhe_arr")) {
+            return I18n.tr("Стрелки < > рядом с пробелом и расширенные допсимволы Kirhe",
+                    "Cursor arrows < > next to spacebar + extended Kirhe hints",
+                    "Flechas < > junto al espacio + símbolos Kirhe");
+        }
+        if (k.contains("kirhe_ruen") || k.contains("kirhe_enru")) {
+            return I18n.tr("Совмещённые RU+EN допсимволы по долгому нажатию",
+                    "Combined RU+EN long-press secondary characters",
+                    "Símbolos combinados RU+EN al mantener pulsado");
+        }
+        if (k.contains("kirhe")) {
+            return I18n.tr("Расширенные допсимволы по долгому нажатию (Kirhe)",
+                    "Extended long-press symbols and punctuation (Kirhe)",
+                    "Símbolos ampliados al mantener pulsado (Kirhe)");
+        }
+        if (k.contains("win_arr") || k.contains("qwerty_arr")) {
+            return I18n.tr("Классическая раскладка со стрелками < > рядом с пробелом",
+                    "Classic layout with cursor arrows < > next to spacebar",
+                    "Diseño clásico con flechas < > junto al espacio");
+        }
+        if (k.contains("lim_arr")) {
+            return I18n.tr("Компактная русская со стрелками < > рядом с пробелом",
+                    "Compact Russian layout with cursor arrows < > next to spacebar",
+                    "Ruso compacto con flechas < > junto al espacio");
+        }
+        if (k.contains("jazzuri")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Авторская Jazzuri со стрелками < > и удобной пунктуацией",
+                            "Custom Jazzuri layout with < > arrows and quick punctuation",
+                            "Diseño Jazzuri con flechas < > y puntuación rápida")
+                    : I18n.tr("Авторская раскладка Jazzuri с удобной пунктуацией",
+                            "Custom Jazzuri layout with quick punctuation",
+                            "Diseño Jazzuri con puntuación rápida");
+        }
+        if (k.contains("chyk")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Крупные клавиши (9 в ряду, Курейчик) со стрелками < >",
+                            "Large keys (9 per row, Kureichyk) with < > arrows",
+                            "Teclas grandes (9 por fila) con flechas < >")
+                    : I18n.tr("Крупные клавиши (9 в ряду, Курейчик) — легче попадать",
+                            "Large keys (9 per row, Kureichyk) — easier to tap",
+                            "Teclas grandes (9 por fila) — más fáciles de pulsar");
+        }
+        if (k.contains("llerik")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Сверхкрупные клавиши (8 в ряду, Llerik) со стрелками < >",
+                            "Extra-large keys (8 per row, Llerik) with < > arrows",
+                            "Teclas extra grandes (8 por fila) con flechas < >")
+                    : I18n.tr("Сверхкрупные клавиши (8 в ряду, Llerik)",
+                            "Extra-large keys (8 per row, Llerik)",
+                            "Teclas extra grandes (8 por fila, Llerik)");
+        }
+        if (k.contains("4row")) {
+            return k.contains("_arr")
+                    ? I18n.tr("4-рядная русская раскладка со стрелками < >",
+                            "4-row compact Russian layout with < > arrows",
+                            "Diseño ruso de 4 filas con flechas < >")
+                    : I18n.tr("4-рядная русская раскладка (компактнее по высоте)",
+                            "4-row compact Russian layout",
+                            "Diseño ruso compacto de 4 filas");
+        }
+        if (k.contains("srow")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Дополнительный ряд символов над буквами + стрелки < >",
+                            "Extra symbols row above letters + < > arrows",
+                            "Fila extra de símbolos + flechas < >")
+                    : I18n.tr("Дополнительный ряд символов прямо над буквами",
+                            "Extra symbols row right above letter keys",
+                            "Fila extra de símbolos encima de las letras");
+        }
+        if (k.contains("fullpc")) {
+            return I18n.tr("Полноценная ПК-раскладка с цифрами и знаками",
+                    "Full desktop PC-style layout with numbers and symbols",
+                    "Diseño completo estilo PC con números y símbolos");
+        }
+        if (k.contains("symbols_secondary") || k.contains("symbols2")) {
+            return I18n.tr("Вторая страница спецсимволов ({&=)",
+                    "Second symbols page ({&=)",
+                    "Segunda página de símbolos ({&=)");
+        }
+        if (k.contains("symbols")) {
+            return I18n.tr("Основная страница цифр и знаков (123)",
+                    "Main numbers & punctuation page (123)",
+                    "Página principal de números y signos (123)");
+        }
+        if (k.contains("numpad") || k.contains("number")) {
+            return I18n.tr("Цифровой блок (Numpad)", "Numeric keypad (Numpad)", "Teclado numérico");
+        }
+        if (k.contains("standard_russian_limited")) {
+            return I18n.tr("Стандартная русская (компактная, без Ё/Ъ на верхнем слое)",
+                    "Stock Russian compact layout",
+                    "Ruso estándar compacto");
+        }
+        if (k.contains("standard_russian")) {
+            return I18n.tr("Стандартная русская раскладка SwiftKey",
+                    "Stock SwiftKey Russian layout",
+                    "Ruso estándar de SwiftKey");
+        }
+        if (k.contains("qwerty")) {
+            return I18n.tr("Стандартная английская раскладка QWERTY",
+                    "Stock English QWERTY layout",
+                    "Inglés QWERTY estándar");
+        }
+        return "";
+    }
+
     /** Public descriptor of a layout slot that can be overridden via Mod settings. */
     public static final class LayoutSlot {
         public final String entryName;
@@ -78,6 +206,7 @@ public final class CustomLayoutsRuntime {
         new Spec("ru_lim_arr", "CUSTOM_RU_LIM_ARR", "custom_ru_lim_arr", "Russian compact (arrows)", true),
         new Spec("ru_kirhe_ruen_arr", "CUSTOM_RU_KIRHE_RUEN_ARR", "custom_ru_kirhe_ruen_arr", "Kirhe RU+EN (arrows)", true),
         new Spec("ru_kirhe_arr", "CUSTOM_RU_KIRHE_ARR", "custom_ru_kirhe_arr", "Kirhe RU (arrows)", true),
+        new Spec("ru_kirhe_tufi_arr", "CUSTOM_RU_KIRHE_TUFI_ARR", "custom_ru_kirhe_tufi_arr", "Kirhe Custom Tufi RU (arrows)", true),
         new Spec("ru_jazzuri_arr", "CUSTOM_RU_JAZZURI_ARR", "custom_ru_jazzuri_arr", "Jazzuri (arrows)", true),
         new Spec("ru_chyk_arr", "CUSTOM_RU_CHYK_ARR", "custom_ru_chyk_arr", "Kureichyk 9 keys (arrows)", true),
         new Spec("ru_llerik_arr", "CUSTOM_RU_LLERIK_ARR", "custom_ru_llerik_arr", "Llerik 8 keys (arrows)", true),
@@ -94,16 +223,38 @@ public final class CustomLayoutsRuntime {
         new Spec("en_qwerty_arr", "CUSTOM_EN_QWERTY_ARR", "custom_en_qwerty_arr", "QWERTY (arrows)", false),
         new Spec("en_kirhe_enru_arr", "CUSTOM_EN_KIRHE_ENRU_ARR", "custom_en_kirhe_enru_arr", "Kirhe EN+RU (arrows)", false),
         new Spec("en_kirhe_arr", "CUSTOM_EN_KIRHE_ARR", "custom_en_kirhe_arr", "Kirhe EN (arrows)", false),
+        new Spec("en_kirhe_tufi_arr", "CUSTOM_EN_KIRHE_TUFI_ARR", "custom_en_kirhe_tufi_arr", "Kirhe Custom Tufi EN (arrows)", false),
         new Spec("en_chyk_arr", "CUSTOM_EN_CHYK_ARR", "custom_en_chyk_arr", "Kureichyk EN (arrows)", false),
         new Spec("en_llerik_arr", "CUSTOM_EN_LLERIK_ARR", "custom_en_llerik_arr", "Llerik EN (arrows)", false),
         new Spec("en_srow_arr", "CUSTOM_EN_SROW_ARR", "custom_en_srow_arr", "Symbols Row EN (arrows)", false),
     };
 
     private static final String OVERRIDES_DIR_NAME = "custom_layouts";
+    private static final String ACTIVE_SET = "active_set";
     private static final int MAX_LAYOUT_BYTES = 2 * 1024 * 1024;
     private static volatile File overridesDir;
     private static volatile Set<String> overrideEntryNames = Collections.emptySet();
     private static volatile boolean overridesInitialized = false;
+    private static volatile String previewEntryName = null;
+    private static volatile String lastLetterLayoutEntry = null;
+
+    public static String getActiveLetterLayoutEntry(Context context) {
+        String e = lastLetterLayoutEntry;
+        if (e != null && !e.isEmpty()) return e;
+        List<String> overrides = listOverrides(context);
+        String fallback = null;
+        for (String name : overrides) {
+            if (isSpecialLayoutEntry(name)) continue;
+            if (name.contains("_ru_")) return name;
+            if (fallback == null) fallback = name;
+        }
+        return fallback != null ? fallback : "keyboard_layout_standard_russian_win";
+    }
+    private static volatile byte[] previewBytes = null;
+    private static volatile long previewStamp = 0L;
+    private static volatile WeakReference<Object> layoutCacheRef = new WeakReference<>(null);
+    private static volatile WeakReference<Object> layoutReloaderRef = new WeakReference<>(null);
+    private static volatile String layoutReloadMethodName = null;
 
     private static final List<Object> ruLayouts = new ArrayList<>();
     private static final List<Object> enLayouts = new ArrayList<>();
@@ -352,26 +503,204 @@ public final class CustomLayoutsRuntime {
      * untouched without isolating "-" in its own group.
      */
     public static float digitScaleFactor(String bottomLabel) {
+        return digitScaleFactor(bottomLabel, null);
+    }
+
+    public static float digitScaleFactor(String bottomLabel, String topHint) {
         if (bottomLabel != null && bottomLabel.length() == 1) {
             char c = bottomLabel.charAt(0);
             if (c >= '0' && c <= '9') {
-                return 0.78f;
+                // Keys with a top hint (e.g. Kirhe number row with @ № $₽...) bypass SwiftKey's
+                // 0.65f non-stacked wrapper and enter StackedLabels at full scale, where 0.78f
+                // still renders digits oversized and clips their bottom edge.
+                boolean hasTopHint = topHint != null && !topHint.isEmpty();
+                return hasTopHint ? 0.58f : 0.78f;
             }
         }
         return 1.0f;
     }
 
+    public static void registerLayoutCache(Object cacheMap) {
+        if (cacheMap != null) {
+            layoutCacheRef = new WeakReference<>(cacheMap);
+            Log.i(TAG, "Registered in-memory layout cache: " + cacheMap.getClass().getName());
+        }
+    }
+
+    public static void registerLayoutReloader(Object reloader, String methodName) {
+        if (reloader != null && methodName != null && !methodName.isEmpty()) {
+            layoutReloaderRef = new WeakReference<>(reloader);
+            layoutReloadMethodName = methodName;
+            Log.i(TAG, "Registered layout reloader: " + reloader.getClass().getName() + "." + methodName + "()");
+        }
+    }
+
+    /**
+     * Clears SwiftKey's in-memory keyboard layout cache and triggers its native
+     * layout reloader so live preview switches and saved edits apply instantly.
+     */
+    public static boolean clearLayoutCachesAndReload() {
+        boolean cleared = false;
+        boolean reloaded = false;
+        try {
+            Object cache = layoutCacheRef.get();
+            if (cache instanceof Map<?, ?>) {
+                ((Map<?, ?>) cache).clear();
+                cleared = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to clear layout cache map", t);
+        }
+        try {
+            Object reloader = layoutReloaderRef.get();
+            String mName = layoutReloadMethodName;
+            if (reloader != null && mName != null) {
+                Method m = reloader.getClass().getDeclaredMethod(mName);
+                m.setAccessible(true);
+                m.invoke(reloader);
+                reloaded = true;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to invoke native layout reloader", t);
+        }
+        Log.i(TAG, "clearLayoutCachesAndReload: cleared=" + cleared + " reloaded=" + reloaded);
+        return cleared || reloaded;
+    }
+
+    /**
+     * Temporarily binds SwiftKey's layout loader to the given layout bytes while
+     * the Layout Studio test field is active, without changing user settings.
+     */
+    public static synchronized void setTestPreview(String entryName, byte[] bytes) {
+        if (entryName == null || entryName.isEmpty() || bytes == null || bytes.length == 0) {
+            clearTestPreview();
+            return;
+        }
+        previewEntryName = entryName;
+        previewBytes = bytes;
+        previewStamp = System.nanoTime();
+    }
+
+    public static synchronized void clearTestPreview() {
+        boolean hadPreview = (previewEntryName != null || previewBytes != null);
+        previewEntryName = null;
+        previewBytes = null;
+        previewStamp = System.nanoTime();
+        if (hadPreview) {
+            try {
+                Object cache = layoutCacheRef.get();
+                if (cache instanceof Map<?, ?>) {
+                    ((Map<?, ?>) cache).clear();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean isSpecialLayoutEntry(String entryName) {
+        return entryName.startsWith("keyboard_layout_symbols")
+                || entryName.startsWith("keyboard_layout_phone");
+    }
+
+    private static boolean shouldSubstitutePreview(String entryName) {
+        String target = previewEntryName;
+        byte[] bytes = previewBytes;
+        if (target == null || bytes == null || entryName == null) {
+            return false;
+        }
+        if (!entryName.startsWith("keyboard_layout_")) {
+            return false;
+        }
+        boolean targetSpecial = isSpecialLayoutEntry(target);
+        boolean reqSpecial = isSpecialLayoutEntry(entryName);
+        if (targetSpecial || reqSpecial) {
+            return entryName.equals(target) || entryName.startsWith(target + "_");
+        }
+        return true;
+    }
+
+    private static String safeEntryName(Resources res, int resId) {
+        if (res == null || resId == 0) return null;
+        try {
+            return res.getResourceEntryName(resId);
+        } catch (Resources.NotFoundException e) {
+            return null;
+        }
+    }
+
+    public static synchronized void invalidateBoundLayoutCache() {
+        try {
+            Object cache = layoutCacheRef.get();
+            if (cache instanceof Map<?, ?>) {
+                ((Map<?, ?>) cache).clear();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int resolveThemeBoundLayoutResId(Resources res, String entryName) {
+        if (res == null || entryName == null || entryName.isEmpty() || isSpecialLayoutEntry(entryName)) {
+            return 0;
+        }
+        if (!entryName.startsWith("keyboard_layout_")) return 0;
+        String preset = app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset();
+        if (preset == null || preset.isEmpty()) return 0;
+        String lower = entryName.toLowerCase(Locale.ROOT);
+        boolean isRu = lower.contains("russian") || lower.contains("_ru_");
+        boolean isEn = !isRu && (lower.contains("qwerty") || lower.contains("_en_") || lower.contains("english"));
+        if (!isRu && !isEn) return 0;
+
+        String rawBase;
+        if ("win_arr".equals(preset)) {
+            rawBase = isRu ? "keyboard_layout_custom_ru_win_arr" : "keyboard_layout_custom_en_qwerty_arr";
+        } else if ("kirhe_ruen_arr".equals(preset)) {
+            rawBase = isRu ? "keyboard_layout_custom_ru_kirhe_ruen_arr" : "keyboard_layout_custom_en_kirhe_enru_arr";
+        } else {
+            rawBase = "keyboard_layout_custom_" + (isRu ? "ru_" : "en_") + preset;
+        }
+        if (lower.endsWith("_compact")) rawBase += "_compact";
+        else if (lower.endsWith("_pc")) rawBase += "_pc";
+
+        Application app = getCurrentApplication();
+        String pkg = app != null ? app.getPackageName() : null;
+        if (pkg == null) return 0;
+        int id = res.getIdentifier(rawBase, "raw", pkg);
+        if (id == 0 && (rawBase.endsWith("_compact") || rawBase.endsWith("_pc"))) {
+            id = res.getIdentifier(rawBase.replace("_compact", "").replace("_pc", ""), "raw", pkg);
+        }
+        return id;
+    }
+
     /**
      * Hooked into SwiftKey's raw layout stream wrapper (<init>(int, Resources)).
-     * Returns the user-imported layout file if present, otherwise falls back to
-     * Resources.openRawResource(resId).
+     * Returns the active Layout Studio test preview if bound, otherwise a user-imported
+     * layout file if present, otherwise a theme-bound custom layout, otherwise falls back to Resources.openRawResource(resId).
      */
-    public static InputStream openLayoutResource(Resources res, int resId) {
+    public static synchronized InputStream openLayoutResource(Resources res, int resId) {
         try {
+            String entryName = safeEntryName(res, resId);
+            if (entryName != null && !entryName.isEmpty() && !isSpecialLayoutEntry(entryName)
+                    && (entryName.startsWith("keyboard_layout_") || entryName.startsWith("custom_"))) {
+                boolean changed = !entryName.equals(lastLetterLayoutEntry);
+                lastLetterLayoutEntry = entryName;
+                if (changed) {
+                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen.notifyActiveLayoutChanged();
+                }
+            }
+            byte[] pBytes = previewBytes;
+            if (pBytes != null && shouldSubstitutePreview(entryName)) {
+                Log.i(TAG, "Serving Layout Studio test preview: " + previewEntryName + " for " + entryName);
+                return new ByteArrayInputStream(pBytes);
+            }
             File overrideFile = findOverrideFileForResId(res, resId);
             if (overrideFile != null) {
                 Log.i(TAG, "Loading user layout override: " + overrideFile.getName());
                 return new FileInputStream(overrideFile);
+            }
+            int boundResId = resolveThemeBoundLayoutResId(res, entryName);
+            if (boundResId != 0 && boundResId != resId) {
+                Log.i(TAG, "Serving theme-bound layout resId=0x" + Integer.toHexString(boundResId) + " for " + entryName);
+                return res.openRawResource(boundResId);
             }
         } catch (Throwable t) {
             Log.e(TAG, "Failed to open user layout override for resId=0x" + Integer.toHexString(resId), t);
@@ -381,17 +710,34 @@ public final class CustomLayoutsRuntime {
 
     /**
      * Hooked at the end of SwiftKey's raw layout stream wrapper (<init>).
-     * When a user override is active for resId, returns a distinct cache key that changes
-     * whenever the override file is updated so SwiftKey's layout caches reload it immediately.
+     * When a Layout Studio test preview or user override is active for resId, returns a
+     * distinct cache key that changes whenever the content changes so SwiftKey reloads it immediately.
      */
-    public static long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
+    public static synchronized long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
         try {
+            String entryName = safeEntryName(res, resId);
+            String pName = previewEntryName;
+            byte[] pBytes = previewBytes;
+            if (pName != null && pBytes != null && shouldSubstitutePreview(entryName)) {
+                long hash = 0x4C53505600000000L; // "LSPV"
+                hash ^= ((long) pName.hashCode() & 0xffffffffL) << 16;
+                hash ^= previewStamp * 131L;
+                hash ^= pBytes.length * 31L;
+                return hash == stockKey ? hash ^ 1L : hash;
+            }
             File overrideFile = findOverrideFileForResId(res, resId);
             if (overrideFile != null) {
                 long hash = 0x4C4F565200000000L; // "LOVR"
                 hash ^= ((long) overrideFile.getName().hashCode() & 0xffffffffL) << 16;
+                hash ^= overrideFile.getParentFile().getName().hashCode();
                 hash ^= overrideFile.lastModified() * 131L;
                 hash ^= overrideFile.length() * 31L;
+                return hash == stockKey ? hash ^ 1L : hash;
+            }
+            int boundResId = resolveThemeBoundLayoutResId(res, entryName);
+            if (boundResId != 0 && boundResId != resId) {
+                long hash = 0x54424C5900000000L; // "TBLY"
+                hash ^= ((long) boundResId & 0xffffffffL) * 131L;
                 return hash == stockKey ? hash ^ 1L : hash;
             }
         } catch (Throwable t) {
@@ -433,14 +779,89 @@ public final class CustomLayoutsRuntime {
     public static synchronized File getOverridesDir(Context context) {
         Context base = context != null ? context : getCurrentApplication();
         if (base == null) return overridesDir;
+        File root = getOverridesRoot(base);
+        File active = new File(root, ACTIVE_SET);
+        File dir = root;
+        if (active.isFile()) {
+            try (InputStream in = new FileInputStream(active)) {
+                byte[] bytes = readAllBytes(in, 64);
+                String name = bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8);
+                if (name.matches("set-[a-f0-9-]{36}")) {
+                    File selected = new File(root, name);
+                    if (selected.isDirectory()) dir = selected;
+                }
+            } catch (IOException e) {
+                Log.e(TAG, "Could not read active layout set", e);
+            }
+        }
+        overridesDir = dir;
+        return dir;
+    }
+
+    private static File getOverridesRoot(Context base) {
         Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
         Context storage = app.createDeviceProtectedStorageContext();
         File dir = new File(storage.getFilesDir(), OVERRIDES_DIR_NAME);
         if (!dir.exists()) {
             dir.mkdirs();
         }
-        overridesDir = dir;
         return dir;
+    }
+
+    public static synchronized Map<String, byte[]> readOverrides(Context context) throws IOException {
+        Map<String, byte[]> layouts = new LinkedHashMap<>();
+        for (String name : listOverrides(context)) {
+            try (InputStream in = new FileInputStream(new File(overridesDir, name + ".json"))) {
+                byte[] layout = readAllBytes(in, MAX_LAYOUT_BYTES);
+                if (layout == null) throw new IOException("Layout too large: " + name);
+                layouts.put(name, layout);
+            }
+        }
+        return layouts;
+    }
+
+    public static synchronized void replaceOverrides(Context context, Map<String, byte[]> layouts) throws IOException {
+        if (layouts.isEmpty()) throw new IOException("Empty layout set");
+        File previous = getOverridesDir(context);
+        File root = getOverridesRoot(context);
+        File staged = new File(root, "set-" + UUID.randomUUID());
+        File pointer = new File(root, ACTIVE_SET);
+        if (!staged.mkdir()) throw new IOException("Cannot stage layout set");
+        boolean committed = false;
+        File tempPointer = null;
+        try {
+            for (Map.Entry<String, byte[]> entry : layouts.entrySet()) {
+                String name = entry.getKey();
+                if (!name.equals(inferEntryNameFromFileName(name)) || !validateLayoutBytes(entry.getValue())) {
+                    throw new IOException("Invalid layout: " + name);
+                }
+                writeSynced(new File(staged, name + ".json"), entry.getValue());
+            }
+            tempPointer = File.createTempFile("active-set-", ".tmp", root);
+            writeSynced(tempPointer, staged.getName().getBytes(StandardCharsets.UTF_8));
+            Files.move(tempPointer.toPath(), pointer.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+            committed = true;
+            refreshOverrides(context);
+            clearTestPreview();
+        } finally {
+            if (tempPointer != null) tempPointer.delete();
+            if (!committed) deleteLayoutSet(staged);
+            if (committed && previous != null && !previous.equals(root)) deleteLayoutSet(previous);
+        }
+    }
+
+    private static void writeSynced(File file, byte[] data) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(data);
+            out.getFD().sync();
+        }
+    }
+
+    private static void deleteLayoutSet(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) for (File file : files) file.delete();
+        dir.delete();
     }
 
     public static synchronized void refreshOverrides(Context context) {
@@ -484,8 +905,11 @@ public final class CustomLayoutsRuntime {
                 slots.add(new LayoutSlot(entry, spec.title));
             }
         }
-        slots.add(new LayoutSlot("keyboard_layout_russian_win", "Russian (stock)"));
-        slots.add(new LayoutSlot("keyboard_layout_qwerty", "QWERTY (stock)"));
+        slots.add(new LayoutSlot("keyboard_layout_standard_russian_win", "Russian (stock)"));
+        slots.add(new LayoutSlot("keyboard_layout_standard_qwerty", "QWERTY (stock)"));
+        slots.add(new LayoutSlot("keyboard_layout_symbols", "123 (symbols & digits)"));
+        slots.add(new LayoutSlot("keyboard_layout_symbols_alt", "#+= (extra symbols)"));
+        slots.add(new LayoutSlot("keyboard_layout_phone", I18n.tr("Цифровой блок", "Number pad", "Bloque numérico")));
         return slots;
     }
 
@@ -610,7 +1034,7 @@ public final class CustomLayoutsRuntime {
      * Reads the active bytes for the given layout slot: returns the imported override
      * if present, otherwise reads the built-in raw resource from the APK.
      */
-    public static byte[] readLayoutBytes(Context context, String entryName) {
+    public static synchronized byte[] readLayoutBytes(Context context, String entryName) {
         if (entryName == null || entryName.isEmpty()) return null;
         Context ctx = context != null ? context : getCurrentApplication();
         if (ctx == null) return null;
@@ -625,6 +1049,14 @@ public final class CustomLayoutsRuntime {
                 }
             }
         }
+        return readBuiltInLayoutBytes(ctx, entryName);
+    }
+
+    /** Reads the original built-in raw layout resource from the APK (ignoring user overrides). */
+    public static byte[] readBuiltInLayoutBytes(Context context, String entryName) {
+        if (entryName == null || entryName.isEmpty()) return null;
+        Context ctx = context != null ? context : getCurrentApplication();
+        if (ctx == null) return null;
         try {
             Resources res = ctx.getResources();
             int resId = res.getIdentifier(entryName, "raw", ctx.getPackageName());
@@ -641,7 +1073,7 @@ public final class CustomLayoutsRuntime {
         }
     }
 
-    private static byte[] readAllBytes(InputStream in, int maxBytes) throws Exception {
+    private static byte[] readAllBytes(InputStream in, int maxBytes) throws IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int total = 0;
