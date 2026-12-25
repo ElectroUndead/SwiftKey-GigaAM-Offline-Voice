@@ -1536,27 +1536,40 @@ public final class ThemeStudioScreen {
         boolean centeredHint = showHint && "CENTER".equals(effectiveAlign);
 
         boolean space = "SwiftKey".equals(target);
-        Bitmap customIcon = (eff.enabled && (!space || eff.spaceImage))
-                ? ThemeStudioRuntime.findSavedKeyIcon(target)
+        ThemeStudioRuntime.KeyIconRule customRule = (eff.enabled && (!space || eff.spaceImage))
+                ? ThemeStudioRuntime.findSavedKeyIconRule(target)
                 : null;
+        Bitmap customIcon = customRule != null ? customRule.bitmap : null;
         android.graphics.drawable.Drawable themeIcon = (customIcon == null && !space)
                 ? resolveThemeIcon(label)
                 : null;
         if (customIcon != null && !customIcon.isRecycled()) {
             ImageView iv = new ImageView(activity);
             iv.setImageBitmap(customIcon);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (!space && ThemeStudioRuntime.tintLangKeyIcon()) {
-                iv.setColorFilter(textColor, PorterDuff.Mode.SRC_IN);
+            if (customRule.fillKey) {
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                    @Override public void getOutline(View view, android.graphics.Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                    }
+                });
+                iv.setClipToOutline(true);
+                cell.addView(iv, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            } else {
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if (!space && ThemeStudioRuntime.shouldTintIconRule(customRule)) {
+                    iv.setColorFilter(textColor, PorterDuff.Mode.SRC_IN);
+                }
+                int iconSize = Math.max(dp(12), Math.round(dp(34) * ThemeStudioRuntime.keyIconScale()));
+                FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
+                if (space) ilp.width = FrameLayout.LayoutParams.MATCH_PARENT;
+                cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    iv.setTranslationX((right - left) * offsetX / 100f);
+                    iv.setTranslationY((bottom - top) * offsetY / 100f);
+                });
+                cell.addView(iv, ilp);
             }
-            int iconSize = Math.max(dp(12), Math.round(dp(34) * ThemeStudioRuntime.keyIconScale()));
-            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
-            if (space) ilp.width = FrameLayout.LayoutParams.MATCH_PARENT;
-            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                iv.setTranslationX((right - left) * offsetX / 100f);
-                iv.setTranslationY((bottom - top) * offsetY / 100f);
-            });
-            cell.addView(iv, ilp);
         } else if (themeIcon != null) {
             ImageView iv = new ImageView(activity);
             iv.setImageDrawable(themeIcon.mutate());
@@ -2168,22 +2181,38 @@ public final class ThemeStudioScreen {
                 }));
 
         controlsHost.addView(sectionCard(
-                I18n.tr("Свои иконки (PNG)", "Custom icons (PNG)", "Iconos personalizados (PNG)"),
+                I18n.tr("Свои иконки и картинки (PNG / JPG)", "Custom icons & images (PNG / JPG)", "Iconos e imágenes (PNG / JPG)"),
                 card -> {
                     java.util.List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listKeyIconRules(activity);
 
                     TextView info = label(
-                            I18n.tr("Заменяет надпись любой клавиши (En/Ru, 123, ABC и др.) на свой PNG поверх темы.",
-                                    "Replaces any key text label (En/Ru, 123, ABC, etc.) with a custom PNG on top of any theme.",
-                                    "Reemplaza la etiqueta de cualquier tecla por un PNG."),
+                            I18n.tr("Заменяет надпись или фон любой клавиши (Й, En/Ru, 123, пробел и др.) на свою картинку.",
+                                    "Replaces any key label or keycap (En/Ru, 123, spacebar, letters) with a custom image.",
+                                    "Reemplaza la etiqueta o fondo de cualquier tecla por tu imagen."),
                             12, android.R.attr.textColorSecondary);
-                    info.setPadding(0, 0, 0, dp(8));
+                    info.setPadding(0, 0, 0, dp(6));
                     card.addView(info);
+
+                    TextView sizeBanner = label(
+                            I18n.tr("Рекомендуемый размер: обычная клавиша — 128×128 или 256×256 px (1:1), пробел — 512×128 px (4:1). Для значков лучше PNG с прозрачным фоном; фото без прозрачности автоматически заполняют клавишу целиком и не белеют.",
+                                    "Recommended size: regular key 128×128 or 256×256 px (1:1), spacebar 512×128 px (4:1). Use transparent PNG for glyph icons; opaque photos automatically fill the keycap in full color.",
+                                    "Tamaño recomendado: tecla 128×128 o 256×256 px (1:1), espacio 512×128 px (4:1). Usa PNG transparente para iconos; las fotos opacas rellenan la tecla a todo color."),
+                            11, android.R.attr.textColorPrimary);
+                    sizeBanner.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    sizeBanner.setBackground(roundRect(
+                            isSystemDark() ? 0xFF1F2736 : 0xFFEFF5FF,
+                            dp(10), dp(1), isSystemDark() ? 0xFF334766 : 0xFFC5D9F7));
+                    LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    sblp.setMargins(0, 0, 0, dp(8));
+                    card.addView(sizeBanner, sblp);
+
                     TextView spaceStatus = label(spaceIconStatus(), 14, android.R.attr.textColorPrimary);
-                    spaceStatus.setPadding(0, dp(8), 0, dp(8));
+                    spaceStatus.setPadding(0, dp(4), 0, dp(8));
                     card.addView(spaceStatus);
 
                     // Active rules list
+                    int accent = themeColor(android.R.attr.colorAccent);
                     for (ThemeStudioRuntime.KeyIconRule rule : rules) {
                         LinearLayout row = new LinearLayout(activity);
                         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2198,8 +2227,9 @@ public final class ThemeStudioScreen {
 
                         ImageView preview = new ImageView(activity);
                         preview.setImageBitmap(rule.bitmap);
-                        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                        preview.setPadding(dp(4), dp(4), dp(4), dp(4));
+                        preview.setScaleType(rule.fillKey ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+                        preview.setPadding(rule.fillKey ? 0 : dp(4), rule.fillKey ? 0 : dp(4),
+                                rule.fillKey ? 0 : dp(4), rule.fillKey ? 0 : dp(4));
                         preview.setBackground(roundRect(
                                 isSystemDark() ? 0xFF2B2D36 : 0xFFFFFFFF,
                                 dp(8), dp(1), isSystemDark() ? 0xFF3E424D : 0xFFCFD4DC));
@@ -2212,10 +2242,41 @@ public final class ThemeStudioScreen {
                         TextView lblTv = label(rule.label, 14, android.R.attr.textColorPrimary);
                         lblTv.setTypeface(Typeface.DEFAULT_BOLD);
                         txtCol.addView(lblTv);
-                        txtCol.addView(label(
-                                I18n.tr("Заменить изображение", "Replace image", "Reemplazar imagen"),
-                                11, android.R.attr.textColorSecondary));
+                        String dimInfo = (rule.bitmap != null ? (rule.bitmap.getWidth() + "×" + rule.bitmap.getHeight() + " px") : "")
+                                + (rule.hasAlpha
+                                ? I18n.tr(" · PNG", " · PNG", " · PNG")
+                                : I18n.tr(" · без прозрачности", " · opaque", " · opaca"));
+                        txtCol.addView(label(dimInfo, 11, android.R.attr.textColorSecondary));
                         row.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                        final String ruleId = rule.id;
+                        final String ruleLabel = rule.label;
+                        final boolean isFill = rule.fillKey;
+
+                        TextView modeChip = new TextView(activity);
+                        modeChip.setText(isFill
+                                ? I18n.tr("Заполнить", "Fill key", "Rellenar")
+                                : I18n.tr("Иконка", "Icon", "Icono"));
+                        modeChip.setSingleLine(true);
+                        modeChip.setGravity(Gravity.CENTER);
+                        modeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                        modeChip.setTypeface(Typeface.DEFAULT_BOLD);
+                        int accentLum = ((accent >> 16) & 0xFF) * 299 + ((accent >> 8) & 0xFF) * 587 + (accent & 0xFF) * 114;
+                        int activeChipFg = accentLum < 140000 ? Color.WHITE : 0xFF0B1220;
+                        modeChip.setTextColor(isFill ? activeChipFg : themeColor(android.R.attr.textColorPrimary));
+                        modeChip.setPadding(dp(8), dp(5), dp(8), dp(5));
+                        modeChip.setBackground(roundRect(
+                                isFill ? accent : (isSystemDark() ? 0xFF2D303A : 0xFFE4E7EC),
+                                dp(8), 0, 0));
+                        modeChip.setOnClickListener(v -> {
+                            ThemeStudioRuntime.setKeyIconFillKey(activity, ruleId, !isFill);
+                            renderPreview();
+                            renderCurrentTab();
+                        });
+                        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        mlp.setMargins(dp(4), 0, dp(6), 0);
+                        row.addView(modeChip, mlp);
 
                         Button delBtn = pillButton("×");
                         delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
@@ -2224,8 +2285,6 @@ public final class ThemeStudioScreen {
                         delBtn.setBackground(roundRect(
                                 isSystemDark() ? 0xFF2A1C1E : 0xFFFFEBEE,
                                 dp(8), dp(1), 0x80E53935));
-                         final String ruleId = rule.id;
-                         final String ruleLabel = rule.label;
                         preview.setContentDescription(I18n.tr("Назначить на клавишу", "Assign to key", "Asignar a una tecla"));
                         preview.setOnClickListener(v -> showAddIconRuleDialog(ruleId));
                         row.setOnClickListener(v -> {
@@ -2247,14 +2306,14 @@ public final class ThemeStudioScreen {
                     }
 
                     Button addBtn = fullWidthButton(I18n.tr(
-                            "+ Добавить правило (подпись → PNG)",
-                            "+ Add rule (label → PNG)",
-                            "+ Añadir regla (etiqueta → PNG)"));
+                            "+ Добавить правило (клавиша → картинка)",
+                            "+ Add rule (key → image)",
+                            "+ Añadir regla (tecla → imagen)"));
                     addBtn.setOnClickListener(v -> showAddIconRuleDialog());
                     card.addView(addBtn);
 
                     card.addView(intSlider(
-                            I18n.tr("Размер иконок", "Icon size", "Tamaño de iconos"),
+                            I18n.tr("Размер иконок (в режиме «Иконка»)", "Icon size (Icon mode)", "Tamaño (modo Icono)"),
                             40, 100, 2, ThemeStudioRuntime.keyIconScalePercent(), "%d%%",
                             val -> {
                                 ThemeStudioRuntime.setKeyIconScalePercent(activity, val);
@@ -2264,7 +2323,7 @@ public final class ThemeStudioScreen {
                     LinearLayout tintRow = new LinearLayout(activity);
                     tintRow.setOrientation(LinearLayout.HORIZONTAL);
                     tintRow.setGravity(Gravity.CENTER_VERTICAL);
-                    tintRow.setPadding(0, dp(2), 0, dp(8));
+                    tintRow.setPadding(0, dp(2), 0, dp(2));
                     tintRow.addView(label(
                             I18n.tr("Подкрашивать в цвет текста темы",
                                     "Tint icons to match theme text",
@@ -2279,6 +2338,14 @@ public final class ThemeStudioScreen {
                     });
                     tintRow.addView(tintSw);
                     card.addView(tintRow);
+
+                    TextView tintNote = label(
+                            I18n.tr("Работает только для PNG с прозрачным фоном в режиме «Иконка»; фото и режим «Заполнить» всегда остаются цветными.",
+                                    "Applies only to transparent PNGs in Icon mode; photos and Fill-key images always stay full-color.",
+                                    "Solo se aplica a PNG transparentes en modo Icono; las fotos siempre conservan su color."),
+                            11, android.R.attr.textColorSecondary);
+                    tintNote.setPadding(0, 0, 0, dp(8));
+                    card.addView(tintNote);
 
                     Button testKbBtn = fullWidthButton(I18n.tr(
                             "Проверить на реальной клавиатуре",
@@ -2769,16 +2836,48 @@ public final class ThemeStudioScreen {
                 .show();
     }
 
+    private static String recommendedIconSizeHint(String target) {
+        if ("SwiftKey".equals(target)) {
+            return I18n.tr(
+                    "Рекомендуемый размер для пробела: 512×128 px (формат 4:1).",
+                    "Recommended size for spacebar: 512×128 px (4:1 aspect).",
+                    "Tamaño recomendado para el espacio: 512×128 px (4:1).");
+        }
+        String up = target != null ? target.trim().toUpperCase(Locale.ROOT) : "";
+        if (up.equals("123") || up.equals("?123") || up.equals("ABC") || up.equals("АБВ")
+                || up.contains("EN") || up.contains("RU") || up.equals("↵") || up.equals("⇧") || up.equals("⌫")) {
+            return I18n.tr(
+                    "Рекомендуемый размер: 192×128 или 256×256 px (PNG с прозрачностью для значка, или любое фото для заполнения клавиши).",
+                    "Recommended size: 192×128 or 256×256 px (transparent PNG for icon, or any photo to fill the key).",
+                    "Tamaño recomendado: 192×128 o 256×256 px (PNG transparente para icono o foto para rellenar la tecla).");
+        }
+        return I18n.tr(
+                "Рекомендуемый размер для клавиши: 128×128 или 256×256 px (1:1). PNG с прозрачностью — иконка, фото без прозрачности — заполнит всю клавишу.",
+                "Recommended key size: 128×128 or 256×256 px (1:1). Transparent PNG shows as an icon; opaque photos fill the keycap.",
+                "Tamaño recomendado: 128×128 o 256×256 px (1:1). PNG transparente como icono; fotos opacas rellenan la tecla.");
+    }
+
     private void showIconChoices(String target) {
         LinearLayout choices = new LinearLayout(activity);
         choices.setOrientation(LinearLayout.VERTICAL);
         choices.setPadding(dp(16), dp(8), dp(16), dp(8));
+
+        TextView sizeHint = label(recommendedIconSizeHint(target), 12, android.R.attr.textColorPrimary);
+        sizeHint.setPadding(dp(10), dp(8), dp(10), dp(8));
+        sizeHint.setBackground(roundRect(
+                isSystemDark() ? 0xFF1F2736 : 0xFFEFF5FF,
+                dp(8), dp(1), isSystemDark() ? 0xFF334766 : 0xFFC5D9F7));
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shLp.setMargins(0, 0, 0, dp(10));
+        choices.addView(sizeHint, shLp);
+
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.addView(choices);
         AlertDialog picker = new AlertDialog.Builder(activity)
-                .setTitle(I18n.tr("Иконка для «" + target + "»", "Icon for “" + target + "”", "Icono para «" + target + "»"))
+                .setTitle(I18n.tr("Картинка для «" + target + "»", "Image for “" + target + "”", "Imagen para «" + target + "»"))
                 .setView(scroll)
-                .setPositiveButton(I18n.tr("Загрузить PNG", "Upload PNG", "Cargar PNG"), (d, w) -> {
+                .setPositiveButton(I18n.tr("Загрузить картинку", "Upload image", "Cargar imagen"), (d, w) -> {
                     pendingIconRuleLabel = target;
                     startPickLangIcon(false);
                 })
@@ -2786,8 +2885,8 @@ public final class ThemeStudioScreen {
                 .create();
         java.util.List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listPickerIcons(activity);
         if (rules.isEmpty()) {
-            choices.addView(label(I18n.tr("Загруженных иконок пока нет", "No uploaded icons yet", "Todavía no hay iconos"),
-                    14, android.R.attr.textColorSecondary));
+            choices.addView(label(I18n.tr("Загруженных картинок пока нет", "No uploaded images yet", "Todavía no hay imágenes"),
+                    13, android.R.attr.textColorSecondary));
         }
         for (ThemeStudioRuntime.KeyIconRule rule : rules) {
             LinearLayout row = new LinearLayout(activity);
@@ -2795,9 +2894,10 @@ public final class ThemeStudioScreen {
             row.setMinimumHeight(dp(48));
             ImageView thumbnail = new ImageView(activity);
             thumbnail.setImageBitmap(rule.bitmap);
-            thumbnail.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            thumbnail.setScaleType(rule.fillKey ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
             row.addView(thumbnail, dp(36), dp(36));
-            TextView name = label(rule.label, 15, android.R.attr.textColorPrimary);
+            String meta = rule.bitmap != null ? ("  (" + rule.bitmap.getWidth() + "×" + rule.bitmap.getHeight() + ")") : "";
+            TextView name = label(rule.label + meta, 14, android.R.attr.textColorPrimary);
             name.setPadding(dp(12), 0, 0, 0);
             row.addView(name);
             row.setOnClickListener(v -> {

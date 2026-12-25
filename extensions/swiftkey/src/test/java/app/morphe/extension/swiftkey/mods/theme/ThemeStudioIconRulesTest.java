@@ -112,4 +112,49 @@ public class ThemeStudioIconRulesTest {
 
         assertNull(ThemeStudioRuntime.findKeyIconForLabel("En"));
     }
+
+    @Test
+    public void opaqueImagesAutoFillAndNeverTintWhiteWhileTransparentPngsTint() {
+        // Opaque photo-like bitmap (no transparent pixels)
+        byte[] opaquePng = makePngBytes(64, 48, 0xFF336699);
+        assertTrue(ThemeStudioRuntime.addKeyIconRule(context, "Й", opaquePng));
+
+        // Transparent glyph PNG (transparent background with a solid center square)
+        Bitmap glyph = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        glyph.eraseColor(0x00000000);
+        for (int y = 16; y < 48; y++) {
+            for (int x = 16; x < 48; x++) {
+                glyph.setPixel(x, y, 0xFF000000);
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        glyph.compress(Bitmap.CompressFormat.PNG, 100, out);
+        glyph.recycle();
+        assertTrue(ThemeStudioRuntime.addKeyIconRule(context, "Ц", out.toByteArray()));
+
+        assertTrue(ThemeStudioRuntime.setTintLangKeyIcon(context, true));
+
+        ThemeStudioRuntime.KeyIconRule photoRule = ThemeStudioRuntime.findKeyIconRuleForLabel("Й");
+        assertNotNull(photoRule);
+        assertFalse(photoRule.hasAlpha);
+        assertTrue(photoRule.fillKey);
+        assertFalse(ThemeStudioRuntime.shouldTintIconRule(photoRule));
+
+        ThemeStudioRuntime.KeyIconRule iconRule = ThemeStudioRuntime.findKeyIconRuleForLabel("Ц");
+        assertNotNull(iconRule);
+        assertTrue(iconRule.hasAlpha);
+        assertFalse(iconRule.fillKey);
+        assertTrue(ThemeStudioRuntime.shouldTintIconRule(iconRule));
+
+        // Switching transparent icon to Fill-key disables tint; switching photo to Icon mode still keeps it untinted.
+        assertTrue(ThemeStudioRuntime.setKeyIconFillKey(context, iconRule.id, true));
+        ThemeStudioRuntime.KeyIconRule iconFilled = ThemeStudioRuntime.findKeyIconRuleForLabel("Ц");
+        assertTrue(iconFilled.fillKey);
+        assertFalse(ThemeStudioRuntime.shouldTintIconRule(iconFilled));
+
+        assertTrue(ThemeStudioRuntime.setKeyIconFillKey(context, photoRule.id, false));
+        ThemeStudioRuntime.KeyIconRule photoAsIcon = ThemeStudioRuntime.findKeyIconRuleForLabel("Й");
+        assertFalse(photoAsIcon.fillKey);
+        assertFalse(ThemeStudioRuntime.shouldTintIconRule(photoAsIcon));
+    }
 }

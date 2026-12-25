@@ -102,6 +102,7 @@ public final class KeyDrawHook {
         boolean space;
         boolean numberPad;
         Bitmap customIcon;
+        ThemeStudioRuntime.KeyIconRule customIconRule;
         int langTextColor;
 
         // Cached non-key (candidate strip / toolbar) classification so label transforms skip it.
@@ -112,6 +113,10 @@ public final class KeyDrawHook {
 
     private static final Paint langIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private static final RectF langIconDst = new RectF();
+    private static final Rect fillIconSrc = new Rect();
+    private static final RectF fillIconDst = new RectF();
+    private static final float[] fillIconRadii = new float[8];
+    private static final android.graphics.Path fillIconClip = new android.graphics.Path();
     private static final LabelTextProbe langTextProbe = new LabelTextProbe();
 
     /** Captured key geometry and label from a live keyboard mirror pass. */
@@ -408,20 +413,32 @@ public final class KeyDrawHook {
                     }
                     if (state.space && ThemeStudioRuntime.replaceSpaceBrand()) {
                         drawKeyBackground(drawable, background, state, canvas);
-                        if (liquidGlassActive()) {
+                        ThemeStudioRuntime.KeyIconRule spaceRule = ThemeStudioRuntime.spaceIconRule();
+                        Bitmap image = spaceRule != null ? spaceRule.bitmap : null;
+                        if (image != null && !image.isRecycled()) {
+                            if (spaceRule.fillKey) {
+                                drawFillKeyBitmap(drawable, state, image, canvas);
+                                if (liquidGlassActive()) {
+                                    GlassTilt.onDraw(drawable);
+                                    drawLiquidGlass(state, canvas);
+                                }
+                            } else {
+                                if (liquidGlassActive()) {
+                                    GlassTilt.onDraw(drawable);
+                                    drawLiquidGlass(state, canvas);
+                                }
+                                Rect box = drawable.getBounds();
+                                float scale = Math.min(box.width() * .85f / image.getWidth(),
+                                        box.height() * ThemeStudioRuntime.keyIconScale() / image.getHeight());
+                                float dx = image.getWidth() * scale / 2, dy = image.getHeight() * scale / 2;
+                                float x = box.exactCenterX(), y = box.exactCenterY();
+                                langIconDst.set(x - dx, y - dy, x + dx, y + dy);
+                                langIconPaint.setColorFilter(null);
+                                canvas.drawBitmap(image, null, langIconDst, langIconPaint);
+                            }
+                        } else if (liquidGlassActive()) {
                             GlassTilt.onDraw(drawable);
                             drawLiquidGlass(state, canvas);
-                        }
-                        Bitmap image = ThemeStudioRuntime.spaceImage();
-                        if (image != null && !image.isRecycled()) {
-                            Rect box = drawable.getBounds();
-                            float scale = Math.min(box.width() * .85f / image.getWidth(),
-                                    box.height() * ThemeStudioRuntime.keyIconScale() / image.getHeight());
-                            float dx = image.getWidth() * scale / 2, dy = image.getHeight() * scale / 2;
-                            float x = box.exactCenterX(), y = box.exactCenterY();
-                            langIconDst.set(x-dx, y-dy, x+dx, y+dy);
-                            langIconPaint.setColorFilter(null);
-                            canvas.drawBitmap(image, null, langIconDst, langIconPaint);
                         }
                         return;
                     }
@@ -630,34 +647,51 @@ public final class KeyDrawHook {
         float secOpacity = ThemeStudioRuntime.secondaryOpacity();
 
         Drawable mainLayer = layers > 1 ? drawable.getDrawable(1) : null;
+        Drawable stackedHint = null;
         if (mainLayer instanceof StackedLabels) {
             StackedLabels labels = (StackedLabels) mainLayer;
-            if (!ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
-                Drawable hint = labels.patch_hint();
-                Rect bounds = hint.getBounds();
-                int save = secOpacity < 0.999f
-                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
-                        : canvas.save();
-                try {
-                    canvas.translate(secDx, secDy);
-                    canvas.scale(secScale, secScale, bounds.exactCenterX(), bounds.exactCenterY());
-                    hint.draw(canvas);
-                } finally {
-                    canvas.restoreToCount(save);
-                }
-            }
+            stackedHint = labels.patch_hint();
             mainLayer = labels.patch_letter();
         }
-        if (mainLayer != null) {
+
+        State state = (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides())
+                ? stateOf(drawable, true) : null;
+        ThemeStudioRuntime.KeyIconRule matchedRule = null;
+        if (mainLayer != null && state != null) {
+            matchedRule = resolveCustomKeyIconRule(mainLayer, state);
+        }
+
+        // If a custom image is set to "Fill key" (center-crop), draw it over the keycap BEFORE
+        // the top hint so long-press hints stay legible on top (unless hidden in Hints tab).
+        boolean filledKey = false;
+        if (matchedRule != null && matchedRule.fillKey
+                && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
+            drawFillKeyBitmap(drawable, state, matchedRule.bitmap, canvas);
+            filledKey = true;
+        }
+
+        if (stackedHint != null && !ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
+            Rect bounds = stackedHint.getBounds();
+            int save = secOpacity < 0.999f
+                    ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                    : canvas.save();
+            try {
+                canvas.translate(secDx, secDy);
+                canvas.scale(secScale, secScale, bounds.exactCenterX(), bounds.exactCenterY());
+                stackedHint.draw(canvas);
+            } finally {
+                canvas.restoreToCount(save);
+            }
+        }
+        if (mainLayer != null && !filledKey) {
             boolean replaced = false;
-            if (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides()) {
-                State state = stateOf(drawable, true);
-                if (state != null) {
-                    replaced = drawCustomKeyIcon(drawable, mainLayer, state, canvas, cx, cy, mainScale, mainDx, mainDy);
-                    if (!replaced) mainScale *= ThemeStudioRuntime.labelScale(state.mainLabel);
-                    mainDx += w * ThemeStudioRuntime.labelOffsetX(state.mainLabel);
-                    mainDy += h * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
+            if (state != null) {
+                if (matchedRule != null && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
+                    replaced = drawFitKeyIcon(drawable, mainLayer, state, matchedRule, canvas, cx, cy, mainScale, mainDx, mainDy);
                 }
+                if (!replaced) mainScale *= ThemeStudioRuntime.labelScale(state.mainLabel);
+                mainDx += w * ThemeStudioRuntime.labelOffsetX(state.mainLabel);
+                mainDy += h * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
             }
             if (!replaced) {
                 if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
@@ -738,31 +772,75 @@ public final class KeyDrawHook {
         return strip;
     }
 
-    private static boolean drawCustomKeyIcon(
-            LayerDrawable drawable, Drawable mainLayer, State state, Canvas canvas,
-            float cx, float cy, float mainScale, float mainDx, float mainDy) {
+    /** Center-crops and draws an image filling the visible keycap with matching rounded corners. */
+    private static void drawFillKeyBitmap(LayerDrawable drawable, State state, Bitmap bmp, Canvas canvas) {
+        if (bmp == null || bmp.isRecycled()) return;
+        int bw = bmp.getWidth();
+        int bh = bmp.getHeight();
+        if (bw <= 0 || bh <= 0) return;
+
+        boolean gotBg = state != null && drawnBackground(state, fillIconDst, fillIconRadii, 5f);
+        if (!gotBg || fillIconDst.width() < 4f || fillIconDst.height() < 4f) {
+            fillIconDst.set(drawable.getBounds());
+            Arrays.fill(fillIconRadii, 5f * GLASS_DP);
+        }
+        float dw = fillIconDst.width();
+        float dh = fillIconDst.height();
+        if (dw < 2f || dh < 2f) return;
+
+        float scale = Math.max(dw / bw, dh / bh);
+        float cropW = dw / scale;
+        float cropH = dh / scale;
+        int sl = Math.max(0, Math.round((bw - cropW) * 0.5f));
+        int st = Math.max(0, Math.round((bh - cropH) * 0.5f));
+        int sr = Math.min(bw, Math.max(sl + 1, Math.round((bw + cropW) * 0.5f)));
+        int sb = Math.min(bh, Math.max(st + 1, Math.round((bh + cropH) * 0.5f)));
+        fillIconSrc.set(sl, st, sr, sb);
+
+        fillIconClip.reset();
+        fillIconClip.addRoundRect(fillIconDst, fillIconRadii, android.graphics.Path.Direction.CW);
+        int save = canvas.save();
+        try {
+            canvas.clipPath(fillIconClip);
+            langIconPaint.setColorFilter(null);
+            canvas.drawBitmap(bmp, fillIconSrc, fillIconDst, langIconPaint);
+        } finally {
+            canvas.restoreToCount(save);
+        }
+    }
+
+    private static ThemeStudioRuntime.KeyIconRule resolveCustomKeyIconRule(Drawable mainLayer, State state) {
         int ver = ThemeStudioRuntime.langKeyIconVersion();
         if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer) {
             state.langChecked = true;
             state.langCheckVersion = ver;
             state.langCheckedDrawable = mainLayer;
             state.customIcon = null;
+            state.customIconRule = null;
             state.mainLabel = null;
             langTextProbe.reset();
             try {
                 mainLayer.draw(langTextProbe);
                 state.mainLabel = state.numberPad
                         ? ThemeStudioEngine.numberPadLabel(langTextProbe.text) : langTextProbe.text;
-                Bitmap matched = ThemeStudioRuntime.findKeyIconForLabel(state.mainLabel);
+                ThemeStudioRuntime.KeyIconRule matched = ThemeStudioRuntime.findKeyIconRuleForLabel(state.mainLabel);
                 if (matched != null) {
-                    state.customIcon = matched;
+                    state.customIconRule = matched;
+                    state.customIcon = matched.bitmap;
                     state.langTextColor = langTextProbe.color;
                 }
             } catch (Throwable ignored) {
                 state.customIcon = null;
+                state.customIconRule = null;
             }
         }
-        Bitmap icon = state.customIcon;
+        return state.customIconRule;
+    }
+
+    private static boolean drawFitKeyIcon(
+            LayerDrawable drawable, Drawable mainLayer, State state, ThemeStudioRuntime.KeyIconRule rule,
+            Canvas canvas, float cx, float cy, float mainScale, float mainDx, float mainDy) {
+        Bitmap icon = rule != null ? rule.bitmap : null;
         if (icon == null || icon.isRecycled()) return false;
 
         Rect area = mainLayer.getBounds();
@@ -780,7 +858,7 @@ public final class KeyDrawHook {
         float centerY = cy + mainDy + drawable.getBounds().height() * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
         langIconDst.set(centerX - dw / 2f, centerY - dh / 2f, centerX + dw / 2f, centerY + dh / 2f);
 
-        if (ThemeStudioRuntime.tintLangKeyIcon()) {
+        if (ThemeStudioRuntime.shouldTintIconRule(rule)) {
             langIconPaint.setColorFilter(new PorterDuffColorFilter(state.langTextColor, PorterDuff.Mode.SRC_IN));
         } else {
             langIconPaint.setColorFilter(null);
