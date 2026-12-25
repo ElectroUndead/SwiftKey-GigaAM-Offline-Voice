@@ -106,6 +106,9 @@ public final class ThemeStudioScreen {
     private boolean liveKeyboardMode = false;
     private TextView modePreviewBtn;
     private TextView modeLiveBtn;
+    private MirrorKeyboardView activeMirrorView;
+    private int activeMirrorPage = -1;
+    private final Runnable mirrorRefreshRunnable = this::refreshLiveMirror;
     private final java.util.LinkedHashSet<String> selectedKeys = new java.util.LinkedHashSet<>();
     private boolean dirty = false;
     private String pendingIconRuleLabel = "En / Ru";
@@ -394,10 +397,18 @@ public final class ThemeStudioScreen {
         });
 
         activity.setContentView(root);
+        ThemeStudioRuntime.setMirrorListener(this::scheduleMirrorRefresh);
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewAttachedToWindow(View view) {
+                ThemeStudioRuntime.setMirrorListener(ThemeStudioScreen.this::scheduleMirrorRefresh);
+            }
 
             @Override public void onViewDetachedFromWindow(View view) {
+                ThemeStudioRuntime.setMirrorListener(null);
+                if (previewHost != null) previewHost.removeCallbacks(mirrorRefreshRunnable);
+                if (previewPage != 0 && ThemeStudioRuntime.canSwitchKeyboardPage()) {
+                    ThemeStudioRuntime.previewKeyboardPage(0);
+                }
                 ThemeStudioRuntime.endThemePreview();
             }
         });
@@ -898,6 +909,19 @@ public final class ThemeStudioScreen {
     }
 
     private void renderPreview() {
+        if (dragging && activeMirrorView != null && activeMirrorView.isAttachedToWindow()
+                && activeMirrorPage == previewPage && !liveKeyboardMode && iconPicker == null
+                && ThemeStudioRuntime.currentKeyboardPage() == previewPage) {
+            android.view.View liveFrame = ThemeStudioRuntime.findLiveKeyboardFrame();
+            if (liveFrame != null) {
+                app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap =
+                        app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.captureLiveKeyboard(liveFrame, previewPage);
+                if (snap != null) {
+                    activeMirrorView.updateSnapshot(snap, resolveMirrorTargets(snap, previewPage));
+                    return;
+                }
+            }
+        }
         renderPreview(previewHost, previewPage);
     }
 
@@ -1069,6 +1093,16 @@ public final class ThemeStudioScreen {
         keysWrap.setPadding(dp(4), dp(4), dp(4), dp(6));
 
         if (pageIndex == NUMBER_PAD_PAGE) {
+            if (tryAttachLiveMirror(frame, pageIndex, picking)) {
+                if (!picking) {
+                    String groupTitle = I18n.tr("Сдвиг всего блока", "Move all pad labels", "Mover todo el bloque");
+                    Button movePad = fullWidthButton(groupTitle);
+                    movePad.setOnClickListener(v -> editKey(groupTitle, ThemeStudioEngine.NUMBER_PAD_GROUP));
+                    frame.addView(movePad);
+                }
+                host.addView(frame);
+                return;
+            }
             addNumberPadRows(keysWrap, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius);
             if (!picking) {
                 String groupTitle = I18n.tr("Сдвиг всего блока", "Move all pad labels", "Mover todo el bloque");
@@ -1077,6 +1111,11 @@ public final class ThemeStudioScreen {
                 keysWrap.addView(movePad);
             }
             frame.addView(keysWrap);
+            host.addView(frame);
+            return;
+        }
+
+        if (tryAttachLiveMirror(frame, pageIndex, picking)) {
             host.addView(frame);
             return;
         }
@@ -2331,10 +2370,287 @@ public final class ThemeStudioScreen {
     }
 
     private void syncKeyboardPage() {
-        if (testInput == null || !testInput.isAttachedToWindow() || !testInput.hasFocus()) return;
-        android.inputmethodservice.InputMethodService ime =
-                hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
-        if (ime != null && ime.isInputViewShown()) ThemeStudioRuntime.previewKeyboardPage(previewPage);
+        if (ThemeStudioRuntime.canSwitchKeyboardPage()) {
+            ThemeStudioRuntime.previewKeyboardPage(previewPage);
+            scheduleMirrorRefresh();
+        }
+    }
+
+    private void scheduleMirrorRefresh() {
+        if (activity == null || activity.isFinishing()) return;
+        activity.runOnUiThread(() -> {
+            if (previewHost == null || liveKeyboardMode) return;
+            previewHost.removeCallbacks(mirrorRefreshRunnable);
+            previewHost.postDelayed(mirrorRefreshRunnable, 90L);
+            previewHost.postDelayed(() -> {
+                if (!liveKeyboardMode && previewHost != null && previewHost.isAttachedToWindow()) {
+                    refreshLiveMirror();
+                }
+            }, 300L);
+        });
+    }
+
+    private void refreshLiveMirror() {
+        if (liveKeyboardMode || previewHost == null || !previewHost.isAttachedToWindow()) return;
+        android.view.View liveFrame = ThemeStudioRuntime.findLiveKeyboardFrame();
+        if (liveFrame == null) return;
+        if (activeMirrorView != null && activeMirrorView.isAttachedToWindow()
+                && activeMirrorPage == previewPage
+                && ThemeStudioRuntime.currentKeyboardPage() == previewPage) {
+            app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap =
+                    app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.captureLiveKeyboard(liveFrame, previewPage);
+            if (snap != null) {
+                activeMirrorView.updateSnapshot(snap, resolveMirrorTargets(snap, previewPage));
+                return;
+            }
+        }
+        renderPreview();
+    }
+
+    private boolean tryAttachLiveMirror(LinearLayout frame, int pageIndex, boolean picking) {
+        int curPage = ThemeStudioRuntime.currentKeyboardPage();
+        if (curPage != pageIndex) {
+            android.util.Log.i("ThemeStudio", "mirror skip: page mismatch cur=" + curPage + " want=" + pageIndex);
+            if (!picking) activeMirrorView = null;
+            return false;
+        }
+        android.view.View liveFrame = ThemeStudioRuntime.findLiveKeyboardFrame();
+        if (liveFrame == null) {
+            android.util.Log.i("ThemeStudio", "mirror skip: liveFrame=null");
+            if (!picking) activeMirrorView = null;
+            return false;
+        }
+        app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap =
+                app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.captureLiveKeyboard(liveFrame, pageIndex);
+        if (snap == null) {
+            android.util.Log.i("ThemeStudio", "mirror skip: snap=null frame=" + liveFrame.getClass().getSimpleName()
+                    + " " + liveFrame.getWidth() + "x" + liveFrame.getHeight());
+            if (!picking) activeMirrorView = null;
+            return false;
+        }
+        java.util.List<String> targets = resolveMirrorTargets(snap, pageIndex);
+        MirrorKeyboardView mv = new MirrorKeyboardView(activity, snap, targets);
+        frame.addView(mv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!picking) {
+            activeMirrorView = mv;
+            activeMirrorPage = pageIndex;
+        }
+        return true;
+    }
+
+    private java.util.List<String> resolveMirrorTargets(
+            app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap, int pageIndex) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>(snap.keys.size());
+        java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> layoutRows = null;
+        if (pageIndex == 0) {
+            try {
+                String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
+                byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
+                if (bytes != null) {
+                    var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+                    if (layout != null && !layout.rows.isEmpty()) {
+                        layoutRows = selectVisibleLetterRows(layout,
+                                readSwiftKeyBoolPref("pref_keyboard_show_number_row", false),
+                                readSwiftKeyBoolPref("pref_dedicated_emoji_key", true),
+                                readSwiftKeyBoolPref("pref_arrows_key", false));
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        float bw = Math.max(1f, snap.bitmap.getWidth());
+        float bh = Math.max(1f, snap.bitmap.getHeight());
+        for (var ck : snap.keys) {
+            if (ck.target != null && !ck.target.isEmpty()) {
+                out.add(ck.target);
+                continue;
+            }
+            float nx = ck.bounds.centerX() / bw;
+            float ny = ck.bounds.centerY() / bh;
+            String matched = matchIconKeyFromLayout(layoutRows, nx, ny);
+            if (matched == null) {
+                if (ny > 0.78f) {
+                    matched = nx > 0.82f ? "↵" : (nx < 0.20f ? "123" : "☺");
+                } else if (ny > 0.54f) {
+                    matched = nx < 0.20f ? "⇧" : (nx > 0.80f ? "⌫" : null);
+                }
+            }
+            out.add(matched);
+        }
+        return out;
+    }
+
+    private static String matchIconKeyFromLayout(
+            java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> rows,
+            float nx, float ny) {
+        if (rows == null || rows.isEmpty()) return null;
+        double totalH = 0.0;
+        for (var r : rows) totalH += (r.height > 0.4 && r.height <= 1.3) ? r.height : 1.0;
+        if (totalH <= 0.0) return null;
+        double yAcc = 0.0;
+        app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row bestRow = null;
+        double bestDy = 999.0;
+        for (var r : rows) {
+            double rh = (r.height > 0.4 && r.height <= 1.3) ? r.height : 1.0;
+            double cy = (yAcc + rh * 0.5) / totalH;
+            double dy = Math.abs(cy - ny);
+            if (dy < bestDy) {
+                bestDy = dy;
+                bestRow = r;
+            }
+            yAcc += rh;
+        }
+        if (bestRow == null || bestRow.keys.isEmpty()) return null;
+        double totalW = 0.0;
+        for (var k : bestRow.keys) totalW += k.width > 0.05 ? k.width : 10.0;
+        if (totalW <= 0.0) return null;
+        double xAcc = 0.0;
+        app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Key bestKey = null;
+        double bestDx = 999.0;
+        for (var k : bestRow.keys) {
+            double kw = k.width > 0.05 ? k.width : 10.0;
+            double cx = (xAcc + kw * 0.5) / totalW;
+            double dx = Math.abs(cx - nx);
+            if (dx < bestDx) {
+                bestDx = dx;
+                bestKey = k;
+            }
+            xAcc += kw;
+        }
+        if (bestKey == null) return null;
+        return bestKey.isSpacebar() ? "SwiftKey" : previewKeyDisplayText(bestKey);
+    }
+
+    private final class MirrorKeyboardView extends View {
+        private app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snapshot;
+        private java.util.List<String> targets;
+        private final android.graphics.Paint bmpPaint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Paint selFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint selStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Rect dst = new android.graphics.Rect();
+        private final android.graphics.RectF tmpRect = new android.graphics.RectF();
+        private float downX, downY;
+
+        MirrorKeyboardView(Context ctx,
+                           app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snapshot,
+                           java.util.List<String> targets) {
+            super(ctx);
+            this.snapshot = snapshot;
+            this.targets = targets;
+            selFill.setStyle(android.graphics.Paint.Style.FILL);
+            selFill.setColor(0x383759C8);
+            selStroke.setStyle(android.graphics.Paint.Style.STROKE);
+            selStroke.setStrokeWidth(dp(2));
+            selStroke.setColor(0xFF4F86FF);
+        }
+
+        void updateSnapshot(app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap,
+                            java.util.List<String> newTargets) {
+            boolean sizeChanged = snap.bitmap.getWidth() != snapshot.bitmap.getWidth()
+                    || snap.bitmap.getHeight() != snapshot.bitmap.getHeight();
+            this.snapshot = snap;
+            this.targets = newTargets;
+            if (sizeChanged) requestLayout();
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int w = MeasureSpec.getSize(widthMeasureSpec);
+            int bw = snapshot != null && !snapshot.bitmap.isRecycled() ? snapshot.bitmap.getWidth() : 1080;
+            int bh = snapshot != null && !snapshot.bitmap.isRecycled() ? snapshot.bitmap.getHeight() : 700;
+            int h = bw > 0 ? Math.max(dp(120), Math.round(w * (bh / (float) bw))) : dp(220);
+            setMeasuredDimension(w, h);
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            if (snapshot == null || snapshot.bitmap == null || snapshot.bitmap.isRecycled()) return;
+            int vw = getWidth();
+            int vh = getHeight();
+            if (vw <= 0 || vh <= 0) return;
+            dst.set(0, 0, vw, vh);
+            canvas.drawBitmap(snapshot.bitmap, null, dst, bmpPaint);
+            if (multiSelectMode && iconPicker == null && !selectedKeys.isEmpty()) {
+                float sx = vw / (float) snapshot.bitmap.getWidth();
+                float sy = vh / (float) snapshot.bitmap.getHeight();
+                float r = dp(4);
+                int n = Math.min(snapshot.keys.size(), targets.size());
+                for (int i = 0; i < n; i++) {
+                    String t = targets.get(i);
+                    if (t != null && selectedKeys.contains(t)) {
+                        android.graphics.RectF kb = snapshot.keys.get(i).bounds;
+                        tmpRect.set(kb.left * sx, kb.top * sy, kb.right * sx, kb.bottom * sy);
+                        canvas.drawRoundRect(tmpRect, r, r, selFill);
+                        canvas.drawRoundRect(tmpRect, r, r, selStroke);
+                    }
+                }
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent ev) {
+            if (snapshot == null || snapshot.bitmap == null || snapshot.bitmap.isRecycled()) return false;
+            int action = ev.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                downX = ev.getX();
+                downY = ev.getY();
+                return true;
+            }
+            if (action == android.view.MotionEvent.ACTION_UP) {
+                if (Math.hypot(ev.getX() - downX, ev.getY() - downY) > dp(16)) return true;
+                int vw = getWidth();
+                int vh = getHeight();
+                if (vw <= 0 || vh <= 0) return true;
+                float bx = ev.getX() * (snapshot.bitmap.getWidth() / (float) vw);
+                float by = ev.getY() * (snapshot.bitmap.getHeight() / (float) vh);
+                int hit = -1;
+                float bestDist = Float.MAX_VALUE;
+                int n = Math.min(snapshot.keys.size(), targets.size());
+                for (int i = 0; i < n; i++) {
+                    android.graphics.RectF kb = snapshot.keys.get(i).bounds;
+                    if (kb.contains(bx, by)) {
+                        hit = i;
+                        break;
+                    }
+                    float dx = bx < kb.left ? (kb.left - bx) : (bx > kb.right ? (bx - kb.right) : 0f);
+                    float dy = by < kb.top ? (kb.top - by) : (by > kb.bottom ? (by - kb.bottom) : 0f);
+                    float d = dx * dx + dy * dy;
+                    if (d < bestDist) {
+                        bestDist = d;
+                        hit = i;
+                    }
+                }
+                if (hit < 0 || (bestDist != Float.MAX_VALUE && bestDist > dp(18) * dp(18))) return true;
+                String target = targets.get(hit);
+                if (target == null || target.isEmpty()) return true;
+                String disp = snapshot.keys.get(hit).label;
+                if (disp == null || disp.isEmpty()) disp = target;
+                handleMirrorKeyTap(disp, target);
+                return true;
+            }
+            return true;
+        }
+    }
+
+    private void handleMirrorKeyTap(String label, String target) {
+        if (iconPicker == null) {
+            if (multiSelectMode) {
+                if ("SwiftKey".equals(target)) return;
+                if (!selectedKeys.remove(target)) selectedKeys.add(target);
+                renderPreview();
+                renderCurrentTab();
+                return;
+            }
+            if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target);
+            return;
+        }
+        String sourceId = iconPickerSource;
+        iconPicker.dismiss();
+        if (sourceId == null) showIconChoices(target);
+        else applySavedIcon(target, sourceId);
     }
 
     private AlertDialog iconPicker;

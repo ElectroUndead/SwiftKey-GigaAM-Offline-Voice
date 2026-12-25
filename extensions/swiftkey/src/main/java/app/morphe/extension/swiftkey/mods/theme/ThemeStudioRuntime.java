@@ -168,6 +168,21 @@ public final class ThemeStudioRuntime {
 
     private static volatile NativePagePreview nativePages;
     private static volatile int activePageAction = 2;
+    private static volatile int requestedPreviewPage = 0;
+    private static volatile Runnable mirrorListener;
+    private static volatile java.lang.ref.WeakReference<android.view.View> liveKeyboardFrameRef =
+            new java.lang.ref.WeakReference<>(null);
+
+    public static void rememberLiveKeyboardFrame(android.view.View frame) {
+        if (frame != null && frame.getWidth() > 0 && frame.getHeight() > 0) {
+            liveKeyboardFrameRef = new java.lang.ref.WeakReference<>(frame);
+        }
+    }
+
+    public static android.view.View peekLiveKeyboardFrame() {
+        android.view.View v = liveKeyboardFrameRef.get();
+        return (v != null && v.getWidth() > 0 && v.getHeight() > 0) ? v : null;
+    }
 
     public static void rememberNativePage(Object controller) {
         nativePages = (NativePagePreview) controller;
@@ -175,14 +190,91 @@ public final class ThemeStudioRuntime {
 
     public static void rememberNativePageAction(int action) {
         activePageAction = action;
+        if (action == 2) requestedPreviewPage = 0;
+        else if (action == 6) requestedPreviewPage = 2;
+    }
+
+    public static void setMirrorListener(Runnable listener) {
+        mirrorListener = listener;
+    }
+
+    public static boolean hasMirrorListener() {
+        return mirrorListener != null;
+    }
+
+    public static void notifyLiveKeyboardDrawn() {
+        Runnable r = mirrorListener;
+        if (r != null) r.run();
+    }
+
+    static int currentKeyboardPage() {
+        if (activePageAction == 2) return 0;
+        if (activePageAction == 6) return 2;
+        if (activePageAction == 5) return requestedPreviewPage == 3 ? 3 : 1;
+        return requestedPreviewPage;
+    }
+
+    static boolean canSwitchKeyboardPage() {
+        return nativePages != null;
+    }
+
+    static android.view.View findLiveKeyboardFrame() {
+        android.view.View cached = peekLiveKeyboardFrame();
+        if (cached != null && cached.isAttachedToWindow()) return cached;
+        try {
+            android.inputmethodservice.InputMethodService ims =
+                    hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
+            if (ims != null && ims.getWindow() != null && ims.getWindow().getWindow() != null) {
+                android.view.View decor = ims.getWindow().getWindow().getDecorView();
+                if (decor != null) {
+                    android.view.View byClass = findKeyboardFrameByClass(decor);
+                    if (byClass != null) {
+                        rememberLiveKeyboardFrame(byClass);
+                        return byClass;
+                    }
+                    String pkg = ims.getPackageName();
+                    String[] names = new String[]{"keyboard_frame", "keyboard_frame_keyboard_view", "keyboard_frame_flow_view"};
+                    for (String name : names) {
+                        int id = ims.getResources().getIdentifier(name, "id", pkg);
+                        if (id != 0) {
+                            android.view.View v = decor.findViewById(id);
+                            if (v != null && v.getWidth() > 0 && v.getHeight() > 0) {
+                                rememberLiveKeyboardFrame(v);
+                                return v;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return cached;
+    }
+
+    private static android.view.View findKeyboardFrameByClass(android.view.View v) {
+        if (v == null) return null;
+        if ("com.touchtype.keyboard.view.frames.KeyboardFrame".equals(v.getClass().getName())
+                && v.getWidth() > 0 && v.getHeight() > 0) {
+            return v;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                android.view.View found = findKeyboardFrameByClass(vg.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     static void previewKeyboardPage(int page) {
         NativePagePreview controller = nativePages;
         if (controller == null) return;
         try {
+            requestedPreviewPage = page;
             controller.patch_previewPage(page == 0 ? 2 : page == 2 ? 6 : 5,
                     page == 3 ? 3 : 1);
+            notifyLiveKeyboardDrawn();
         } catch (RuntimeException e) {
             Log.w(TAG, "Could not switch the keyboard preview page", e);
         }
@@ -297,6 +389,7 @@ public final class ThemeStudioRuntime {
     static synchronized void refreshActiveTheme() {
         if (nativeThemes != null && nativeThemeId != null) {
             nativeThemes.patch_previewTheme(nativeThemeId);
+            notifyLiveKeyboardDrawn();
         }
     }
     private static final String LAST_RAW_STYLE_FILE = "last_raw_style.json";

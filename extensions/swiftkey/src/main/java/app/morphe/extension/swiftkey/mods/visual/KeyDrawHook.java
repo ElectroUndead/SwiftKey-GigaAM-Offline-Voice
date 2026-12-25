@@ -114,6 +114,230 @@ public final class KeyDrawHook {
     private static final RectF langIconDst = new RectF();
     private static final LabelTextProbe langTextProbe = new LabelTextProbe();
 
+    /** Captured key geometry and label from a live keyboard mirror pass. */
+    public static final class CapturedKey {
+        public final RectF bounds;
+        public final String target;
+        public final String label;
+        public final boolean space;
+        public final boolean numberPad;
+
+        CapturedKey(RectF bounds, String target, String label, boolean space, boolean numberPad) {
+            this.bounds = bounds;
+            this.target = target;
+            this.label = label;
+            this.space = space;
+            this.numberPad = numberPad;
+        }
+    }
+
+    /** Pixel-exact snapshot of SwiftKey's real keyboard view plus interactive key bounds. */
+    public static final class MirrorSnapshot {
+        public final Bitmap bitmap;
+        public final java.util.List<CapturedKey> keys;
+
+        MirrorSnapshot(Bitmap bitmap, java.util.List<CapturedKey> keys) {
+            this.bitmap = bitmap;
+            this.keys = keys;
+        }
+    }
+
+    private static java.util.List<CapturedKey> mirrorCaptureList;
+    private static int mirrorCapturePage;
+    private static final android.graphics.Matrix mirrorCaptureMatrix = new android.graphics.Matrix();
+    private static Bitmap mirrorBitmap;
+    private static long lastMirrorNotifyMs;
+
+    /**
+     * Renders SwiftKey's live keyboard frame directly into an offscreen bitmap and records
+     * every drawn key's exact bounds and label in bitmap pixel coordinates.
+     */
+    public static MirrorSnapshot captureLiveKeyboard(android.view.View frame, int pageIndex) {
+        if (frame == null) return null;
+        int w = frame.getWidth();
+        int h = frame.getHeight();
+        if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return null;
+        try {
+            if (mirrorBitmap == null || mirrorBitmap.isRecycled()
+                    || mirrorBitmap.getWidth() != w || mirrorBitmap.getHeight() != h) {
+                mirrorBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            } else {
+                mirrorBitmap.eraseColor(0);
+            }
+            Canvas canvas = new Canvas(mirrorBitmap);
+            drawAncestorBackground(frame, canvas);
+            java.util.ArrayList<CapturedKey> keys = new java.util.ArrayList<>(64);
+            mirrorCaptureList = keys;
+            mirrorCapturePage = pageIndex;
+            try {
+                frame.draw(canvas);
+            } finally {
+                mirrorCaptureList = null;
+            }
+            if (keys.isEmpty()) {
+                collectKeysFromRippleView(frame, frame, 0f, 0f, pageIndex, keys);
+            }
+            Log.i(TAG, "captureLiveKeyboard: " + w + "x" + h + " keys=" + keys.size() + " page=" + pageIndex);
+            if (keys.isEmpty()) return null;
+            return new MirrorSnapshot(mirrorBitmap, keys);
+        } catch (Throwable t) {
+            mirrorCaptureList = null;
+            Log.w(TAG, "captureLiveKeyboard failed", t);
+            return null;
+        }
+    }
+
+    private static void collectKeysFromRippleView(
+            android.view.View root, android.view.View v, float ox, float oy,
+            int pageIndex, java.util.List<CapturedKey> out) {
+        if (v == null || v.getWidth() <= 0 || v.getHeight() <= 0) return;
+        if (v instanceof KeyPressRipple.KeyboardView) {
+            KeyPressRipple.KeyboardView kv = (KeyPressRipple.KeyboardView) v;
+            java.util.List<?> list = kv.patch_getRippleKeys();
+            if (list != null && !list.isEmpty()) {
+                int vw = v.getWidth();
+                int vh = v.getHeight();
+                float px = ox + ((v instanceof android.view.ViewGroup && ((android.view.ViewGroup) v).getChildCount() > 0)
+                        ? v.getPaddingLeft() : 0f);
+                float py = oy + ((v instanceof android.view.ViewGroup && ((android.view.ViewGroup) v).getChildCount() > 0)
+                        ? v.getPaddingTop() : 0f);
+                for (Object k : list) {
+                    RectF area = kv.patch_getRippleKeyArea(k);
+                    if (area == null) continue;
+                    RectF mapped = new RectF(
+                            px + area.left * vw, py + area.top * vh,
+                            px + area.right * vw, py + area.bottom * vh);
+                    if (mapped.width() < 8f || mapped.height() < 8f) continue;
+                    Drawable d = kv.patch_getRippleKeyDrawable(k);
+                    State st = stateOf(d, false);
+                    boolean isSpace = st != null && st.space;
+                    boolean isPad = st != null && st.numberPad;
+                    if (isSpace) {
+                        out.add(new CapturedKey(mapped, "SwiftKey", "SwiftKey", true, false));
+                        continue;
+                    }
+                    String raw = null;
+                    if (d instanceof LayerDrawable && ((LayerDrawable) d).getNumberOfLayers() > 1) {
+                        Drawable mainLayer = ((LayerDrawable) d).getDrawable(1);
+                        if (mainLayer instanceof StackedLabels) mainLayer = ((StackedLabels) mainLayer).patch_letter();
+                        if (mainLayer != null) {
+                            langTextProbe.reset();
+                            try {
+                                mainLayer.draw(langTextProbe);
+                                raw = langTextProbe.text;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                    if ((raw == null || raw.isEmpty()) && st != null && st.mainLabel != null) raw = st.mainLabel;
+                    String target = null;
+                    if (raw != null && !raw.isEmpty()) {
+                        if (isPad) target = ThemeStudioEngine.numberPadLabel(raw);
+                        else if (pageIndex == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw))
+                            target = ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(raw);
+                        else target = raw;
+                    }
+                    out.add(new CapturedKey(mapped, target, raw, false, isPad));
+                }
+                return;
+            }
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                android.view.View ch = vg.getChildAt(i);
+                if (ch.getVisibility() == android.view.View.VISIBLE) {
+                    collectKeysFromRippleView(root, ch, ox + ch.getX(), oy + ch.getY(), pageIndex, out);
+                }
+            }
+        }
+    }
+
+    private static void rememberFrameFromDrawable(LayerDrawable drawable) {
+        Drawable.Callback cb = drawable.getCallback();
+        if (!(cb instanceof android.view.View)) return;
+        android.view.View v = (android.view.View) cb;
+        android.view.View fallbackKv = null;
+        for (int depth = 0; depth < 8 && v != null; depth++) {
+            String cls = v.getClass().getName();
+            if ("com.touchtype.keyboard.view.frames.KeyboardFrame".equals(cls)) {
+                ThemeStudioRuntime.rememberLiveKeyboardFrame(v);
+                return;
+            }
+            if (fallbackKv == null && v instanceof KeyPressRipple.KeyboardView) {
+                fallbackKv = v;
+            }
+            android.view.ViewParent p = v.getParent();
+            v = p instanceof android.view.View ? (android.view.View) p : null;
+        }
+        if (fallbackKv != null) ThemeStudioRuntime.rememberLiveKeyboardFrame(fallbackKv);
+    }
+
+    private static void drawAncestorBackground(android.view.View frame, Canvas canvas) {
+        if (frame.getBackground() != null) return;
+        int ox = 0;
+        int oy = 0;
+        android.view.View cur = frame;
+        for (int depth = 0; depth < 6; depth++) {
+            ox += cur.getLeft();
+            oy += cur.getTop();
+            android.view.ViewParent p = cur.getParent();
+            if (!(p instanceof android.view.View)) break;
+            android.view.View parent = (android.view.View) p;
+            Drawable bg = parent.getBackground();
+            if (bg != null) {
+                int save = canvas.save();
+                canvas.translate(-ox, -oy);
+                bg.draw(canvas);
+                canvas.restoreToCount(save);
+                return;
+            }
+            cur = parent;
+        }
+    }
+
+    private static void recordCapturedKey(LayerDrawable drawable, State state, Canvas canvas) {
+        Rect b = drawable.getBounds();
+        if (b.width() < 8 || b.height() < 8) return;
+        RectF mapped = new RectF(b);
+        canvas.getMatrix(mirrorCaptureMatrix);
+        mirrorCaptureMatrix.mapRect(mapped);
+        if (mapped.width() < 8f || mapped.height() < 8f) return;
+        if (state.space) {
+            mirrorCaptureList.add(new CapturedKey(mapped, "SwiftKey", "SwiftKey", true, false));
+            return;
+        }
+        String raw = null;
+        if (drawable.getNumberOfLayers() > 1) {
+            Drawable mainLayer = drawable.getDrawable(1);
+            if (mainLayer instanceof StackedLabels) {
+                mainLayer = ((StackedLabels) mainLayer).patch_letter();
+            }
+            if (mainLayer != null) {
+                langTextProbe.reset();
+                try {
+                    mainLayer.draw(langTextProbe);
+                    raw = langTextProbe.text;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if ((raw == null || raw.isEmpty()) && state.mainLabel != null && !state.mainLabel.isEmpty()) {
+            raw = state.mainLabel;
+        }
+        String target = null;
+        if (raw != null && !raw.isEmpty()) {
+            if (state.numberPad) {
+                target = ThemeStudioEngine.numberPadLabel(raw);
+            } else if (mirrorCapturePage == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw)) {
+                target = ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(raw);
+            } else {
+                target = raw;
+            }
+        }
+        mirrorCaptureList.add(new CapturedKey(mapped, target, raw, false, state.numberPad));
+    }
+
     public static void markSpace(LayerDrawable key, Object style) {
         markKey(key, style, false);
     }
@@ -167,6 +391,21 @@ public final class KeyDrawHook {
                     Drawable background = drawable.getDrawable(0);
                     state.backgroundDrawable = background;
                     if (background != null) state.background.set(background.getBounds());
+                    if (mirrorCaptureList != null && !isCandidateOrToolbarDrawable(drawable, state)) {
+                        recordCapturedKey(drawable, state, canvas);
+                    } else if (mirrorCaptureList == null && !isCandidateOrToolbarDrawable(drawable, state)) {
+                        if (ThemeStudioRuntime.peekLiveKeyboardFrame() == null) {
+                            rememberFrameFromDrawable(drawable);
+                        }
+                        if (ThemeStudioRuntime.hasMirrorListener()) {
+                            long now = android.os.SystemClock.uptimeMillis();
+                            if (now - lastMirrorNotifyMs >= 120L) {
+                                lastMirrorNotifyMs = now;
+                                rememberFrameFromDrawable(drawable);
+                                ThemeStudioRuntime.notifyLiveKeyboardDrawn();
+                            }
+                        }
+                    }
                     if (state.space && ThemeStudioRuntime.replaceSpaceBrand()) {
                         if (background != null) background.draw(canvas);
                         if (liquidGlassActive()) {
