@@ -18,6 +18,7 @@ __pycache__/
 *.apk
 *.idsig
 *.png
+!docs/screenshots/*.png
 classes*.dex
 artifacts/
 tools/morphe-data/tmp/
