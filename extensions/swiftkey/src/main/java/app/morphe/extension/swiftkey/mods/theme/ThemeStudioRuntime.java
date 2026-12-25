@@ -58,6 +58,17 @@ public final class ThemeStudioRuntime {
     private static final int MAX_ASSET_BYTES = 4 * 1024 * 1024;
     private static final int MAX_ICON_DIM = 512;
 
+    /** Display modes for custom key images. */
+    public static final int ICON_MODE_ICON = 0;
+    public static final int ICON_MODE_FILL = 1;
+    public static final int ICON_MODE_BG_TEXT = 2;
+
+    /** Label contrast color modes when drawing key text over a custom image. */
+    public static final int LABEL_COLOR_AUTO = 0;
+    public static final int LABEL_COLOR_THEME = 1;
+    public static final int LABEL_COLOR_WHITE = 2;
+    public static final int LABEL_COLOR_BLACK = 3;
+
     /** Single custom icon rule mapping one or more key text labels to a PNG bitmap. */
     public static final class KeyIconRule {
         public final String id;
@@ -67,10 +78,14 @@ public final class ThemeStudioRuntime {
         public final boolean matchLangFamily;
         public final Bitmap bitmap;
         public final boolean fillKey;
+        public final boolean keepLabel;
+        public final int labelColorMode;
         public final boolean hasAlpha;
+        public final boolean darkImage;
 
         KeyIconRule(String id, String label, String fileName, String[] matchKeys,
-                    boolean matchLangFamily, Bitmap bitmap, boolean fillKey, boolean hasAlpha) {
+                    boolean matchLangFamily, Bitmap bitmap, boolean fillKey, boolean keepLabel,
+                    int labelColorMode, boolean hasAlpha, boolean darkImage) {
             this.id = id;
             this.label = label;
             this.fileName = fileName;
@@ -78,7 +93,15 @@ public final class ThemeStudioRuntime {
             this.matchLangFamily = matchLangFamily;
             this.bitmap = bitmap;
             this.fillKey = fillKey;
+            this.keepLabel = keepLabel;
+            this.labelColorMode = labelColorMode;
             this.hasAlpha = hasAlpha;
+            this.darkImage = darkImage;
+        }
+
+        public int displayMode() {
+            if (!fillKey) return ICON_MODE_ICON;
+            return keepLabel ? ICON_MODE_BG_TEXT : ICON_MODE_FILL;
         }
     }
 
@@ -543,6 +566,44 @@ public final class ThemeStudioRuntime {
         return rule != null && cachedLangKeyTint && rule.hasAlpha && !rule.fillKey;
     }
 
+    /**
+     * Resolves the contrast text color to draw on top of a key image, or {@code null} to preserve
+     * the active theme's original text color.
+     */
+    public static Integer resolveRuleLabelColor(KeyIconRule rule) {
+        if (rule == null || !rule.fillKey) return null;
+        switch (rule.labelColorMode) {
+            case LABEL_COLOR_THEME:
+                return null;
+            case LABEL_COLOR_WHITE:
+                return 0xFFFFFFFF;
+            case LABEL_COLOR_BLACK:
+                return 0xFF141414;
+            case LABEL_COLOR_AUTO:
+            default:
+                return rule.darkImage ? 0xFFFFFFFF : 0xFF141414;
+        }
+    }
+
+    static String labelColorModeToString(int mode) {
+        switch (mode) {
+            case LABEL_COLOR_THEME: return "theme";
+            case LABEL_COLOR_WHITE: return "white";
+            case LABEL_COLOR_BLACK: return "black";
+            case LABEL_COLOR_AUTO:
+            default: return "auto";
+        }
+    }
+
+    static int parseLabelColorMode(String raw) {
+        if (raw == null) return LABEL_COLOR_AUTO;
+        String s = raw.trim().toLowerCase(Locale.US);
+        if ("theme".equals(s)) return LABEL_COLOR_THEME;
+        if ("white".equals(s)) return LABEL_COLOR_WHITE;
+        if ("black".equals(s)) return LABEL_COLOR_BLACK;
+        return LABEL_COLOR_AUTO;
+    }
+
     private static String compactLabel(String raw) {
         if (raw == null) return "";
         String s = raw.trim().toUpperCase(Locale.US);
@@ -932,7 +993,9 @@ public final class ThemeStudioRuntime {
                     if (bmp == null) continue;
                     boolean hasAlpha = hasBitmapTransparency(bmp);
                     boolean fillKey = o.has("fillKey") ? o.optBoolean("fillKey", false) : !hasAlpha;
-                    list.add(buildRule(id, label, fileName, bmp, fillKey, hasAlpha));
+                    boolean keepLabel = fillKey && o.optBoolean("keepLabel", false);
+                    int labelColorMode = parseLabelColorMode(o.optString("labelColor", "auto"));
+                    list.add(buildRule(id, label, fileName, bmp, fillKey, keepLabel, labelColorMode, hasAlpha));
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Failed to parse custom icon rules", t);
@@ -944,7 +1007,7 @@ public final class ThemeStudioRuntime {
                 Bitmap bmp = BitmapFactory.decodeFile(langIconFile.getAbsolutePath());
                 if (bmp != null) {
                     boolean hasAlpha = hasBitmapTransparency(bmp);
-                    list.add(buildRule("lang", "En / Ru", LANG_KEY_ICON_FILE, bmp, !hasAlpha, hasAlpha));
+                    list.add(buildRule("lang", "En / Ru", LANG_KEY_ICON_FILE, bmp, !hasAlpha, false, LABEL_COLOR_AUTO, hasAlpha));
                 }
             }
         }
@@ -975,8 +1038,42 @@ public final class ThemeStudioRuntime {
         return false;
     }
 
+    /**
+     * Estimates perceived brightness (0..255) over the central 70% of the bitmap where the key
+     * label sits, returning {@code true} for dark images that need light (white) text on top.
+     */
+    static boolean isDarkBitmap(Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) return true;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w <= 0 || h <= 0) return true;
+        int x0 = w > 4 ? (w * 15) / 100 : 0;
+        int x1 = w > 4 ? Math.max(x0 + 1, (w * 85) / 100) : w;
+        int y0 = h > 4 ? (h * 15) / 100 : 0;
+        int y1 = h > 4 ? Math.max(y0 + 1, (h * 85) / 100) : h;
+        int stepX = Math.max(1, (x1 - x0) / 10);
+        int stepY = Math.max(1, (y1 - y0) / 10);
+        double weightedLum = 0.0;
+        double totalWeight = 0.0;
+        for (int y = y0; y < y1; y += stepY) {
+            for (int x = x0; x < x1; x += stepX) {
+                int px = bmp.getPixel(x, y);
+                int a = (px >>> 24) & 0xFF;
+                if (a < 16) continue;
+                int r = (px >> 16) & 0xFF;
+                int g = (px >> 8) & 0xFF;
+                int b = px & 0xFF;
+                double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                weightedLum += lum * a;
+                totalWeight += a;
+            }
+        }
+        if (totalWeight <= 0.0) return true;
+        return (weightedLum / totalWeight) < 145.0;
+    }
+
     private static KeyIconRule buildRule(String id, String label, String fileName, Bitmap bmp,
-                                         boolean fillKey, boolean hasAlpha) {
+                                         boolean fillKey, boolean keepLabel, int labelColorMode, boolean hasAlpha) {
         String[] parts = label.split(",");
         List<String> keys = new ArrayList<>();
         boolean langFamily = false;
@@ -986,7 +1083,9 @@ public final class ThemeStudioRuntime {
             if (isLangFamilyKey(c)) langFamily = true;
             keys.add(c);
         }
-        return new KeyIconRule(id, label, fileName, keys.toArray(new String[0]), langFamily, bmp, fillKey, hasAlpha);
+        boolean dark = isDarkBitmap(bmp);
+        return new KeyIconRule(id, label, fileName, keys.toArray(new String[0]), langFamily, bmp,
+                fillKey, fillKey && keepLabel, labelColorMode, hasAlpha, dark);
     }
 
     private static Bitmap findFirstLangBitmap(KeyIconRule[] rules) {
@@ -1006,6 +1105,8 @@ public final class ThemeStudioRuntime {
                 o.put("label", r.label);
                 o.put("file", r.fileName);
                 o.put("fillKey", r.fillKey);
+                o.put("keepLabel", r.keepLabel);
+                o.put("labelColor", labelColorModeToString(r.labelColorMode));
                 arr.put(o);
             }
             return writeTextFileAtomic(new File(iconsDir, ICON_RULES_FILE), arr.toString(2));
@@ -1038,6 +1139,10 @@ public final class ThemeStudioRuntime {
     }
 
     public static synchronized boolean setKeyIconFillKey(Context context, String ruleId, boolean fillKey) {
+        return setKeyIconMode(context, ruleId, fillKey ? ICON_MODE_FILL : ICON_MODE_ICON);
+    }
+
+    public static synchronized boolean setKeyIconMode(Context context, String ruleId, int displayMode) {
         ensureInitialized(context);
         if (studioDir == null || ruleId == null || ruleId.isEmpty()) return false;
         File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
@@ -1051,8 +1156,38 @@ public final class ThemeStudioRuntime {
         }
         if (idx < 0) return false;
         KeyIconRule old = current.get(idx);
-        if (old.fillKey == fillKey) return true;
-        current.set(idx, buildRule(old.id, old.label, old.fileName, old.bitmap, fillKey, old.hasAlpha));
+        boolean fillKey = displayMode == ICON_MODE_FILL || displayMode == ICON_MODE_BG_TEXT;
+        boolean keepLabel = displayMode == ICON_MODE_BG_TEXT;
+        if (old.fillKey == fillKey && old.keepLabel == keepLabel) return true;
+        current.set(idx, buildRule(old.id, old.label, old.fileName, old.bitmap,
+                fillKey, keepLabel, old.labelColorMode, old.hasAlpha));
+        if (!persistIconRulesLocked(iconsDir, current)) return false;
+        cachedIconRules = current.toArray(new KeyIconRule[0]);
+        cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
+        langKeyIconVersion++;
+        invalidateLiveKeyboardView();
+        return true;
+    }
+
+    public static synchronized boolean setKeyIconLabelColorMode(Context context, String ruleId, int labelColorMode) {
+        ensureInitialized(context);
+        if (studioDir == null || ruleId == null || ruleId.isEmpty()) return false;
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        List<KeyIconRule> current = new ArrayList<>(Arrays.asList(cachedIconRules));
+        int idx = -1;
+        for (int i = 0; i < current.size(); i++) {
+            if (ruleId.equals(current.get(i).id)) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) return false;
+        KeyIconRule old = current.get(idx);
+        int clamped = (labelColorMode >= LABEL_COLOR_AUTO && labelColorMode <= LABEL_COLOR_BLACK)
+                ? labelColorMode : LABEL_COLOR_AUTO;
+        if (old.labelColorMode == clamped) return true;
+        current.set(idx, buildRule(old.id, old.label, old.fileName, old.bitmap,
+                old.fillKey, old.keepLabel, clamped, old.hasAlpha));
         if (!persistIconRulesLocked(iconsDir, current)) return false;
         cachedIconRules = current.toArray(new KeyIconRule[0]);
         cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
@@ -1072,7 +1207,9 @@ public final class ThemeStudioRuntime {
             Bitmap finalBmp = decodeAndResizeIcon(imageBytes);
             if (finalBmp == null) return false;
             boolean hasAlpha = hasBitmapTransparency(finalBmp);
-            return saveKeyIconRuleLocked(cleanLabel, finalBmp, !hasAlpha, hasAlpha);
+            boolean fillKey = !hasAlpha;
+            boolean keepLabel = fillKey && !"SwiftKey".equalsIgnoreCase(cleanLabel);
+            return saveKeyIconRuleLocked(cleanLabel, finalBmp, fillKey, keepLabel, LABEL_COLOR_AUTO, hasAlpha);
         } catch (Throwable t) {
             Log.e(TAG, "Failed to decode key icon", t);
             return false;
@@ -1082,15 +1219,18 @@ public final class ThemeStudioRuntime {
     public static synchronized boolean reuseKeyIconRule(Context context, String label, String sourceId) {
         ensureInitialized(context);
         if (studioDir == null || label == null || label.trim().isEmpty()) return false;
+        String clean = label.trim();
         for (KeyIconRule source : cachedIconRules) {
             if (source.id.equals(sourceId)) {
-                if (compactLabel(source.label).equals(compactLabel(label))) return true;
-                return saveKeyIconRuleLocked(label.trim(), source.bitmap, source.fillKey, source.hasAlpha);
+                if (compactLabel(source.label).equals(compactLabel(clean))) return true;
+                boolean keepLabel = source.fillKey && (source.keepLabel || (!"SwiftKey".equalsIgnoreCase(clean) && !source.hasAlpha));
+                return saveKeyIconRuleLocked(clean, source.bitmap, source.fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
             }
         }
         for (KeyIconRule source : unassignedIconFiles()) {
             if (source.id.equals(sourceId)) {
-                return saveKeyIconRuleLocked(label.trim(), source.bitmap, source.fillKey, source.hasAlpha);
+                boolean keepLabel = source.fillKey && !"SwiftKey".equalsIgnoreCase(clean);
+                return saveKeyIconRuleLocked(clean, source.bitmap, source.fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
             }
         }
         return false;
@@ -1115,13 +1255,15 @@ public final class ThemeStudioRuntime {
             Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
             if (bitmap != null) {
                 boolean hasAlpha = hasBitmapTransparency(bitmap);
-                result.add(buildRule("file:" + name, name, name, bitmap, !hasAlpha, hasAlpha));
+                result.add(buildRule("file:" + name, name, name, bitmap, !hasAlpha, !hasAlpha, LABEL_COLOR_AUTO, hasAlpha));
             }
         }
         return result;
     }
 
-    private static boolean saveKeyIconRuleLocked(String cleanLabel, Bitmap finalBmp, boolean fillKey, boolean hasAlpha) {
+    private static boolean saveKeyIconRuleLocked(String cleanLabel, Bitmap finalBmp,
+                                                 boolean fillKey, boolean keepLabel,
+                                                 int labelColorMode, boolean hasAlpha) {
         try {
             File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
             if (!iconsDir.exists()) iconsDir.mkdirs();
@@ -1163,7 +1305,8 @@ public final class ThemeStudioRuntime {
                 return false;
             }
 
-            KeyIconRule newRule = buildRule(ruleId, cleanLabel, fileName, finalBmp, fillKey, hasAlpha);
+            KeyIconRule newRule = buildRule(ruleId, cleanLabel, fileName, finalBmp,
+                    fillKey, keepLabel, labelColorMode, hasAlpha);
             if (replaceIdx >= 0) {
                 current.set(replaceIdx, newRule);
             } else {
@@ -1179,7 +1322,8 @@ public final class ThemeStudioRuntime {
             langKeyIconVersion++;
             invalidateLiveKeyboardView();
             Log.i(TAG, "Saved key icon rule: '" + cleanLabel + "' (" + finalBmp.getWidth() + "x" + finalBmp.getHeight()
-                    + ", fillKey=" + fillKey + ", hasAlpha=" + hasAlpha + ")");
+                    + ", fillKey=" + fillKey + ", keepLabel=" + keepLabel + ", dark=" + newRule.darkImage
+                    + ", hasAlpha=" + hasAlpha + ")");
             return true;
         } catch (Throwable t) {
             Log.e(TAG, "Failed to save key icon rule", t);
@@ -1714,7 +1858,9 @@ public final class ThemeStudioRuntime {
                     .put("id", rule.id)
                     .put("label", rule.label)
                     .put("file", rule.fileName)
-                    .put("fillKey", rule.fillKey));
+                    .put("fillKey", rule.fillKey)
+                    .put("keepLabel", rule.keepLabel)
+                    .put("labelColor", labelColorModeToString(rule.labelColorMode)));
         }
         JSONObject config = new JSONObject(ThemeStudioEngine.configToJson(cfg))
                 .put("spaceMode", cfg.showSpacebarBrand == ThemeStudioEngine.OFF ? "hidden" : cfg.spaceImage ? "image" : "theme")

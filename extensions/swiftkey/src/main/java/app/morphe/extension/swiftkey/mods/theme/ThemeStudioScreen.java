@@ -626,14 +626,68 @@ public final class ThemeStudioScreen {
                 .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (d, w) -> applyLabel(key, 100, 0, 0))
                 .setPositiveButton(android.R.string.ok, (d, w) -> applyLabel(key, size[0], offsetX[0], offsetY[0])).create();
         if (!group && !"SwiftKey".equals(text)) {
-            Button icon = fullWidthButton(I18n.tr("Выбрать иконку", "Choose icon", "Elegir icono"));
+            Button icon = fullWidthButton(I18n.tr("Выбрать картинку / иконку", "Choose image / icon", "Elegir imagen / icono"));
             box.addView(icon, 1);
             icon.setOnClickListener(v -> {
                 dialog.dismiss();
                 showIconChoices(target);
             });
+            ThemeStudioRuntime.KeyIconRule existingRule = ThemeStudioRuntime.findSavedKeyIconRule(target);
+            if (existingRule != null) {
+                final String existingId = existingRule.id;
+                final int[] curMode = {existingRule.displayMode()};
+                Button modeBtn = fullWidthButton(
+                        I18n.tr("Режим: ", "Mode: ", "Modo: ") + iconModeTitle(curMode[0]));
+                box.addView(modeBtn, 2);
+                modeBtn.setOnClickListener(v -> {
+                    curMode[0] = nextIconMode(curMode[0]);
+                    ThemeStudioRuntime.setKeyIconMode(activity, existingId, curMode[0]);
+                    modeBtn.setText(I18n.tr("Режим: ", "Mode: ", "Modo: ") + iconModeTitle(curMode[0]));
+                    renderPreview();
+                    renderCurrentTab();
+                });
+            }
         }
         dialog.show();
+    }
+
+    private static int nextIconMode(int mode) {
+        if (mode == ThemeStudioRuntime.ICON_MODE_ICON) return ThemeStudioRuntime.ICON_MODE_FILL;
+        if (mode == ThemeStudioRuntime.ICON_MODE_FILL) return ThemeStudioRuntime.ICON_MODE_BG_TEXT;
+        return ThemeStudioRuntime.ICON_MODE_ICON;
+    }
+
+    private static String iconModeTitle(int mode) {
+        if (mode == ThemeStudioRuntime.ICON_MODE_BG_TEXT) {
+            return I18n.tr("Фон + текст", "Bg + text", "Fondo + texto");
+        }
+        if (mode == ThemeStudioRuntime.ICON_MODE_FILL) {
+            return I18n.tr("Заполнить", "Fill key", "Rellenar");
+        }
+        return I18n.tr("Иконка", "Icon", "Icono");
+    }
+
+    private static int nextLabelColorMode(int mode) {
+        if (mode == ThemeStudioRuntime.LABEL_COLOR_AUTO) return ThemeStudioRuntime.LABEL_COLOR_WHITE;
+        if (mode == ThemeStudioRuntime.LABEL_COLOR_WHITE) return ThemeStudioRuntime.LABEL_COLOR_BLACK;
+        if (mode == ThemeStudioRuntime.LABEL_COLOR_BLACK) return ThemeStudioRuntime.LABEL_COLOR_THEME;
+        return ThemeStudioRuntime.LABEL_COLOR_AUTO;
+    }
+
+    private static String labelColorModeTitle(ThemeStudioRuntime.KeyIconRule rule) {
+        switch (rule.labelColorMode) {
+            case ThemeStudioRuntime.LABEL_COLOR_WHITE:
+                return I18n.tr("Белый", "White", "Blanco");
+            case ThemeStudioRuntime.LABEL_COLOR_BLACK:
+                return I18n.tr("Чёрный", "Black", "Negro");
+            case ThemeStudioRuntime.LABEL_COLOR_THEME:
+                return I18n.tr("Из темы", "Theme", "Tema");
+            case ThemeStudioRuntime.LABEL_COLOR_AUTO:
+            default:
+                return rule.darkImage
+                        ? I18n.tr("Авто (белый)", "Auto (white)", "Auto (blanco)")
+                        : I18n.tr("Авто (чёрный)", "Auto (black)", "Auto (negro)");
+        }
     }
 
     private void applyLabel(String key, int size, int offsetX, int offsetY) {
@@ -1543,6 +1597,10 @@ public final class ThemeStudioScreen {
         android.graphics.drawable.Drawable themeIcon = (customIcon == null && !space)
                 ? resolveThemeIcon(label)
                 : null;
+        boolean drawCustomBgWithLabel = customIcon != null && !customIcon.isRecycled()
+                && customRule.fillKey && customRule.keepLabel;
+        Integer customLabelContrast = (customRule != null && customRule.fillKey)
+                ? ThemeStudioRuntime.resolveRuleLabelColor(customRule) : null;
         if (customIcon != null && !customIcon.isRecycled()) {
             ImageView iv = new ImageView(activity);
             iv.setImageBitmap(customIcon);
@@ -1570,7 +1628,39 @@ public final class ThemeStudioScreen {
                 });
                 cell.addView(iv, ilp);
             }
-        } else if (themeIcon != null) {
+        }
+        if (drawCustomBgWithLabel || (customIcon == null && themeIcon == null)) {
+            TextView mainTv = new TextView(activity);
+            mainTv.setText(main);
+            mainTv.setSingleLine(true);
+            mainTv.setMaxLines(1);
+            mainTv.setEllipsize(null);
+            mainTv.setIncludeFontPadding(false);
+            mainTv.setTypeface(tf);
+            mainTv.setTextScaleX(ThemeStudioRuntime.liveMainTextScaleX());
+            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp * eff.labelScale(target));
+            int effectiveTextColor = (drawCustomBgWithLabel && customLabelContrast != null)
+                    ? customLabelContrast : textColor;
+            mainTv.setTextColor(effectiveTextColor);
+            if (drawCustomBgWithLabel && customLabelContrast != null) {
+                int lum = ((effectiveTextColor >> 16) & 0xFF) * 299
+                        + ((effectiveTextColor >> 8) & 0xFF) * 587
+                        + (effectiveTextColor & 0xFF) * 114;
+                mainTv.setShadowLayer(dp(2), 0, dp(1), lum > 140000 ? 0xB0000000 : 0x99FFFFFF);
+            }
+            mainTv.setGravity(showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER);
+            boolean isTallDigit = showHint && main != null && main.length() == 1 && Character.isDigit(main.charAt(0));
+            final float baseShiftY = isTallDigit ? (mainTv.getPaint().descent() * 0.80f) : 0f;
+            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                mainTv.setTranslationX((right - left) * offsetX / 100f);
+                mainTv.setTranslationY((bottom - top) * offsetY / 100f + baseShiftY);
+            });
+            if (showHint) {
+                mainTv.setPadding(0, dp(centeredHint ? 12 : (isTallDigit ? 10 : 8)), 0, isTallDigit ? 0 : dp(2));
+            }
+            cell.addView(mainTv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (customIcon == null && themeIcon != null) {
             ImageView iv = new ImageView(activity);
             iv.setImageDrawable(themeIcon.mutate());
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1587,29 +1677,6 @@ public final class ThemeStudioScreen {
                 iv.setTranslationY((bottom - top) * offsetY / 100f);
             });
             cell.addView(iv, ilp);
-        } else {
-            TextView mainTv = new TextView(activity);
-            mainTv.setText(main);
-            mainTv.setSingleLine(true);
-            mainTv.setMaxLines(1);
-            mainTv.setEllipsize(null);
-            mainTv.setIncludeFontPadding(false);
-            mainTv.setTypeface(tf);
-            mainTv.setTextScaleX(ThemeStudioRuntime.liveMainTextScaleX());
-            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp * eff.labelScale(target));
-            mainTv.setTextColor(textColor);
-            mainTv.setGravity(showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER);
-            boolean isTallDigit = showHint && main != null && main.length() == 1 && Character.isDigit(main.charAt(0));
-            final float baseShiftY = isTallDigit ? (mainTv.getPaint().descent() * 0.80f) : 0f;
-            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                mainTv.setTranslationX((right - left) * offsetX / 100f);
-                mainTv.setTranslationY((bottom - top) * offsetY / 100f + baseShiftY);
-            });
-            if (showHint) {
-                mainTv.setPadding(0, dp(centeredHint ? 12 : (isTallDigit ? 10 : 8)), 0, isTallDigit ? 0 : dp(2));
-            }
-            cell.addView(mainTv, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
         if (showHint) {
@@ -1639,7 +1706,8 @@ public final class ThemeStudioScreen {
                 hintTv.setIncludeFontPadding(false);
                 hintTv.setTypeface(currentSecTypeface);
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
-                hintTv.setTextColor(secColor);
+                hintTv.setTextColor(customLabelContrast != null
+                        ? ((customLabelContrast & 0x00FFFFFF) | 0xD8000000) : secColor);
                 boolean dualHint = hint.indexOf(' ') >= 0 || hint.length() >= 3;
                 int align = (centeredHint || dualHint)
                         ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL)
@@ -2194,9 +2262,9 @@ public final class ThemeStudioScreen {
                     card.addView(info);
 
                     TextView sizeBanner = label(
-                            I18n.tr("Рекомендуемый размер: обычная клавиша — 128×128 или 256×256 px (1:1), пробел — 512×128 px (4:1). Для значков лучше PNG с прозрачным фоном; фото без прозрачности автоматически заполняют клавишу целиком и не белеют.",
-                                    "Recommended size: regular key 128×128 or 256×256 px (1:1), spacebar 512×128 px (4:1). Use transparent PNG for glyph icons; opaque photos automatically fill the keycap in full color.",
-                                    "Tamaño recomendado: tecla 128×128 o 256×256 px (1:1), espacio 512×128 px (4:1). Usa PNG transparente para iconos; las fotos opacas rellenan la tecla a todo color."),
+                            I18n.tr("Рекомендуемый размер: обычная клавиша — 128×128 или 256×256 px (1:1), пробел — 512×128 px (4:1). Режимы: «Иконка» (вместо буквы), «Заполнить» (картинка без буквы) и «Фон + текст» (картинка на клавише, буква и подсказка поверх с автоконтрастом).",
+                                    "Recommended size: regular key 128×128 or 256×256 px (1:1), spacebar 512×128 px (4:1). Modes: Icon (replaces letter), Fill key (image only), and Bg + text (image under the letter with auto-contrast).",
+                                    "Tamaño recomendado: tecla 128×128 o 256×256 px (1:1), espacio 512×128 px (4:1). Modos: Icono, Rellenar y Fondo + texto con autocontraste."),
                             11, android.R.attr.textColorPrimary);
                     sizeBanner.setPadding(dp(10), dp(8), dp(10), dp(8));
                     sizeBanner.setBackground(roundRect(
@@ -2213,17 +2281,22 @@ public final class ThemeStudioScreen {
 
                     // Active rules list
                     int accent = themeColor(android.R.attr.colorAccent);
+                    int accentLum = ((accent >> 16) & 0xFF) * 299 + ((accent >> 8) & 0xFF) * 587 + (accent & 0xFF) * 114;
+                    int activeChipFg = accentLum < 140000 ? Color.WHITE : 0xFF0B1220;
                     for (ThemeStudioRuntime.KeyIconRule rule : rules) {
-                        LinearLayout row = new LinearLayout(activity);
-                        row.setOrientation(LinearLayout.HORIZONTAL);
-                        row.setGravity(Gravity.CENTER_VERTICAL);
-                        row.setPadding(dp(8), dp(6), dp(8), dp(6));
-                        row.setBackground(roundRect(
+                        LinearLayout ruleBox = new LinearLayout(activity);
+                        ruleBox.setOrientation(LinearLayout.VERTICAL);
+                        ruleBox.setPadding(dp(8), dp(6), dp(8), dp(6));
+                        ruleBox.setBackground(roundRect(
                                 isSystemDark() ? 0xFF23252D : 0xFFF4F6F9,
                                 dp(10), dp(1), isSystemDark() ? 0xFF343742 : 0xFFDCE1E8));
                         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                         rlp.setMargins(0, 0, 0, dp(6));
+
+                        LinearLayout row = new LinearLayout(activity);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
 
                         ImageView preview = new ImageView(activity);
                         preview.setImageBitmap(rule.bitmap);
@@ -2251,25 +2324,22 @@ public final class ThemeStudioScreen {
 
                         final String ruleId = rule.id;
                         final String ruleLabel = rule.label;
-                        final boolean isFill = rule.fillKey;
+                        final int curMode = rule.displayMode();
 
                         TextView modeChip = new TextView(activity);
-                        modeChip.setText(isFill
-                                ? I18n.tr("Заполнить", "Fill key", "Rellenar")
-                                : I18n.tr("Иконка", "Icon", "Icono"));
+                        modeChip.setText(iconModeTitle(curMode));
                         modeChip.setSingleLine(true);
                         modeChip.setGravity(Gravity.CENTER);
                         modeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
                         modeChip.setTypeface(Typeface.DEFAULT_BOLD);
-                        int accentLum = ((accent >> 16) & 0xFF) * 299 + ((accent >> 8) & 0xFF) * 587 + (accent & 0xFF) * 114;
-                        int activeChipFg = accentLum < 140000 ? Color.WHITE : 0xFF0B1220;
-                        modeChip.setTextColor(isFill ? activeChipFg : themeColor(android.R.attr.textColorPrimary));
+                        boolean activeFill = curMode != ThemeStudioRuntime.ICON_MODE_ICON;
+                        modeChip.setTextColor(activeFill ? activeChipFg : themeColor(android.R.attr.textColorPrimary));
                         modeChip.setPadding(dp(8), dp(5), dp(8), dp(5));
                         modeChip.setBackground(roundRect(
-                                isFill ? accent : (isSystemDark() ? 0xFF2D303A : 0xFFE4E7EC),
+                                activeFill ? accent : (isSystemDark() ? 0xFF2D303A : 0xFFE4E7EC),
                                 dp(8), 0, 0));
                         modeChip.setOnClickListener(v -> {
-                            ThemeStudioRuntime.setKeyIconFillKey(activity, ruleId, !isFill);
+                            ThemeStudioRuntime.setKeyIconMode(activity, ruleId, nextIconMode(curMode));
                             renderPreview();
                             renderCurrentTab();
                         });
@@ -2302,7 +2372,54 @@ public final class ThemeStudioScreen {
                             renderCurrentTab();
                         });
                         row.addView(delBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
-                        card.addView(row, rlp);
+                        ruleBox.addView(row, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                        if (rule.fillKey) {
+                            LinearLayout contrastRow = new LinearLayout(activity);
+                            contrastRow.setOrientation(LinearLayout.HORIZONTAL);
+                            contrastRow.setGravity(Gravity.CENTER_VERTICAL);
+                            contrastRow.setPadding(dp(48), dp(5), 0, 0);
+
+                            TextView cLbl = label(
+                                    rule.keepLabel
+                                            ? I18n.tr("Цвет текста поверх:", "Text color on top:", "Color del texto:")
+                                            : I18n.tr("Цвет подсказки:", "Hint color:", "Color de pista:"),
+                                    11, android.R.attr.textColorSecondary);
+                            contrastRow.addView(cLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                            final int curColorMode = rule.labelColorMode;
+                            TextView colorChip = new TextView(activity);
+                            colorChip.setText(labelColorModeTitle(rule));
+                            colorChip.setSingleLine(true);
+                            colorChip.setGravity(Gravity.CENTER);
+                            colorChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                            colorChip.setTypeface(Typeface.DEFAULT_BOLD);
+                            Integer resolved = ThemeStudioRuntime.resolveRuleLabelColor(rule);
+                            if (resolved != null && resolved == 0xFFFFFFFF) {
+                                colorChip.setTextColor(Color.WHITE);
+                                colorChip.setBackground(roundRect(0xFF2B2F3A, dp(7), dp(1), 0xFF565E70));
+                            } else if (resolved != null) {
+                                colorChip.setTextColor(0xFF141414);
+                                colorChip.setBackground(roundRect(0xFFF0F2F5, dp(7), dp(1), 0xFFB8C0CC));
+                            } else {
+                                colorChip.setTextColor(themeColor(android.R.attr.textColorPrimary));
+                                colorChip.setBackground(roundRect(
+                                        isSystemDark() ? 0xFF2D303A : 0xFFE4E7EC, dp(7), 0, 0));
+                            }
+                            colorChip.setPadding(dp(8), dp(4), dp(8), dp(4));
+                            colorChip.setOnClickListener(v -> {
+                                ThemeStudioRuntime.setKeyIconLabelColorMode(activity, ruleId, nextLabelColorMode(curColorMode));
+                                renderPreview();
+                                renderCurrentTab();
+                            });
+                            contrastRow.addView(colorChip, new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                            ruleBox.addView(contrastRow, new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        }
+
+                        card.addView(ruleBox, rlp);
                     }
 
                     Button addBtn = fullWidthButton(I18n.tr(

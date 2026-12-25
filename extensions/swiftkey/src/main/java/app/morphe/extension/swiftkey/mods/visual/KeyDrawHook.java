@@ -112,6 +112,9 @@ public final class KeyDrawHook {
     }
 
     private static final Paint langIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private static final Paint contrastLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint contrastShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final HashMap<Integer, PorterDuffColorFilter> contrastFilterCache = new HashMap<>(8);
     private static final RectF langIconDst = new RectF();
     private static final Rect fillIconSrc = new Rect();
     private static final RectF fillIconDst = new RectF();
@@ -422,6 +425,19 @@ public final class KeyDrawHook {
                                     GlassTilt.onDraw(drawable);
                                     drawLiquidGlass(state, canvas);
                                 }
+                                if (spaceRule.keepLabel && drawable.getNumberOfLayers() > 1) {
+                                    Drawable spaceLabel = drawable.getDrawable(1);
+                                    if (spaceLabel != null) {
+                                        Integer contrast = ThemeStudioRuntime.resolveRuleLabelColor(spaceRule);
+                                        if (contrast != null) {
+                                            Rect sb = drawable.getBounds();
+                                            drawContrastLayer(spaceLabel, sb, canvas, contrast, true,
+                                                    0f, 0f, 1f, sb.exactCenterX(), sb.exactCenterY());
+                                        } else {
+                                            spaceLabel.draw(canvas);
+                                        }
+                                    }
+                                }
                             } else {
                                 if (liquidGlassActive()) {
                                     GlassTilt.onDraw(drawable);
@@ -661,32 +677,43 @@ public final class KeyDrawHook {
             matchedRule = resolveCustomKeyIconRule(mainLayer, state);
         }
 
-        // If a custom image is set to "Fill key" (center-crop), draw it over the keycap BEFORE
-        // the top hint so long-press hints stay legible on top (unless hidden in Hints tab).
+        // If a custom image is set to "Fill key" or "Bg + text" (center-crop), draw it over the
+        // keycap BEFORE the top hint and (when keepLabel is set) the main key text.
         boolean filledKey = false;
+        boolean keepLabelOverFill = false;
+        Integer fillContrastColor = null;
         if (matchedRule != null && matchedRule.fillKey
                 && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
             drawFillKeyBitmap(drawable, state, matchedRule.bitmap, canvas);
             filledKey = true;
+            keepLabelOverFill = matchedRule.keepLabel;
+            fillContrastColor = ThemeStudioRuntime.resolveRuleLabelColor(matchedRule);
         }
 
         if (stackedHint != null && !ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
             Rect bounds = stackedHint.getBounds();
-            int save = secOpacity < 0.999f
-                    ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
-                    : canvas.save();
-            try {
-                canvas.translate(secDx, secDy);
-                canvas.scale(secScale, secScale, bounds.exactCenterX(), bounds.exactCenterY());
-                stackedHint.draw(canvas);
-            } finally {
-                canvas.restoreToCount(save);
+            if (filledKey && fillContrastColor != null) {
+                int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
+                int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
+                drawContrastLayer(stackedHint, b, canvas, hintColor, true,
+                        secDx, secDy, secScale, bounds.exactCenterX(), bounds.exactCenterY());
+            } else {
+                int save = secOpacity < 0.999f
+                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                        : canvas.save();
+                try {
+                    canvas.translate(secDx, secDy);
+                    canvas.scale(secScale, secScale, bounds.exactCenterX(), bounds.exactCenterY());
+                    stackedHint.draw(canvas);
+                } finally {
+                    canvas.restoreToCount(save);
+                }
             }
         }
-        if (mainLayer != null && !filledKey) {
+        if (mainLayer != null && (!filledKey || keepLabelOverFill)) {
             boolean replaced = false;
             if (state != null) {
-                if (matchedRule != null && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
+                if (!filledKey && matchedRule != null && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
                     replaced = drawFitKeyIcon(drawable, mainLayer, state, matchedRule, canvas, cx, cy, mainScale, mainDx, mainDy);
                 }
                 if (!replaced) mainScale *= ThemeStudioRuntime.labelScale(state.mainLabel);
@@ -694,7 +721,10 @@ public final class KeyDrawHook {
                 mainDy += h * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
             }
             if (!replaced) {
-                if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
+                if (keepLabelOverFill && fillContrastColor != null) {
+                    drawContrastLayer(mainLayer, b, canvas, fillContrastColor, true,
+                            mainDx, mainDy, mainScale, cx, cy);
+                } else if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
                     int save = canvas.save();
                     if (mainDx != 0f || mainDy != 0f) canvas.translate(mainDx, mainDy);
                     if (mainScale != 1f) canvas.scale(mainScale, mainScale, cx, cy);
@@ -707,20 +737,32 @@ public final class KeyDrawHook {
         }
 
         if (layers > 2 && !ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
-            boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f || secOpacity < 0.999f);
-            int save = -1;
-            if (transformSec) {
-                save = secOpacity < 0.999f
-                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
-                        : canvas.save();
-                if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
-                if (secScale != 1f) canvas.scale(secScale, secScale, cx, cy);
+            if (filledKey && fillContrastColor != null) {
+                int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
+                int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
+                for (int i = 2; i < layers; i++) {
+                    Drawable layer = drawable.getDrawable(i);
+                    if (layer != null) {
+                        drawContrastLayer(layer, b, canvas, hintColor, true,
+                                secDx, secDy, secScale, cx, cy);
+                    }
+                }
+            } else {
+                boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f || secOpacity < 0.999f);
+                int save = -1;
+                if (transformSec) {
+                    save = secOpacity < 0.999f
+                            ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                            : canvas.save();
+                    if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
+                    if (secScale != 1f) canvas.scale(secScale, secScale, cx, cy);
+                }
+                for (int i = 2; i < layers; i++) {
+                    Drawable layer = drawable.getDrawable(i);
+                    if (layer != null) layer.draw(canvas);
+                }
+                if (save >= 0) canvas.restoreToCount(save);
             }
-            for (int i = 2; i < layers; i++) {
-                Drawable layer = drawable.getDrawable(i);
-                if (layer != null) layer.draw(canvas);
-            }
-            if (save >= 0) canvas.restoreToCount(save);
         }
     }
 
@@ -770,6 +812,52 @@ public final class KeyDrawHook {
             state.isStripItem = strip;
         }
         return strip;
+    }
+
+    private static PorterDuffColorFilter cachedColorFilter(int color) {
+        PorterDuffColorFilter cf = contrastFilterCache.get(color);
+        if (cf == null) {
+            cf = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+            if (contrastFilterCache.size() > 16) contrastFilterCache.clear();
+            contrastFilterCache.put(color, cf);
+        }
+        return cf;
+    }
+
+    /**
+     * Draws a key label/hint drawable recolored via {@code SRC_IN} with a subtle contrast shadow
+     * so text remains legible on top of custom key background images without mutating shared
+     * theme drawables.
+     */
+    private static void drawContrastLayer(Drawable layer, Rect bounds, Canvas canvas,
+                                          int color, boolean withShadow,
+                                          float dx, float dy, float scale, float pivotX, float pivotY) {
+        if (layer == null || bounds == null || bounds.isEmpty()) return;
+        if (withShadow) {
+            int lum = ((color >> 16) & 0xFF) * 299 + ((color >> 8) & 0xFF) * 587 + (color & 0xFF) * 114;
+            int alpha = (color >>> 24) & 0xFF;
+            int shadowAlpha = Math.max(24, (alpha * (lum > 140000 ? 175 : 140)) / 255);
+            int shadowColor = (shadowAlpha << 24) | (lum > 140000 ? 0x000000 : 0xFFFFFF);
+            contrastShadowPaint.setColorFilter(cachedColorFilter(shadowColor));
+            int sSave = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, contrastShadowPaint);
+            try {
+                float off = Math.max(1f, GLASS_DP * 0.9f);
+                canvas.translate(dx, dy + off);
+                if (scale != 1f) canvas.scale(scale, scale, pivotX, pivotY);
+                layer.draw(canvas);
+            } finally {
+                canvas.restoreToCount(sSave);
+            }
+        }
+        contrastLabelPaint.setColorFilter(cachedColorFilter(color));
+        int save = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, contrastLabelPaint);
+        try {
+            if (dx != 0f || dy != 0f) canvas.translate(dx, dy);
+            if (scale != 1f) canvas.scale(scale, scale, pivotX, pivotY);
+            layer.draw(canvas);
+        } finally {
+            canvas.restoreToCount(save);
+        }
     }
 
     /** Center-crops and draws an image filling the visible keycap with matching rounded corners. */
