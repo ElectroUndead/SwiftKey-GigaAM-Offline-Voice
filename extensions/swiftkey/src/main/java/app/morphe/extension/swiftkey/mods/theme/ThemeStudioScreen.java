@@ -106,9 +106,12 @@ public final class ThemeStudioScreen {
     private int previewPage;
     private boolean multiSelectMode = false;
     private boolean liveKeyboardMode = false;
+    private boolean previewCollapsed = false;
     private boolean renderingPreview = false;
     private TextView modePreviewBtn;
     private TextView modeLiveBtn;
+    private TextView collapsePreviewBtn;
+    private LinearLayout testRow;
     private MirrorKeyboardView activeMirrorView;
     private int activeMirrorPage = -1;
     private final Runnable mirrorRefreshRunnable = this::refreshLiveMirror;
@@ -218,6 +221,21 @@ public final class ThemeStudioScreen {
         cbp.setMargins(dp(6), 0, dp(8), 0);
         topStrip.addView(chooseThemeBtn, cbp);
 
+        themeLimitsBanner = new TextView(activity);
+        themeLimitsBanner.setText("⚠");
+        themeLimitsBanner.setContentDescription(I18n.tr("Проверка темы", "Theme check", "Comprobación del tema"));
+        themeLimitsBanner.setGravity(Gravity.CENTER);
+        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        themeLimitsBanner.setBackground(roundRect(
+                isSystemDark() ? 0xFF3A2D16 : 0xFFFFF3CD,
+                dp(10), dp(1), isSystemDark() ? 0xFF7D5D26 : 0xFFE5BA5D));
+        themeLimitsBanner.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF7A5200);
+        themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
+        themeLimitsBanner.setVisibility(View.GONE);
+        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(34), dp(30));
+        tlbLp.setMargins(0, 0, dp(4), 0);
+        topStrip.addView(themeLimitsBanner, tlbLp);
+
         TextView topResetBtn = new TextView(activity);
         topResetBtn.setText("↺");
         topResetBtn.setContentDescription(I18n.tr("Сбросить", "Reset", "Restablecer"));
@@ -255,32 +273,17 @@ public final class ThemeStudioScreen {
         toggleRow.addView(enabledSwitch);
         root.addView(toggleRow);
 
-        themeLimitsBanner = label("", 11, android.R.attr.textColorPrimary);
-        themeLimitsBanner.setPadding(dp(10), dp(6), dp(10), dp(6));
-        themeLimitsBanner.setMaxLines(3);
-        themeLimitsBanner.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        themeLimitsBanner.setBackground(roundRect(
-                isSystemDark() ? 0xFF2D2414 : 0xFFFFF6E0,
-                dp(8), dp(1), isSystemDark() ? 0xFF6B5022 : 0xFFE5BA5D));
-        themeLimitsBanner.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF5C3D00);
-        themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
-        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlbLp.setMargins(dp(10), dp(2), dp(10), dp(4));
-        themeLimitsBanner.setVisibility(View.GONE);
-        root.addView(themeLimitsBanner, tlbLp);
-
-        // Mode toggle: Preview (for key tap & multi-select) vs Live keyboard (100% native SwiftKey render)
+        // Mode toggle: Preview (for key tap & multi-select) vs Live keyboard (100% native SwiftKey render) + collapse toggle
         LinearLayout modeRow = new LinearLayout(activity);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
         modeRow.setGravity(Gravity.CENTER_VERTICAL);
-        modeRow.setPadding(dp(10), dp(2), dp(10), dp(4));
+        modeRow.setPadding(dp(10), dp(2), dp(10), dp(3));
         modePreviewBtn = new TextView(activity);
         modePreviewBtn.setText(I18n.tr("Превью", "Preview", "Vista previa"));
         modePreviewBtn.setSingleLine(true);
         modePreviewBtn.setGravity(Gravity.CENTER);
         modePreviewBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        modePreviewBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+        modePreviewBtn.setPadding(dp(8), dp(4), dp(8), dp(4));
         modePreviewBtn.setOnClickListener(v -> setLiveKeyboardMode(false));
 
         modeLiveBtn = new TextView(activity);
@@ -288,15 +291,26 @@ public final class ThemeStudioScreen {
         modeLiveBtn.setSingleLine(true);
         modeLiveBtn.setGravity(Gravity.CENTER);
         modeLiveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        modeLiveBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+        modeLiveBtn.setPadding(dp(8), dp(4), dp(8), dp(4));
         modeLiveBtn.setOnClickListener(v -> setLiveKeyboardMode(true));
+
+        collapsePreviewBtn = new TextView(activity);
+        collapsePreviewBtn.setSingleLine(true);
+        collapsePreviewBtn.setGravity(Gravity.CENTER);
+        collapsePreviewBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        collapsePreviewBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        collapsePreviewBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        collapsePreviewBtn.setOnClickListener(v -> togglePreviewCollapsed());
 
         LinearLayout.LayoutParams mpLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         mpLp.setMargins(0, 0, dp(4), 0);
         LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        mlLp.setMargins(dp(4), 0, 0, 0);
+        mlLp.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         modeRow.addView(modePreviewBtn, mpLp);
         modeRow.addView(modeLiveBtn, mlLp);
+        modeRow.addView(collapsePreviewBtn, cpLp);
         root.addView(modeRow);
         updateModeToggleUi();
 
@@ -305,11 +319,11 @@ public final class ThemeStudioScreen {
         previewHost.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        previewLp.setMargins(dp(10), dp(2), dp(10), dp(6));
+        previewLp.setMargins(dp(10), dp(2), dp(10), dp(4));
         root.addView(previewHost, previewLp);
 
-        // Live test input bar to pop up the real SwiftKey keyboard right inside Theme Studio
-        LinearLayout testRow = new LinearLayout(activity);
+        // Live test input bar (visible only in Live keyboard mode so Preview leaves more room for controls)
+        testRow = new LinearLayout(activity);
         testRow.setOrientation(LinearLayout.HORIZONTAL);
         testRow.setGravity(Gravity.CENTER_VERTICAL);
         testRow.setPadding(dp(10), dp(4), dp(6), dp(4));
@@ -356,7 +370,8 @@ public final class ThemeStudioScreen {
 
         LinearLayout.LayoutParams testRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        testRowLp.setMargins(dp(10), 0, dp(10), dp(8));
+        testRowLp.setMargins(dp(10), 0, dp(10), dp(6));
+        testRow.setVisibility(liveKeyboardMode ? View.VISIBLE : View.GONE);
         root.addView(testRow, testRowLp);
 
         // Category tabs (sized so all 5 tabs fit cleanly on a 1080p screen without scrolling)
@@ -656,68 +671,7 @@ public final class ThemeStudioScreen {
             themeLimitsBanner.setVisibility(View.GONE);
             return;
         }
-        String name = shortActiveThemeName(caps);
-        String msg;
-        if (!caps.styleLoaded) {
-            msg = I18n.tr(
-                    "⚠ Стиль темы «" + name + "» ещё не считан: откройте клавиатуру один раз, чтобы проверить настройки. Подробнее ▸",
-                    "⚠ Style for “" + name + "” is not loaded yet: open the keyboard once to inspect it. Details ▸",
-                    "⚠ El estilo de «" + name + "» aún no se ha leído: abre el teclado una vez para comprobarlo. Detalles ▸");
-        } else if (!caps.hasPrimaryLayout && !caps.hasPalette) {
-            msg = I18n.tr(
-                    "⚠ В теме «" + name + "» нет секций клавиш и палитры: внутренние отступы, бесшовность и цвета палитры отключены. Подробнее ▸",
-                    "⚠ “" + name + "” lacks keys and palette sections: inner padding, seamless keys and palette colors are off. Details ▸",
-                    "⚠ «" + name + "» no tiene secciones de teclas ni paleta: padding, sin bordes y colores están desactivados. Detalles ▸");
-        } else if (!caps.hasPrimaryLayout) {
-            msg = I18n.tr(
-                    "⚠ В теме «" + name + "» нет секции клавиш: внутренний отступ (padding) и бесшовные клавиши отключены. Подробнее ▸",
-                    "⚠ “" + name + "” lacks keyboard_keys: inner padding and seamless keys are off. Details ▸",
-                    "⚠ «" + name + "» no tiene sección de teclas: padding y teclas sin bordes están desactivados. Detalles ▸");
-        } else if (!caps.hasPalette) {
-            msg = I18n.tr(
-                    "⚠ В теме «" + name + "» нет таблицы цветов: перекраска палитры отключена. Подробнее ▸",
-                    "⚠ “" + name + "” lacks a color palette: palette recoloring is off. Details ▸",
-                    "⚠ «" + name + "» no tiene paleta: el cambio de colores está desactivado. Detalles ▸");
-        } else if (caps.isDynamicAdaptive) {
-            java.util.List<String> locked = !flatOn ? lockedSurfaceNames(caps, true, true, true) : java.util.Collections.emptyList();
-            if (!locked.isEmpty()) {
-                msg = I18n.tr(
-                        "⚠ Динамическая тема «" + name + "»: цвета берутся из обоев Android, а " + ruAssignedPhrase(locked, !caps.hasImageSurfaceLocks()) + ". Подробнее ▸",
-                        "⚠ Dynamic theme “" + name + "”: Android controls wallpaper colors, and " + joinHumanList(locked) + " use images. Details ▸",
-                        "⚠ Tema dinámico «" + name + "»: Android controla los colores y " + joinHumanList(locked) + " usan imágenes. Detalles ▸");
-            } else {
-                msg = I18n.tr(
-                        "⚠ Динамическая тема «" + name + "»: цвета палитры берутся из обоев Android. Подробнее ▸",
-                        "⚠ Dynamic theme “" + name + "”: palette colors come from Android wallpaper (Material You). Details ▸",
-                        "⚠ Tema dinámico «" + name + "»: los colores provienen del fondo de pantalla de Android. Detalles ▸");
-            }
-        } else {
-            java.util.List<String> imgList = lockedSurfaceNames(caps, true, false, true);
-            java.util.List<String> gradList = lockedSurfaceNames(caps, false, true, true);
-            java.util.List<String> allLocked = lockedSurfaceNames(caps, true, true, true);
-            if (!imgList.isEmpty() && !gradList.isEmpty()) {
-                msg = I18n.tr(
-                        "⚠ Тема «" + name + "»: " + joinHumanList(allLocked) + " заданы картинками и градиентом — их цвета откроет «Однотонная заливка». Подробнее ▸",
-                        "⚠ “" + name + "”: " + joinHumanList(allLocked) + " use images/gradients — enable Solid fills to recolor them. Details ▸",
-                        "⚠ «" + name + "»: " + joinHumanList(allLocked) + " usan imágenes/degradados — activa Relleno sólido para cambiar colores. Detalles ▸");
-            } else if (!imgList.isEmpty()) {
-                msg = I18n.tr(
-                        "⚠ Тема «" + name + "»: " + ruAssignedPhrase(imgList, false) + " — их цвета откроет «Однотонная заливка». Подробнее ▸",
-                        "⚠ “" + name + "”: " + joinHumanList(imgList) + " drawn with images — enable Solid fills to recolor. Details ▸",
-                        "⚠ «" + name + "»: " + joinHumanList(imgList) + " usan imágenes — activa Relleno sólido para cambiar colores. Detalles ▸");
-            } else if (!gradList.isEmpty()) {
-                msg = I18n.tr(
-                        "⚠ Тема «" + name + "»: " + ruAssignedPhrase(gradList, true) + " — перекраску откроет «Однотонная заливка». Подробнее ▸",
-                        "⚠ “" + name + "”: " + joinHumanList(gradList) + " use gradients — enable Solid fills to recolor. Details ▸",
-                        "⚠ «" + name + "»: " + joinHumanList(gradList) + " usan degradados — activa Relleno sólido para cambiar colores. Detalles ▸");
-            } else {
-                msg = I18n.tr(
-                        "⚠ Тема «" + name + "»: поверхности заданы картинками — их цвета откроет «Однотонная заливка». Подробнее ▸",
-                        "⚠ “" + name + "”: surfaces use images — enable Solid fills to recolor. Details ▸",
-                        "⚠ «" + name + "»: las superficies usan imágenes — activa Relleno sólido. Detalles ▸");
-            }
-        }
-        themeLimitsBanner.setText(msg);
+        themeLimitsBanner.setText("⚠");
         themeLimitsBanner.setVisibility(View.VISIBLE);
     }
 
@@ -1175,15 +1129,46 @@ public final class ThemeStudioScreen {
         return chip;
     }
 
+    private void togglePreviewCollapsed() {
+        if (liveKeyboardMode) {
+            liveKeyboardMode = false;
+            hideTestKeyboard();
+            previewCollapsed = false;
+        } else {
+            previewCollapsed = !previewCollapsed;
+        }
+        updateModeToggleUi();
+        if (previewHost != null) {
+            previewHost.setVisibility((liveKeyboardMode || previewCollapsed) ? View.GONE : View.VISIBLE);
+        }
+        if (testRow != null) {
+            testRow.setVisibility(liveKeyboardMode ? View.VISIBLE : View.GONE);
+        }
+        if (!liveKeyboardMode && !previewCollapsed) {
+            renderPreview();
+        }
+    }
+
     private void setLiveKeyboardMode(boolean live) {
         if (liveKeyboardMode == live) {
-            if (live) openTestKeyboard();
+            if (live) {
+                openTestKeyboard();
+            } else if (previewCollapsed) {
+                previewCollapsed = false;
+                updateModeToggleUi();
+                if (previewHost != null) previewHost.setVisibility(View.VISIBLE);
+                renderPreview();
+            }
             return;
         }
         liveKeyboardMode = live;
+        if (!live) previewCollapsed = false;
         updateModeToggleUi();
         if (previewHost != null) {
-            previewHost.setVisibility(live ? View.GONE : View.VISIBLE);
+            previewHost.setVisibility((live || previewCollapsed) ? View.GONE : View.VISIBLE);
+        }
+        if (testRow != null) {
+            testRow.setVisibility(live ? View.VISIBLE : View.GONE);
         }
         if (live) {
             ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
@@ -1201,12 +1186,21 @@ public final class ThemeStudioScreen {
         int idleFg = themeColor(android.R.attr.textColorPrimary);
         int lum = ((accent >> 16) & 0xFF) * 299 + ((accent >> 8) & 0xFF) * 587 + (accent & 0xFF) * 114;
         int activeFg = lum < 140000 ? Color.WHITE : 0xFF0B1220;
-        modePreviewBtn.setTextColor(!liveKeyboardMode ? activeFg : idleFg);
-        modePreviewBtn.setTypeface(!liveKeyboardMode ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-        modePreviewBtn.setBackground(roundRect(!liveKeyboardMode ? accent : idleBg, dp(10), 0, 0));
+        boolean previewActive = !liveKeyboardMode && !previewCollapsed;
+        modePreviewBtn.setTextColor(previewActive ? activeFg : idleFg);
+        modePreviewBtn.setTypeface(previewActive ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        modePreviewBtn.setBackground(roundRect(previewActive ? accent : idleBg, dp(10), 0, 0));
         modeLiveBtn.setTextColor(liveKeyboardMode ? activeFg : idleFg);
         modeLiveBtn.setTypeface(liveKeyboardMode ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         modeLiveBtn.setBackground(roundRect(liveKeyboardMode ? accent : idleBg, dp(10), 0, 0));
+        if (collapsePreviewBtn != null) {
+            collapsePreviewBtn.setText(previewCollapsed ? "▾" : "▴");
+            collapsePreviewBtn.setContentDescription(previewCollapsed
+                    ? I18n.tr("Показать превью", "Show preview", "Mostrar vista previa")
+                    : I18n.tr("Свернуть превью", "Collapse preview", "Ocultar vista previa"));
+            collapsePreviewBtn.setTextColor(previewCollapsed ? activeFg : idleFg);
+            collapsePreviewBtn.setBackground(roundRect(previewCollapsed ? accent : idleBg, dp(10), 0, 0));
+        }
     }
 
     private void hideTestKeyboard() {
@@ -1402,17 +1396,28 @@ public final class ThemeStudioScreen {
         frame.setBackground(roundRect(bg, dp(14), dp(1), darkPreview ? 0xFF2D3038 : 0xFFCFD4DC));
         frame.setClipToOutline(true);
 
-        // Mini toolbar bar
+        // Compact mini toolbar bar: Multi-select toggle + layout pages + undo/redo in a single row
         LinearLayout bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(toolbarBg);
-        bar.setPadding(dp(8), 0, dp(4), 0);
-        TextView hintLeft = new TextView(activity);
-        hintLeft.setText(I18n.tr("Выберите раскладку", "Select a layout", "Elige una distribución"));
-        hintLeft.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        hintLeft.setTextColor(0xfff5f6fa);
-        bar.addView(hintLeft, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.setPadding(dp(6), dp(2), dp(4), dp(2));
+        if (!picking) {
+            TextView selectToggle = multiChip(
+                    I18n.tr("Выбор", "Select", "Elegir"),
+                    multiSelectMode ? 0xff3759c8 : 0xff2b3040,
+                    multiSelectMode ? Color.WHITE : 0xfff5f6fa,
+                    v -> {
+                        multiSelectMode = !multiSelectMode;
+                        if (!multiSelectMode) selectedKeys.clear();
+                        renderPreview(host, pageIndex);
+                        renderCurrentTab();
+                    });
+            LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            stLp.setMargins(0, 0, dp(4), 0);
+            bar.addView(selectToggle, stLp);
+        }
         String[] pages = {"АБВ", "123", "{&=", I18n.tr("Блок", "Pad", "Bloque")};
         for (int i = 0; i < pages.length; i++) {
             int page = i;
@@ -1422,7 +1427,7 @@ public final class ThemeStudioScreen {
             tab.setGravity(Gravity.CENTER);
             tab.setSelected(page == pageIndex);
             tab.setTextColor(tab.isSelected() ? Color.WHITE : 0xfff5f6fa);
-            if (tab.isSelected()) tab.setBackground(roundRect(0xff3759c8, dp(9), 0, 0));
+            if (tab.isSelected()) tab.setBackground(roundRect(0xff3759c8, dp(8), 0, 0));
             tab.setOnClickListener(v -> {
                 if (picking) iconPage = page;
                 else {
@@ -1433,27 +1438,29 @@ public final class ThemeStudioScreen {
                 }
                 renderPreview(host, page);
             });
-            bar.addView(tab, dp(page == NUMBER_PAD_PAGE ? 54 : 41), dp(36));
+            bar.addView(tab, dp(page == NUMBER_PAD_PAGE ? 48 : 38), dp(32));
         }
+        View spacer = new View(activity);
+        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
         if (!picking) {
-            bar.addView(back = arrow(true, 0xfff5f6fa), dp(44), dp(40));
-            bar.addView(forward = arrow(false, 0xfff5f6fa), dp(44), dp(40));
+            bar.addView(back = arrow(true, 0xfff5f6fa), dp(36), dp(34));
+            bar.addView(forward = arrow(false, 0xfff5f6fa), dp(36), dp(34));
             updateArrows();
         }
         frame.addView(bar);
 
-        if (!picking) {
+        if (!picking && multiSelectMode) {
             multiEditChip = null;
             multiImageChip = null;
             LinearLayout multiBar = new LinearLayout(activity);
             multiBar.setOrientation(LinearLayout.HORIZONTAL);
             multiBar.setGravity(Gravity.CENTER_VERTICAL);
             multiBar.setBackgroundColor(toolbarBg);
-            multiBar.setPadding(dp(8), dp(2), dp(8), dp(5));
+            multiBar.setPadding(dp(8), dp(2), dp(8), dp(4));
             LinearLayout.LayoutParams gapLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             gapLp.setMargins(0, 0, dp(6), 0);
-            if (!multiSelectMode) {
+            if (false) {
                 multiBar.addView(multiChip(
                         I18n.tr("Выбор клавиш", "Multi-select", "Selección múltiple"),
                         0xff2b3040, 0xfff5f6fa, v -> {

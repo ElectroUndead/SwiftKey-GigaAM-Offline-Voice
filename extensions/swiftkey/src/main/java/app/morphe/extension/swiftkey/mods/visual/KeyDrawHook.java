@@ -100,6 +100,7 @@ public final class KeyDrawHook {
         Drawable langCheckedDrawable;
         String mainLabel;
         boolean space;
+        boolean functional;
         boolean numberPad;
         boolean nonKeyStyle;
         Bitmap customIcon;
@@ -384,6 +385,17 @@ public final class KeyDrawHook {
         String name = ((Enum<?>) style).name();
         String upper = name.toUpperCase(Locale.US);
         boolean space = "SPACE".equals(upper) || "LSSB".equals(upper) || "EMPTY_SPACE".equals(upper);
+        boolean functional = !space && (upper.contains("FUNCTION")
+                || upper.contains("MODIFIER")
+                || upper.contains("ACTION")
+                || upper.contains("RETURN")
+                || upper.contains("ENTER")
+                || upper.contains("DELETE")
+                || upper.contains("BACKSPACE")
+                || upper.contains("SHIFT")
+                || upper.contains("SYMBOL")
+                || upper.contains("EMOJI")
+                || upper.contains("ALT"));
         boolean nonKey = upper.contains("CANDIDATE")
                 || upper.contains("PREDICTION")
                 || upper.contains("SUGGESTION")
@@ -391,10 +403,11 @@ public final class KeyDrawHook {
                 || upper.contains("RIBBON")
                 || upper.contains("CLIPBOARD")
                 || upper.contains("COMPLETION");
-        if (space || numberPad || nonKey) {
+        if (space || functional || numberPad || nonKey) {
             State state = stateOf(key, true);
             if (state != null) {
                 state.space = space;
+                state.functional = functional;
                 state.numberPad = numberPad;
                 if (nonKey) state.nonKeyStyle = true;
             }
@@ -505,7 +518,8 @@ public final class KeyDrawHook {
 
                     boolean glassEnabled = liquidGlassActive();
                     boolean hasGap = ThemeStudioRuntime.hasKeyGap();
-                    if ((glassEnabled || hasGap || ThemeStudioRuntime.hasLiveLabelTransforms())
+                    boolean hasBgOverride = ThemeStudioRuntime.hasLiveBackgroundOverride();
+                    if ((glassEnabled || hasGap || hasBgOverride || ThemeStudioRuntime.hasLiveLabelTransforms())
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
                         drawKeyBackground(drawable, background, state, canvas);
                         if (glassEnabled) {
@@ -537,48 +551,73 @@ public final class KeyDrawHook {
         if (background == null) return;
         float gapH = ThemeStudioRuntime.keyGapH();
         float gapV = ThemeStudioRuntime.keyGapV();
-        if (gapH == 0f && gapV == 0f) {
+        boolean seamless = ThemeStudioRuntime.isSeamlessForced();
+        Integer tintColor = ThemeStudioRuntime.liveKeyTintColor(state != null && state.functional);
+
+        boolean needBounds = (gapH != 0f || gapV != 0f || seamless);
+        boolean needTint = tintColor != null;
+        if (!needBounds && !needTint) {
             background.draw(canvas);
             return;
         }
         Rect orig = background.getBounds();
+        Rect cell = drawable.getBounds();
         int w = orig.width();
         int h = orig.height();
-        if (w <= 4 || h <= 4) {
-            background.draw(canvas);
-            return;
-        }
-        int dx = Math.round(gapH * GLASS_DP * 0.5f);
-        int dy = Math.round(gapV * GLASS_DP * 0.5f);
-        int maxDx = Math.max(0, (w - Math.max(12, w / 4)) / 2);
-        int maxDy = Math.max(0, (h - Math.max(12, h / 4)) / 2);
-        if (dx > maxDx) dx = maxDx;
-        if (dy > maxDy) dy = maxDy;
-        int minDx = -Math.max(0, w / 4);
-        int minDy = -Math.max(0, h / 4);
-        if (dx < minDx) dx = minDx;
-        if (dy < minDy) dy = minDy;
-
         int savedL = orig.left, savedT = orig.top, savedR = orig.right, savedB = orig.bottom;
-        int l = savedL + dx;
-        int t = savedT + dy;
-        int r = savedR - dx;
-        int b = savedB - dy;
-        if (r <= l || b <= t) {
-            background.draw(canvas);
-            return;
+        int l = savedL, t = savedT, r = savedR, b = savedB;
+        boolean clipToCell = false;
+
+        if (needBounds && w > 4 && h > 4) {
+            if (seamless && gapH == 0f && gapV == 0f && cell.width() > 4 && cell.height() > 4) {
+                // Stretch 9-patch / vector key background to full cell bounds so keys meet edge-to-edge.
+                l = cell.left - 1;
+                t = cell.top - 1;
+                r = cell.right + 1;
+                b = cell.bottom + 1;
+                clipToCell = true;
+            } else {
+                int dx = Math.round(gapH * GLASS_DP * 0.5f);
+                int dy = Math.round(gapV * GLASS_DP * 0.5f);
+                int maxDx = Math.max(0, (w - Math.max(12, w / 4)) / 2);
+                int maxDy = Math.max(0, (h - Math.max(12, h / 4)) / 2);
+                if (dx > maxDx) dx = maxDx;
+                if (dy > maxDy) dy = maxDy;
+                int minDx = -Math.max(0, w / 4);
+                int minDy = -Math.max(0, h / 4);
+                if (dx < minDx) dx = minDx;
+                if (dy < minDy) dy = minDy;
+                l = savedL + dx;
+                t = savedT + dy;
+                r = savedR - dx;
+                b = savedB - dy;
+                if (r <= l || b <= t) {
+                    l = savedL; t = savedT; r = savedR; b = savedB;
+                } else {
+                    clipToCell = dx < 0 || dy < 0;
+                }
+            }
         }
-        boolean clipToCell = dx < 0 || dy < 0;
+
         int save = clipToCell ? canvas.save() : -1;
         if (clipToCell) {
-            canvas.clipRect(drawable.getBounds());
+            canvas.clipRect(cell);
         }
-        background.setBounds(l, t, r, b);
-        if (state != null) state.background.set(l, t, r, b);
+        boolean boundsChanged = (l != savedL || t != savedT || r != savedR || b != savedB);
+        if (boundsChanged) {
+            background.setBounds(l, t, r, b);
+            if (state != null) state.background.set(l, t, r, b);
+        }
+        if (needTint) {
+            // Soft SRC_ATOP tint preserves 9-patch shape, rounded corners, and ~28% of original shading/relief.
+            int softTint = (0xB8 << 24) | (tintColor & 0x00FFFFFF);
+            background.setColorFilter(new PorterDuffColorFilter(softTint, PorterDuff.Mode.SRC_ATOP));
+        }
         try {
             background.draw(canvas);
         } finally {
-            background.setBounds(savedL, savedT, savedR, savedB);
+            if (needTint) background.setColorFilter(null);
+            if (boundsChanged) background.setBounds(savedL, savedT, savedR, savedB);
             if (save >= 0) canvas.restoreToCount(save);
         }
     }

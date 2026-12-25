@@ -146,6 +146,9 @@ public final class ThemeStudioRuntime {
     private static volatile float cachedSecondaryOffsetY = 0.0f;
     private static volatile float cachedSecondaryOpacity = 1.0f;
     private static volatile boolean cachedHideSecondary = false;
+    private static volatile boolean cachedSeamlessOn = false;
+    private static volatile Integer cachedKeyTint = null;
+    private static volatile Integer cachedFuncKeyTint = null;
     private static volatile Bitmap cachedLangKeyIcon = null;
     private static volatile KeyIconRule[] cachedIconRules = new KeyIconRule[0];
     private static volatile int cachedIconScalePercent = DEFAULT_ICON_SCALE_PERCENT;
@@ -491,6 +494,18 @@ public final class ThemeStudioRuntime {
     /** True when either horizontal or vertical key gap override is non-zero. */
     public static boolean hasKeyGap() {
         return cachedKeyGapH != 0.0f || cachedKeyGapV != 0.0f;
+    }
+
+    public static boolean isSeamlessForced() {
+        return cachedSeamlessOn;
+    }
+
+    public static boolean hasLiveBackgroundOverride() {
+        return cachedSeamlessOn || cachedKeyTint != null || cachedFuncKeyTint != null;
+    }
+
+    public static Integer liveKeyTintColor(boolean isFunc) {
+        return isFunc ? (cachedFuncKeyTint != null ? cachedFuncKeyTint : cachedKeyTint) : cachedKeyTint;
     }
 
     /** Scale multiplier (0.50..2.00) for secondary hint label layers. */
@@ -1609,6 +1624,9 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOffsetY = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetY / 100f));
             cachedSecondaryOpacity = Math.max(0f, Math.min(1f, cfg.secondaryOpacityPercent / 100f));
             cachedHideSecondary = cfg.hideSecondary;
+            cachedSeamlessOn = cfg.seamless == ThemeStudioEngine.ON;
+            cachedKeyTint = !cfg.forceFlatColors ? cfg.keyBgColor : null;
+            cachedFuncKeyTint = !cfg.forceFlatColors ? cfg.funcKeyBgColor : null;
         } else {
             cachedFontScale = 1.0f;
             cachedMainOffsetX = 0.0f;
@@ -1620,6 +1638,9 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOffsetY = 0.0f;
             cachedSecondaryOpacity = 1.0f;
             cachedHideSecondary = false;
+            cachedSeamlessOn = false;
+            cachedKeyTint = null;
+            cachedFuncKeyTint = null;
         }
     }
 
