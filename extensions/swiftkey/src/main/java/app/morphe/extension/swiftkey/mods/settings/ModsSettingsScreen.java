@@ -45,6 +45,7 @@ import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
 import app.morphe.extension.swiftkey.mods.visual.KeyHintWatermark;
 import app.morphe.extension.swiftkey.mods.visual.KeyPressRipple;
 import app.morphe.extension.swiftkey.mods.visual.RainbowTrailPatch;
+import hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -95,6 +96,12 @@ public final class ModsSettingsScreen {
     private SharedPreferences preferences;
     private LinearLayout list;
     private LinearLayout importedLayoutsContainer;
+    private LinearLayout quickStartSlot;
+    private TextView badgeGigaAm;
+    private TextView badgeTyping;
+    private TextView badgeAppearance;
+    private TextView badgeThemeStudio;
+    private TextView badgeLayoutStudio;
     private String pendingExportEntryName;
 
     private ModsSettingsScreen(Activity activity) {
@@ -222,46 +229,75 @@ public final class ModsSettingsScreen {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
-        header(I18n.tr("Разделы мода", "Mod sections", "Secciones del mod"));
+        // Collapsible Quick Start onboarding & one-tap presets slot
+        quickStartSlot = new LinearLayout(activity);
+        quickStartSlot.setOrientation(LinearLayout.VERTICAL);
+        list.addView(quickStartSlot);
+        renderQuickStartSlot();
+
+        header(I18n.tr("Главное", "Main", "Principal"));
 
         if (canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)) {
+            TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
                     I18n.tr("Голосовой ввод GigaAM (ONNX / GGUF)", "GigaAM voice input (ONNX / GGUF)", "Dictado por voz GigaAM (ONNX / GGUF)"),
                     I18n.tr("Офлайн-диктовка, модели и режим работы.", "Offline dictation, models and engine mode.", "Dictado sin conexión, modelos y modo."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
                     () -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY))));
+            badgeGigaAm = ref[0];
         }
 
-        list.addView(ModUiStyle.navCard(activity,
-                I18n.tr("Внешний вид", "Appearance", "Apariencia"),
-                I18n.tr("Эффекты клавиш: Liquid Glass, Keys Cafe, рябь, водяные знаки и радужный след.",
-                        "Key effects: Liquid Glass, Keys Cafe, ripple, hint watermarks, and rainbow trail.",
-                        "Efectos de teclas: Liquid Glass, Keys Cafe, onda, marcas de agua y rastro arcoíris."),
-                () -> activity.startActivity(appearanceIntent(activity))));
+        {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Ввод", "Typing", "Escritura"),
+                    I18n.tr("Чувствительность Flow, заглавная I, ввод двумя пальцами и панель редактирования.",
+                            "Flow sensitivity, capital I, two-thumb mode, and text editing panel.",
+                            "Sensibilidad de Flow, I mayúscula, dos pulgares y panel de edición."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(typingIntent(activity))));
+            badgeTyping = ref[0];
+        }
+
+        header(I18n.tr("Дизайн и раскладки", "Design & layouts", "Diseño y teclados"));
+
+        {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Внешний вид", "Appearance", "Apariencia"),
+                    I18n.tr("Эффекты клавиш: Liquid Glass, Keys Cafe, рябь, водяные знаки и радужный след.",
+                            "Key effects: Liquid Glass, Keys Cafe, ripple, hint watermarks, and rainbow trail.",
+                            "Efectos de teclas: Liquid Glass, Keys Cafe, onda, marcas de agua y rastro arcoíris."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(appearanceIntent(activity))));
+            badgeAppearance = ref[0];
+        }
 
         if (ThemeStudioRuntime.isPatchEnabled()) {
+            TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
                     I18n.tr("Студия тем (Theme Studio)", "Theme Studio", "Estudio de temas"),
                     I18n.tr("Шрифт, отступы, цвета, иконки клавиш и импорт/экспорт тем.",
                             "Font, spacing, colors, key icons, and theme import/export.",
                             "Fuente, espaciado, colores, iconos e importar/exportar temas."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
                     () -> activity.startActivity(ThemeStudioScreen.intent(activity))));
+            badgeThemeStudio = ref[0];
         }
 
         if (CustomLayoutsRuntime.isPatchEnabled() && LayoutStudioScreen.isPatchEnabled()) {
+            TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
                     I18n.tr("Редактор раскладок (Layout Studio)", "Layout Studio", "Layout Studio"),
                     I18n.tr("Визуальный редактор клавиш, рядов и импорт раскладок.",
                             "Visual key and row editor, plus layout import/export.",
                             "Editor visual de teclas, filas e importación de distribuciones."),
+                    "", ModUiStyle.BADGE_NEUTRAL, ref,
                     () -> activity.startActivity(LayoutStudioScreen.intent(activity, null))));
+            badgeLayoutStudio = ref[0];
         }
 
-        list.addView(ModUiStyle.navCard(activity,
-                I18n.tr("Ввод", "Typing", "Escritura"),
-                I18n.tr("Чувствительность Flow, заглавная I, ввод двумя пальцами и панель редактирования.",
-                        "Flow sensitivity, capital I, two-thumb mode, and text editing panel.",
-                        "Sensibilidad de Flow, I mayúscula, dos pulgares y panel de edición."),
-                () -> activity.startActivity(typingIntent(activity))));
+        header(I18n.tr("Инструменты", "Tools", "Herramientas"));
 
         if (canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)) {
             list.addView(ModUiStyle.navCard(activity,
@@ -286,7 +322,10 @@ public final class ModsSettingsScreen {
                 I18n.tr("Сохранение и восстановление настроек, тем и раскладок в ZIP, полный сброс мода.",
                         "Export or restore settings, themes, and layouts as ZIP, or reset all mod settings.",
                         "Exporta o restaura ajustes, temas y distribuciones en ZIP, o restablece el mod."),
+                "ZIP", ModUiStyle.BADGE_NEUTRAL, null,
                 () -> activity.startActivity(backupIntent(activity))));
+
+        addKeyboardTestWidget();
 
         if (CustomLayoutsRuntime.isPatchEnabled()) {
             if (!LayoutStudioScreen.isPatchEnabled()) {
@@ -318,9 +357,6 @@ public final class ModsSettingsScreen {
             importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
             list.addView(importedLayoutsContainer);
             refreshImportedLayoutsList();
-            list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
-                if (hasFocus) refreshImportedLayoutsList();
-            });
         }
 
         header(I18n.tr("Отладка", "Debugging", "Depuración"));
@@ -335,7 +371,279 @@ public final class ModsSettingsScreen {
 
         addVersionFooter();
 
+        refreshMainBadges();
+        list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+            if (hasFocus) {
+                refreshMainBadges();
+                renderQuickStartSlot();
+                if (importedLayoutsContainer != null) refreshImportedLayoutsList();
+            }
+        });
+
         attachScrollRoot(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
+    }
+
+    private void renderQuickStartSlot() {
+        if (quickStartSlot == null) return;
+        quickStartSlot.removeAllViews();
+        boolean hidden = preferences != null && preferences.getBoolean(ModSettings.QUICK_START_HIDDEN, false);
+        if (hidden) {
+            LinearLayout collapsed = new LinearLayout(activity);
+            collapsed.setOrientation(LinearLayout.HORIZONTAL);
+            collapsed.setGravity(Gravity.CENTER_VERTICAL);
+            collapsed.setPadding(dp(16), dp(6), dp(16), dp(2));
+            TextView showBtn = new TextView(activity);
+            showBtn.setText(I18n.tr("▸ Показать «Быстрый старт» и готовые наборы",
+                    "▸ Show Quick Start & presets",
+                    "▸ Mostrar Inicio rápido y ajustes"));
+            showBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            showBtn.setTextColor(ModUiStyle.accentColor(activity));
+            showBtn.setPadding(dp(4), dp(4), dp(4), dp(4));
+            showBtn.setOnClickListener(v -> {
+                preferences.edit().putBoolean(ModSettings.QUICK_START_HIDDEN, false).apply();
+                renderQuickStartSlot();
+            });
+            collapsed.addView(showBtn);
+            quickStartSlot.addView(collapsed);
+            return;
+        }
+
+        boolean dark = ModUiStyle.isDark(activity);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF1D2430 : 0xFFEFF5FF,
+                dp(14), dp(1), dark ? 0xFF2F3E57 : 0xFFC5D9F7));
+
+        LinearLayout topRow = new LinearLayout(activity);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(I18n.tr("Быстрый старт", "Quick start", "Inicio rápido"));
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleTv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        titleTv.setTextColor(ModUiStyle.primaryTextColor(activity));
+        topRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView hideBtn = new TextView(activity);
+        hideBtn.setText(I18n.tr("Скрыть", "Hide", "Ocultar"));
+        hideBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hideBtn.setTextColor(ModUiStyle.secondaryTextColor(activity));
+        hideBtn.setPadding(dp(8), dp(4), dp(4), dp(4));
+        hideBtn.setOnClickListener(v -> {
+            preferences.edit().putBoolean(ModSettings.QUICK_START_HIDDEN, true).apply();
+            renderQuickStartSlot();
+        });
+        topRow.addView(hideBtn);
+        card.addView(topRow);
+
+        // Voice model readiness line
+        if (canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)) {
+            boolean voiceReady = GigaAmVoiceConfig.isSelectedModelReady(activity);
+            boolean customVoice = GigaAmVoiceConfig.isCustomEngineSelected(activity);
+            LinearLayout voiceRow = new LinearLayout(activity);
+            voiceRow.setOrientation(LinearLayout.HORIZONTAL);
+            voiceRow.setGravity(Gravity.CENTER_VERTICAL);
+            voiceRow.setPadding(0, dp(8), 0, dp(6));
+
+            TextView voiceTv = new TextView(activity);
+            voiceTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            if (!customVoice) {
+                voiceTv.setText(I18n.tr("• Голосовой ввод: системный", "Voice input: system", "Voz: del sistema"));
+                voiceTv.setTextColor(ModUiStyle.secondaryTextColor(activity));
+            } else if (voiceReady) {
+                voiceTv.setText(I18n.tr("✓ Голос GigaAM готов к офлайн-диктовке",
+                        "✓ GigaAM voice model is ready",
+                        "✓ Modelo de voz GigaAM listo"));
+                voiceTv.setTextColor(dark ? 0xFF6EE7B7 : 0xFF166534);
+            } else {
+                voiceTv.setText(I18n.tr("⚠ Голос GigaAM: скачайте модель для диктовки",
+                        "⚠ GigaAM voice: download model first",
+                        "⚠ Voz GigaAM: descarga el modelo"));
+                voiceTv.setTextColor(dark ? 0xFFFDE68A : 0xFF92400E);
+            }
+            voiceRow.addView(voiceTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (customVoice && !voiceReady) {
+                Button dlBtn = new Button(activity);
+                dlBtn.setText(I18n.tr("Скачать", "Download", "Descargar"));
+                ModUiStyle.stylePrimaryButton(dlBtn, activity, 8);
+                dlBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                dlBtn.setMinHeight(0);
+                dlBtn.setMinimumHeight(0);
+                dlBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+                dlBtn.setOnClickListener(v -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY)));
+                voiceRow.addView(dlBtn, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+            }
+            card.addView(voiceRow);
+        }
+
+        TextView presetHint = new TextView(activity);
+        presetHint.setText(I18n.tr("Готовые наборы в 1 тап:", "One-tap presets:", "Ajustes en 1 toque:"));
+        presetHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        presetHint.setTextColor(ModUiStyle.secondaryTextColor(activity));
+        presetHint.setPadding(0, dp(2), 0, dp(6));
+        card.addView(presetHint);
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(quickPresetChip(
+                I18n.tr("Классика", "Classic", "Clásico"),
+                () -> applyQuickPreset("clean")), quickChipLp(dp(6)));
+        row.addView(quickPresetChip(
+                I18n.tr("Tufi 4PDA", "Tufi 4PDA", "Tufi 4PDA"),
+                () -> applyQuickPreset("tufi")), quickChipLp(dp(6)));
+        row.addView(quickPresetChip(
+                I18n.tr("Liquid Glass", "Liquid Glass", "Liquid Glass"),
+                () -> applyQuickPreset("glass")), quickChipLp(0));
+        card.addView(row);
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(dp(16), dp(4), dp(16), dp(6));
+        quickStartSlot.addView(card, clp);
+    }
+
+    private Button quickPresetChip(String text, Runnable action) {
+        Button b = new Button(activity);
+        b.setText(text);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        ModUiStyle.styleSecondaryButton(b, activity, 10);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
+    private LinearLayout.LayoutParams quickChipLp(int endMarginPx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        lp.setMarginEnd(endMarginPx);
+        return lp;
+    }
+
+    private void applyQuickPreset(String preset) {
+        SharedPreferences.Editor ed = preferences.edit();
+        if ("clean".equals(preset)) {
+            ed.putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.LIQUID_GLASS_ENABLED, false)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
+                    .putBoolean(ModSettings.RAINBOW_TRAIL, false)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Включён «Комфортный старт»: панель редактирования, автоконтраст и чистый ввод",
+                    "Applied Clean start: text edit panel, auto-contrast and clean keys",
+                    "Aplicado Inicio limpio"), Toast.LENGTH_LONG).show();
+        } else if ("tufi".equals(preset)) {
+            ed.putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .putBoolean(ModSettings.LIQUID_GLASS_ENABLED, false)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "kirhe_tufi_arr", true);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda) + раскладка Kirhe со стрелками",
+                    "Applied Tufi 4PDA: Tufi Custom theme + Kirhe arrows layout",
+                    "Aplicado Tufi 4PDA"), Toast.LENGTH_LONG).show();
+        } else if ("glass".equals(preset)) {
+            ed.putBoolean(ModSettings.LIQUID_GLASS_ENABLED, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
+                    .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Включён набор «Liquid Glass»: стеклянные клавиши + рябь + автоконтраст",
+                    "Applied Liquid Glass: glass keys + ripple + auto-contrast",
+                    "Aplicado Liquid Glass"), Toast.LENGTH_LONG).show();
+        }
+        refreshMainBadges();
+        renderQuickStartSlot();
+    }
+
+    private void setBadge(TextView tv, String text, int tone) {
+        if (tv == null) return;
+        if (text == null || text.isEmpty()) {
+            tv.setVisibility(View.GONE);
+            return;
+        }
+        tv.setText(text);
+        ModUiStyle.styleBadge(tv, activity, tone);
+        tv.setVisibility(View.VISIBLE);
+    }
+
+    private void refreshMainBadges() {
+        if (badgeGigaAm != null) {
+            String eng = GigaAmVoiceConfig.getEngine(activity);
+            if (!GigaAmVoiceConfig.isCustomEngineSelected(activity)) {
+                setBadge(badgeGigaAm, I18n.tr("Системный", "System", "Sistema"), ModUiStyle.BADGE_NEUTRAL);
+            } else if (GigaAmVoiceConfig.isSelectedModelReady(activity)) {
+                String tag = GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) ? "GGUF"
+                        : (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng) ? "UA" : "ONNX");
+                setBadge(badgeGigaAm, tag + " · " + I18n.tr("готова", "ready", "listo"), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeGigaAm, I18n.tr("Не скачана", "Download", "Descargar"), ModUiStyle.BADGE_WARN);
+            }
+        }
+        if (badgeTyping != null && preferences != null) {
+            int count = 0;
+            if (preferences.getBoolean(ModSettings.FLOW_HIGH_SENSITIVITY, false)) count++;
+            if (preferences.getBoolean(ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT)) count++;
+            if (count > 0) {
+                setBadge(badgeTyping, I18n.tr("Вкл: " + count, "On: " + count, "Act: " + count), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeTyping, I18n.tr("Стандарт", "Default", "Normal"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+        if (badgeAppearance != null && preferences != null) {
+            int count = 0;
+            if (preferences.getBoolean(ModSettings.LIQUID_GLASS_ENABLED, ModSettings.LIQUID_GLASS_ENABLED_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT)) count++;
+            if (preferences.getBoolean(ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT)) count++;
+            if (count > 0) {
+                setBadge(badgeAppearance, I18n.tr("Вкл: " + count, "On: " + count, "Act: " + count), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeAppearance, I18n.tr("Выкл", "Off", "No"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+        if (badgeThemeStudio != null && ThemeStudioRuntime.isPatchEnabled()) {
+            app.morphe.extension.swiftkey.mods.theme.ThemeStudioEngine.ThemeConfig cfg =
+                    ThemeStudioRuntime.loadConfig(activity);
+            if (cfg != null && cfg.enabled) {
+                String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
+                String shortName = I18n.tr("Правки вкл", "Edits on", "Activo");
+                if (selId != null && selId.toLowerCase(Locale.ROOT).contains("tufi_grey_fioled")) {
+                    shortName = "Tufi";
+                }
+                setBadge(badgeThemeStudio, shortName, ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeThemeStudio, I18n.tr("Выкл", "Off", "No"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
+        if (badgeLayoutStudio != null && CustomLayoutsRuntime.isPatchEnabled()) {
+            int overrides = CustomLayoutsRuntime.listOverrides(activity).size();
+            if (overrides > 0) {
+                setBadge(badgeLayoutStudio, I18n.tr("Правок: " + overrides, "Edited: " + overrides, "Edit: " + overrides), ModUiStyle.BADGE_OK);
+            } else {
+                setBadge(badgeLayoutStudio, I18n.tr("31 пресет", "31 presets", "31 diseños"), ModUiStyle.BADGE_NEUTRAL);
+            }
+        }
     }
 
     private void addVersionFooter() {

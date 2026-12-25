@@ -2427,10 +2427,21 @@ public final class LayoutStudioScreen {
         final List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
         CharSequence[] labels = new CharSequence[slots.size()];
         String modifiedTag = I18n.tr(" (изменена)", " (modified)", " (modificada)");
+        int subColor = ModUiStyle.secondaryTextColor(activity);
         for (int i = 0; i < slots.size(); i++) {
             CustomLayoutsRuntime.LayoutSlot s = slots.get(i);
-            labels[i] = CustomLayoutsRuntime.hasOverride(activity, s.entryName)
+            String title = CustomLayoutsRuntime.hasOverride(activity, s.entryName)
                     ? s.displayName + modifiedTag : s.displayName;
+            String desc = CustomLayoutsRuntime.describeLayout(s.entryName);
+            if (desc != null && !desc.isEmpty()) {
+                android.text.SpannableString sp = new android.text.SpannableString(title + "\n" + desc);
+                int start = title.length() + 1;
+                sp.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, sp.length(), 0);
+                sp.setSpan(new android.text.style.ForegroundColorSpan(subColor), start, sp.length(), 0);
+                labels[i] = sp;
+            } else {
+                labels[i] = title;
+            }
         }
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Выбор раскладки", "Choose layout", "Elegir distribución"))

@@ -1696,6 +1696,41 @@ public final class ThemeStudioRuntime {
         return ok;
     }
 
+    /**
+     * Applies a one-tap Quick Start preset from Mod Settings: optionally switches active theme,
+     * enables Studio overrides, sets bound layout preset and auto-contrast, and refreshes immediately.
+     */
+    public static synchronized boolean applyQuickStartPreset(
+            Context context,
+            String themeId,
+            String boundLayoutPreset,
+            boolean autoContrast
+    ) {
+        if (context == null) return false;
+        ensureInitialized(context);
+        if (themeId != null && !themeId.isEmpty()) {
+            ThemeSlot target = null;
+            for (ThemeSlot s : listThemes(context)) {
+                if (themeId.equalsIgnoreCase(s.id)) {
+                    target = s;
+                    break;
+                }
+            }
+            if (target != null) {
+                selectTheme(context, target.id);
+                tryOnTheme(target);
+                commitThemePreview();
+            }
+        }
+        ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
+        cfg.enabled = true;
+        cfg.autoContrastTopAndSpace = autoContrast;
+        if (boundLayoutPreset != null) {
+            cfg.boundLayoutPreset = boundLayoutPreset;
+        }
+        return saveConfig(context, cfg);
+    }
+
     /** Resets only the currently selected profile (global or specific theme) to stock defaults and refreshes immediately. */
     public static synchronized boolean resetSelectedTheme(Context context) {
         ensureInitialized(context);

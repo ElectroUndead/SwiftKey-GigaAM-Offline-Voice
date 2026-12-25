@@ -54,6 +54,8 @@ public final class ModSettings {
     public static final String GLASS_DISPERSION = "revanced_liquid_glass_dispersion";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
+    /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
+    public static final String QUICK_START_HIDDEN = "revanced_quick_start_hidden";
 
     public static final boolean RAINBOW_TRAIL_DEFAULT = true;
     public static final boolean KEY_RIPPLE_DEFAULT = true;

@@ -132,8 +132,43 @@ public final class ModUiStyle {
         return isDark(context) ? Color.parseColor("#94A3B8") : Color.parseColor("#475569");
     }
 
+    public static final int BADGE_NEUTRAL = 0;
+    public static final int BADGE_OK = 1;
+    public static final int BADGE_WARN = 2;
+
+    public static void styleBadge(TextView badgeView, Context context, int tone) {
+        boolean dark = isDark(context);
+        int bg;
+        int fg;
+        if (tone == BADGE_OK) {
+            bg = dark ? Color.parseColor("#16362B") : Color.parseColor("#DCFCE7");
+            fg = dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#166534");
+        } else if (tone == BADGE_WARN) {
+            bg = dark ? Color.parseColor("#3A2D16") : Color.parseColor("#FEF3C7");
+            fg = dark ? Color.parseColor("#FDE68A") : Color.parseColor("#92400E");
+        } else {
+            bg = dark ? Color.parseColor("#2A2D37") : Color.parseColor("#E2E8F0");
+            fg = dark ? Color.parseColor("#CBD5E1") : Color.parseColor("#475569");
+        }
+        badgeView.setTextColor(fg);
+        badgeView.setBackground(roundedRect(bg, dp(context, 8), 0, 0));
+    }
+
     /** Consistent clickable navigation card (title + subtitle + right chevron) for Mod Settings. */
     public static LinearLayout navCard(Context context, String title, String summary, Runnable onClick) {
+        return navCard(context, title, summary, null, BADGE_NEUTRAL, null, onClick);
+    }
+
+    /** Navigation card with an optional right-side status pill badge (and optional ref to update it live). */
+    public static LinearLayout navCard(
+            Context context,
+            String title,
+            String summary,
+            String badgeText,
+            int badgeTone,
+            TextView[] badgeOut,
+            Runnable onClick
+    ) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -164,11 +199,33 @@ public final class ModUiStyle {
 
         card.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        if (badgeText != null || badgeOut != null) {
+            TextView badgeTv = new TextView(context);
+            badgeTv.setSingleLine(true);
+            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            badgeTv.setTypeface(Typeface.DEFAULT_BOLD);
+            badgeTv.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4));
+            styleBadge(badgeTv, context, badgeTone);
+            if (badgeText != null && !badgeText.isEmpty()) {
+                badgeTv.setText(badgeText);
+                badgeTv.setVisibility(android.view.View.VISIBLE);
+            } else {
+                badgeTv.setVisibility(android.view.View.GONE);
+            }
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.setMarginStart(dp(context, 8));
+            card.addView(badgeTv, blp);
+            if (badgeOut != null && badgeOut.length > 0) {
+                badgeOut[0] = badgeTv;
+            }
+        }
+
         TextView chevron = new TextView(context);
         chevron.setText("›");
         chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         chevron.setTextColor(secondaryTextColor(context));
-        chevron.setPadding(dp(context, 10), 0, dp(context, 2), 0);
+        chevron.setPadding(dp(context, 8), 0, dp(context, 2), 0);
         card.addView(chevron);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

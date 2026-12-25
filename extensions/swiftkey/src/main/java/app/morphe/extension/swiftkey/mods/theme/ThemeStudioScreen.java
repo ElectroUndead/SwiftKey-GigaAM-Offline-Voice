@@ -107,6 +107,8 @@ public final class ThemeStudioScreen {
     private boolean multiSelectMode = false;
     private boolean liveKeyboardMode = false;
     private boolean previewCollapsed = false;
+    private boolean fontAdvancedExpanded = false;
+    private Boolean filesIconsExpanded = null;
     private boolean renderingPreview = false;
     private TextView modePreviewBtn;
     private TextView modeLiveBtn;
@@ -2230,26 +2232,6 @@ public final class ThemeStudioScreen {
                                 markDirty();
                                 renderPreview();
                             }));
-                    card.addView(intSlider(
-                            I18n.tr("Сдвиг основных X (влево/вправо)", "Main label offset X", "Desplazamiento X principal"),
-                            -30, 30, 1, config.mainOffsetX, "%d%%",
-                            val -> {
-                                config.mainOffsetX = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
-                    card.addView(intSlider(
-                            I18n.tr("Сдвиг основных Y (вверх/вниз)", "Main label offset Y", "Desplazamiento Y principal"),
-                            -30, 30, 1, config.mainOffsetY, "%d%%",
-                            val -> {
-                                config.mainOffsetY = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
                     card.addView(triStateSelector(
                             I18n.tr("Жирный (bold)", "Bold", "Negrita"),
                             config.bold,
@@ -2260,33 +2242,71 @@ public final class ThemeStudioScreen {
                                 markDirty();
                                 renderPreview();
                             }));
-                    card.addView(triStateSelector(
-                            I18n.tr("Курсив (italic)", "Italic", "Cursiva"),
-                            config.italic,
-                            val -> {
-                                config.italic = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
-                    card.addView(triStateSelector(
-                            I18n.tr("Тонкий (light)", "Light", "Fina"),
-                            config.light,
-                            val -> {
-                                config.light = val;
-                                config.enabled = true;
-                                enabledSwitch.setChecked(true);
-                                markDirty();
-                                renderPreview();
-                            }));
-                    TextView note = label(
-                            I18n.tr("Размер надписей меняется мгновенно. Жирность, курсив и тонкий шрифт записываются в style.json и применяются при перезагрузке темы.",
-                                    "Label size updates instantly. Bold, italic and light are written into style.json and apply on theme reload.",
-                                    "El tamaño se actualiza al instante. Negrita, cursiva y fina se escriben en style.json."),
-                            12, android.R.attr.textColorSecondary);
-                    note.setPadding(0, dp(8), 0, 0);
-                    card.addView(note);
+
+                    TextView advToggle = new TextView(activity);
+                    advToggle.setText((fontAdvancedExpanded ? "▾ " : "▸ ") + I18n.tr(
+                            "Расширенные настройки (сдвиги X/Y, курсив, тонкий)",
+                            "Advanced settings (X/Y offsets, italic, light)",
+                            "Ajustes avanzados (X/Y, cursiva, fina)"));
+                    advToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    advToggle.setTypeface(Typeface.DEFAULT_BOLD);
+                    advToggle.setTextColor(themeColor(android.R.attr.colorAccent));
+                    advToggle.setPadding(dp(2), dp(10), dp(2), dp(4));
+                    advToggle.setOnClickListener(v -> {
+                        fontAdvancedExpanded = !fontAdvancedExpanded;
+                        renderCurrentTab();
+                    });
+                    card.addView(advToggle);
+
+                    if (fontAdvancedExpanded) {
+                        card.addView(intSlider(
+                                I18n.tr("Сдвиг основных X (влево/вправо)", "Main label offset X", "Desplazamiento X principal"),
+                                -30, 30, 1, config.mainOffsetX, "%d%%",
+                                val -> {
+                                    config.mainOffsetX = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(intSlider(
+                                I18n.tr("Сдвиг основных Y (вверх/вниз)", "Main label offset Y", "Desplazamiento Y principal"),
+                                -30, 30, 1, config.mainOffsetY, "%d%%",
+                                val -> {
+                                    config.mainOffsetY = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(triStateSelector(
+                                I18n.tr("Курсив (italic)", "Italic", "Cursiva"),
+                                config.italic,
+                                val -> {
+                                    config.italic = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        card.addView(triStateSelector(
+                                I18n.tr("Тонкий (light)", "Light", "Fina"),
+                                config.light,
+                                val -> {
+                                    config.light = val;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                }));
+                        TextView note = label(
+                                I18n.tr("Размер надписей меняется мгновенно. Жирность, курсив и тонкий шрифт записываются в style.json и применяются при перезагрузке темы.",
+                                        "Label size updates instantly. Bold, italic and light are written into style.json and apply on theme reload.",
+                                        "El tamaño se actualiza al instante. Negrita, cursiva y fina se escriben en style.json."),
+                                12, android.R.attr.textColorSecondary);
+                        note.setPadding(0, dp(8), 0, 0);
+                        card.addView(note);
+                    }
                 }));
     }
 
@@ -2710,14 +2730,36 @@ public final class ThemeStudioScreen {
 
     private void showBoundLayoutPicker() {
         final String[] codes = {"", "kirhe_tufi_arr", "kirhe_arr", "kirhe_ruen_arr", "win_arr", "none"};
-        final String[] labels = {
+        final String[] titles = {
                 I18n.tr("По умолчанию", "Default", "Predeterminado"),
-                I18n.tr("Кирхе кастом Tufi (стрелки рядом с пробелом)", "Kirhe Custom Tufi (space arrows)", "Kirhe Custom Tufi"),
-                I18n.tr("Kirhe (стрелки рядом с пробелом)", "Kirhe (space arrows)", "Kirhe"),
-                I18n.tr("Kirhe RU+EN (стрелки рядом с пробелом)", "Kirhe RU+EN (space arrows)", "Kirhe RU+EN"),
-                I18n.tr("Стандартная (стрелки рядом с пробелом)", "Standard (space arrows)", "Estándar"),
-                I18n.tr("Отключено (не менять раскладку)", "Disabled", "Desactivado")
+                I18n.tr("Кирхе кастом Tufi (стрелки)", "Kirhe Custom Tufi (arrows)", "Kirhe Custom Tufi"),
+                I18n.tr("Kirhe (стрелки)", "Kirhe (arrows)", "Kirhe"),
+                I18n.tr("Kirhe RU+EN (стрелки)", "Kirhe RU+EN (arrows)", "Kirhe RU+EN"),
+                I18n.tr("Стандартная (стрелки)", "Standard (arrows)", "Estándar"),
+                I18n.tr("Отключено", "Disabled", "Desactivado")
         };
+        final String[] descs = {
+                I18n.tr("Автоматически для Tufi Custom(4pda), без привязки для остальных тем",
+                        "Automatic for Tufi Custom(4pda), unbound for other themes",
+                        "Automático para Tufi Custom(4pda)"),
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("kirhe_tufi_arr"),
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("kirhe_arr"),
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("kirhe_ruen_arr"),
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.describeLayout("win_arr"),
+                I18n.tr("Не переключать раскладку при смене темы",
+                        "Keep your current layout when switching themes",
+                        "No cambiar la distribución con el tema")
+        };
+        int subColor = ModUiStyle.secondaryTextColor(activity);
+        CharSequence[] items = new CharSequence[codes.length];
+        for (int i = 0; i < codes.length; i++) {
+            String full = titles[i] + "\n" + descs[i];
+            android.text.SpannableString sp = new android.text.SpannableString(full);
+            int start = titles[i].length() + 1;
+            sp.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, sp.length(), 0);
+            sp.setSpan(new android.text.style.ForegroundColorSpan(subColor), start, sp.length(), 0);
+            items[i] = sp;
+        }
         int checked = 0;
         String cur = config.boundLayoutPreset != null ? config.boundLayoutPreset : "";
         for (int i = 0; i < codes.length; i++) {
@@ -2728,7 +2770,7 @@ public final class ThemeStudioScreen {
         }
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Раскладка для этой темы", "Layout bound to this theme", "Diseño para este tema"))
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                .setSingleChoiceItems(items, checked, (dialog, which) -> {
                     config.boundLayoutPreset = codes[which];
                     config.enabled = true;
                     enabledSwitch.setChecked(true);
@@ -2811,10 +2853,34 @@ public final class ThemeStudioScreen {
                     card.addView(row2, r2lp);
                 }));
 
-        controlsHost.addView(sectionCard(
+        java.util.List<ThemeStudioRuntime.KeyIconRule> existingIconRules = ThemeStudioRuntime.listKeyIconRules(activity);
+        boolean iconsOpen = filesIconsExpanded != null ? filesIconsExpanded : !existingIconRules.isEmpty();
+        TextView iconsSpoiler = new TextView(activity);
+        String countSuffix = existingIconRules.isEmpty() ? "" : (" (" + existingIconRules.size() + ")");
+        iconsSpoiler.setText((iconsOpen ? "▾ " : "▸ ") + I18n.tr(
+                "Расширенные: свои иконки и картинки (PNG / JPG)" + countSuffix,
+                "Advanced: custom icons & images (PNG / JPG)" + countSuffix,
+                "Avanzado: iconos e imágenes (PNG / JPG)" + countSuffix));
+        iconsSpoiler.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        iconsSpoiler.setTypeface(Typeface.DEFAULT_BOLD);
+        iconsSpoiler.setTextColor(themeColor(android.R.attr.colorAccent));
+        iconsSpoiler.setPadding(dp(12), dp(10), dp(12), dp(10));
+        iconsSpoiler.setBackground(roundRect(
+                isSystemDark() ? 0xFF1D2028 : 0xFFF2F4F8,
+                dp(12), dp(1), isSystemDark() ? 0xFF2D313D : 0xFFDCE1E8));
+        iconsSpoiler.setOnClickListener(v -> {
+            filesIconsExpanded = !iconsOpen;
+            renderCurrentTab();
+        });
+        LinearLayout.LayoutParams isLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        isLp.setMargins(0, 0, 0, dp(8));
+        controlsHost.addView(iconsSpoiler, isLp);
+
+        if (iconsOpen) controlsHost.addView(sectionCard(
                 I18n.tr("Свои иконки и картинки (PNG / JPG)", "Custom icons & images (PNG / JPG)", "Iconos e imágenes (PNG / JPG)"),
                 card -> {
-                    java.util.List<ThemeStudioRuntime.KeyIconRule> rules = ThemeStudioRuntime.listKeyIconRules(activity);
+                    java.util.List<ThemeStudioRuntime.KeyIconRule> rules = existingIconRules;
 
                     TextView info = label(
                             I18n.tr("Заменяет надпись или фон любой клавиши (Й, En/Ru, 123, пробел и др.) на свою картинку.",

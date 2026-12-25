@@ -60,6 +60,126 @@ public final class CustomLayoutsRuntime {
         }
     }
 
+    /** Short human-readable explanation of a layout for pickers in Theme Studio and Layout Studio. */
+    public static String describeLayout(String keyOrEntryName) {
+        if (keyOrEntryName == null) return "";
+        String k = keyOrEntryName.toLowerCase(Locale.ROOT);
+        if (k.contains("kirhe_tufi")) {
+            return I18n.tr("Стрелки < > рядом с пробелом и допсимволы Kirhe (редакция Tufi)",
+                    "Cursor arrows < > next to spacebar + Kirhe hints (Tufi edition)",
+                    "Flechas < > junto al espacio + símbolos Kirhe (Tufi)");
+        }
+        if (k.contains("kirhe_ruen_arr") || k.contains("kirhe_enru_arr")) {
+            return I18n.tr("Стрелки < > рядом с пробелом, совмещённые RU+EN допсимволы",
+                    "Cursor arrows < > next to spacebar + combined RU+EN hints",
+                    "Flechas < > junto al espacio + símbolos RU+EN");
+        }
+        if (k.contains("kirhe_arr")) {
+            return I18n.tr("Стрелки < > рядом с пробелом и расширенные допсимволы Kirhe",
+                    "Cursor arrows < > next to spacebar + extended Kirhe hints",
+                    "Flechas < > junto al espacio + símbolos Kirhe");
+        }
+        if (k.contains("kirhe_ruen") || k.contains("kirhe_enru")) {
+            return I18n.tr("Совмещённые RU+EN допсимволы по долгому нажатию",
+                    "Combined RU+EN long-press secondary characters",
+                    "Símbolos combinados RU+EN al mantener pulsado");
+        }
+        if (k.contains("kirhe")) {
+            return I18n.tr("Расширенные допсимволы по долгому нажатию (Kirhe)",
+                    "Extended long-press symbols and punctuation (Kirhe)",
+                    "Símbolos ampliados al mantener pulsado (Kirhe)");
+        }
+        if (k.contains("win_arr") || k.contains("qwerty_arr")) {
+            return I18n.tr("Классическая раскладка со стрелками < > рядом с пробелом",
+                    "Classic layout with cursor arrows < > next to spacebar",
+                    "Diseño clásico con flechas < > junto al espacio");
+        }
+        if (k.contains("lim_arr")) {
+            return I18n.tr("Компактная русская со стрелками < > рядом с пробелом",
+                    "Compact Russian layout with cursor arrows < > next to spacebar",
+                    "Ruso compacto con flechas < > junto al espacio");
+        }
+        if (k.contains("jazzuri")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Авторская Jazzuri со стрелками < > и удобной пунктуацией",
+                            "Custom Jazzuri layout with < > arrows and quick punctuation",
+                            "Diseño Jazzuri con flechas < > y puntuación rápida")
+                    : I18n.tr("Авторская раскладка Jazzuri с удобной пунктуацией",
+                            "Custom Jazzuri layout with quick punctuation",
+                            "Diseño Jazzuri con puntuación rápida");
+        }
+        if (k.contains("chyk")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Крупные клавиши (9 в ряду, Курейчик) со стрелками < >",
+                            "Large keys (9 per row, Kureichyk) with < > arrows",
+                            "Teclas grandes (9 por fila) con flechas < >")
+                    : I18n.tr("Крупные клавиши (9 в ряду, Курейчик) — легче попадать",
+                            "Large keys (9 per row, Kureichyk) — easier to tap",
+                            "Teclas grandes (9 por fila) — más fáciles de pulsar");
+        }
+        if (k.contains("llerik")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Сверхкрупные клавиши (8 в ряду, Llerik) со стрелками < >",
+                            "Extra-large keys (8 per row, Llerik) with < > arrows",
+                            "Teclas extra grandes (8 por fila) con flechas < >")
+                    : I18n.tr("Сверхкрупные клавиши (8 в ряду, Llerik)",
+                            "Extra-large keys (8 per row, Llerik)",
+                            "Teclas extra grandes (8 por fila, Llerik)");
+        }
+        if (k.contains("4row")) {
+            return k.contains("_arr")
+                    ? I18n.tr("4-рядная русская раскладка со стрелками < >",
+                            "4-row compact Russian layout with < > arrows",
+                            "Diseño ruso de 4 filas con flechas < >")
+                    : I18n.tr("4-рядная русская раскладка (компактнее по высоте)",
+                            "4-row compact Russian layout",
+                            "Diseño ruso compacto de 4 filas");
+        }
+        if (k.contains("srow")) {
+            return k.contains("_arr")
+                    ? I18n.tr("Дополнительный ряд символов над буквами + стрелки < >",
+                            "Extra symbols row above letters + < > arrows",
+                            "Fila extra de símbolos + flechas < >")
+                    : I18n.tr("Дополнительный ряд символов прямо над буквами",
+                            "Extra symbols row right above letter keys",
+                            "Fila extra de símbolos encima de las letras");
+        }
+        if (k.contains("fullpc")) {
+            return I18n.tr("Полноценная ПК-раскладка с цифрами и знаками",
+                    "Full desktop PC-style layout with numbers and symbols",
+                    "Diseño completo estilo PC con números y símbolos");
+        }
+        if (k.contains("symbols_secondary") || k.contains("symbols2")) {
+            return I18n.tr("Вторая страница спецсимволов ({&=)",
+                    "Second symbols page ({&=)",
+                    "Segunda página de símbolos ({&=)");
+        }
+        if (k.contains("symbols")) {
+            return I18n.tr("Основная страница цифр и знаков (123)",
+                    "Main numbers & punctuation page (123)",
+                    "Página principal de números y signos (123)");
+        }
+        if (k.contains("numpad") || k.contains("number")) {
+            return I18n.tr("Цифровой блок (Numpad)", "Numeric keypad (Numpad)", "Teclado numérico");
+        }
+        if (k.contains("standard_russian_limited")) {
+            return I18n.tr("Стандартная русская (компактная, без Ё/Ъ на верхнем слое)",
+                    "Stock Russian compact layout",
+                    "Ruso estándar compacto");
+        }
+        if (k.contains("standard_russian")) {
+            return I18n.tr("Стандартная русская раскладка SwiftKey",
+                    "Stock SwiftKey Russian layout",
+                    "Ruso estándar de SwiftKey");
+        }
+        if (k.contains("qwerty")) {
+            return I18n.tr("Стандартная английская раскладка QWERTY",
+                    "Stock English QWERTY layout",
+                    "Inglés QWERTY estándar");
+        }
+        return "";
+    }
+
     /** Public descriptor of a layout slot that can be overridden via Mod settings. */
     public static final class LayoutSlot {
         public final String entryName;
