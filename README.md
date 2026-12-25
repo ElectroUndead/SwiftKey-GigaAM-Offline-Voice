@@ -14,6 +14,16 @@
 
 ## Screenshots
 
+### Live Demos
+
+| Liquid Glass + Keys Cafe + Rainbow Swipe |
+| :---: |
+| <img src="docs/screenshots/demo-effects.gif" width="460" alt="Liquid Glass, Keys Cafe and Rainbow swipe live effects" /> |
+
+| Theme Studio (live customization) | Layout Studio (visual editor) |
+| :---: | :---: |
+| <img src="docs/screenshots/demo-theme-studio.gif" width="260" alt="Theme Studio live customization demo" /> | <img src="docs/screenshots/demo-layout-studio.gif" width="260" alt="Layout Studio customization demo" /> |
+
 ### Keyboards, Themes & Text Editing Panel
 
 | Text Editing Panel (5×6) | Liquid Glass |

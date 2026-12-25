@@ -22,3 +22,5 @@ __pycache__/
 classes*.dex
 artifacts/
 tools/morphe-data/tmp/
+
+!docs/screenshots/*.gif
