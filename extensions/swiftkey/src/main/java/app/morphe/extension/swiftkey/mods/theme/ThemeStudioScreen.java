@@ -1179,13 +1179,17 @@ public final class ThemeStudioScreen {
         }
     }
 
+    private static int contrastOnColor(int bg) {
+        int lum = ((bg >> 16) & 0xFF) * 299 + ((bg >> 8) & 0xFF) * 587 + (bg & 0xFF) * 114;
+        return lum < 140000 ? Color.WHITE : 0xFF0B1220;
+    }
+
     private void updateModeToggleUi() {
         if (modePreviewBtn == null || modeLiveBtn == null) return;
         int accent = themeColor(android.R.attr.colorAccent);
         int idleBg = isSystemDark() ? 0xFF262832 : 0xFFE9ECEF;
         int idleFg = themeColor(android.R.attr.textColorPrimary);
-        int lum = ((accent >> 16) & 0xFF) * 299 + ((accent >> 8) & 0xFF) * 587 + (accent & 0xFF) * 114;
-        int activeFg = lum < 140000 ? Color.WHITE : 0xFF0B1220;
+        int activeFg = contrastOnColor(accent);
         boolean previewActive = !liveKeyboardMode && !previewCollapsed;
         modePreviewBtn.setTextColor(previewActive ? activeFg : idleFg);
         modePreviewBtn.setTypeface(previewActive ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -1228,6 +1232,7 @@ public final class ThemeStudioScreen {
                 I18n.tr("Файлы", "Files", "Archivos")
         };
         int accent = themeColor(android.R.attr.colorAccent);
+        int accentFg = contrastOnColor(accent);
         for (int i = 0; i < titles.length; i++) {
             final int tabIdx = i;
             boolean active = (i == currentTab);
@@ -1237,7 +1242,7 @@ public final class ThemeStudioScreen {
             tab.setGravity(Gravity.CENTER);
             tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tab.setTextColor(active ? Color.WHITE : themeColor(android.R.attr.textColorPrimary));
+            tab.setTextColor(active ? accentFg : themeColor(android.R.attr.textColorPrimary));
             tab.setPadding(dp(8), dp(7), dp(8), dp(7));
             tab.setBackground(roundRect(
                     active ? accent : (isSystemDark() ? 0xFF2B2D35 : 0xFFE9ECEF),
@@ -4080,6 +4085,7 @@ public final class ThemeStudioScreen {
                 I18n.tr("Вкл", "On", "Sí")
         };
         int accent = themeColor(android.R.attr.colorAccent);
+        int accentFg = contrastOnColor(accent);
         for (int i = 0; i < 3; i++) {
             final int v = vals[i];
             boolean sel = (current == v);
@@ -4088,7 +4094,7 @@ public final class ThemeStudioScreen {
             chip.setGravity(Gravity.CENTER);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             chip.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            chip.setTextColor(sel ? Color.WHITE : themeColor(android.R.attr.textColorPrimary));
+            chip.setTextColor(sel ? accentFg : themeColor(android.R.attr.textColorPrimary));
             chip.setPadding(dp(8), dp(7), dp(8), dp(7));
             chip.setBackground(roundRect(sel ? accent : (isSystemDark() ? 0xFF2B2D36 : 0xFFEAECEF), dp(10), 0, 0));
             chip.setOnClickListener(view -> {
@@ -4120,6 +4126,7 @@ public final class ThemeStudioScreen {
                 I18n.tr("По центру", "Center", "Centro")
         };
         int accent = themeColor(android.R.attr.colorAccent);
+        int accentFg = contrastOnColor(accent);
         for (int i = 0; i < 3; i++) {
             final String v = vals[i];
             boolean sel = v.equals(config.secondaryAlign != null ? config.secondaryAlign : "");
@@ -4128,7 +4135,7 @@ public final class ThemeStudioScreen {
             chip.setGravity(Gravity.CENTER);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             chip.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            chip.setTextColor(sel ? Color.WHITE : themeColor(android.R.attr.textColorPrimary));
+            chip.setTextColor(sel ? accentFg : themeColor(android.R.attr.textColorPrimary));
             chip.setPadding(dp(8), dp(7), dp(8), dp(7));
             chip.setBackground(roundRect(sel ? accent : (isSystemDark() ? 0xFF2B2D36 : 0xFFEAECEF), dp(10), 0, 0));
             chip.setOnClickListener(view -> {
