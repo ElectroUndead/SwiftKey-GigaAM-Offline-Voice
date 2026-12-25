@@ -200,6 +200,9 @@ public final class ThemeStudioRuntime {
     private static volatile int activePageAction = 2;
     private static volatile int requestedPreviewPage = 0;
     private static volatile Runnable mirrorListener;
+    private static volatile String lastRenderedThemeId = null;
+    private static volatile long themeSwitchSeq = 0L;
+    private static volatile long drawnThemeSeq = 0L;
     private static volatile java.lang.ref.WeakReference<android.view.View> liveKeyboardFrameRef =
             new java.lang.ref.WeakReference<>(null);
 
@@ -233,8 +236,17 @@ public final class ThemeStudioRuntime {
     }
 
     public static void notifyLiveKeyboardDrawn() {
+        drawnThemeSeq = themeSwitchSeq;
         Runnable r = mirrorListener;
         if (r != null) r.run();
+    }
+
+    static boolean canUseLiveMirrorForSelectedTheme() {
+        if (drawnThemeSeq < themeSwitchSeq) return false;
+        String selId = cachedSelectedThemeId;
+        if (selId == null || GLOBAL_THEME_ID.equals(selId)) return true;
+        String rendered = lastRenderedThemeId;
+        return rendered != null && rendered.equals(selId);
     }
 
     static int currentKeyboardPage() {
@@ -318,18 +330,36 @@ public final class ThemeStudioRuntime {
         if (!(manager instanceof NativeThemePreview)) return;
         nativeThemes = (NativeThemePreview) manager;
         boolean changed = id != null && !id.equals(nativeThemeId);
+        boolean switchedFromAnother = changed && nativeThemeId != null && !nativeThemeId.isEmpty();
         nativeThemeId = id;
-        if (changed && studioDir != null) updateEffectiveCacheLocked();
+        if (changed) {
+            themeSwitchSeq++;
+            if (switchedFromAnother && previewingSlotId == null) {
+                livePreviewOverride = null;
+                lastLiveHadStyleOverrides = false;
+                activeStyle = null;
+            }
+            if (studioDir != null) updateEffectiveCacheLocked();
+        }
     }
 
     static synchronized void tryOnTheme(ThemeSlot slot) {
+        livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
         if (slot.isGlobal) {
             endThemePreview();
-        } else if (!slot.assetDir.isEmpty() && nativeThemes != null && nativeThemeId != null) {
-            if (themeBeforePreview == null) themeBeforePreview = nativeThemeId;
-            previewingSlotId = slot.id;
+            return;
+        }
+        previewingSlotId = slot.id;
+        themeSwitchSeq++;
+        if (!slot.assetDir.isEmpty() && nativeThemes != null) {
+            if (themeBeforePreview == null && nativeThemeId != null) {
+                themeBeforePreview = nativeThemeId;
+            }
             updateEffectiveCacheLocked();
             nativeThemes.patch_previewTheme(slot.assetDir);
+        } else {
+            updateEffectiveCacheLocked();
         }
     }
 
@@ -342,6 +372,7 @@ public final class ThemeStudioRuntime {
         boolean hadLive = livePreviewOverride != null;
         livePreviewOverride = null;
         lastLiveHadStyleOverrides = false;
+        themeSwitchSeq++;
         updateEffectiveCacheLocked();
         if (restore != null && nativeThemes != null) nativeThemes.patch_previewTheme(restore);
         else if (hadLive) refreshActiveTheme();
@@ -691,10 +722,14 @@ public final class ThemeStudioRuntime {
             lastThemeName = ThemeStudioEngine.extractThemeName(rawJson, "");
 
             activeStyle = rawJson;
-            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(activeId(rawJson));
+            String liveId = activeId(rawJson);
+            lastRenderedThemeId = normalizeThemeId(liveId);
+            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(liveId);
             String custom = cachedCustomStyle;
+            boolean allowCustom = custom != null && !custom.isEmpty() && cfg.enabled
+                    && (previewingSlotId == null || GLOBAL_THEME_ID.equals(previewingSlotId));
 
-            String base = (custom != null && !custom.isEmpty() && cfg.enabled)
+            String base = allowCustom
                     ? (portableStyle ? custom : ThemeStudioEngine.mergeStyleJson(rawJson, custom))
                     : rawJson;
             if (!cfg.enabled || !cfg.hasStyleJsonOverrides()) {
@@ -831,12 +866,17 @@ public final class ThemeStudioRuntime {
         ensureInitialized(context);
         if (studioDir == null) return;
         String id = normalizeThemeId(themeId);
+        if (!id.equals(cachedSelectedThemeId)) {
+            themeSwitchSeq++;
+        }
         cachedSelectedThemeId = id;
+        livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
         writeTextFileAtomic(new File(studioDir, SELECTED_THEME_FILE), id);
         File f = configFileForTheme(id);
         String json = f.isFile() ? readTextFile(f) : null;
         selectedConfig = ThemeStudioEngine.configFromJson(json);
-        if (themeBeforePreview == null) updateEffectiveCacheLocked();
+        updateEffectiveCacheLocked();
     }
 
     private static String readAssetText(java.io.InputStream in, int maxBytes) throws Exception {
@@ -1790,10 +1830,11 @@ public final class ThemeStudioRuntime {
 
     static synchronized String readSelectedStyle(Context context) {
         ensureInitialized(context);
-        if (portableStyle && cachedCustomStyle != null) return cachedCustomStyle;
-        String json = null;
         String selId = cachedSelectedThemeId;
-        if (!GLOBAL_THEME_ID.equals(selId)) {
+        boolean isGlobal = selId == null || GLOBAL_THEME_ID.equals(selId);
+        if (isGlobal && portableStyle && cachedCustomStyle != null) return cachedCustomStyle;
+        String json = null;
+        if (!isGlobal) {
             Context app = context != null ? context : getCurrentApplication();
             if (app != null) {
                 for (ThemeSlot slot : listThemes(app)) {
@@ -1807,10 +1848,11 @@ public final class ThemeStudioRuntime {
                 }
             }
         }
-        if (json == null || json.isEmpty()) {
+        boolean fromAsset = json != null && !json.isEmpty();
+        if (!fromAsset) {
             json = readBaseStyleJson(context);
         }
-        if (cachedCustomStyle != null && !cachedCustomStyle.isEmpty()
+        if (isGlobal && cachedCustomStyle != null && !cachedCustomStyle.isEmpty()
                 && (cachedConfig.enabled || selectedConfig.enabled)) {
             return ThemeStudioEngine.mergeStyleJson(json, cachedCustomStyle);
         }

@@ -497,6 +497,12 @@ public final class ThemeStudioScreen {
                     saved = snapshot = state();
                     dirty = false;
                     selectedPalette = null;
+                    selectedPaletteThemeId = null;
+                    sourceStyle = null;
+                    previewStyle = null;
+                    drawables = null;
+                    activeMirrorView = null;
+                    activeMirrorPage = -1;
                     restoring = true;
                     enabledSwitch.setChecked(config.enabled);
                     restoring = false;
@@ -1271,15 +1277,20 @@ public final class ThemeStudioScreen {
 
     private StudioStyle sourceStyle, previewStyle;
     private StudioDrawable drawables;
+    private String selectedPaletteThemeId;
     private boolean pressedCell;
 
     private org.json.JSONObject readActiveBasePalette() {
         try {
-            boolean global = ThemeStudioRuntime.GLOBAL_THEME_ID.equals(ThemeStudioRuntime.getSelectedThemeId(activity));
+            String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
+            boolean global = ThemeStudioRuntime.GLOBAL_THEME_ID.equals(selId);
             boolean customActive = ThemeStudioRuntime.hasCustomStyle(activity) && (config == null || config.enabled);
-            if (selectedPalette != null && !global && !customActive) return selectedPalette;
+            if (selectedPalette != null && !global && !customActive && selId.equals(selectedPaletteThemeId)) {
+                return selectedPalette;
+            }
             sourceStyle = null;
             drawables = null;
+            selectedPaletteThemeId = null;
             paletteDark = darkPreview;
             String raw = ThemeStudioRuntime.readSelectedStyle(activity);
             if (raw == null || raw.isEmpty()) return null;
@@ -1291,6 +1302,7 @@ public final class ThemeStudioScreen {
             ThemeStudioRuntime.ThemeSlot slot = ThemeStudioRuntime.matchStyle(activity,raw);
             drawables = new StudioDrawable(activity,slot == null ? "" : slot.assetDir);
             selectedPalette = sourceStyle.palette;
+            selectedPaletteThemeId = selId;
             return selectedPalette;
         } catch (Throwable ignored) {
             return null;
@@ -1300,7 +1312,8 @@ public final class ThemeStudioScreen {
     private void renderPreview() {
         if (dragging && activeMirrorView != null && activeMirrorView.isAttachedToWindow()
                 && activeMirrorPage == previewPage && !liveKeyboardMode && iconPicker == null
-                && ThemeStudioRuntime.currentKeyboardPage() == previewPage) {
+                && ThemeStudioRuntime.currentKeyboardPage() == previewPage
+                && ThemeStudioRuntime.canUseLiveMirrorForSelectedTheme()) {
             android.view.View liveFrame = ThemeStudioRuntime.findLiveKeyboardFrame();
             if (liveFrame != null) {
                 app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap =
@@ -3082,6 +3095,14 @@ public final class ThemeStudioScreen {
 
     private void refreshLiveMirror() {
         if (liveKeyboardMode || previewHost == null || !previewHost.isAttachedToWindow()) return;
+        if (!ThemeStudioRuntime.canUseLiveMirrorForSelectedTheme()) {
+            if (activeMirrorView != null) {
+                activeMirrorView = null;
+                activeMirrorPage = -1;
+                renderPreview();
+            }
+            return;
+        }
         android.view.View liveFrame = ThemeStudioRuntime.findLiveKeyboardFrame();
         if (liveFrame == null) return;
         if (activeMirrorView != null && activeMirrorView.isAttachedToWindow()
@@ -3098,6 +3119,11 @@ public final class ThemeStudioScreen {
     }
 
     private boolean tryAttachLiveMirror(LinearLayout frame, int pageIndex, boolean picking) {
+        if (!ThemeStudioRuntime.canUseLiveMirrorForSelectedTheme()) {
+            android.util.Log.i("ThemeStudio", "mirror skip: live keyboard theme differs from selected theme");
+            if (!picking) activeMirrorView = null;
+            return false;
+        }
         int curPage = ThemeStudioRuntime.currentKeyboardPage();
         if (curPage != pageIndex) {
             android.util.Log.i("ThemeStudio", "mirror skip: page mismatch cur=" + curPage + " want=" + pageIndex);
