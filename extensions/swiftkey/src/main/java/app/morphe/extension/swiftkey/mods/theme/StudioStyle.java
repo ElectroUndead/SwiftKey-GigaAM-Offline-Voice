@@ -102,18 +102,44 @@ final class StudioStyle {
     }
 
     boolean textured(JSONObject ref) {
-        return textured(ref,0);
+        return hasImageTexture(ref, 0) || hasGradient(ref, 0);
     }
 
-    private boolean textured(JSONObject ref,int depth) {
-        if (depth>8) return false;
-        for (boolean dark : new boolean[]{false,true}) {
-            JSONObject a = child(assets, variant(ref,dark).optString("asset"));
+    boolean hasImageTexture(JSONObject ref) {
+        return hasImageTexture(ref, 0);
+    }
+
+    boolean hasGradient(JSONObject ref) {
+        return hasGradient(ref, 0);
+    }
+
+    private boolean hasImageTexture(JSONObject ref, int depth) {
+        if (ref == null || ref.length() == 0 || depth > 8) return false;
+        for (boolean dark : new boolean[]{false, true}) {
+            JSONObject a = child(assets, variant(ref, dark).optString("asset"));
             if (a.has("resolutions")) return true;
             org.json.JSONArray layers = a.optJSONArray("layers");
-            if (layers != null) for (int i=0;i<layers.length();i++) {
-                JSONObject shape=child(layers.optJSONObject(i),"asset");
-                if (shape.optJSONObject("gradient") != null || (shape.has("asset") && textured(shape,depth+1))) return true;
+            if (layers != null) {
+                for (int i = 0; i < layers.length(); i++) {
+                    JSONObject shape = child(layers.optJSONObject(i), "asset");
+                    if (shape.has("asset") && hasImageTexture(shape, depth + 1)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean hasGradient(JSONObject ref, int depth) {
+        if (ref == null || ref.length() == 0 || depth > 8) return false;
+        for (boolean dark : new boolean[]{false, true}) {
+            JSONObject a = child(assets, variant(ref, dark).optString("asset"));
+            org.json.JSONArray layers = a.optJSONArray("layers");
+            if (layers != null) {
+                for (int i = 0; i < layers.length(); i++) {
+                    JSONObject shape = child(layers.optJSONObject(i), "asset");
+                    if (shape.optJSONObject("gradient") != null) return true;
+                    if (shape.has("asset") && hasGradient(shape, depth + 1)) return true;
+                }
             }
         }
         return false;

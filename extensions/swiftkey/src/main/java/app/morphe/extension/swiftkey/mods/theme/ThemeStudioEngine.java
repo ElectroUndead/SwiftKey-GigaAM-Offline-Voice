@@ -404,9 +404,10 @@ public final class ThemeStudioEngine {
         return cfg;
     }
 
-    /** Capability snapshot detected automatically from a SwiftKey {@code style.json}. */
+    /** Exact capability snapshot inspected directly from a SwiftKey {@code style.json}. */
     public static final class ThemeCapabilities {
         public final String themeName;
+        public final boolean styleLoaded;
         public final int ninePatchAssetCount;
         public final int flattenableAssetCount;
         public final int gradientAssetCount;
@@ -414,46 +415,117 @@ public final class ThemeStudioEngine {
         public final boolean hasPalette;
         public final boolean hasPrimaryLayout;
 
-        public ThemeCapabilities(String themeName, int ninePatchAssetCount, int flattenableAssetCount,
-                                 boolean isDynamicAdaptive, boolean hasPalette) {
-            this(themeName, ninePatchAssetCount, flattenableAssetCount, 0, isDynamicAdaptive, hasPalette, true);
-        }
+        public final boolean supportsBackground;
+        public final boolean supportsKeyBg;
+        public final boolean supportsFuncKeyBg;
+        public final boolean supportsPressed;
+        public final boolean supportsToolbar;
+        public final boolean supportsText;
+        public final boolean supportsSecondaryText;
+        public final boolean supportsAccent;
+        public final boolean supportsSpacebarBrand;
+
+        public final boolean bgImage;
+        public final boolean bgGradient;
+        public final boolean keyBgImage;
+        public final boolean keyBgGradient;
+        public final boolean funcKeyBgImage;
+        public final boolean funcKeyBgGradient;
+        public final boolean pressedImage;
+        public final boolean pressedGradient;
+        public final boolean toolbarImage;
+        public final boolean toolbarGradient;
 
         public ThemeCapabilities(String themeName, int ninePatchAssetCount, int flattenableAssetCount,
-                                 int gradientAssetCount, boolean isDynamicAdaptive,
-                                 boolean hasPalette, boolean hasPrimaryLayout) {
+                                 boolean isDynamicAdaptive, boolean hasPalette) {
+            this(themeName, true, ninePatchAssetCount, flattenableAssetCount, 0, isDynamicAdaptive, hasPalette, true,
+                    true, true, true, true, true, true, true, true, true,
+                    false, false, ninePatchAssetCount > 0, false, false, false, false, false, false, false);
+        }
+
+        public ThemeCapabilities(String themeName, boolean styleLoaded,
+                                 int ninePatchAssetCount, int flattenableAssetCount, int gradientAssetCount,
+                                 boolean isDynamicAdaptive, boolean hasPalette, boolean hasPrimaryLayout,
+                                 boolean supportsBackground, boolean supportsKeyBg, boolean supportsFuncKeyBg,
+                                 boolean supportsPressed, boolean supportsToolbar, boolean supportsText,
+                                 boolean supportsSecondaryText, boolean supportsAccent, boolean supportsSpacebarBrand,
+                                 boolean bgImage, boolean bgGradient,
+                                 boolean keyBgImage, boolean keyBgGradient,
+                                 boolean funcKeyBgImage, boolean funcKeyBgGradient,
+                                 boolean pressedImage, boolean pressedGradient,
+                                 boolean toolbarImage, boolean toolbarGradient) {
             this.themeName = themeName;
+            this.styleLoaded = styleLoaded;
             this.ninePatchAssetCount = ninePatchAssetCount;
             this.flattenableAssetCount = flattenableAssetCount;
             this.gradientAssetCount = gradientAssetCount;
             this.isDynamicAdaptive = isDynamicAdaptive;
             this.hasPalette = hasPalette;
             this.hasPrimaryLayout = hasPrimaryLayout;
+            this.supportsBackground = supportsBackground;
+            this.supportsKeyBg = supportsKeyBg;
+            this.supportsFuncKeyBg = supportsFuncKeyBg;
+            this.supportsPressed = supportsPressed;
+            this.supportsToolbar = supportsToolbar;
+            this.supportsText = supportsText;
+            this.supportsSecondaryText = supportsSecondaryText;
+            this.supportsAccent = supportsAccent;
+            this.supportsSpacebarBrand = supportsSpacebarBrand;
+            this.bgImage = bgImage;
+            this.bgGradient = bgGradient;
+            this.keyBgImage = keyBgImage;
+            this.keyBgGradient = keyBgGradient;
+            this.funcKeyBgImage = funcKeyBgImage;
+            this.funcKeyBgGradient = funcKeyBgGradient;
+            this.pressedImage = pressedImage;
+            this.pressedGradient = pressedGradient;
+            this.toolbarImage = toolbarImage;
+            this.toolbarGradient = toolbarGradient;
+        }
+
+        public boolean bgLocked() { return bgImage || bgGradient; }
+        public boolean keyBgLocked() { return keyBgImage || keyBgGradient; }
+        public boolean funcKeyBgLocked() { return funcKeyBgImage || funcKeyBgGradient; }
+        public boolean pressedLocked() { return pressedImage || pressedGradient; }
+        public boolean toolbarLocked() { return toolbarImage || toolbarGradient; }
+
+        public boolean hasImageSurfaceLocks() {
+            return bgImage || keyBgImage || funcKeyBgImage || pressedImage || toolbarImage;
+        }
+
+        public boolean hasGradientSurfaceLocks() {
+            return bgGradient || keyBgGradient || funcKeyBgGradient || pressedGradient || toolbarGradient;
+        }
+
+        public boolean hasLockedSurfaces() {
+            return hasImageSurfaceLocks() || hasGradientSurfaceLocks()
+                    || (!hasPrimaryLayout && (ninePatchAssetCount > 0 || gradientAssetCount > 0));
         }
 
         public boolean hasNinePatchBackgrounds() {
-            return ninePatchAssetCount > 0;
+            return ninePatchAssetCount > 0 || hasImageSurfaceLocks();
         }
 
         public boolean hasGradientBackgrounds() {
-            return gradientAssetCount > 0;
+            return gradientAssetCount > 0 || hasGradientSurfaceLocks();
         }
 
         public boolean hasTexturedSurfaces() {
-            return ninePatchAssetCount > 0 || gradientAssetCount > 0;
+            return hasLockedSurfaces();
         }
 
         public boolean hasLimitations(boolean forceFlatColors) {
+            if (!styleLoaded) return true;
             if (!hasPrimaryLayout || !hasPalette) return true;
             if (isDynamicAdaptive) return true;
-            return !forceFlatColors && hasTexturedSurfaces();
+            return !forceFlatColors && hasLockedSurfaces();
         }
     }
 
-    /** Automatically inspects {@code style.json} to detect .9.png backgrounds, gradients, and adaptive palettes. */
+    /** Automatically inspects {@code style.json} per surface (background, keys, function keys, pressed, toolbar) and palette/layout sections. */
     public static ThemeCapabilities inspectTheme(String rawJson) {
         if (rawJson == null || rawJson.trim().isEmpty()) {
-            return new ThemeCapabilities("", 0, 0, 0, false, false, false);
+            return unloadedCapabilities();
         }
         try {
             JSONObject root = new JSONObject(rawJson);
@@ -463,13 +535,17 @@ public final class ThemeStudioEngine {
             JSONObject primary = root.optJSONObject("primary_layout");
             JSONObject keys = primary != null ? primary.optJSONObject("keyboard_keys") : null;
             boolean hasPrimaryLayout = keys != null && keys.length() > 0;
-            boolean dynamic = name.toLowerCase(Locale.US).contains("adaptive")
-                    || (palette != null && palette.toString().toLowerCase(Locale.US).contains("dynamic"));
+            JSONObject assets = root.optJSONObject("assets");
+            if (!hasPalette && !hasPrimaryLayout && (assets == null || assets.length() == 0)) {
+                return unloadedCapabilities();
+            }
+
+            boolean dynamic = root.optBoolean("dynamic_color_theme", false)
+                    || hasDynamicPaletteTokens(palette);
 
             int nineCount = 0;
             int flatCount = 0;
             int gradCount = 0;
-            JSONObject assets = root.optJSONObject("assets");
             if (assets != null) {
                 Iterator<String> it = assets.keys();
                 while (it.hasNext()) {
@@ -495,10 +571,71 @@ public final class ThemeStudioEngine {
                     }
                 }
             }
-            return new ThemeCapabilities(name, nineCount, flatCount, gradCount, dynamic, hasPalette, hasPrimaryLayout);
+
+            StudioStyle style = new StudioStyle(root);
+            JSONObject bgRef = style.surface("backgroundColor");
+            JSONObject keyRef = style.surface("keyBgColor");
+            JSONObject funcRef = style.surface("funcKeyBgColor");
+            JSONObject pressedRef = style.surface("keyPressedColor");
+            JSONObject toolbarRef = style.surface("toolbarBgColor");
+
+            boolean bgImg = style.hasImageTexture(bgRef);
+            boolean bgGrad = !bgImg && style.hasGradient(bgRef);
+            boolean keyImg = style.hasImageTexture(keyRef);
+            boolean keyGrad = !keyImg && style.hasGradient(keyRef);
+            boolean funcImg = style.hasImageTexture(funcRef);
+            boolean funcGrad = !funcImg && style.hasGradient(funcRef);
+            boolean pressedImg = style.hasImageTexture(pressedRef);
+            boolean pressedGrad = !pressedImg && style.hasGradient(pressedRef);
+            boolean tbImg = style.hasImageTexture(toolbarRef);
+            boolean tbGrad = !tbImg && style.hasGradient(toolbarRef);
+
+            return new ThemeCapabilities(
+                    name, true, nineCount, flatCount, gradCount, dynamic, hasPalette, hasPrimaryLayout,
+                    style.supports("backgroundColor"),
+                    style.supports("keyBgColor"),
+                    style.supports("funcKeyBgColor"),
+                    style.supports("keyPressedColor"),
+                    style.supports("toolbarBgColor"),
+                    style.supports("textColor"),
+                    style.supports("secondaryTextColor"),
+                    style.supports("accentColor"),
+                    style.supports("spacebarBrandColor"),
+                    bgImg, bgGrad,
+                    keyImg, keyGrad,
+                    funcImg, funcGrad,
+                    pressedImg, pressedGrad,
+                    tbImg, tbGrad);
         } catch (Throwable t) {
-            return new ThemeCapabilities("", 0, 0, 0, false, false, false);
+            return unloadedCapabilities();
         }
+    }
+
+    private static ThemeCapabilities unloadedCapabilities() {
+        return new ThemeCapabilities(
+                "", false, 0, 0, 0, false, false, false,
+                false, false, false, false, false, false, false, false, false,
+                false, false, false, false, false, false, false, false, false, false);
+    }
+
+    private static boolean hasDynamicPaletteTokens(JSONObject palette) {
+        if (palette == null || palette.length() == 0) return false;
+        Iterator<String> it = palette.keys();
+        while (it.hasNext()) {
+            String key = it.next();
+            String lk = key.toLowerCase(Locale.US);
+            if (lk.contains("dynamic") || lk.contains("monet") || lk.contains("system_accent")) {
+                return true;
+            }
+            Object val = palette.opt(key);
+            if (val instanceof String) {
+                String lv = ((String) val).toLowerCase(Locale.US);
+                if (lv.contains("dynamic") || lv.contains("monet") || lv.contains("system_accent")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasNonTransparentFallback(JSONObject asset) {

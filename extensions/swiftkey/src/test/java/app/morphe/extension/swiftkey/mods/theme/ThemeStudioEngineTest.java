@@ -288,9 +288,10 @@ public class ThemeStudioEngineTest {
     }
 
     @Test
-    public void inspectThemeDetectsNinePatchAndAdaptiveAndFlattensSafely() throws Exception {
-        String textured = "{\n"
-                + "  \"name\": \"Fluent Adaptive\",\n"
+    public void inspectThemeDetectsPerSurfaceLocksDynamicColorAndFlattensSafely() throws Exception {
+        String texturedDynamic = "{\n"
+                + "  \"name\": \"Material Dynamic\",\n"
+                + "  \"dynamic_color_theme\": true,\n"
                 + "  \"palette\": {\"dark_primary_key_background\": -14000000},\n"
                 + "  \"assets\": {\n"
                 + "    \"D Key BG\": {\"fallback_color\": {\"color\": \"dark_primary_key_background\"}, \"resolutions\": {\"xhdpi\": {\"path\": \"default/xhdpi/key.9.png\"}}},\n"
@@ -299,38 +300,112 @@ public class ThemeStudioEngineTest {
                 + "  }\n"
                 + "}";
 
-        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioEngine.inspectTheme(textured);
+        ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioEngine.inspectTheme(texturedDynamic);
+        assertTrue(caps.styleLoaded);
         assertTrue(caps.hasNinePatchBackgrounds());
         assertEquals(2, caps.ninePatchAssetCount);
         assertEquals(1, caps.flattenableAssetCount);
         assertTrue(caps.isDynamicAdaptive);
         assertTrue(caps.hasPalette);
+        assertFalse(caps.hasPrimaryLayout);
         assertTrue(caps.hasLimitations(false));
         assertTrue(caps.hasLimitations(true));
 
-        String gradientTheme = "{\n"
-                + "  \"name\": \"Dark\",\n"
-                + "  \"palette\": {\"background_color\": -16777216},\n"
-                + "  \"primary_layout\": {\"keyboard_keys\": {\"base\": {\"seamless\": false}}},\n"
-                + "  \"assets\": {\"Key BG\": {\"layers\": [{\"asset\": {\"shape\": \"RECTANGLE\", \"gradient\": {\"colors\": []}}}]}}\n"
+        // Light/dark "Adaptive" theme with dynamic_color_theme=false must NOT be misclassified as Material You,
+        // and must pinpoint only the actual image surfaces (keys/pressed/toolbar), not background.
+        String lightDarkAdaptive = "{\n"
+                + "  \"name\": \"Fluent Adaptive\",\n"
+                + "  \"light_dark_theme\": true,\n"
+                + "  \"dynamic_color_theme\": false,\n"
+                + "  \"palette\": {\"background_color\": -1, \"dark_background_color\": -16777216, \"main_text\": -16777216},\n"
+                + "  \"text_styles\": {\"Base\": {\"color\": {\"color\": \"main_text\"}}},\n"
+                + "  \"assets\": {\n"
+                + "    \"KeyImg\": {\"resolutions\": {\"xhdpi\": {\"path\": \"key.9.png\"}}},\n"
+                + "    \"PressImg\": {\"resolutions\": {\"xhdpi\": {\"path\": \"press.9.png\"}}},\n"
+                + "    \"TbImg\": {\"resolutions\": {\"xhdpi\": {\"path\": \"tb.9.png\"}}}\n"
+                + "  },\n"
+                + "  \"toolbar\": {\"background\": {\"asset\": \"TbImg\"}},\n"
+                + "  \"primary_layout\": {\n"
+                + "    \"background\": {\"color\": \"background_color\"},\n"
+                + "    \"keyboard_keys\": {\n"
+                + "      \"base\": {\"background\": {\"unpressed\": {\"asset\": \"KeyImg\"}, \"pressed\": {\"asset\": \"PressImg\"}}, \"text_style\": {\"unpressed\": \"Base\"}},\n"
+                + "      \"function\": {\"background\": {\"unpressed\": {\"asset\": \"KeyImg\"}}}\n"
+                + "    }\n"
+                + "  }\n"
                 + "}";
-        ThemeStudioEngine.ThemeCapabilities gradCaps = ThemeStudioEngine.inspectTheme(gradientTheme);
-        assertFalse(gradCaps.hasNinePatchBackgrounds());
-        assertTrue(gradCaps.hasGradientBackgrounds());
-        assertEquals(1, gradCaps.gradientAssetCount);
+        ThemeStudioEngine.ThemeCapabilities ldCaps = ThemeStudioEngine.inspectTheme(lightDarkAdaptive);
+        assertTrue(ldCaps.styleLoaded);
+        assertFalse(ldCaps.isDynamicAdaptive);
+        assertFalse(ldCaps.bgImage);
+        assertFalse(ldCaps.bgLocked());
+        assertTrue(ldCaps.keyBgImage);
+        assertTrue(ldCaps.funcKeyBgImage);
+        assertTrue(ldCaps.pressedImage);
+        assertTrue(ldCaps.toolbarImage);
+        assertTrue(ldCaps.hasLimitations(false));
+        assertFalse(ldCaps.hasLimitations(true));
+
+        // Theme where ONLY background is a gradient and keys are vector: keys must NOT be flagged as locked.
+        String gradientBgOnly = "{\n"
+                + "  \"name\": \"AI type classic\",\n"
+                + "  \"palette\": {\"background_color\": -16777216, \"key_bg\": -14000000},\n"
+                + "  \"assets\": {\n"
+                + "    \"GradBg\": {\"layers\": [{\"asset\": {\"shape\": \"RECTANGLE\", \"gradient\": {\"colors\": []}}}]},\n"
+                + "    \"VecKey\": {\"layers\": [{\"asset\": {\"shape\": \"RECTANGLE\", \"solid\": {\"color\": \"key_bg\"}}}]}\n"
+                + "  },\n"
+                + "  \"primary_layout\": {\n"
+                + "    \"background\": {\"asset\": \"GradBg\"},\n"
+                + "    \"keyboard_keys\": {\n"
+                + "      \"base\": {\"background\": {\"unpressed\": {\"asset\": \"VecKey\"}, \"pressed\": {\"asset\": \"VecKey\"}}, \"seamless\": false}\n"
+                + "    }\n"
+                + "  }\n"
+                + "}";
+        ThemeStudioEngine.ThemeCapabilities gradCaps = ThemeStudioEngine.inspectTheme(gradientBgOnly);
+        assertTrue(gradCaps.styleLoaded);
+        assertTrue(gradCaps.bgGradient);
+        assertFalse(gradCaps.bgImage);
+        assertFalse(gradCaps.keyBgLocked());
+        assertFalse(gradCaps.pressedLocked());
+        assertFalse(gradCaps.hasImageSurfaceLocks());
+        assertTrue(gradCaps.hasGradientSurfaceLocks());
         assertTrue(gradCaps.hasPrimaryLayout);
         assertTrue(gradCaps.hasLimitations(false));
         assertFalse(gradCaps.hasLimitations(true));
 
+        // Theme where ONLY pressed state is an image (like Black Stone): keyBgImage must stay false.
+        String pressedOnlyImg = "{\n"
+                + "  \"name\": \"Black Stone\",\n"
+                + "  \"palette\": {\"background_color\": -16777216, \"key_bg\": -14000000},\n"
+                + "  \"assets\": {\n"
+                + "    \"VecKey\": {\"layers\": [{\"asset\": {\"shape\": \"RECTANGLE\", \"solid\": {\"color\": \"key_bg\"}}}]},\n"
+                + "    \"PressImg\": {\"resolutions\": {\"xhdpi\": {\"path\": \"press.9.png\"}}}\n"
+                + "  },\n"
+                + "  \"primary_layout\": {\n"
+                + "    \"background\": {\"color\": \"background_color\"},\n"
+                + "    \"keyboard_keys\": {\n"
+                + "      \"base\": {\"background\": {\"unpressed\": {\"asset\": \"VecKey\"}, \"pressed\": {\"asset\": \"PressImg\"}}}\n"
+                + "    }\n"
+                + "  }\n"
+                + "}";
+        ThemeStudioEngine.ThemeCapabilities pressCaps = ThemeStudioEngine.inspectTheme(pressedOnlyImg);
+        assertFalse(pressCaps.bgLocked());
+        assertFalse(pressCaps.keyBgImage);
+        assertFalse(pressCaps.keyBgLocked());
+        assertTrue(pressCaps.pressedImage);
+        assertTrue(pressCaps.hasLimitations(false));
+        assertFalse(pressCaps.hasLimitations(true));
+
         ThemeStudioEngine.ThemeCapabilities flatCaps = ThemeStudioEngine.inspectTheme(SAMPLE_STYLE);
-        assertFalse(flatCaps.hasNinePatchBackgrounds());
-        assertFalse(flatCaps.hasGradientBackgrounds());
+        assertTrue(flatCaps.styleLoaded);
+        assertFalse(flatCaps.hasImageSurfaceLocks());
+        assertFalse(flatCaps.hasGradientSurfaceLocks());
         assertEquals(0, flatCaps.ninePatchAssetCount);
         assertFalse(flatCaps.isDynamicAdaptive);
         assertTrue(flatCaps.hasPrimaryLayout);
         assertFalse(flatCaps.hasLimitations(false));
 
         ThemeStudioEngine.ThemeCapabilities emptyCaps = ThemeStudioEngine.inspectTheme("");
+        assertFalse(emptyCaps.styleLoaded);
         assertFalse(emptyCaps.hasPrimaryLayout);
         assertTrue(emptyCaps.hasLimitations(false));
 
@@ -340,7 +415,7 @@ public class ThemeStudioEngineTest {
         String roundTrip = ThemeStudioEngine.configToJson(cfg);
         assertTrue(ThemeStudioEngine.configFromJson(roundTrip).forceFlatColors);
 
-        String out = ThemeStudioEngine.applyTweaks(textured, cfg);
+        String out = ThemeStudioEngine.applyTweaks(texturedDynamic, cfg);
         JSONObject assets = new JSONObject(out).getJSONObject("assets");
         JSONObject flatKey = assets.getJSONObject("D Key BG");
         assertFalse(flatKey.has("resolutions"));
