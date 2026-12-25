@@ -1252,9 +1252,14 @@ public final class ThemeStudioScreen {
             }
             currentSecTypeface = secTf;
             for (var source : visibleRows) {
+                boolean isNumberRow = source.flags == 0x3;
                 double hFactor = (source.height > 0.4 && source.height <= 1.3) ? source.height : 1.0;
-                currentRowHeightDp = Math.max(38, (int) Math.round(baseRowDp * hFactor));
-                float rowKeySp = (float) (rowScaleSp * Math.min(1.0, hFactor / 0.95));
+                if (isNumberRow) {
+                    currentRowHeightDp = Math.max(44, (int) Math.round(baseRowDp * Math.max(hFactor, 0.96)));
+                } else {
+                    currentRowHeightDp = Math.max(38, (int) Math.round(baseRowDp * hFactor));
+                }
+                float rowKeySp = (float) (rowScaleSp * (isNumberRow ? 0.88 : Math.min(1.0, hFactor / 0.95)));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 for (var key : source.keys) {
@@ -1449,7 +1454,7 @@ public final class ThemeStudioScreen {
         cell.setBackground(surface);
         android.graphics.Rect bgPad = new android.graphics.Rect();
         if (surface != null) surface.getPadding(bgPad);
-        cell.setPadding(bgPad.left, bgPad.top, bgPad.right, bgPad.bottom);
+        cell.setPadding(bgPad.left, Math.min(bgPad.top, dp(2)), bgPad.right, Math.min(bgPad.bottom, dp(1)));
         cell.setContentDescription(label);
         if (multiSelectMode && iconPicker == null && selectedKeys.contains(target)) {
             cell.setForeground(roundRect(0x333759c8, radius, dp(2), 0xff4f86ff));
@@ -1529,12 +1534,14 @@ public final class ThemeStudioScreen {
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp * eff.labelScale(target));
             mainTv.setTextColor(textColor);
             mainTv.setGravity(showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER);
+            boolean isTallDigit = showHint && main != null && main.length() == 1 && Character.isDigit(main.charAt(0));
+            final float baseShiftY = isTallDigit ? (mainTv.getPaint().descent() * 0.80f) : 0f;
             cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 mainTv.setTranslationX((right - left) * offsetX / 100f);
-                mainTv.setTranslationY((bottom - top) * offsetY / 100f);
+                mainTv.setTranslationY((bottom - top) * offsetY / 100f + baseShiftY);
             });
             if (showHint) {
-                mainTv.setPadding(0, dp(centeredHint ? 12 : 8), 0, dp(2));
+                mainTv.setPadding(0, dp(centeredHint ? 12 : (isTallDigit ? 10 : 8)), 0, isTallDigit ? 0 : dp(2));
             }
             cell.addView(mainTv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1554,7 +1561,7 @@ public final class ThemeStudioScreen {
                 int hSize = Math.max(dp(10), Math.round(dp(13) * (eff.secondaryFontScalePercent / 100f)));
                 int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(hSize, hSize, align);
-                hlp.setMargins(dp(2), dp(3), dp(3), 0);
+                hlp.setMargins(dp(2), dp(2), dp(3), 0);
                 cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                     hiv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
                     hiv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
@@ -1568,10 +1575,13 @@ public final class ThemeStudioScreen {
                 hintTv.setTypeface(currentSecTypeface);
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
                 hintTv.setTextColor(secColor);
-                int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
+                boolean dualHint = hint.indexOf(' ') >= 0 || hint.length() >= 3;
+                int align = (centeredHint || dualHint)
+                        ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL)
+                        : (Gravity.TOP | Gravity.END);
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
-                hlp.setMargins(dp(2), dp(2), dp(3), 0);
+                hlp.setMargins(dp(1), dp(1), dp(2), 0);
                 cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                     hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
                     hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
