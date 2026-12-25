@@ -549,11 +549,11 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "none", false, 82);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "win_arr", false, 82);
             }
             Toast.makeText(activity, I18n.tr(
-                    "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda) + компактный шрифт 82%",
-                    "Applied Tufi 4PDA: Tufi Custom theme + compact 82% font",
+                    "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda), стрелки < > и шрифт 82%",
+                    "Applied Tufi 4PDA: Tufi Custom theme, < > arrows & 82% font",
                     "Aplicado Tufi 4PDA"), Toast.LENGTH_LONG).show();
         } else if ("glass".equals(preset)) {
             ed.putBoolean(ModSettings.LIQUID_GLASS_ENABLED, true)
