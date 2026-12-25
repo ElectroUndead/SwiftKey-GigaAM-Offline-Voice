@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.31-beta.2",
+  "version": "0.7.31-beta.3",
   "patches": [
     {
       "name": "Capital I",
@@ -286,7 +286,7 @@
           "description": "Name shown in the launcher and the keyboard picker.",
           "required": true,
           "type": "kotlin.String",
-          "default": "SwiftKey (mod)",
+          "default": "SwiftKey Reborn (clone)",
           "values": null
         }
       ]
@@ -506,6 +506,52 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "SwiftKey Reborn branding",
+      "description": "Replaces the app icon and launcher/keyboard name with SwiftKey Reborn (automatically applies the Beta badge icon for SwiftKey Beta).",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "iconVariant",
+          "title": "Icon variant",
+          "description": "Icon style to apply: 'auto' (Beta badge for .beta packages, Release otherwise), 'release', or 'beta'.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "auto",
+          "values": null
+        },
+        {
+          "key": "appName",
+          "title": "App name",
+          "description": "Launcher and keyboard picker name. Use 'auto' for 'SwiftKey Reborn' / 'SwiftKey Reborn Beta', or enter a custom name.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "auto",
+          "values": null
+        }
+      ]
     },
     {
       "name": "Text editing panel",

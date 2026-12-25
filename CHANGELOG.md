@@ -1,3 +1,10 @@
+# 0.7.31-beta.3 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Rebrand to SwiftKey Reborn & new app icon patch (`SwiftKey Reborn branding`, enabled by default)**:
+  - Replaces the stock launcher icon (adaptive `mipmap-anydpi-v26/launcher_icon.xml` + `mdpi`–`xxxhdpi` legacy & foreground PNGs) with the new **SwiftKey Reborn** icon (classic SwiftKey keyboard + blue **REBORN** pill; automatically adds the orange **BETA** badge for `.beta` builds, with `iconVariant` and `appName` options).
+  - Updates launcher and keyboard picker name to **SwiftKey Reborn Beta** (or **SwiftKey Reborn** for release; **SwiftKey Reborn (clone)** default for `Install alongside the original`).
+  - Added project screenshots gallery (`docs/screenshots/`) and updated branding in `README.md` (GitHub repository URL unchanged so Morphe Manager feeds keep working).
+
 # 0.7.31-beta.2 SwiftKey Beta 9.13.22.5 (2026-12-26, `beta` branch)
 
 - **Quick Start «Tufi 4PDA» full layout fix**: bound the full **`Kirhe Custom Tufi`** (`kirhe_tufi_arr`) layout (top digit row `1..0 -` with secondary symbols, `< >` arrows to the right of spacebar, full Kirhe hints) alongside `Tufi Custom(4pda)` theme and compact `82%` font.
