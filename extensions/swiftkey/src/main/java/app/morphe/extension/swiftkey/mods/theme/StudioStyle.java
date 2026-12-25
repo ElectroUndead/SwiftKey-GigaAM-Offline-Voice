@@ -4,7 +4,7 @@ import org.json.JSONObject;
 import java.util.Iterator;
 
 final class StudioStyle {
-    final JSONObject root, layout, keys, palette, assets, styles;
+    final JSONObject root, layout, keys, palette, assets, styles, icons;
     StudioStyle(JSONObject root) {
         this.root = root;
         layout = child(root, "primary_layout");
@@ -12,6 +12,7 @@ final class StudioStyle {
         palette = child(root, "palette");
         assets = child(root, "assets");
         styles = child(root, "text_styles");
+        icons = child(root, "icons");
     }
 
     static JSONObject child(JSONObject parent, String name) {
@@ -79,6 +80,22 @@ final class StudioStyle {
             align = child(child(keys, "base"), "top_text_style").optString("top_content_alignment", "");
         }
         return align.isEmpty() ? "CENTER" : align;
+    }
+
+    JSONObject icon(String name) {
+        return name == null ? null : icons.optJSONObject(name);
+    }
+
+    Integer iconColor(String type, boolean dark) {
+        JSONObject ic = child(child(keys, type), "icon_color");
+        if (ic.length() == 0 && !"function".equals(type)) {
+            ic = child(child(keys, "function"), "icon_color");
+        }
+        if (ic.length() == 0 && !"shift".equals(type)) {
+            ic = child(child(keys, "shift"), "icon_color");
+        }
+        if (ic.length() == 0) return null;
+        return color(child(ic, "unpressed"), dark);
     }
 
     boolean textured(JSONObject ref) {

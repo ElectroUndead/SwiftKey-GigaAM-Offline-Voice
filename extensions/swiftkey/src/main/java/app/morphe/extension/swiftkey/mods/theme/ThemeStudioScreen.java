@@ -234,6 +234,7 @@ public final class ThemeStudioScreen {
         enabledSwitch.setChecked(config.enabled);
         enabledSwitch.setOnCheckedChangeListener((btn, checked) -> {
             config.enabled = checked;
+            selectedPalette = null;
             markDirty();
             renderPreview();
         });
@@ -379,6 +380,10 @@ public final class ThemeStudioScreen {
     }
 
     private String currentThemeLabel() {
+        if (ThemeStudioRuntime.hasCustomStyle(activity) && (config == null || config.enabled)) {
+            return I18n.tr("Импортированная: ", "Imported: ", "Importado: ")
+                    + ThemeStudioRuntime.getCustomStyleName(activity);
+        }
         String selId = ThemeStudioRuntime.getSelectedThemeId(activity);
         if (!ThemeStudioRuntime.GLOBAL_THEME_ID.equals(selId)) {
             for (ThemeStudioRuntime.ThemeSlot slot : ThemeStudioRuntime.listThemes(activity)) {
@@ -792,7 +797,8 @@ public final class ThemeStudioScreen {
     private org.json.JSONObject readActiveBasePalette() {
         try {
             boolean global = ThemeStudioRuntime.GLOBAL_THEME_ID.equals(ThemeStudioRuntime.getSelectedThemeId(activity));
-            if (selectedPalette != null && !global) return selectedPalette;
+            boolean customActive = ThemeStudioRuntime.hasCustomStyle(activity) && (config == null || config.enabled);
+            if (selectedPalette != null && !global && !customActive) return selectedPalette;
             sourceStyle = null;
             drawables = null;
             paletteDark = darkPreview;
@@ -1249,6 +1255,37 @@ public final class ThemeStudioScreen {
         return buildPreviewKey(main, hint, weight, bg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, false);
     }
 
+    private static String themeIconName(String label) {
+        if (label == null) return null;
+        switch (label) {
+            case "⇧": return "lowercase";
+            case "⌫": return "backspace";
+            case "↵":
+            case "⏎": return "enter";
+            case "☺": return "smiley";
+            case "🎤": return "microphone";
+            case "‹":
+            case "<": return "arrow_left";
+            case "›":
+            case ">": return "arrow_right";
+            case "↑": return "arrow_up";
+            case "↓": return "arrow_down";
+            case "⇥": return "tab";
+            case "⚙": return "settings";
+            default: return null;
+        }
+    }
+
+    private android.graphics.drawable.Drawable resolveThemeIcon(String label) {
+        if (previewStyle == null || drawables == null) return null;
+        String iconKey = themeIconName(label);
+        if (iconKey == null) return null;
+        org.json.JSONObject ref = previewStyle.icon(iconKey);
+        if (ref == null && "enter".equals(iconKey)) ref = previewStyle.icon("go");
+        if (ref == null) return null;
+        return drawables.render(previewStyle, ref, paletteDark, null);
+    }
+
     private View buildPreviewKey(String main, String hint, float weight, int bg, int textColor, int secColor,
                                  Typeface tf, float mainSp, float hintSp, int gapH, int gapV, float radius,
                                  boolean numberPad) {
@@ -1267,7 +1304,7 @@ public final class ThemeStudioScreen {
             case "⇧": type="shift"; break;
             case "⌫": type="backspace"; break;
             case "123": case "abc": type="123"; break;
-            case "En/Ru": case "{&=": type="function"; break;
+            case "En/Ru": case "{&=": case "☺": case "🌐": case "‹": case "›": case "<": case ">": case "↑": case "↓": type="function"; break;
             default: type="base";
         }
         android.graphics.drawable.Drawable surface = roundRect(bg,radius,0,0);
@@ -1315,6 +1352,9 @@ public final class ThemeStudioScreen {
         Bitmap customIcon = (eff.enabled && (!space || eff.spaceImage))
                 ? ThemeStudioRuntime.findSavedKeyIcon(target)
                 : null;
+        android.graphics.drawable.Drawable themeIcon = (customIcon == null && !space)
+                ? resolveThemeIcon(label)
+                : null;
         if (customIcon != null && !customIcon.isRecycled()) {
             ImageView iv = new ImageView(activity);
             iv.setImageBitmap(customIcon);
@@ -1325,6 +1365,21 @@ public final class ThemeStudioScreen {
             int iconSize = Math.max(dp(12), Math.round(dp(34) * ThemeStudioRuntime.keyIconScale()));
             FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
             if (space) ilp.width = FrameLayout.LayoutParams.MATCH_PARENT;
+            cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                iv.setTranslationX((right - left) * offsetX / 100f);
+                iv.setTranslationY((bottom - top) * offsetY / 100f);
+            });
+            cell.addView(iv, ilp);
+        } else if (themeIcon != null) {
+            ImageView iv = new ImageView(activity);
+            iv.setImageDrawable(themeIcon.mutate());
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            Integer iconTint = previewStyle != null ? previewStyle.iconColor(type, paletteDark) : null;
+            if (iconTint != null) {
+                iv.setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
+            }
+            int iconSize = Math.max(dp(14), Math.round(dp(22) * eff.labelScale(target)));
+            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
             cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 iv.setTranslationX((right - left) * offsetX / 100f);
                 iv.setTranslationY((bottom - top) * offsetY / 100f);
@@ -2334,7 +2389,9 @@ public final class ThemeStudioScreen {
                         ThemeStudioRuntime.saveConfig(activity, config);
                         saved = snapshot = state();
             dirty = false;
+                        selectedPalette = null;
                         updateStatusBadge();
+                        renderPreview();
                         renderCurrentTab();
                         String name = ThemeStudioEngine.extractThemeName(payload.styleJson, "Custom");
                         String msg = savedAssets > 0

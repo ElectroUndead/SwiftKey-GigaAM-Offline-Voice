@@ -1239,6 +1239,10 @@ public final class ThemeStudioRuntime {
         if (json == null || json.isEmpty()) {
             json = readBaseStyleJson(context);
         }
+        if (cachedCustomStyle != null && !cachedCustomStyle.isEmpty()
+                && (cachedConfig.enabled || selectedConfig.enabled)) {
+            return ThemeStudioEngine.mergeStyleJson(json, cachedCustomStyle);
+        }
         return json;
     }
 
