@@ -12,6 +12,9 @@ public final class GigaAmVoiceConfig {
     public static final String ENGINE_GIGAAM = "gigaam";
     public static final String ENGINE_GGUF = "gguf";
     public static final String ENGINE_UKRAINIAN = "ukrainian";
+    public static final String ENGINE_DEEPGRAM = "deepgram";
+    public static final String ENGINE_GROQ = "groq";
+    public static final String ENGINE_ELEVENLABS = "elevenlabs";
     public static final String ENGINE_SYSTEM = "system";
     public static final String KEY_DICTATION_MODE = "dictation_mode";
     public static final String MODE_STREAMING = "streaming";
@@ -19,6 +22,10 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms";
     public static final String KEY_HOLD_TO_TALK = "hold_to_talk";
     public static final String KEY_AUTO_UK_BY_LAYOUT = "auto_uk_by_layout";
+    public static final String KEY_DEEPGRAM_API_KEY = "deepgram_api_key";
+    public static final String KEY_GROQ_API_KEY = "groq_api_key";
+    public static final String KEY_ELEVENLABS_API_KEY = "elevenlabs_api_key";
+    public static final String KEY_CLOUD_LANGUAGE = "cloud_language";
 
     private static volatile Context appContext;
 
@@ -53,6 +60,16 @@ public final class GigaAmVoiceConfig {
         return !hasUkrainian() && ENGINE_UKRAINIAN.equals(engine) ? ENGINE_GIGAAM : engine;
     }
 
+    public static boolean isCloudEngine(String engine) {
+        return ENGINE_DEEPGRAM.equals(engine)
+                || ENGINE_GROQ.equals(engine)
+                || ENGINE_ELEVENLABS.equals(engine);
+    }
+
+    public static boolean isCloudEngineSelected(Context context) {
+        return isCloudEngine(getEngine(context));
+    }
+
     public static boolean isSelectedModelReady(Context context) {
         String eng = getEngine(context);
         if (ENGINE_GGUF.equals(eng)) {
@@ -64,12 +81,18 @@ public final class GigaAmVoiceConfig {
         if (ENGINE_GIGAAM.equals(eng)) {
             return findModelDirectory(context) != null;
         }
+        if (isCloudEngine(eng)) {
+            return !getCloudApiKey(context, eng).isEmpty();
+        }
         return false;
     }
 
     public static boolean isCustomEngineSelected(Context context) {
         String eng = getEngine(context);
-        return ENGINE_GIGAAM.equals(eng) || ENGINE_GGUF.equals(eng) || ENGINE_UKRAINIAN.equals(eng);
+        return ENGINE_GIGAAM.equals(eng)
+                || ENGINE_GGUF.equals(eng)
+                || ENGINE_UKRAINIAN.equals(eng)
+                || isCloudEngine(eng);
     }
 
     public static boolean isGgufSelected(Context context) {
@@ -82,13 +105,82 @@ public final class GigaAmVoiceConfig {
 
     public static void setEngine(Context context, String engine) {
         if (context == null) return;
-        String value = ENGINE_SYSTEM.equals(engine) ? ENGINE_SYSTEM
-                : (ENGINE_GGUF.equals(engine) ? ENGINE_GGUF
-                : (ENGINE_UKRAINIAN.equals(engine) ? ENGINE_UKRAINIAN : ENGINE_GIGAAM));
+        String value;
+        if (ENGINE_SYSTEM.equals(engine)) {
+            value = ENGINE_SYSTEM;
+        } else if (ENGINE_GGUF.equals(engine)) {
+            value = ENGINE_GGUF;
+        } else if (ENGINE_UKRAINIAN.equals(engine)) {
+            value = ENGINE_UKRAINIAN;
+        } else if (ENGINE_DEEPGRAM.equals(engine)) {
+            value = ENGINE_DEEPGRAM;
+        } else if (ENGINE_GROQ.equals(engine)) {
+            value = ENGINE_GROQ;
+        } else if (ENGINE_ELEVENLABS.equals(engine)) {
+            value = ENGINE_ELEVENLABS;
+        } else {
+            value = ENGINE_GIGAAM;
+        }
         context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_ENGINE, value)
+                .apply();
+    }
+
+    public static String getDeepgramApiKey(Context context) {
+        return getPrefString(context, KEY_DEEPGRAM_API_KEY, "").trim();
+    }
+
+    public static void setDeepgramApiKey(Context context, String key) {
+        setPrefString(context, KEY_DEEPGRAM_API_KEY, key == null ? "" : key.trim());
+    }
+
+    public static String getGroqApiKey(Context context) {
+        return getPrefString(context, KEY_GROQ_API_KEY, "").trim();
+    }
+
+    public static void setGroqApiKey(Context context, String key) {
+        setPrefString(context, KEY_GROQ_API_KEY, key == null ? "" : key.trim());
+    }
+
+    public static String getElevenLabsApiKey(Context context) {
+        return getPrefString(context, KEY_ELEVENLABS_API_KEY, "").trim();
+    }
+
+    public static void setElevenLabsApiKey(Context context, String key) {
+        setPrefString(context, KEY_ELEVENLABS_API_KEY, key == null ? "" : key.trim());
+    }
+
+    public static String getCloudApiKey(Context context, String engine) {
+        if (ENGINE_DEEPGRAM.equals(engine)) return getDeepgramApiKey(context);
+        if (ENGINE_GROQ.equals(engine)) return getGroqApiKey(context);
+        if (ENGINE_ELEVENLABS.equals(engine)) return getElevenLabsApiKey(context);
+        return "";
+    }
+
+    public static String getCloudLanguage(Context context) {
+        String lang = getPrefString(context, KEY_CLOUD_LANGUAGE, "auto").trim();
+        return lang.isEmpty() ? "auto" : lang;
+    }
+
+    public static void setCloudLanguage(Context context, String lang) {
+        String value = (lang == null || lang.trim().isEmpty()) ? "auto" : lang.trim();
+        setPrefString(context, KEY_CLOUD_LANGUAGE, value);
+    }
+
+    private static String getPrefString(Context context, String key, String def) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return def;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(key, def);
+    }
+
+    private static void setPrefString(Context context, String key, String value) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(key, value)
                 .apply();
     }
 

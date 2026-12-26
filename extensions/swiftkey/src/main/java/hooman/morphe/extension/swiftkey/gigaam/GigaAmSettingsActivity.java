@@ -2,22 +2,26 @@ package hooman.morphe.extension.swiftkey.gigaam;
 
 import android.app.ActionBar;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.widget.Toolbar;
 
 import java.io.BufferedInputStream;
@@ -53,12 +57,29 @@ public final class GigaAmSettingsActivity extends Activity {
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     private TextView statusView;
+    private TextView cloudStatusView;
     private TextView progressText;
     private ProgressBar progressBar;
+    private Button btnCloudKeys;
+    private Button btnCloudLang;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
     private Button btnDownloadUk;
     private Button btnCancel;
+
+    private static final String[][] CLOUD_LANGUAGES = {
+            {"auto", "Автоопределение (Auto)", "Auto-detect (Auto)", "Detección automática (Auto)"},
+            {"en", "English (en)", "English (en)", "English (en)"},
+            {"ru", "Русский (ru)", "Russian (ru)", "Ruso (ru)"},
+            {"es", "Español (es)", "Spanish (es)", "Español (es)"},
+            {"de", "Deutsch (de)", "German (de)", "Alemán (de)"},
+            {"fr", "Français (fr)", "French (fr)", "Francés (fr)"},
+            {"uk", "Українська (uk)", "Ukrainian (uk)", "Ucraniano (uk)"},
+            {"pl", "Polski (pl)", "Polish (pl)", "Polaco (pl)"},
+            {"pt", "Português (pt)", "Portuguese (pt)", "Portugués (pt)"},
+            {"it", "Italiano (it)", "Italian (it)", "Italiano (it)"},
+            {"tr", "Türkçe (tr)", "Turkish (tr)", "Turco (tr)"}
+    };
 
     private boolean maybeRouteModScreen() {
         Intent incoming = getIntent();
@@ -147,6 +168,18 @@ public final class GigaAmSettingsActivity extends Activity {
         rbUk.setId(4);
         rbUk.setText(I18n.tr("GigaAM Ukrainian (ONNX CTC, только украинский)", "GigaAM Ukrainian (ONNX CTC, Ukrainian only)", "GigaAM Ukrainian (ONNX CTC, solo ucraniano)"));
 
+        RadioButton rbDeepgram = new RadioButton(this);
+        rbDeepgram.setId(5);
+        rbDeepgram.setText("Deepgram Nova-3 (Cloud API)");
+
+        RadioButton rbGroq = new RadioButton(this);
+        rbGroq.setId(6);
+        rbGroq.setText("Groq Whisper v3 Turbo (Cloud API)");
+
+        RadioButton rbEleven = new RadioButton(this);
+        rbEleven.setId(7);
+        rbEleven.setText("ElevenLabs Scribe v2 (Cloud API)");
+
         RadioButton rbSys = new RadioButton(this);
         rbSys.setId(3);
         rbSys.setText(I18n.tr("Встроенный SwiftKey (Google / системный)", "SwiftKey built-in (Google / system)", "El de SwiftKey (Google / del sistema)"));
@@ -154,23 +187,67 @@ public final class GigaAmSettingsActivity extends Activity {
         group.addView(rbGiga);
         group.addView(rbGguf);
         if (GigaAmVoiceConfig.hasUkrainian()) group.addView(rbUk);
+        group.addView(rbDeepgram);
+        group.addView(rbGroq);
+        group.addView(rbEleven);
         group.addView(rbSys);
         String cur = GigaAmVoiceConfig.getEngine(this);
-        group.check(GigaAmVoiceConfig.ENGINE_GGUF.equals(cur) ? 2
-                : (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur) ? 4
-                : (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur) ? 3 : 1)));
+        int checkedId = 1;
+        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(cur)) checkedId = 2;
+        else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = 4;
+        else if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(cur)) checkedId = 5;
+        else if (GigaAmVoiceConfig.ENGINE_GROQ.equals(cur)) checkedId = 6;
+        else if (GigaAmVoiceConfig.ENGINE_ELEVENLABS.equals(cur)) checkedId = 7;
+        else if (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur)) checkedId = 3;
+        group.check(checkedId);
         TextView punctuation = new TextView(this);
         punctuation.setText(punctuationStatus(group.getCheckedRadioButtonId()));
         group.setOnCheckedChangeListener((g, id) -> {
                 punctuation.setText(punctuationStatus(id));
-                GigaAmVoiceConfig.setEngine(
-                        this,
-                        id == 2 ? GigaAmVoiceConfig.ENGINE_GGUF
-                                : (id == 4 ? GigaAmVoiceConfig.ENGINE_UKRAINIAN
-                                : (id == 3 ? GigaAmVoiceConfig.ENGINE_SYSTEM : GigaAmVoiceConfig.ENGINE_GIGAAM)));
+                String nextEngine;
+                if (id == 2) nextEngine = GigaAmVoiceConfig.ENGINE_GGUF;
+                else if (id == 4) nextEngine = GigaAmVoiceConfig.ENGINE_UKRAINIAN;
+                else if (id == 5) nextEngine = GigaAmVoiceConfig.ENGINE_DEEPGRAM;
+                else if (id == 6) nextEngine = GigaAmVoiceConfig.ENGINE_GROQ;
+                else if (id == 7) nextEngine = GigaAmVoiceConfig.ENGINE_ELEVENLABS;
+                else if (id == 3) nextEngine = GigaAmVoiceConfig.ENGINE_SYSTEM;
+                else nextEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
+                GigaAmVoiceConfig.setEngine(this, nextEngine);
         });
         root.addView(group);
         root.addView(punctuation);
+
+        TextView cloudHeader = new TextView(this);
+        cloudHeader.setText(I18n.tr("Облачные провайдеры (API)", "Cloud providers (API)", "Proveedores en la nube (API)"));
+        cloudHeader.setTextSize(16f);
+        cloudHeader.setPadding(0, pad, 0, gap / 2);
+        root.addView(cloudHeader);
+
+        cloudStatusView = new TextView(this);
+        cloudStatusView.setPadding(0, 0, 0, gap / 2);
+        root.addView(cloudStatusView);
+
+        LinearLayout.LayoutParams cloudBtnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        cloudBtnLp.topMargin = ModUiStyle.dp(this, 6);
+
+        btnCloudKeys = new Button(this);
+        btnCloudKeys.setText(I18n.tr(
+                "API-ключи (Deepgram, Groq, ElevenLabs)",
+                "API keys (Deepgram, Groq, ElevenLabs)",
+                "Claves API (Deepgram, Groq, ElevenLabs)"));
+        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12);
+        btnCloudKeys.setOnClickListener(v -> showCloudKeysDialog());
+        root.addView(btnCloudKeys, cloudBtnLp);
+
+        LinearLayout.LayoutParams cloudLangLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        cloudLangLp.topMargin = ModUiStyle.dp(this, 8);
+
+        btnCloudLang = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12);
+        btnCloudLang.setOnClickListener(v -> showCloudLanguageDialog());
+        root.addView(btnCloudLang, cloudLangLp);
 
         TextView modeHeader = new TextView(this);
         modeHeader.setText(I18n.tr("Режим диктовки", "Dictation mode", "Modo de dictado"));
@@ -323,12 +400,122 @@ public final class GigaAmSettingsActivity extends Activity {
         switch (id) {
             case 4: return I18n.tr("Пунктуация: недоступна в украинской модели CTC", "Punctuation: unavailable in Ukrainian CTC", "Puntuación: no disponible en CTC ucraniano");
             case 2: return I18n.tr("Пунктуация: зависит от модели GGUF", "Punctuation: depends on the GGUF model", "Puntuación: depende del modelo GGUF");
+            case 5: return I18n.tr("Облако Deepgram Nova-3: 30+ языков, автопунктуация (нужен API-ключ)", "Cloud Deepgram Nova-3: 30+ languages, auto-punctuation (API key required)", "Nube Deepgram Nova-3: 30+ idiomas, puntuación automática (requiere clave API)");
+            case 6: return I18n.tr("Облако Groq Whisper v3 Turbo: 90+ языков, очень быстрый (нужен API-ключ)", "Cloud Groq Whisper v3 Turbo: 90+ languages, ultra-fast (API key required)", "Nube Groq Whisper v3 Turbo: 90+ idiomas, muy rápido (requiere clave API)");
+            case 7: return I18n.tr("Облако ElevenLabs Scribe v2: 90+ языков, высокая точность (нужен API-ключ)", "Cloud ElevenLabs Scribe v2: 90+ languages, high accuracy (API key required)", "Nube ElevenLabs Scribe v2: 90+ idiomas, alta precisión (requiere clave API)");
             case 3: return I18n.tr("Пунктуация: зависит от системного движка", "Punctuation: depends on the system engine", "Puntuación: depende del motor del sistema");
             default: return I18n.tr("Пунктуация: автоматическая в GigaAM v4 (RU/EN)", "Punctuation: automatic in GigaAM v4 (RU/EN)", "Puntuación: automática en GigaAM v4 (RU/EN)");
         }
     }
 
+    private void showCloudKeysDialog() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        sv.addView(box);
+
+        EditText dgKey = makeKeyInput("Deepgram API Key", GigaAmVoiceConfig.getDeepgramApiKey(this));
+        EditText gqKey = makeKeyInput("Groq API Key", GigaAmVoiceConfig.getGroqApiKey(this));
+        EditText elKey = makeKeyInput("ElevenLabs API Key", GigaAmVoiceConfig.getElevenLabsApiKey(this));
+
+        box.addView(makeFieldLabel("Deepgram (Nova-3)"));
+        box.addView(dgKey);
+        box.addView(makeFieldLabel("Groq (Whisper Large v3 Turbo)"));
+        box.addView(gqKey);
+        box.addView(makeFieldLabel("ElevenLabs (Scribe v2)"));
+        box.addView(elKey);
+
+        CheckBox showKeys = new CheckBox(this);
+        showKeys.setText(I18n.tr("Показать ключи", "Show keys", "Mostrar claves"));
+        showKeys.setOnCheckedChangeListener((b, visible) -> {
+            int type = InputType.TYPE_CLASS_TEXT
+                    | (visible ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            dgKey.setInputType(type);
+            gqKey.setInputType(type);
+            elKey.setInputType(type);
+            dgKey.setSelection(dgKey.getText().length());
+            gqKey.setSelection(gqKey.getText().length());
+            elKey.setSelection(elKey.getText().length());
+        });
+        box.addView(showKeys);
+
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Облачные API-ключи", "Cloud API keys", "Claves API en la nube"))
+                .setView(sv)
+                .setPositiveButton(I18n.tr("Сохранить", "Save", "Guardar"), (d, w) -> {
+                    GigaAmVoiceConfig.setDeepgramApiKey(this, dgKey.getText().toString().trim());
+                    GigaAmVoiceConfig.setGroqApiKey(this, gqKey.getText().toString().trim());
+                    GigaAmVoiceConfig.setElevenLabsApiKey(this, elKey.getText().toString().trim());
+                    refreshStatus();
+                    Toast.makeText(this, I18n.tr("API-ключи сохранены", "API keys saved", "Claves API guardadas"), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showCloudLanguageDialog() {
+        String current = GigaAmVoiceConfig.getCloudLanguage(this);
+        String[] labels = new String[CLOUD_LANGUAGES.length];
+        int checked = 0;
+        for (int i = 0; i < CLOUD_LANGUAGES.length; i++) {
+            labels[i] = I18n.tr(CLOUD_LANGUAGES[i][1], CLOUD_LANGUAGES[i][2], CLOUD_LANGUAGES[i][3]);
+            if (CLOUD_LANGUAGES[i][0].equals(current)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Язык облачной диктовки", "Cloud dictation language", "Idioma del dictado en la nube"))
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    GigaAmVoiceConfig.setCloudLanguage(this, CLOUD_LANGUAGES[which][0]);
+                    refreshStatus();
+                    d.dismiss();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private TextView makeFieldLabel(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(13f);
+        tv.setPadding(0, dp(8), 0, dp(2));
+        return tv;
+    }
+
+    private EditText makeKeyInput(String hint, String value) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setSingleLine(true);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        et.setText(value == null ? "" : value);
+        return et;
+    }
+
+    private String cloudLanguageLabel(String code) {
+        for (String[] row : CLOUD_LANGUAGES) {
+            if (row[0].equals(code)) {
+                return I18n.tr(row[1], row[2], row[3]);
+            }
+        }
+        return code;
+    }
+
     private void refreshStatus() {
+        String setLabel = I18n.tr("задан", "set", "configurada");
+        String unsetLabel = I18n.tr("не задан", "not set", "sin configurar");
+        boolean hasDg = !GigaAmVoiceConfig.getDeepgramApiKey(this).isEmpty();
+        boolean hasGq = !GigaAmVoiceConfig.getGroqApiKey(this).isEmpty();
+        boolean hasEl = !GigaAmVoiceConfig.getElevenLabsApiKey(this).isEmpty();
+        if (cloudStatusView != null) {
+            cloudStatusView.setText(
+                    "Deepgram: " + (hasDg ? setLabel : unsetLabel)
+                            + "  |  Groq: " + (hasGq ? setLabel : unsetLabel)
+                            + "\nElevenLabs: " + (hasEl ? setLabel : unsetLabel)
+            );
+        }
+        if (btnCloudLang != null) {
+            String lang = GigaAmVoiceConfig.getCloudLanguage(this);
+            btnCloudLang.setText(I18n.tr("Язык облака: ", "Cloud language: ", "Idioma nube: ") + cloudLanguageLabel(lang));
+        }
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);

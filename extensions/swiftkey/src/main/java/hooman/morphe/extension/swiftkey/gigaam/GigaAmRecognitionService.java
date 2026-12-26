@@ -8,11 +8,14 @@ import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.RemoteException;
 import android.speech.RecognitionService;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.util.Log;
+import android.widget.Toast;
 
 import dev.jason.gboardpatches.extension.gigaam.GigaAmGgufNative;
 import com.k2fsa.sherpa.onnx.FeatureConfig;
@@ -71,7 +74,9 @@ public final class GigaAmRecognitionService extends RecognitionService {
             activeLanguage = "ru";
         }
         String configured = GigaAmVoiceConfig.getEngine(this);
-        if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(configured)) {
+        if (GigaAmVoiceConfig.isCloudEngine(configured)) {
+            sessionEngine = configured;
+        } else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(configured)) {
             sessionEngine = GigaAmVoiceConfig.ENGINE_UKRAINIAN;
         } else if (GigaAmVoiceConfig.isAutoUkByLayout(this)
                 && "uk".equals(activeLanguage)
@@ -80,8 +85,11 @@ public final class GigaAmRecognitionService extends RecognitionService {
         } else {
             sessionEngine = configured;
         }
-        ModJournal.record(GigaAmVoiceConfig.ENGINE_GGUF.equals(sessionEngine)
-                ? ModJournal.Event.VOICE_GGUF : ModJournal.Event.VOICE_ONNX);
+        ModJournal.record(GigaAmVoiceConfig.isCloudEngine(sessionEngine)
+                ? ModJournal.Event.VOICE_CLOUD
+                : (GigaAmVoiceConfig.ENGINE_GGUF.equals(sessionEngine)
+                        ? ModJournal.Event.VOICE_GGUF
+                        : ModJournal.Event.VOICE_ONNX));
         recording.set(true);
         cancelled.set(false);
         stopRequested.set(false);
@@ -126,6 +134,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
 
     private void runSession(Callback listener) {
         boolean streaming = GigaAmVoiceConfig.isStreamingMode(this);
+        boolean isCloud = GigaAmVoiceConfig.isCloudEngine(sessionEngine);
         long silenceTimeoutMs = GigaAmVoiceConfig.getSilenceTimeoutMs(this);
         int minBuf = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -169,7 +178,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
                         }
                         lastVoiceMs = now;
                     }
-                    if (streaming && speechStarted
+                    if (!isCloud && streaming && speechStarted
                             && (now - lastPartialMs) >= STREAM_INTERVAL_MS
                             && (pcm.size() - lastPartialBytes) >= 16000
                             && partialBusy.compareAndSet(false, true)) {
@@ -298,6 +307,20 @@ public final class GigaAmRecognitionService extends RecognitionService {
     }
 
     private synchronized String decodeAudio(byte[] raw) {
+        if (GigaAmVoiceConfig.isCloudEngine(sessionEngine)) {
+            try {
+                String apiKey = GigaAmVoiceConfig.getCloudApiKey(this, sessionEngine);
+                String lang = GigaAmVoiceConfig.getCloudLanguage(this);
+                Log.i(TAG, "Cloud ASR request: engine=" + sessionEngine + " lang=" + lang + " bytes=" + raw.length);
+                String text = CloudAsrClient.transcribe(sessionEngine, apiKey, raw, lang);
+                Log.i(TAG, "Cloud ASR result (" + sessionEngine + "): " + (text == null ? 0 : text.length()) + " chars");
+                return text == null ? "" : text.trim();
+            } catch (Throwable t) {
+                Log.e(TAG, "Cloud ASR failed (" + sessionEngine + "): " + t.getMessage(), t);
+                showToast(t.getMessage());
+                return null;
+            }
+        }
         float[] samples = pcm16ToFloat(raw);
         String text;
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(sessionEngine)) {
@@ -316,6 +339,15 @@ public final class GigaAmRecognitionService extends RecognitionService {
             }
         }
         return text == null ? "" : text.trim();
+    }
+
+    private void showToast(final String message) {
+        if (message == null || message.isEmpty()) return;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) {}
+        });
     }
 
     private synchronized String decodeGgufBatch(float[] samples) {
