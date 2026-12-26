@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-26T15:32:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.7",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): 26 patches — adds Theme & Layout Gallery with live synced previews and My Keyboard skin import, Keyboard height limit (+50% max height up to 2.1x), Tufi 4PDA fixes (100% font, lone period scale, diacritics, watermarks + corner hints together), Layout Studio light-theme contrast fix, plus Cloud ASR (Deepgram, Groq, ElevenLabs), Theme Studio, Layout Studio, Liquid Glass, Keys Cafe, GigaAM ONNX/GGUF and 80 themes.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.7/swiftkey-clipboard-patches-0.7.31-beta.7.mpp",
+  "created_at": "2026-12-26T19:28:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.8",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): 26 patches — adds built-in GigaAM voice dictation modal (toolbar mic + right-side spacebar long-press, Pause/Resume, live engine & Cloud ASR switcher, Select/Copy/Clear/Newline/Backspace quick tools, manual VAD noise gate 0–10 + silence hallucination filter), collapsible GigaAM Ukrainian spoiler, 2x/3x grid toggle on Layouts tab in Theme & Layout Gallery, plus Cloud ASR, Theme Studio, Layout Studio, Liquid Glass, Keys Cafe, GigaAM ONNX/GGUF and 80 themes.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.8/swiftkey-clipboard-patches-0.7.31-beta.8.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.7"
+  "version": "0.7.31-beta.8"
 }

@@ -1,3 +1,15 @@
+# 0.7.31-beta.8 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Built-in IME voice dictation modal (`GigaAmVoiceOverlay`)**:
+  - Mounts directly inside SwiftKey's `inputArea` without focus loss or double insertions, triggered from the toolbar mic button, long-press `,`, or **right-side spacebar long-press** (with Android 15–17 coordinate fix).
+  - Live waveform, timer, **Pause / Resume (`❚❚` ↔ `▶`)** button, 1-line fixed-height live status preview, and instant on-the-fly **engine / Cloud ASR switcher** (`GigaAM v4`, `GGUF`, `GigaAM UK`, `Deepgram`, `Groq`, `ElevenLabs`) + **Streaming ↔ After-Stop** toggle in the header.
+  - Quick tools bar with **Select** (long-press Select All), **Copy**, **Clear** (synchronous partial + session erase, deletes selection, long-press clears entire field), unified vector **`↵` (Newline)** (with chunk-epoch lock eliminating phrase duplication on newline) and **`⌫` (Backspace)** (deletes selection or last word).
+- **Silence hallucination & manual VAD noise gate controls**:
+  - Added a manual **VAD noise gate slider (`0–10`)** and toggleable **silence hallucination text filter** (`Mm-hmm`, `Ohhh`, `Uh-huh`, `Hmm`, etc.) in GigaAM settings.
+  - Collapsed **GigaAM Ukrainian** settings into an expandable spoiler to keep GigaAM settings clean.
+- **Theme & Layout Gallery**:
+  - Added **2× / 3× grid / list** toggle on the **Layouts** tab alongside Themes.
+
 # 0.7.31-beta.4 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
 
 - **«About SwiftKey Reborn» screen & «Support the author» card (Boosty + 4PDA)**:

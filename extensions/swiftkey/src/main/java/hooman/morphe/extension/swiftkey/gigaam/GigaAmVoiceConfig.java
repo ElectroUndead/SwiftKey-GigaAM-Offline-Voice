@@ -21,6 +21,10 @@ public final class GigaAmVoiceConfig {
     public static final String MODE_ON_STOP = "on_stop";
     public static final String KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms";
     public static final String KEY_HOLD_TO_TALK = "hold_to_talk";
+    public static final String KEY_VOICE_OVERLAY = "voice_overlay_enabled";
+    public static final String KEY_SPACEBAR_RIGHT_VOICE = "spacebar_right_voice";
+    public static final String KEY_FILTER_SILENCE_HALLUCINATIONS = "filter_silence_hallucinations";
+    public static final String KEY_VAD_SENSITIVITY = "vad_noise_gate_level";
     public static final String KEY_AUTO_UK_BY_LAYOUT = "auto_uk_by_layout";
     public static final String KEY_DEEPGRAM_API_KEY = "deepgram_api_key";
     public static final String KEY_GROQ_API_KEY = "groq_api_key";
@@ -234,6 +238,73 @@ public final class GigaAmVoiceConfig {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_HOLD_TO_TALK, enabled)
+                .apply();
+    }
+
+    public static boolean isVoiceOverlayEnabled(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return true;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_VOICE_OVERLAY, true);
+    }
+
+    public static void setVoiceOverlayEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_VOICE_OVERLAY, enabled)
+                .apply();
+    }
+
+    public static boolean isSpacebarRightVoiceEnabled(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return true;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SPACEBAR_RIGHT_VOICE, true);
+    }
+
+    public static void setSpacebarRightVoiceEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SPACEBAR_RIGHT_VOICE, enabled)
+                .apply();
+    }
+
+    public static boolean isSilenceHallucinationFilterEnabled(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return true;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_FILTER_SILENCE_HALLUCINATIONS, true);
+    }
+
+    public static void setSilenceHallucinationFilterEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_FILTER_SILENCE_HALLUCINATIONS, enabled)
+                .apply();
+    }
+
+    /** Manual VAD noise gate level: 0 (off / max sensitivity) .. 10 (strongest noise gate). Default 0 (max sensitivity). */
+    public static int getVadNoiseGateLevel(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return 0;
+        int v = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_VAD_SENSITIVITY, 0);
+        return Math.max(0, Math.min(10, v));
+    }
+
+    public static void setVadNoiseGateLevel(Context context, int level) {
+        if (context == null) return;
+        int clamped = Math.max(0, Math.min(10, level));
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_VAD_SENSITIVITY, clamped)
                 .apply();
     }
 

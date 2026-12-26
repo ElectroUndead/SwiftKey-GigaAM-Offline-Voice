@@ -57,6 +57,8 @@ public final class GigaAmSettingsActivity extends Activity {
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     private TextView statusView;
+    private TextView ukStatusView;
+    private CheckBox ukUseCheck;
     private TextView cloudStatusView;
     private TextView progressText;
     private ProgressBar progressBar;
@@ -186,7 +188,6 @@ public final class GigaAmSettingsActivity extends Activity {
 
         group.addView(rbGiga);
         group.addView(rbGguf);
-        if (GigaAmVoiceConfig.hasUkrainian()) group.addView(rbUk);
         group.addView(rbDeepgram);
         group.addView(rbGroq);
         group.addView(rbEleven);
@@ -194,25 +195,28 @@ public final class GigaAmSettingsActivity extends Activity {
         String cur = GigaAmVoiceConfig.getEngine(this);
         int checkedId = 1;
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(cur)) checkedId = 2;
-        else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = 4;
+        else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = -1;
         else if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(cur)) checkedId = 5;
         else if (GigaAmVoiceConfig.ENGINE_GROQ.equals(cur)) checkedId = 6;
         else if (GigaAmVoiceConfig.ENGINE_ELEVENLABS.equals(cur)) checkedId = 7;
         else if (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur)) checkedId = 3;
-        group.check(checkedId);
+        if (checkedId != -1) group.check(checkedId);
         TextView punctuation = new TextView(this);
-        punctuation.setText(punctuationStatus(group.getCheckedRadioButtonId()));
+        punctuation.setText(punctuationStatus(checkedId == -1 ? 4 : group.getCheckedRadioButtonId()));
         group.setOnCheckedChangeListener((g, id) -> {
+                if (id == -1) return;
                 punctuation.setText(punctuationStatus(id));
                 String nextEngine;
                 if (id == 2) nextEngine = GigaAmVoiceConfig.ENGINE_GGUF;
-                else if (id == 4) nextEngine = GigaAmVoiceConfig.ENGINE_UKRAINIAN;
                 else if (id == 5) nextEngine = GigaAmVoiceConfig.ENGINE_DEEPGRAM;
                 else if (id == 6) nextEngine = GigaAmVoiceConfig.ENGINE_GROQ;
                 else if (id == 7) nextEngine = GigaAmVoiceConfig.ENGINE_ELEVENLABS;
                 else if (id == 3) nextEngine = GigaAmVoiceConfig.ENGINE_SYSTEM;
                 else nextEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
                 GigaAmVoiceConfig.setEngine(this, nextEngine);
+                if (ukUseCheck != null && ukUseCheck.isChecked()) {
+                    ukUseCheck.setChecked(false);
+                }
         });
         root.addView(group);
         root.addView(punctuation);
@@ -311,13 +315,59 @@ public final class GigaAmSettingsActivity extends Activity {
                 GigaAmVoiceConfig.setHoldToTalk(this, checked));
         root.addView(cbHold);
 
+        CheckBox cbOverlay = new CheckBox(this);
+        cbOverlay.setText(I18n.tr("Встроенная модалка диктовки (стабильная, без двойных вставок)", "Built-in dictation modal (stable, no duplicate text)", "Panel integrado de dictado (estable, sin duplicados)"));
+        cbOverlay.setPadding(0, 0, 0, gap);
+        cbOverlay.setChecked(GigaAmVoiceConfig.isVoiceOverlayEnabled(this));
+        cbOverlay.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setVoiceOverlayEnabled(this, checked));
+        root.addView(cbOverlay);
+
+        CheckBox cbSpaceRight = new CheckBox(this);
+        cbSpaceRight.setText(I18n.tr("Диктовка по правой части пробела (удержание)", "Dictate by holding right side of spacebar", "Dictar manteniendo el lado derecho de la barra espaciadora"));
+        cbSpaceRight.setPadding(0, 0, 0, gap);
+        cbSpaceRight.setChecked(GigaAmVoiceConfig.isSpacebarRightVoiceEnabled(this));
+        cbSpaceRight.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setSpacebarRightVoiceEnabled(this, checked));
+        root.addView(cbSpaceRight);
+
+        CheckBox cbFilterHallucinations = new CheckBox(this);
+        cbFilterHallucinations.setText(I18n.tr(
+                "Фильтр фантомных слов (убирать Mm-hmm, Ohhh, Hmm)",
+                "Hallucination text filter (drop Mm-hmm, Ohhh, Hmm)",
+                "Filtro de palabras fantasma (quitar Mm-hmm, Ohhh, Hmm)"));
+        cbFilterHallucinations.setPadding(0, 0, 0, gap);
+        cbFilterHallucinations.setChecked(GigaAmVoiceConfig.isSilenceHallucinationFilterEnabled(this));
+        cbFilterHallucinations.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setSilenceHallucinationFilterEnabled(this, checked));
+        root.addView(cbFilterHallucinations);
+
+        int curVad = GigaAmVoiceConfig.getVadNoiseGateLevel(this);
+        TextView vadLabel = new TextView(this);
+        vadLabel.setText(formatVadLabel(curVad));
+        vadLabel.setTextSize(14f);
+        vadLabel.setPadding(0, gap / 2, 0, gap / 4);
+        root.addView(vadLabel);
+
+        android.widget.SeekBar vadSeek = new android.widget.SeekBar(this);
+        vadSeek.setMax(10);
+        vadSeek.setProgress(curVad);
+        vadSeek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                vadLabel.setText(formatVadLabel(progress));
+                if (fromUser) GigaAmVoiceConfig.setVadNoiseGateLevel(GigaAmSettingsActivity.this, progress);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) {}
+        });
+        root.addView(vadSeek);
+
         CheckBox cbAutoUk = new CheckBox(this);
         cbAutoUk.setText(I18n.tr("Автопереключение на украинский по раскладке клавиатуры", "Switch to Ukrainian automatically by keyboard layout", "Cambiar a ucraniano automáticamente según la distribución del teclado"));
         cbAutoUk.setPadding(0, 0, 0, gap);
         cbAutoUk.setChecked(GigaAmVoiceConfig.isAutoUkByLayout(this));
         cbAutoUk.setOnCheckedChangeListener((btn, checked) ->
                 GigaAmVoiceConfig.setAutoUkByLayout(this, checked));
-        if (GigaAmVoiceConfig.hasUkrainian()) root.addView(cbAutoUk);
 
         statusView = new TextView(this);
         statusView.setPadding(0, pad, 0, gap);
@@ -343,15 +393,70 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf, dlLp2);
 
-        LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp3.topMargin = ModUiStyle.dp(this, 8);
-
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
-        if (GigaAmVoiceConfig.hasUkrainian()) root.addView(btnDownloadUk, dlLp3);
+
+        if (GigaAmVoiceConfig.hasUkrainian()) {
+            boolean startExpanded = GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur);
+            Button ukSpoilerToggle = new Button(this);
+            ModUiStyle.styleSecondaryButton(ukSpoilerToggle, this, 12);
+            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
+            spLp.topMargin = ModUiStyle.dp(this, 14);
+
+            LinearLayout ukSpoilerBody = new LinearLayout(this);
+            ukSpoilerBody.setOrientation(LinearLayout.VERTICAL);
+            ukSpoilerBody.setPadding(ModUiStyle.dp(this, 8), ModUiStyle.dp(this, 6), ModUiStyle.dp(this, 8), ModUiStyle.dp(this, 6));
+            ukSpoilerBody.setVisibility(startExpanded ? View.VISIBLE : View.GONE);
+
+            ukSpoilerToggle.setText((startExpanded ? "▾ " : "▸ ") + I18n.tr(
+                    "GigaAM Ukrainian (украинская модель)",
+                    "GigaAM Ukrainian (Ukrainian model)",
+                    "GigaAM Ukrainian (modelo ucraniano)"));
+            ukSpoilerToggle.setOnClickListener(v -> {
+                boolean nowOpen = ukSpoilerBody.getVisibility() != View.VISIBLE;
+                ukSpoilerBody.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+                ukSpoilerToggle.setText((nowOpen ? "▾ " : "▸ ") + I18n.tr(
+                        "GigaAM Ukrainian (украинская модель)",
+                        "GigaAM Ukrainian (Ukrainian model)",
+                        "GigaAM Ukrainian (modelo ucraniano)"));
+            });
+
+            ukUseCheck = new CheckBox(this);
+            ukUseCheck.setText(I18n.tr(
+                    "Использовать GigaAM Ukrainian как основной движок",
+                    "Use GigaAM Ukrainian as primary engine",
+                    "Usar GigaAM Ukrainian como motor principal"));
+            ukUseCheck.setPadding(0, 0, 0, gap);
+            ukUseCheck.setChecked(GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur));
+            ukUseCheck.setOnCheckedChangeListener((btn, checked) -> {
+                if (checked) {
+                    group.clearCheck();
+                    GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_UKRAINIAN);
+                    punctuation.setText(punctuationStatus(4));
+                } else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(GigaAmVoiceConfig.getEngine(this))) {
+                    group.check(1);
+                    GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_GIGAAM);
+                    punctuation.setText(punctuationStatus(1));
+                }
+            });
+            ukSpoilerBody.addView(ukUseCheck);
+            ukSpoilerBody.addView(cbAutoUk);
+
+            ukStatusView = new TextView(this);
+            ukStatusView.setPadding(0, gap / 2, 0, gap / 2);
+            ukSpoilerBody.addView(ukStatusView);
+
+            LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+            dlLp3.topMargin = ModUiStyle.dp(this, 4);
+            ukSpoilerBody.addView(btnDownloadUk, dlLp3);
+
+            root.addView(ukSpoilerToggle, spLp);
+            root.addView(ukSpoilerBody);
+        }
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
@@ -384,6 +489,16 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         toolbar.setNavigationOnClickListener(v -> finish());
         outer.requestApplyInsets();
+    }
+
+    private String formatVadLabel(int level) {
+        String hint;
+        if (level == 0) hint = I18n.tr("выкл · макс. чувствительность", "off · max sensitivity", "apagado · máx. sensibilidad");
+        else if (level <= 3) hint = I18n.tr("мягкий", "gentle", "suave");
+        else if (level <= 6) hint = I18n.tr("средний", "medium", "medio");
+        else hint = I18n.tr("сильное шумоподавление", "strong noise gate", "fuerte");
+        return I18n.tr("Порог шума микрофона (VAD): ", "Mic noise gate (VAD): ", "Umbral de ruido (VAD): ")
+                + level + "/10 (" + hint + ")";
     }
 
     private int dp(int value) {
@@ -522,8 +637,12 @@ public final class GigaAmSettingsActivity extends Activity {
         statusView.setText(
                 "ONNX GigaAM v4: " + (onnxDir != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
                         + "\nGGUF GigaAM-Dev: " + (ggufFile != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
-                        + (GigaAmVoiceConfig.hasUkrainian() ? "\nONNX GigaAM Ukrainian: " + (ukDir != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado")) : "")
         );
+        if (ukStatusView != null) {
+            ukStatusView.setText("ONNX GigaAM Ukrainian: " + (ukDir != null
+                    ? I18n.tr("установлена", "installed", "instalado")
+                    : I18n.tr("не скачана", "not downloaded", "no descargado")));
+        }
         btnDownloadOnnx.setText(onnxDir != null
                 ? I18n.tr("Переустановить GigaAM v4 (ONNX, ~247 МБ)", "Reinstall GigaAM v4 (ONNX, ~247 MB)", "Reinstalar GigaAM v4 (ONNX, ~247 MB)")
                 : I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));

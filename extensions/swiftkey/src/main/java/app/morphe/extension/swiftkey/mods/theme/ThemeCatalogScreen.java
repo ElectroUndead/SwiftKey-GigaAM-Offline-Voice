@@ -287,7 +287,8 @@ public final class ThemeCatalogScreen {
             viewMode = (viewMode + 1) % 3;
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(PREF_MODE, viewMode).apply();
             updateModeLabel();
-            render();
+            if (currentTab == TAB_LAYOUTS) renderLayouts();
+            else render();
         });
         controls.addView(modeBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
         countTv = label("", 12, android.R.attr.textColorSecondary);
@@ -395,7 +396,7 @@ public final class ThemeCatalogScreen {
                 ? I18n.tr("Поиск раскладки…", "Search layouts…", "Buscar distribución…")
                 : I18n.tr("Поиск темы по названию…", "Search themes by name…", "Buscar temas por nombre…"));
         boolean themeTab = tab == TAB_THEMES;
-        modeBtn.setVisibility(themeTab ? View.VISIBLE : View.GONE);
+        modeBtn.setVisibility(View.VISIBLE);
         resetBtn.setVisibility(themeTab ? View.VISIBLE : View.GONE);
         if (previewHint != null) previewHint.setVisibility(themeTab ? View.VISIBLE : View.GONE);
         renderFilters();
@@ -621,7 +622,77 @@ public final class ThemeCatalogScreen {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return;
         }
-        for (LayoutItem item : shownLayouts) listHost.addView(buildLayoutRow(item));
+        if (viewMode == MODE_LIST) {
+            for (LayoutItem item : shownLayouts) listHost.addView(buildLayoutRow(item));
+            return;
+        }
+        int cols = viewMode == MODE_GRID3 ? 3 : 2;
+        for (int i = 0; i < shownLayouts.size(); i += cols) {
+            LinearLayout gridRow = new LinearLayout(activity);
+            gridRow.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < cols; c++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                if (i + c < shownLayouts.size()) {
+                    gridRow.addView(buildLayoutGridCard(shownLayouts.get(i + c), cols), lp);
+                } else {
+                    gridRow.addView(new View(activity), lp);
+                }
+            }
+            listHost.addView(gridRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
+    private LinearLayout buildLayoutGridCard(LayoutItem item, int cols) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(cols == 3 ? 6 : 8), dp(cols == 3 ? 6 : 8), dp(cols == 3 ? 6 : 8), dp(cols == 3 ? 6 : 8));
+        card.setBackground(roundRect(
+                item.modified ? (isSystemDark() ? 0xFF1F3345 : 0xFFE3F0FF)
+                        : (isSystemDark() ? 0xFF23252D : 0xFFF4F6F9),
+                dp(12), dp(item.modified ? 2 : 1),
+                item.modified ? (isSystemDark() ? 0xFF6FC3FF : 0xFF1A73E8)
+                        : (isSystemDark() ? 0xFF343742 : 0xFFDCE1E8)));
+
+        FrameLayout holder = new FrameLayout(activity);
+        holder.setClipToOutline(true);
+        holder.setBackground(roundRect(0xFF17191F, dp(8), 0, 0));
+        ImageView iv = new ImageView(activity);
+        iv.setScaleType(ImageView.ScaleType.FIT_XY);
+        if (item.preview != null) iv.setImageBitmap(item.preview);
+        holder.addView(iv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        card.addView(holder, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(cols == 3 ? 60 : 88)));
+
+        TextView name = label(item.name, cols == 3 ? 11 : 13, android.R.attr.textColorPrimary);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setGravity(Gravity.CENTER);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(dp(2), dp(6), dp(2), 0);
+        card.addView(name);
+
+        String sub = item.lang.isEmpty() ? I18n.tr("Раскладка", "Layout", "Distribución") : item.lang;
+        if (item.modified) sub += " · " + I18n.tr("изменена", "modified", "modificada");
+        TextView meta = label(sub, cols == 3 ? 10 : 11, android.R.attr.textColorSecondary);
+        meta.setGravity(Gravity.CENTER);
+        meta.setSingleLine(true);
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(meta);
+
+        card.setOnClickListener(v -> {
+            if (LayoutStudioScreen.isPatchEnabled()) {
+                activity.startActivity(LayoutStudioScreen.intent(activity, item.entryName));
+            } else {
+                Toast.makeText(activity,
+                        I18n.tr("Редактор раскладок не включён в этой сборке", "Layout Studio is not enabled in this build", "Layout Studio no está activado"),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        return card;
     }
 
     private LinearLayout buildLayoutRow(LayoutItem item) {
