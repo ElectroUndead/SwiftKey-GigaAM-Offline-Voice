@@ -11,7 +11,9 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableWrapper;
 import android.inputmethodservice.InputMethodService;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -27,9 +29,15 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Keys Cafe inspired pass-through touch & swipe effects overlay for SwiftKey.
- * Draws onto {@code android.R.id.inputArea}'s {@link android.view.ViewGroupOverlay}
- * so touches always pass cleanly into SwiftKey underneath.
+ * Keys Cafe inspired pass-through touch & swipe effects for SwiftKey.
+ * <ul>
+ *   <li>{@link #EFFECT_NEON_GLOW} renders on an {@link UnderKeyBackgroundDrawable} attached to
+ *       the keyboard container's background — strictly UNDERNEATH the key grid so light blooms
+ *       through key gaps and translucent Liquid Glass keycaps without fogging key labels.</li>
+ *   <li>Particle/stroke effects ({@link #EFFECT_SPARKS}, {@link #EFFECT_RIPPLE},
+ *       {@link #EFFECT_BUBBLES}, {@link #EFFECT_COMET}) draw on {@code android.R.id.inputArea}'s
+ *       {@link android.view.ViewGroupOverlay} so touches always pass cleanly into SwiftKey.</li>
+ * </ul>
  */
 @SuppressWarnings("unused")
 public final class KeysCafeEffects {
@@ -41,21 +49,42 @@ public final class KeysCafeEffects {
 
     private static final float DENSITY = Resources.getSystem().getDisplayMetrics().density;
     private static final int MAX_BURSTS = 18;
+    private static final int MAX_UNDER_BURSTS = 24;
     private static final int MAX_TRAIL_POINTS = 28;
     private static final long TRAIL_LIFE_MS = 320L;
+    private static final long TAP_TINT_HOLD_MS = 520L;
     private static final int[] PALETTE = {
-            0xFF2DD4BF, 0xFF38BDF8, 0xFF60A5FA, 0xFFA78BFA, 0xFFF472B6, 0xFF34D399
+            0xFF22D3EE, 0xFF34D399, 0xFF2DD4BF, 0xFFA78BFA, 0xFFF472B6, 0xFF38BDF8, 0xFFFB7185
     };
 
     private static final Random RNG = new Random();
     private static WeakReference<ViewGroup> hostRef = new WeakReference<>(null);
     private static WeakReference<EffectsDrawable> drawableRef = new WeakReference<>(null);
+    private static WeakReference<View> underHostRef = new WeakReference<>(null);
+    private static WeakReference<UnderKeyBackgroundDrawable> underDrawableRef = new WeakReference<>(null);
+    private static int colorStep = 0;
+    private static volatile int lastTapColor = PALETTE[0];
+    private static volatile long lastTapTimeMs = 0L;
 
     private KeysCafeEffects() {}
 
     /** Patched to return true by KeysCafeEffectsPatch when the Morphe patch is enabled. */
     public static boolean isPatchEnabled() {
         return false;
+    }
+
+    /** Most recent Keys Cafe burst color (used by Liquid Glass v2 to tint the pressed keycap). */
+    public static int lastTapColor() {
+        return lastTapColor;
+    }
+
+    /** 0..1 fade factor for the most recent tap tint, or 0 when expired/disabled. */
+    public static float lastTapStrength(long nowMs) {
+        if (!isPatchEnabled() || !ModSettings.keysCafeEnabled()) return 0f;
+        long age = nowMs - lastTapTimeMs;
+        if (age < 0L || age >= TAP_TINT_HOLD_MS) return 0f;
+        float t = age / (float) TAP_TINT_HOLD_MS;
+        return (1f - t) * (1f - t);
     }
 
     /** Strictly pass-through touch observer hooked via GigaAmVoiceHook's window callback. */
@@ -73,23 +102,104 @@ public final class KeysCafeEffects {
         ViewGroup inputArea = win.getDecorView().findViewById(android.R.id.inputArea);
         if (inputArea == null || inputArea.getWidth() <= 0 || inputArea.getHeight() <= 0) return;
 
-        int[] loc = new int[2];
-        inputArea.getLocationOnScreen(loc);
         int idx = (action == MotionEvent.ACTION_POINTER_DOWN) ? ev.getActionIndex() : 0;
-        float x = ev.getRawX(idx) - loc[0];
-        float y = ev.getRawY(idx) - loc[1];
-        if (x < 0 || y < 0 || x > inputArea.getWidth() || y > inputArea.getHeight()) return;
+        float rawX = ev.getRawX(idx);
+        float rawY = ev.getRawY(idx);
 
-        EffectsDrawable d = ensureOverlay(inputArea);
-        if (d == null) return;
+        int[] inputLoc = new int[2];
+        inputArea.getLocationOnScreen(inputLoc);
+        float x = rawX - inputLoc[0];
+        float y = rawY - inputLoc[1];
+        if (x < 0 || y < 0 || x > inputArea.getWidth() || y > inputArea.getHeight()) return;
 
         String effect = ModSettings.keysCafeEffect();
         long now = SystemClock.uptimeMillis();
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            d.addBurst(x, y, now, effect);
+        boolean isDown = (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN);
+
+        if (isDown) {
+            lastTapColor = PALETTE[(colorStep++) % PALETTE.length];
+            lastTapTimeMs = now;
+        }
+
+        if (EFFECT_NEON_GLOW.equals(effect)) {
+            if (!isDown) return;
+            View host = findKeyboardHost(inputArea);
+            UnderKeyBackgroundDrawable under = ensureUnderKeyBackground(host);
+            if (under != null) {
+                int[] hostLoc = new int[2];
+                host.getLocationOnScreen(hostLoc);
+                float lx = rawX - hostLoc[0];
+                float ly = rawY - hostLoc[1];
+                under.addGlow(lx, ly, now, lastTapColor);
+            }
+            return;
+        }
+
+        EffectsDrawable d = ensureOverlay(inputArea);
+        if (d == null) return;
+        if (isDown) {
+            d.addBurst(x, y, now, effect, lastTapColor);
         } else if (action == MotionEvent.ACTION_MOVE && EFFECT_COMET.equals(effect)) {
             d.addTrailPoint(x, y, now);
         }
+    }
+
+    /**
+     * Locates the keyboard body container inside {@code inputArea} so under-key glow renders
+     * beneath the key grid rather than on top of key legends.
+     */
+    private static View findKeyboardHost(ViewGroup inputArea) {
+        View found = findByClassName(inputArea, "KeyboardFrame", 0);
+        if (found != null && found.getWidth() > 0 && found.getHeight() > 0) {
+            return found;
+        }
+        for (int i = 0; i < inputArea.getChildCount(); i++) {
+            View child = inputArea.getChildAt(i);
+            if (child != null && child.getVisibility() == View.VISIBLE
+                    && child.getWidth() > 0 && child.getHeight() > 0) {
+                return child;
+            }
+        }
+        return inputArea;
+    }
+
+    private static View findByClassName(View v, String simpleNamePart, int depth) {
+        if (v == null || depth > 6) return null;
+        if (v.getClass().getName().contains(simpleNamePart)) {
+            return v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View hit = findByClassName(vg.getChildAt(i), simpleNamePart, depth + 1);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
+    private static UnderKeyBackgroundDrawable ensureUnderKeyBackground(View host) {
+        if (host == null) return null;
+        Drawable current = host.getBackground();
+        if (current instanceof UnderKeyBackgroundDrawable) {
+            UnderKeyBackgroundDrawable existing = (UnderKeyBackgroundDrawable) current;
+            underHostRef = new WeakReference<>(host);
+            underDrawableRef = new WeakReference<>(existing);
+            return existing;
+        }
+        View prevHost = underHostRef.get();
+        UnderKeyBackgroundDrawable prev = underDrawableRef.get();
+        if (prevHost != null && prevHost != host && prev != null && prevHost.getBackground() == prev) {
+            try {
+                prevHost.setBackground(prev.getDelegate());
+            } catch (Throwable ignored) {}
+        }
+        Drawable base = current != null ? current : new ColorDrawable(Color.TRANSPARENT);
+        UnderKeyBackgroundDrawable wrapped = new UnderKeyBackgroundDrawable(base, host, current == null);
+        host.setBackground(wrapped);
+        underHostRef = new WeakReference<>(host);
+        underDrawableRef = new WeakReference<>(wrapped);
+        return wrapped;
     }
 
     private static EffectsDrawable ensureOverlay(ViewGroup inputArea) {
@@ -122,12 +232,12 @@ public final class KeysCafeEffects {
         final float[] angles;
         final float[] speeds;
 
-        Burst(float x, float y, long startMs, String effect) {
+        Burst(float x, float y, long startMs, String effect, int color) {
             this.x = x;
             this.y = y;
             this.startMs = startMs;
             this.effect = effect != null ? effect : EFFECT_SPARKS;
-            this.color = PALETTE[RNG.nextInt(PALETTE.length)];
+            this.color = color;
             if (EFFECT_BUBBLES.equals(this.effect)) {
                 this.durationMs = 560L;
                 this.angles = new float[5];
@@ -145,7 +255,7 @@ public final class KeysCafeEffects {
                     speeds[i] = (26f + RNG.nextFloat() * 34f) * DENSITY;
                 }
             } else {
-                this.durationMs = EFFECT_NEON_GLOW.equals(this.effect) ? 420L : 340L;
+                this.durationMs = EFFECT_NEON_GLOW.equals(this.effect) ? 720L : 340L;
                 this.angles = null;
                 this.speeds = null;
             }
@@ -166,11 +276,96 @@ public final class KeysCafeEffects {
         }
     }
 
+    /**
+     * Background wrapper drawing soft, vivid Keys Cafe radial blooms strictly UNDERNEATH the
+     * keyboard's keycaps so light radiates through gaps and translucent Liquid Glass keys.
+     */
+    private static final class UnderKeyBackgroundDrawable extends DrawableWrapper {
+        private static final PorterDuffXfermode SCREEN_XFER = new PorterDuffXfermode(PorterDuff.Mode.SCREEN);
+        private final WeakReference<View> hostViewRef;
+        private final boolean wasNull;
+        private final List<Burst> glows = new ArrayList<>();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        UnderKeyBackgroundDrawable(Drawable delegate, View host, boolean wasNull) {
+            super(delegate);
+            this.hostViewRef = new WeakReference<>(host);
+            this.wasNull = wasNull;
+        }
+
+        Drawable getDelegate() {
+            return wasNull ? null : getDrawable();
+        }
+
+        void addGlow(float x, float y, long now, int color) {
+            if (glows.size() >= MAX_UNDER_BURSTS) {
+                glows.remove(0);
+            }
+            glows.add(new Burst(x, y, now, EFFECT_NEON_GLOW, color));
+            scheduleFrame();
+        }
+
+        private void scheduleFrame() {
+            View host = hostViewRef.get();
+            if (host != null) {
+                host.postInvalidateOnAnimation();
+            } else {
+                invalidateSelf();
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            super.draw(canvas);
+            if (glows.isEmpty()) return;
+
+            long now = SystemClock.uptimeMillis();
+            boolean active = false;
+            paint.setXfermode(SCREEN_XFER);
+            for (int i = glows.size() - 1; i >= 0; i--) {
+                Burst b = glows.get(i);
+                float t = (now - b.startMs) / (float) b.durationMs;
+                if (t >= 1f) {
+                    glows.remove(i);
+                    continue;
+                }
+                if (t < 0f) t = 0f;
+                float ease = 1f - (1f - t) * (1f - t);
+                float fade = (1f - t) * (1f - t * 0.45f);
+                int rgb = b.color & 0x00FFFFFF;
+
+                float outerR = (58f + 78f * ease) * DENSITY;
+                float innerR = (24f + 34f * ease) * DENSITY;
+                int outerCenter = (clampAlpha(fade * 165f) << 24) | rgb;
+                int midStop = (clampAlpha(fade * 80f) << 24) | rgb;
+                int innerCenter = (clampAlpha(fade * 215f) << 24) | rgb;
+
+                paint.setShader(new RadialGradient(b.x, b.y, outerR,
+                        new int[]{outerCenter, midStop, rgb},
+                        new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawCircle(b.x, b.y, outerR, paint);
+
+                paint.setShader(new RadialGradient(b.x, b.y, innerR,
+                        innerCenter, rgb, Shader.TileMode.CLAMP));
+                canvas.drawCircle(b.x, b.y, innerR, paint);
+                active = true;
+            }
+            paint.setShader(null);
+            paint.setXfermode(null);
+            if (active) {
+                scheduleFrame();
+            }
+        }
+
+        private static int clampAlpha(float a) {
+            return Math.max(0, Math.min(255, Math.round(a)));
+        }
+    }
+
     private static final class EffectsDrawable extends Drawable {
         private final WeakReference<ViewGroup> hostRef;
         private final List<Burst> bursts = new ArrayList<>();
         private final List<TrailPoint> trail = new ArrayList<>();
-        private static final PorterDuffXfermode SCREEN_XFER = new PorterDuffXfermode(PorterDuff.Mode.SCREEN);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
@@ -184,7 +379,7 @@ public final class KeysCafeEffects {
             fillPaint.setStyle(Paint.Style.FILL);
         }
 
-        void addBurst(float x, float y, long now, String effect) {
+        void addBurst(float x, float y, long now, String effect, int color) {
             if (EFFECT_COMET.equals(effect)) {
                 addTrailPoint(x, y, now);
                 return;
@@ -192,7 +387,7 @@ public final class KeysCafeEffects {
             if (bursts.size() >= MAX_BURSTS) {
                 bursts.remove(0);
             }
-            bursts.add(new Burst(x, y, now, effect));
+            bursts.add(new Burst(x, y, now, effect, color));
             scheduleFrame();
         }
 
@@ -251,22 +446,6 @@ public final class KeysCafeEffects {
                         float r = (3.5f + 5.5f * ease) * DENSITY;
                         canvas.drawCircle(px, py, r, strokePaint);
                     }
-                } else if (EFFECT_NEON_GLOW.equals(b.effect)) {
-                    // Backlit Keys Cafe nebula bloom: SCREEN blend directly against the keyboard
-                    // canvas keeps white key legends crisp while illuminating the dark backdrop
-                    // and gaps around the pressed key.
-                    float outerR = (38f + 56f * ease) * DENSITY;
-                    float innerR = (16f + 24f * ease) * DENSITY;
-                    int outerCenter = (Math.round(alpha * 0.72f) << 24) | rgb;
-                    int innerCenter = (Math.round(alpha * 0.92f) << 24) | rgb;
-                    int edge = rgb;
-                    fillPaint.setXfermode(SCREEN_XFER);
-                    fillPaint.setShader(new RadialGradient(b.x, b.y, outerR, outerCenter, edge, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(b.x, b.y, outerR, fillPaint);
-                    fillPaint.setShader(new RadialGradient(b.x, b.y, innerR, innerCenter, edge, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(b.x, b.y, innerR, fillPaint);
-                    fillPaint.setShader(null);
-                    fillPaint.setXfermode(null);
                 } else {
                     // RIPPLE
                     float r = (8f + 36f * ease) * DENSITY;
