@@ -4858,16 +4858,65 @@ public final class ThemeStudioScreen {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18), dp(12), dp(18), dp(6));
 
+        int initColor = current != null ? current : 0xFF1A73E8;
+        final float[] hsv = new float[3];
+        Color.colorToHSV(initColor, hsv);
+        final int[] alphaRef = {(initColor >>> 24) & 0xFF};
+        final boolean[] updating = {false};
+
         View liveBar = new View(activity);
-        liveBar.setBackground(roundRect(current != null ? current : 0xFF1A73E8, dp(8), dp(1), 0xFF888888));
+        liveBar.setBackground(roundRect(initColor, dp(8), dp(1), 0xFF888888));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
-        barLp.setMargins(0, 0, 0, dp(12));
+        barLp.setMargins(0, 0, 0, dp(10));
         body.addView(liveBar, barLp);
+
+        SeekBar hueBar = new SeekBar(activity);
+        hueBar.setMax(360);
+        hueBar.setProgress(Math.round(hsv[0]));
+        android.graphics.drawable.GradientDrawable hueGrad = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000});
+        hueGrad.setCornerRadius(dp(6));
+        hueBar.setProgressDrawable(hueGrad);
+        hueBar.setPadding(dp(8), dp(4), dp(8), dp(4));
+
+        SeekBar satBar = new SeekBar(activity);
+        satBar.setMax(100);
+        satBar.setProgress(Math.round(hsv[1] * 100f));
+
+        SeekBar valBar = new SeekBar(activity);
+        valBar.setMax(100);
+        valBar.setProgress(Math.round(hsv[2] * 100f));
 
         EditText hexEt = new EditText(activity);
         hexEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         hexEt.setHint("#RRGGBB / #AARRGGBB");
         hexEt.setText(current != null ? ThemeStudioEngine.formatHex(current) : "");
+
+        Runnable syncFromHsv = () -> {
+            if (updating[0]) return;
+            updating[0] = true;
+            int col = Color.HSVToColor(alphaRef[0], hsv);
+            liveBar.setBackground(roundRect(col, dp(8), dp(1), 0xFF888888));
+            hexEt.setText(ThemeStudioEngine.formatHex(col));
+            updating[0] = false;
+        };
+
+        SeekBar.OnSeekBarChangeListener hsvListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                if (seekBar == hueBar) hsv[0] = progress;
+                else if (seekBar == satBar) hsv[1] = progress / 100f;
+                else if (seekBar == valBar) hsv[2] = progress / 100f;
+                syncFromHsv.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        };
+        hueBar.setOnSeekBarChangeListener(hsvListener);
+        satBar.setOnSeekBarChangeListener(hsvListener);
+        valBar.setOnSeekBarChangeListener(hsvListener);
+
         hexEt.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -4875,9 +4924,17 @@ public final class ThemeStudioScreen {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (updating[0]) return;
                 Integer parsed = ThemeStudioEngine.parseHexColor(s.toString());
                 if (parsed != null) {
+                    updating[0] = true;
+                    alphaRef[0] = (parsed >>> 24) & 0xFF;
+                    Color.colorToHSV(parsed, hsv);
+                    hueBar.setProgress(Math.round(hsv[0]));
+                    satBar.setProgress(Math.round(hsv[1] * 100f));
+                    valBar.setProgress(Math.round(hsv[2] * 100f));
                     liveBar.setBackground(roundRect(parsed, dp(8), dp(1), 0xFF888888));
+                    updating[0] = false;
                 }
             }
 
@@ -4885,6 +4942,12 @@ public final class ThemeStudioScreen {
             public void afterTextChanged(Editable s) {
             }
         });
+        body.addView(label(I18n.tr("Оттенок", "Hue", "Tono"), 12, android.R.attr.textColorSecondary));
+        body.addView(hueBar);
+        body.addView(label(I18n.tr("Насыщенность", "Saturation", "Saturación"), 12, android.R.attr.textColorSecondary));
+        body.addView(satBar);
+        body.addView(label(I18n.tr("Яркость", "Brightness", "Brillo"), 12, android.R.attr.textColorSecondary));
+        body.addView(valBar);
         body.addView(hexEt);
 
         // 2 rows of 6 preset swatches
