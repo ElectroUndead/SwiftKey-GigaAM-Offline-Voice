@@ -175,7 +175,7 @@ public class ThemeStudioPersistenceTest {
         String raw = "{"
                 + "\"palette\":{\"dark_background_color\":-14671840},"
                 + "\"assets\":{\"tufi_key\":{\"resolutions\":{\"xhdpi\":\"key.9.png\"},\"fallback_color\":{\"color\":\"dark_background_color\"}}},"
-                + "\"primary_layout\":{\"keyboard\":{\"keys\":{\"base\":{\"background\":{\"unpressed\":{\"asset\":\"tufi_key\"}}}}}}"
+                + "\"primary_layout\":{\"keyboard_keys\":{\"base\":{\"background\":{\"unpressed\":{\"asset\":\"tufi_key\"}}}}}"
                 + "}";
         ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
         cfg.enabled = true;
