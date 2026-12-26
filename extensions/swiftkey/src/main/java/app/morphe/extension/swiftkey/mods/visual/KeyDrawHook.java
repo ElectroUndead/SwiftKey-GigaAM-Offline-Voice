@@ -111,6 +111,15 @@ public final class KeyDrawHook {
         boolean stripChecked;
         Object stripCallback;
         boolean isStripItem;
+
+        // Cached secondary-hint anchor so scaling grows inward without clipping off the key edge.
+        Drawable hintPivotDrawable;
+        int hintPivotW;
+        int hintPivotH;
+        float hintPivotX;
+        float hintPivotY;
+        float hintTextWidth;
+        boolean hintPivotValid;
     }
 
     private static final Paint langIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -808,19 +817,25 @@ public final class KeyDrawHook {
         }
 
         if (stackedHint != null && hintsVisible() && secOpacity > 0.001f) {
-            Rect bounds = stackedHint.getBounds();
+            State hintState = state != null ? state : stateOf(drawable, true);
+            ensureHintPivot(stackedHint, b, hintState);
+            float hPivotX = (hintState != null && hintState.hintPivotValid)
+                    ? hintState.hintPivotX : stackedHint.getBounds().exactCenterX();
+            float hPivotY = (hintState != null && hintState.hintPivotValid)
+                    ? hintState.hintPivotY : stackedHint.getBounds().top;
+            float effSecScale = clampHintScale(secScale, hintState, stackedHint.getBounds(), b);
             if (filledKey && fillContrastColor != null) {
                 int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
                 int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
                 drawContrastLayer(stackedHint, b, canvas, hintColor, true,
-                        secDx, secDy, secScale, bounds.exactCenterX(), bounds.exactCenterY());
+                        secDx, secDy, effSecScale, hPivotX, hPivotY);
             } else {
                 int save = secOpacity < 0.999f
                         ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
                         : canvas.save();
                 try {
-                    canvas.translate(secDx, secDy);
-                    canvas.scale(secScale, secScale, bounds.exactCenterX(), bounds.exactCenterY());
+                    if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
+                    if (effSecScale != 1f) canvas.scale(effSecScale, effSecScale, hPivotX, hPivotY);
                     stackedHint.draw(canvas);
                 } finally {
                     canvas.restoreToCount(save);
@@ -854,6 +869,13 @@ public final class KeyDrawHook {
         }
 
         if (layers > 2 && hintsVisible() && secOpacity > 0.001f) {
+            State hintState = state != null ? state : stateOf(drawable, true);
+            Drawable firstSec = drawable.getDrawable(2);
+            ensureHintPivot(firstSec, b, hintState);
+            float hPivotX = (hintState != null && hintState.hintPivotValid) ? hintState.hintPivotX : cx;
+            float hPivotY = (hintState != null && hintState.hintPivotValid) ? hintState.hintPivotY : (b.top + h * 0.15f);
+            float effSecScale = clampHintScale(secScale, hintState,
+                    firstSec != null ? firstSec.getBounds() : b, b);
             if (filledKey && fillContrastColor != null) {
                 int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
                 int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
@@ -861,18 +883,18 @@ public final class KeyDrawHook {
                     Drawable layer = drawable.getDrawable(i);
                     if (layer != null) {
                         drawContrastLayer(layer, b, canvas, hintColor, true,
-                                secDx, secDy, secScale, cx, cy);
+                                secDx, secDy, effSecScale, hPivotX, hPivotY);
                     }
                 }
             } else {
-                boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f || secOpacity < 0.999f);
+                boolean transformSec = (effSecScale != 1f || secDx != 0f || secDy != 0f || secOpacity < 0.999f);
                 int save = -1;
                 if (transformSec) {
                     save = secOpacity < 0.999f
                             ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
                             : canvas.save();
                     if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
-                    if (secScale != 1f) canvas.scale(secScale, secScale, cx, cy);
+                    if (effSecScale != 1f) canvas.scale(effSecScale, effSecScale, hPivotX, hPivotY);
                 }
                 for (int i = 2; i < layers; i++) {
                     Drawable layer = drawable.getDrawable(i);
@@ -881,6 +903,58 @@ public final class KeyDrawHook {
                 if (save >= 0) canvas.restoreToCount(save);
             }
         }
+    }
+
+    private static void ensureHintPivot(Drawable hintLayer, Rect keyBounds, State state) {
+        if (hintLayer == null || keyBounds == null || state == null) return;
+        int kw = keyBounds.width();
+        int kh = keyBounds.height();
+        if (kw <= 0 || kh <= 0) return;
+        if (state.hintPivotValid && state.hintPivotDrawable == hintLayer
+                && state.hintPivotW == kw && state.hintPivotH == kh) {
+            return;
+        }
+        state.hintPivotDrawable = hintLayer;
+        state.hintPivotW = kw;
+        state.hintPivotH = kh;
+        state.hintTextWidth = 0f;
+        Rect hb = hintLayer.getBounds();
+        Rect ref = (hb != null && !hb.isEmpty()) ? hb : keyBounds;
+        langTextProbe.reset();
+        try {
+            hintLayer.draw(langTextProbe);
+        } catch (Throwable ignored) {
+        }
+        if (langTextProbe.hasPos) {
+            float leftGap = langTextProbe.drawLeft - ref.left;
+            float rightGap = ref.right - langTextProbe.drawRight;
+            float tw = Math.max(1f, langTextProbe.drawRight - langTextProbe.drawLeft);
+            float tol = ref.width() * 0.08f;
+            if (rightGap < leftGap - tol) {
+                state.hintPivotX = langTextProbe.drawRight;
+            } else if (leftGap < rightGap - tol) {
+                state.hintPivotX = langTextProbe.drawLeft;
+            } else {
+                state.hintPivotX = (langTextProbe.drawLeft + langTextProbe.drawRight) * 0.5f;
+            }
+            state.hintPivotY = langTextProbe.drawTop;
+            state.hintTextWidth = tw;
+        } else {
+            state.hintPivotX = ref.exactCenterX();
+            state.hintPivotY = ref.top + ref.height() * 0.25f;
+        }
+        state.hintPivotValid = true;
+    }
+
+    private static float clampHintScale(float secScale, State state, Rect hintBounds, Rect keyBounds) {
+        if (secScale <= 1f || state == null || state.hintTextWidth <= 0f) return secScale;
+        Rect ref = (hintBounds != null && !hintBounds.isEmpty()) ? hintBounds : keyBounds;
+        if (ref == null || ref.width() <= 0) return secScale;
+        float maxW = ref.width() * 0.92f;
+        if (state.hintTextWidth * secScale > maxW) {
+            return Math.max(1f, maxW / state.hintTextWidth);
+        }
+        return secScale;
     }
 
     /**
@@ -1150,13 +1224,18 @@ public final class KeyDrawHook {
         }
     }
 
-    /** Records the first drawn text string and its paint color without drawing pixels. */
+    /** Records the first drawn text string, its paint metrics, and mapped bounds without drawing pixels. */
     private static final class LabelTextProbe extends Canvas {
         String text;
         int color = 0xFFFFFFFF;
         android.graphics.Typeface typeface;
         float textSize;
         float textScaleX = 1f;
+        boolean hasPos;
+        float drawLeft, drawRight, drawTop, drawBottom;
+        private final android.graphics.Matrix probeMatrix = new android.graphics.Matrix();
+        private final RectF probeRect = new RectF();
+        private final Paint.FontMetrics probeFm = new Paint.FontMetrics();
 
         void reset() {
             text = null;
@@ -1164,9 +1243,15 @@ public final class KeyDrawHook {
             typeface = null;
             textSize = 0f;
             textScaleX = 1f;
+            hasPos = false;
+            drawLeft = drawRight = drawTop = drawBottom = 0f;
+            try {
+                setMatrix(null);
+            } catch (Throwable ignored) {
+            }
         }
 
-        private void capture(CharSequence drawn, Paint drawnWith) {
+        private void capture(CharSequence drawn, float x, float y, Paint drawnWith) {
             if (text != null || drawn == null || drawn.length() == 0) return;
             text = drawn.toString();
             if (drawnWith != null) {
@@ -1174,39 +1259,67 @@ public final class KeyDrawHook {
                 typeface = drawnWith.getTypeface();
                 textSize = drawnWith.getTextSize();
                 textScaleX = drawnWith.getTextScaleX();
+                try {
+                    float tw = drawnWith.measureText(drawn, 0, drawn.length());
+                    Paint.Align align = drawnWith.getTextAlign();
+                    float left;
+                    float right;
+                    if (align == Paint.Align.RIGHT) {
+                        left = x - tw;
+                        right = x;
+                    } else if (align == Paint.Align.CENTER) {
+                        left = x - tw * 0.5f;
+                        right = x + tw * 0.5f;
+                    } else {
+                        left = x;
+                        right = x + tw;
+                    }
+                    drawnWith.getFontMetrics(probeFm);
+                    probeRect.set(left, y + probeFm.ascent, right, y + probeFm.descent);
+                    getMatrix(probeMatrix);
+                    if (!probeMatrix.isIdentity()) {
+                        probeMatrix.mapRect(probeRect);
+                    }
+                    drawLeft = probeRect.left;
+                    drawRight = probeRect.right;
+                    drawTop = probeRect.top;
+                    drawBottom = probeRect.bottom;
+                    hasPos = true;
+                } catch (Throwable ignored) {
+                }
             }
         }
 
         @Override
         public void drawText(String text, float x, float y, Paint paint) {
-            capture(text, paint);
+            capture(text, x, y, paint);
         }
 
         @Override
         public void drawText(String text, int start, int end, float x, float y, Paint paint) {
-            capture(text.substring(start, end), paint);
+            capture(text.substring(start, end), x, y, paint);
         }
 
         @Override
         public void drawText(char[] text, int index, int count, float x, float y, Paint paint) {
-            capture(new String(text, index, count), paint);
+            capture(new String(text, index, count), x, y, paint);
         }
 
         @Override
         public void drawText(CharSequence text, int start, int end, float x, float y, Paint paint) {
-            capture(text.subSequence(start, end), paint);
+            capture(text.subSequence(start, end), x, y, paint);
         }
 
         @Override
         public void drawTextRun(char[] text, int index, int count, int contextIndex, int contextCount,
                                 float x, float y, boolean isRtl, Paint paint) {
-            capture(new String(text, index, count), paint);
+            capture(new String(text, index, count), x, y, paint);
         }
 
         @Override
         public void drawTextRun(CharSequence text, int start, int end, int contextStart, int contextEnd,
                                 float x, float y, boolean isRtl, Paint paint) {
-            capture(text.subSequence(start, end), paint);
+            capture(text.subSequence(start, end), x, y, paint);
         }
     }
 
