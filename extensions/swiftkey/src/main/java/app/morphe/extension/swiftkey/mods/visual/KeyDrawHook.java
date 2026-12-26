@@ -674,7 +674,7 @@ public final class KeyDrawHook {
                 Integer borderColor = ThemeStudioRuntime.seamlessBorderColor();
                 if (borderColor != null && (borderColor >>> 24) > 0) {
                     seamlessBorderPaint.setStyle(Paint.Style.STROKE);
-                    seamlessBorderPaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.75f));
+                    seamlessBorderPaint.setStrokeWidth(Math.max(1f, GLASS_DP * ThemeStudioRuntime.seamlessBorderWidthDp()));
                     seamlessBorderPaint.setColor(borderColor);
                     float half = seamlessBorderPaint.getStrokeWidth() * 0.5f;
                     canvas.drawRect(cell.left + half, cell.top + half, cell.right - half, cell.bottom - half, seamlessBorderPaint);

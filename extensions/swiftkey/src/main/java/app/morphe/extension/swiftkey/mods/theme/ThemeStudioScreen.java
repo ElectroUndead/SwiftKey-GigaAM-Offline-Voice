@@ -2195,6 +2195,10 @@ public final class ThemeStudioScreen {
         cell.setContentDescription(label);
         if (multiSelectMode && iconPicker == null && isTargetSelected(target)) {
             cell.setForeground(roundRect(0x333759c8, radius, dp(2), 0xff4f86ff));
+        } else if (eff.seamless == ThemeStudioEngine.ON && eff.seamlessBorderColor != null) {
+            int bc = applyOpacity(eff.seamlessBorderColor, eff.seamlessBorderOpacityPercent);
+            int bw = Math.max(1, Math.round(dpFloat(eff.seamlessBorderWidthDp)));
+            cell.setForeground(roundRect(0x00000000, 0f, bw, bc));
         }
         cell.setOnClickListener(v -> {
             if (iconPicker == null) {
@@ -2761,6 +2765,28 @@ public final class ThemeStudioScreen {
                                     renderPreview();
                                     renderCurrentTab();
                                 }));
+                        if (config.seamlessBorderColor != null) {
+                            card.addView(intSlider(
+                                    I18n.tr("Толщина границ", "Border thickness", "Grosor de bordes"),
+                                    1, 6, 1, Math.round(config.seamlessBorderWidthDp * 2f), "%.1f dp", 2f,
+                                    val -> {
+                                        config.seamlessBorderWidthDp = val / 2f;
+                                        config.enabled = true;
+                                        enabledSwitch.setChecked(true);
+                                        markDirty();
+                                        renderPreview();
+                                    }));
+                            card.addView(intSlider(
+                                    I18n.tr("Прозрачность границ", "Border opacity", "Opacidad de bordes"),
+                                    10, 100, 5, config.seamlessBorderOpacityPercent, "%d%%",
+                                    val -> {
+                                        config.seamlessBorderOpacityPercent = val;
+                                        config.enabled = true;
+                                        enabledSwitch.setChecked(true);
+                                        markDirty();
+                                        renderPreview();
+                                    }));
+                        }
                     }
                 }));
 

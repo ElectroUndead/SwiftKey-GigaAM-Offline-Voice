@@ -152,6 +152,7 @@ public final class ThemeStudioRuntime {
     private static volatile boolean cachedHideSecondary = false;
     private static volatile boolean cachedSeamlessOn = false;
     private static volatile Integer cachedSeamlessBorderColor = null;
+    private static volatile float cachedSeamlessBorderWidthDp = 1.0f;
     private static volatile Integer cachedKeyTint = null;
     private static volatile Integer cachedFuncKeyTint = null;
     private static volatile Bitmap cachedLangKeyIcon = null;
@@ -589,6 +590,10 @@ public final class ThemeStudioRuntime {
 
     public static Integer seamlessBorderColor() {
         return cachedSeamlessBorderColor;
+    }
+
+    public static float seamlessBorderWidthDp() {
+        return cachedSeamlessBorderWidthDp;
     }
 
     public static boolean hasLiveBackgroundOverride() {
@@ -1987,7 +1992,15 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOpacity = Math.max(0f, Math.min(1f, cfg.secondaryOpacityPercent / 100f));
             cachedHideSecondary = false;
             cachedSeamlessOn = cfg.seamless == ThemeStudioEngine.ON;
-            cachedSeamlessBorderColor = cachedSeamlessOn ? cfg.seamlessBorderColor : null;
+            if (cachedSeamlessOn && cfg.seamlessBorderColor != null) {
+                int base = cfg.seamlessBorderColor;
+                int origA = (base >>> 24) & 0xFF;
+                int effA = Math.max(0, Math.min(255, Math.round(origA * (cfg.seamlessBorderOpacityPercent / 100f))));
+                cachedSeamlessBorderColor = (effA << 24) | (base & 0x00FFFFFF);
+            } else {
+                cachedSeamlessBorderColor = null;
+            }
+            cachedSeamlessBorderWidthDp = Math.max(0.5f, Math.min(3.0f, cfg.seamlessBorderWidthDp));
             cachedKeyTint = !cfg.forceFlatColors ? cfg.keyBgColor : null;
             cachedFuncKeyTint = !cfg.forceFlatColors ? cfg.funcKeyBgColor : null;
         } else {
@@ -2003,6 +2016,7 @@ public final class ThemeStudioRuntime {
             cachedHideSecondary = false;
             cachedSeamlessOn = false;
             cachedSeamlessBorderColor = null;
+            cachedSeamlessBorderWidthDp = 1.0f;
             cachedKeyTint = null;
             cachedFuncKeyTint = null;
         }

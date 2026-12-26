@@ -129,6 +129,8 @@ public final class ThemeStudioEngine {
         public float padV = 5.0f; // top & bottom
         public int seamless = DEFAULT_MODE; // -1 default, 0 false, 1 true
         public Integer seamlessBorderColor;
+        public float seamlessBorderWidthDp = 1.0f;
+        public int seamlessBorderOpacityPercent = 100;
 
         // Palette color overrides (nullable ARGB integers)
         public Integer backgroundColor;
@@ -225,6 +227,8 @@ public final class ThemeStudioEngine {
             c.padV = padV;
             c.seamless = seamless;
             c.seamlessBorderColor = seamlessBorderColor;
+            c.seamlessBorderWidthDp = seamlessBorderWidthDp;
+            c.seamlessBorderOpacityPercent = seamlessBorderOpacityPercent;
             c.backgroundColor = backgroundColor;
             c.keyBgColor = keyBgColor;
             c.funcKeyBgColor = funcKeyBgColor;
@@ -270,6 +274,8 @@ public final class ThemeStudioEngine {
             }
             if (theme.seamless != DEFAULT_MODE) out.seamless = theme.seamless;
             if (theme.seamlessBorderColor != null) out.seamlessBorderColor = theme.seamlessBorderColor;
+            if (theme.seamlessBorderWidthDp != 1.0f) out.seamlessBorderWidthDp = theme.seamlessBorderWidthDp;
+            if (theme.seamlessBorderOpacityPercent != 100) out.seamlessBorderOpacityPercent = theme.seamlessBorderOpacityPercent;
             if (theme.backgroundColor != null) out.backgroundColor = theme.backgroundColor;
             if (theme.keyBgColor != null) out.keyBgColor = theme.keyBgColor;
             if (theme.funcKeyBgColor != null) out.funcKeyBgColor = theme.funcKeyBgColor;
@@ -320,6 +326,8 @@ public final class ThemeStudioEngine {
             padV = 5.0f;
             seamless = DEFAULT_MODE;
             seamlessBorderColor = null;
+            seamlessBorderWidthDp = 1.0f;
+            seamlessBorderOpacityPercent = 100;
         }
 
         public void resetColors() {
@@ -384,6 +392,8 @@ public final class ThemeStudioEngine {
             o.put("padV", roundHalf(clampF(cfg.padV, 0f, 16f)));
             o.put("seamless", cfg.seamless);
             putNullableInt(o, "seamlessBorderColor", cfg.seamlessBorderColor);
+            o.put("seamlessBorderWidthDp", roundHalf(clampF(cfg.seamlessBorderWidthDp, 0.5f, 3.0f)));
+            o.put("seamlessBorderOpacityPercent", clamp(cfg.seamlessBorderOpacityPercent, 10, 100));
             putNullableInt(o, "backgroundColor", cfg.backgroundColor);
             putNullableInt(o, "keyBgColor", cfg.keyBgColor);
             putNullableInt(o, "funcKeyBgColor", cfg.funcKeyBgColor);
@@ -466,6 +476,8 @@ public final class ThemeStudioEngine {
             cfg.padV = roundHalf(clampF((float) o.optDouble("padV", 5.0), 0f, 16f));
             cfg.seamless = clamp(o.optInt("seamless", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.seamlessBorderColor = optNullableInt(o, "seamlessBorderColor");
+            cfg.seamlessBorderWidthDp = roundHalf(clampF((float) o.optDouble("seamlessBorderWidthDp", 1.0), 0.5f, 3.0f));
+            cfg.seamlessBorderOpacityPercent = clamp(o.optInt("seamlessBorderOpacityPercent", 100), 10, 100);
             cfg.backgroundColor = optNullableInt(o, "backgroundColor");
             cfg.keyBgColor = optNullableInt(o, "keyBgColor");
             cfg.funcKeyBgColor = optNullableInt(o, "funcKeyBgColor");
