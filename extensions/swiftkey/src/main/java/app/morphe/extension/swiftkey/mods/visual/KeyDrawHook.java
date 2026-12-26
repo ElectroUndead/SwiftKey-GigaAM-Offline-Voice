@@ -613,19 +613,18 @@ public final class KeyDrawHook {
         boolean clipToCell = false;
 
         if (needBounds && w > 4 && h > 4) {
-            if (seamless && gapH == 0f && gapV == 0f && cell.width() > 4 && cell.height() > 4) {
-                // Stretch 9-patch / vector key background past its baked transparent outer padding
-                // and rounded bevels, clipping strictly to the cell so keys meet truly edge-to-edge
-                // without losing original textures or colors.
+            if (seamless && cell.width() > 4 && cell.height() > 4) {
+                // Stretch 9-patch / vector key background past its baked outer bevel/border/padding
+                // and clip strictly to the full cell so adjacent keys fuse seamlessly with zero seams.
                 seamlessPadRect.setEmpty();
                 background.getPadding(seamlessPadRect);
-                int extra = Math.max(2, Math.round(2.5f * GLASS_DP));
-                int maxExpandX = Math.max(extra, cell.width() / 3);
-                int maxExpandY = Math.max(extra, cell.height() / 3);
-                int expandL = Math.min(maxExpandX, Math.max(extra, seamlessPadRect.left + extra));
-                int expandT = Math.min(maxExpandY, Math.max(extra, seamlessPadRect.top + extra));
-                int expandR = Math.min(maxExpandX, Math.max(extra, seamlessPadRect.right + extra));
-                int expandB = Math.min(maxExpandY, Math.max(extra, seamlessPadRect.bottom + extra));
+                int padExtra = Math.max(2, Math.round(2f * GLASS_DP));
+                int extraX = Math.max(Math.round(4f * GLASS_DP), Math.round(cell.width() * 0.14f));
+                int extraY = Math.max(Math.round(4f * GLASS_DP), Math.round(cell.height() * 0.16f));
+                int expandL = Math.max(extraX, seamlessPadRect.left + padExtra);
+                int expandT = Math.max(extraY, seamlessPadRect.top + padExtra);
+                int expandR = Math.max(extraX, seamlessPadRect.right + padExtra);
+                int expandB = Math.max(extraY, seamlessPadRect.bottom + padExtra);
                 l = cell.left - expandL;
                 t = cell.top - expandT;
                 r = cell.right + expandR;

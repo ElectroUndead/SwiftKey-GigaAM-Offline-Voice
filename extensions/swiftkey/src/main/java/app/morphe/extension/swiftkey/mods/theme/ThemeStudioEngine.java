@@ -952,20 +952,20 @@ public final class ThemeStudioEngine {
                     JSONObject keyObj = keys.optJSONObject(keyType);
                     if (keyObj == null) continue;
 
-                    if (cfg.paddingOverride) {
+                    if (cfg.paddingOverride || cfg.seamless == ON) {
                         JSONObject padding = keyObj.optJSONObject("padding");
                         if (padding == null) {
                             padding = new JSONObject();
                             keyObj.put("padding", padding);
                         }
-                        float h = roundHalf(clampF(cfg.padH, 0f, 16f));
-                        float v = roundHalf(clampF(cfg.padV, 0f, 16f));
+                        float h = cfg.paddingOverride ? roundHalf(clampF(cfg.padH, 0f, 16f)) : 0f;
+                        float v = cfg.paddingOverride ? roundHalf(clampF(cfg.padV, 0f, 16f)) : 0f;
                         applyPaddingState(padding, "unpressed", h, v);
                         applyPaddingState(padding, "pressed", h, v);
                         modified = true;
                     }
 
-                    if (cfg.seamless != DEFAULT_MODE && ("base".equals(keyType) || "base_with_top_text".equals(keyType) || keyObj.has("seamless"))) {
+                    if (cfg.seamless != DEFAULT_MODE) {
                         keyObj.put("seamless", cfg.seamless == ON);
                         modified = true;
                     }
