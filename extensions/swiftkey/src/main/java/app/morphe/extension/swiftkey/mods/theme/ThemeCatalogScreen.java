@@ -696,13 +696,14 @@ public final class ThemeCatalogScreen {
             // User themes first.
             for (String gid : gallery.ids()) {
                 String style = gallery.style(gid);
-                boolean dark = isDarkStyle(style);
-                loaded.add(new Item(gallery.name(gid), null, gid, style, false, dark));
+                String gname = gallery.name(gid);
+                boolean dark = isDarkStyle(style, gname);
+                loaded.add(new Item(gname, null, gid, style, false, dark));
             }
             for (ThemeStudioRuntime.ThemeSlot slot : builtins) {
                 if (slot.isGlobal || slot.assetDir == null || slot.assetDir.isEmpty()) continue;
                 String style = readAssetStyle(slot.assetDir);
-                loaded.add(new Item(slot.displayName, slot.assetDir, null, style, true, isDarkStyle(style)));
+                loaded.add(new Item(slot.displayName, slot.assetDir, null, style, true, isDarkStyle(style, slot.displayName)));
             }
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -726,13 +727,91 @@ public final class ThemeCatalogScreen {
         }
     }
 
-    private static boolean isDarkStyle(String style) {
-        if (style == null) return false;
-        try {
-            return "DARK".equalsIgnoreCase(new JSONObject(style).optString("shade"));
-        } catch (Throwable ignored) {
-            return false;
+    private static boolean isDarkStyle(String style, String name) {
+        String lowerName = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        if (style != null) {
+            try {
+                org.json.JSONObject root = new org.json.JSONObject(style);
+                org.json.JSONObject palette = root.optJSONObject("palette");
+                if (palette != null) {
+                    // Best signal across bitmap/9-patch and vector themes: base key letter colour.
+                    // Dark themes always draw bright letters (lum >= 0.5), light themes draw dark letters.
+                    Integer fg = resolveBaseKeyTextColor(root, palette);
+                    if (fg != null) {
+                        return luminance(fg) >= 0.50;
+                    }
+                    Integer bg = firstOpaquePaletteColor(palette,
+                            "background_color", "BG", "Background", "Keyboard Background");
+                    if (bg != null) {
+                        return luminance(bg) < 0.45;
+                    }
+                }
+                if (looksDarkByName(lowerName)) return true;
+                String shade = root.optString("shade", "");
+                if ("DARK".equalsIgnoreCase(shade)) return true;
+                if ("LIGHT".equalsIgnoreCase(shade)) return false;
+            } catch (Throwable ignored) {
+            }
         }
+        return looksDarkByName(lowerName);
+    }
+
+    private static Integer resolveBaseKeyTextColor(org.json.JSONObject root, org.json.JSONObject palette) {
+        try {
+            org.json.JSONObject primary = root.optJSONObject("primary_layout");
+            org.json.JSONObject keys = primary != null ? primary.optJSONObject("keyboard_keys") : null;
+            org.json.JSONObject base = keys != null ? keys.optJSONObject("base") : null;
+            org.json.JSONObject textStyle = base != null ? base.optJSONObject("text_style") : null;
+            Object unpressed = textStyle != null ? textStyle.opt("unpressed") : null;
+            String tsName = null;
+            if (unpressed instanceof String) {
+                tsName = (String) unpressed;
+            } else if (unpressed instanceof org.json.JSONObject) {
+                org.json.JSONObject uo = (org.json.JSONObject) unpressed;
+                tsName = uo.optString("light", uo.optString("dark", null));
+            }
+            if (tsName != null) {
+                org.json.JSONObject styles = root.optJSONObject("text_styles");
+                org.json.JSONObject ts = styles != null ? styles.optJSONObject(tsName) : null;
+                org.json.JSONObject colObj = ts != null ? ts.optJSONObject("color") : null;
+                if (colObj != null) {
+                    String cname = colObj.optString("color",
+                            colObj.optString("light", colObj.optString("dark", null)));
+                    if (cname != null && !cname.isEmpty()) {
+                        Integer c = firstOpaquePaletteColor(palette, cname);
+                        if (c != null) return c;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return firstOpaquePaletteColor(palette, "main_text", "Base Key", "Primary Text", "Text", "mk_label");
+    }
+
+    private static boolean looksDarkByName(String lowerName) {
+        return lowerName.contains("dark") || lowerName.contains("black") || lowerName.contains("night")
+                || lowerName.contains("amoled") || lowerName.contains("obsidian") || lowerName.contains("carbon")
+                || lowerName.contains("темн") || lowerName.contains("тёмн") || lowerName.contains("черн")
+                || lowerName.contains("чёрн") || lowerName.contains("ноч");
+    }
+
+    private static Integer firstOpaquePaletteColor(org.json.JSONObject palette, String... keys) {
+        for (String k : keys) {
+            if (!palette.has(k)) continue;
+            Object v = palette.opt(k);
+            if (v instanceof Number) {
+                int argb = ((Number) v).intValue();
+                if (((argb >>> 24) & 0xFF) >= 0x80) return argb;
+            }
+        }
+        return null;
+    }
+
+    private static double luminance(int argb) {
+        double r = ((argb >>> 16) & 0xFF) / 255.0;
+        double g = ((argb >>> 8) & 0xFF) / 255.0;
+        double b = (argb & 0xFF) / 255.0;
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
     private List<Item> selectItems() {

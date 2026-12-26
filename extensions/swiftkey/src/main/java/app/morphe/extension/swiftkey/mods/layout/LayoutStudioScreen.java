@@ -2373,7 +2373,7 @@ public final class LayoutStudioScreen {
         rowView.setLayoutParams(rowLp);
 
         if (isSelectedRow) {
-            rowView.setBackground(roundedRect(selectedRowBgColor(), accentSoftStrokeColor(), dp(8), dp(1)));
+            rowView.setBackground(roundedRect(previewSelectedRowBgColor(), accentSoftStrokeColor(), dp(8), dp(1)));
             rowView.setPadding(dp(2), dp(2), dp(2), dp(2));
         } else {
             rowView.setPadding(dp(2), 0, dp(2), 0);
@@ -2416,7 +2416,10 @@ public final class LayoutStudioScreen {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
-                hintTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.parseColor("#E2E8F0") : previewHintColor());
+                int hintInk = (isSelectedKey || isHighlightedKey)
+                        ? ensureReadableInk(Color.parseColor("#E2E8F0"), fillColor, true)
+                        : ensureReadableInk(previewHintColor(), fillColor, true);
+                hintTv.setTextColor(hintInk);
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
                 int hintGravity;
@@ -2444,7 +2447,10 @@ public final class LayoutStudioScreen {
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, display.length() > 2 ? 9 : 13);
-            mainTv.setTextColor((isSelectedKey || isHighlightedKey) ? Color.WHITE : previewTextColor());
+            int mainInk = (isSelectedKey || isHighlightedKey)
+                    ? ensureReadableInk(Color.WHITE, fillColor, false)
+                    : ensureReadableInk(previewTextColor(), fillColor, false);
+            mainTv.setTextColor(mainInk);
             mainTv.setSingleLine(true);
             mainTv.setGravity(Gravity.CENTER);
             mainTv.setTypeface(null, (isSelectedKey || isHighlightedKey) ? Typeface.BOLD : Typeface.NORMAL);
@@ -2789,45 +2795,70 @@ public final class LayoutStudioScreen {
                 || "{&=".equals(lbl) || "{&=".equals(lbl) || "En".equals(lbl) || "Ru".equals(lbl);
     }
 
+    private static int colorLuma(int color) {
+        return (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000;
+    }
+
+    private boolean previewIsDark() {
+        return colorLuma(previewBgColor()) < 140;
+    }
+
     private int previewBgColor() {
         return (activeThemePalette != null && activeThemePalette.backgroundColor != null)
                 ? activeThemePalette.backgroundColor : keyboardBgColor();
     }
 
     private int previewKeyBgColor() {
-        return (activeThemePalette != null && activeThemePalette.keyBgColor != null)
-                ? activeThemePalette.keyBgColor : keyBgColor();
-    }
-
-    private int previewFuncKeyBgColor() {
-        return (activeThemePalette != null && activeThemePalette.funcKeyBgColor != null)
-                ? activeThemePalette.funcKeyBgColor : previewKeyBgColor();
-    }
-
-    private int previewKeyBgSelectedColor() {
         if (activeThemePalette != null && activeThemePalette.keyBgColor != null) {
             return activeThemePalette.keyBgColor;
         }
-        return keyBgSelectedColor();
+        return previewIsDark() ? Color.parseColor("#2B2D34") : Color.parseColor("#FFFFFF");
+    }
+
+    private int previewFuncKeyBgColor() {
+        if (activeThemePalette != null && activeThemePalette.funcKeyBgColor != null) {
+            return activeThemePalette.funcKeyBgColor;
+        }
+        return previewIsDark() ? Color.parseColor("#1E2026") : Color.parseColor("#D5D9E0");
+    }
+
+    private int previewKeyBgSelectedColor() {
+        return previewKeyBgColor();
+    }
+
+    private int previewSelectedRowBgColor() {
+        return previewIsDark() ? Color.argb(56, 59, 130, 246) : Color.argb(42, 37, 99, 235);
     }
 
     private int previewKeyStrokeColor() {
-        if (activeThemePalette != null && activeThemePalette.backgroundColor != null) {
-            int bg = activeThemePalette.backgroundColor;
-            int lum = (Color.red(bg) * 299 + Color.green(bg) * 587 + Color.blue(bg) * 114) / 1000;
-            return lum > 140 ? Color.argb(26, 0, 0, 0) : Color.argb(28, 255, 255, 255);
-        }
-        return strokeColor();
+        return previewIsDark() ? Color.argb(38, 255, 255, 255) : Color.argb(42, 0, 0, 0);
     }
 
     private int previewTextColor() {
-        return (activeThemePalette != null && activeThemePalette.textColor != null)
-                ? activeThemePalette.textColor : primaryTextColor();
+        if (activeThemePalette != null && activeThemePalette.textColor != null) {
+            return activeThemePalette.textColor;
+        }
+        return previewIsDark() ? Color.parseColor("#F8FAFC") : Color.parseColor("#111827");
     }
 
     private int previewHintColor() {
-        return (activeThemePalette != null && activeThemePalette.hintColor != null)
-                ? activeThemePalette.hintColor : secondaryTextColor();
+        if (activeThemePalette != null && activeThemePalette.hintColor != null) {
+            return activeThemePalette.hintColor;
+        }
+        return previewIsDark() ? Color.parseColor("#B0B6C2") : Color.parseColor("#5D6470");
+    }
+
+    private int ensureReadableInk(int candidate, int bg, boolean isHint) {
+        int bgLum = colorLuma(bg);
+        int fgLum = colorLuma(candidate);
+        int minDiff = isHint ? 65 : 95;
+        if (Math.abs(fgLum - bgLum) >= minDiff) {
+            return candidate;
+        }
+        if (bgLum >= 140) {
+            return isHint ? Color.parseColor("#475569") : Color.parseColor("#111827");
+        }
+        return isHint ? Color.parseColor("#CBD5E1") : Color.parseColor("#F8FAFC");
     }
 
     private int strokeColor() {

@@ -47,6 +47,12 @@ final class ThemePreviewRenderer {
 
     static Bitmap render(Context ctx, StudioStyle style, StudioDrawable loader, boolean dark, int w, int h,
                          SwiftKeyLayoutCodec.Layout userLayout) {
+        // Scale theme dp metrics (layer insets, corner radii, strokes, resolution bucket)
+        // to the miniature canvas width (~360dp logical keyboard width) so key layers do not
+        // collapse or inflate on high-DPI phones.
+        if (loader != null) {
+            loader.setDensity(Math.max(0.75f, w / 360f));
+        }
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
 
@@ -75,8 +81,8 @@ final class ThemePreviewRenderer {
         List<RowSpec> rows = buildRowsFromUserLayout(userLayout);
         if (rows == null || rows.isEmpty()) rows = buildDefaultRows();
 
-        float pad = w * 0.014f;
-        float gap = Math.max(1f, w * 0.009f);
+        float pad = w * 0.010f;
+        float gap = Math.max(1f, w * 0.004f);
         float totalHeight = 0f;
         for (RowSpec row : rows) totalHeight += row.height;
         float availH = h - pad * 2f - gap * (rows.size() - 1);

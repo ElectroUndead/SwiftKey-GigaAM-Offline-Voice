@@ -10,13 +10,21 @@ import java.util.HashMap;
 final class StudioDrawable {
     private final Context context;
     private final String dir;
-    private final float density;
+    private float density;
     private final HashMap<String, Drawable.ConstantState> cache=new HashMap<>();
     private boolean directAssets;
     StudioDrawable(Context context,String dir) {
         this.context=context;
         this.dir=dir;
         density=context.getResources().getDisplayMetrics().density;
+    }
+
+    /** Overrides dp-to-px density for scaled miniature previews (clears cached drawables). */
+    void setDensity(float previewDensity) {
+        if (previewDensity > 0f && Math.abs(previewDensity - this.density) > 0.01f) {
+            this.density = previewDensity;
+            this.cache.clear();
+        }
     }
     /** Thumbnail loader that reads exactly this built-in theme from APK assets, ignoring any live overlay. */
     StudioDrawable(Context context,String dir,boolean direct) {

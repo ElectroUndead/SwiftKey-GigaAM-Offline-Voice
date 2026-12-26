@@ -1129,7 +1129,41 @@ public final class ThemeStudioRuntime {
             Log.e(TAG, "Cannot leave gallery", e);
             return false;
         }
-        if (!writeTextFileAtomic(new File(studioDir, CATALOG_SELECTION_FILE), dir)) return false;
+        new File(studioDir, CATALOG_SELECTION_FILE).delete();
+        activeCatalogDir = null;
+        themeBeforePreview = null;
+        previewingSlotId = null;
+        livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
+        // Find matching ThemeSlot id for per-theme Studio profile tracking.
+        String slotId = null;
+        for (ThemeSlot s : listThemes(context)) {
+            if (dir.equalsIgnoreCase(s.assetDir) || dir.equalsIgnoreCase(s.id)) {
+                slotId = s.id;
+                break;
+            }
+        }
+        if (slotId != null) {
+            selectTheme(context, slotId);
+        }
+        if (nativeThemes != null) {
+            setPendingNativeThemeLocked(null);
+            Log.i(TAG, "Catalog selecting native theme immediately: " + dir);
+            nativeThemeId = dir;
+            final NativeThemePreview host = nativeThemes;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    host.patch_selectTheme(dir);
+                    notifyLiveKeyboardDrawn();
+                } catch (Throwable t) {
+                    Log.w(TAG, "Catalog native theme select failed: " + dir, t);
+                }
+            });
+        } else {
+            Log.i(TAG, "Catalog deferring native theme until manager init: " + dir);
+            setPendingNativeThemeLocked(dir);
+            writeTextFileAtomic(new File(studioDir, CATALOG_SELECTION_FILE), dir);
+        }
         reloadLocked();
         return true;
     }
@@ -1144,13 +1178,28 @@ public final class ThemeStudioRuntime {
             return false;
         }
         new File(studioDir, CATALOG_SELECTION_FILE).delete();
+        activeCatalogDir = null;
+        if (nativeThemes != null) {
+            setPendingNativeThemeLocked(null);
+            nativeThemeId = "light_dark_theme";
+            final NativeThemePreview host = nativeThemes;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    host.patch_selectTheme("light_dark_theme");
+                    notifyLiveKeyboardDrawn();
+                } catch (Throwable t) {
+                    Log.w(TAG, "Catalog native theme reset failed", t);
+                }
+            });
+        }
         reloadLocked();
         return true;
     }
 
     public static synchronized String getActiveCatalogDir(Context context) {
         ensureInitialized(context);
-        return activeCatalogDir;
+        if (activeCatalogDir != null) return activeCatalogDir;
+        return nativeThemeId;
     }
 
     private static void reloadLocked() {
@@ -2309,28 +2358,73 @@ public final class ThemeStudioRuntime {
             String base = readBaseStyleJson(context);
             if (base != null && !base.isEmpty()) {
                 JSONObject root = new JSONObject(base);
+                StudioStyle style = new StudioStyle(root);
+                boolean adaptive = root.optBoolean("light_dark_theme", false);
+                boolean themeDark = adaptive ? darkMode : isStyleDark(root, darkMode);
+
+                // 1. Prefer real primary_layout colors (handles IOS, IOS 11, AI type classic, etc.)
+                bg = extractSolidOrFallbackColor(style, style.surface("backgroundColor"), themeDark, 0);
+                keyBg = extractSolidOrFallbackColor(style, style.background("base", false), themeDark, 0);
+                funcKeyBg = extractSolidOrFallbackColor(style, style.background("function", false), themeDark, 0);
+                text = opaqueColorOrNull(style.color(style.text("base", "text_style"), themeDark));
+                hint = opaqueColorOrNull(style.color(style.text("base", "top_text_style"), themeDark));
+                accent = extractSolidOrFallbackColor(style, style.background("go", false), themeDark, 0);
+
+                // 2. Fall back to palette entries when a slot is still missing
                 JSONObject palette = root.optJSONObject("palette");
                 if (palette != null) {
-                    bg = darkMode
-                            ? firstPaletteColor(palette, "dark_background_color", "background_color")
-                            : firstPaletteColor(palette, "background_color", "dark_background_color");
-                    keyBg = darkMode
-                            ? firstPaletteColor(palette, "dark_primary_key_background", "light_primary_key_background")
-                            : firstPaletteColor(palette, "light_primary_key_background", "dark_primary_key_background");
-                    funcKeyBg = darkMode
-                            ? firstPaletteColor(palette, "dark_secondary_key_background", "light_secondary_key_background")
-                            : firstPaletteColor(palette, "light_secondary_key_background", "dark_secondary_key_background");
-                    text = darkMode
-                            ? firstPaletteColor(palette, "dark_main_text", "main_text")
-                            : firstPaletteColor(palette, "main_text", "dark_main_text");
-                    hint = darkMode
-                            ? firstPaletteColor(palette, "dark_secondary_characters", "light_secondary_characters")
-                            : firstPaletteColor(palette, "light_secondary_characters", "dark_secondary_characters");
-                    accent = darkMode
-                            ? firstPaletteColor(palette, "dark_accent_color", "accent_color")
-                            : firstPaletteColor(palette, "accent_color", "dark_accent_color");
+                    if (bg == null) {
+                        bg = themeDark
+                                ? firstPaletteColor(palette, "dark_background_color", "background_color")
+                                : firstPaletteColor(palette, "background_color", "light_background_color", "dark_background_color");
+                    }
+                    if (keyBg == null) {
+                        keyBg = themeDark
+                                ? firstPaletteColor(palette, "dark_primary_key_background", "Key Background", "light_primary_key_background")
+                                : firstPaletteColor(palette, "light_primary_key_background", "Key Background", "dark_primary_key_background");
+                    }
+                    if (funcKeyBg == null) {
+                        funcKeyBg = themeDark
+                                ? firstPaletteColor(palette, "dark_secondary_key_background", "Function Keypress Colour", "light_secondary_key_background")
+                                : firstPaletteColor(palette, "light_secondary_key_background", "Function Keypress Colour", "dark_secondary_key_background");
+                    }
+                    if (text == null) {
+                        text = themeDark
+                                ? firstPaletteColor(palette, "dark_main_text", "main_text", "light_main_text")
+                                : firstPaletteColor(palette, "light_main_text", "main_text", "dark_main_text");
+                    }
+                    if (hint == null) {
+                        hint = themeDark
+                                ? firstPaletteColor(palette, "dark_secondary_characters", "Secondary Characters", "light_secondary_characters")
+                                : firstPaletteColor(palette, "light_secondary_characters", "Secondary Characters", "dark_secondary_characters");
+                    }
+                    if (accent == null) {
+                        accent = themeDark
+                                ? firstPaletteColor(palette, "dark_accent_color", "accent_color")
+                                : firstPaletteColor(palette, "accent_color", "dark_accent_color");
+                    }
                 }
                 secondaryAlign = readSecondaryAlignFromStyle(root);
+
+                // 3. Coherent fallbacks based on the theme's own brightness (never mix light bg with dark-mode keys,
+                // and discard bogus dark fallback_color values left inside light .9.png themes like AI type classic)
+                boolean effectiveDark = text != null ? !isDarkColor(text)
+                        : (bg != null ? isDarkColor(bg) : themeDark);
+                if (bg == null || (text != null && isDarkColor(bg) != effectiveDark)) {
+                    bg = effectiveDark ? 0xFF14161B : 0xFFDCE0E6;
+                }
+                if (keyBg == null || isDarkColor(keyBg) != effectiveDark) {
+                    keyBg = effectiveDark ? 0xFF2B2D34 : 0xFFFFFFFF;
+                }
+                if (funcKeyBg == null || isDarkColor(funcKeyBg) != effectiveDark) {
+                    funcKeyBg = effectiveDark ? 0xFF1E2026 : 0xFFD0D5DD;
+                }
+                if (text == null || isDarkColor(text) == isDarkColor(keyBg)) {
+                    text = isDarkColor(keyBg) ? 0xFFF8FAFC : 0xFF111827;
+                }
+                if (hint == null || isDarkColor(hint) == isDarkColor(keyBg)) {
+                    hint = isDarkColor(keyBg) ? 0xFFB0B6C2 : 0xFF5D6470;
+                }
             }
 
             if (cfg != null && cfg.enabled) {
@@ -2350,6 +2444,68 @@ public final class ThemeStudioRuntime {
             Log.w(TAG, "Failed to resolve theme preview palette", t);
             return new PreviewPalette(null, null, null, null, null, null, "", false);
         }
+    }
+
+    private static boolean isDarkColor(int argb) {
+        int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+        return (r * 299 + g * 587 + b * 114) / 1000 < 140;
+    }
+
+    private static Integer opaqueColorOrNull(Integer argb) {
+        if (argb == null) return null;
+        int a = (argb >>> 24) & 0xFF;
+        return a >= 96 ? (argb | 0xFF000000) : null;
+    }
+
+    private static boolean isStyleDark(JSONObject root, boolean fallback) {
+        try {
+            StudioStyle st = new StudioStyle(root);
+            Integer txt = opaqueColorOrNull(st.color(st.text("base", "text_style"), false));
+            if (txt != null) {
+                // Light text -> dark theme; dark text -> light theme
+                return !isDarkColor(txt);
+            }
+            String shade = root.optString("shade", "");
+            if ("DARK".equalsIgnoreCase(shade)) return true;
+            if ("LIGHT".equalsIgnoreCase(shade)) return false;
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    private static Integer extractSolidOrFallbackColor(StudioStyle style, JSONObject ref, boolean dark, int depth) {
+        if (ref == null || ref.length() == 0 || depth > 8) return null;
+        Integer direct = opaqueColorOrNull(style.color(ref, dark));
+        if (direct != null) return direct;
+        String assetName = StudioStyle.variant(ref, dark).optString("asset", "");
+        if (assetName.isEmpty()) return null;
+        JSONObject asset = style.assets.optJSONObject(assetName);
+        if (asset == null) return null;
+        org.json.JSONArray layers = asset.optJSONArray("layers");
+        if (layers != null) {
+            // Walk top-to-bottom so the key cap color wins over an underlying drop-shadow layer
+            for (int i = layers.length() - 1; i >= 0; i--) {
+                JSONObject layer = layers.optJSONObject(i);
+                JSONObject shape = layer == null ? null : layer.optJSONObject("asset");
+                if (shape == null) continue;
+                if (shape.has("asset")) {
+                    Integer nested = extractSolidOrFallbackColor(style, shape, dark, depth + 1);
+                    if (nested != null) return nested;
+                }
+                Integer solid = opaqueColorOrNull(style.color(StudioStyle.child(shape, "solid"), dark));
+                if (solid != null) return solid;
+                JSONObject grad = shape.optJSONObject("gradient");
+                if (grad != null) {
+                    Integer gStart = opaqueColorOrNull(style.color(StudioStyle.child(grad, "start_color"), dark));
+                    if (gStart != null) return gStart;
+                }
+            }
+        }
+        JSONObject fb = asset.optJSONObject("fallback_color");
+        if (fb != null) {
+            Integer fbCol = opaqueColorOrNull(style.color(fb, dark));
+            if (fbCol != null) return fbCol;
+        }
+        return null;
     }
 
     private static String readSecondaryAlignFromStyle(JSONObject root) {
