@@ -162,6 +162,17 @@ public final class KeyDrawHook {
      * Renders SwiftKey's live keyboard frame directly into an offscreen bitmap and records
      * every drawn key's exact bounds and label in bitmap pixel coordinates.
      */
+    private static void invalidateViewTree(android.view.View v) {
+        if (v == null) return;
+        v.invalidate();
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                invalidateViewTree(vg.getChildAt(i));
+            }
+        }
+    }
+
     public static MirrorSnapshot captureLiveKeyboard(android.view.View frame, int pageIndex) {
         if (frame == null) return null;
         int w = frame.getWidth();
@@ -174,6 +185,7 @@ public final class KeyDrawHook {
             } else {
                 mirrorBitmap.eraseColor(0);
             }
+            invalidateViewTree(frame);
             Canvas canvas = new Canvas(mirrorBitmap);
             drawAncestorBackground(frame, canvas);
             java.util.ArrayList<CapturedKey> keys = new java.util.ArrayList<>(64);
@@ -1020,8 +1032,8 @@ public final class KeyDrawHook {
 
     private static ThemeStudioRuntime.KeyIconRule resolveCustomKeyIconRule(Drawable mainLayer, State state) {
         int ver = ThemeStudioRuntime.langKeyIconVersion();
-        if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer) {
-            state.langChecked = true;
+        if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer
+                || state.mainLabel == null) {
             state.langCheckVersion = ver;
             state.langCheckedDrawable = mainLayer;
             state.customIcon = null;
@@ -1032,6 +1044,7 @@ public final class KeyDrawHook {
                 mainLayer.draw(langTextProbe);
                 state.mainLabel = state.numberPad
                         ? ThemeStudioEngine.numberPadLabel(langTextProbe.text) : langTextProbe.text;
+                state.langChecked = state.mainLabel != null && !state.mainLabel.isEmpty();
                 ThemeStudioRuntime.KeyIconRule matched = ThemeStudioRuntime.findKeyIconRuleForLabel(state.mainLabel);
                 if (matched != null) {
                     state.customIconRule = matched;
@@ -1039,6 +1052,7 @@ public final class KeyDrawHook {
                     state.langTextColor = langTextProbe.color;
                 }
             } catch (Throwable ignored) {
+                state.langChecked = false;
                 state.customIcon = null;
                 state.customIconRule = null;
             }

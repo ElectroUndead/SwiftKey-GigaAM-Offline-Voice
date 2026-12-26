@@ -79,6 +79,7 @@ public final class ThemeStudioEngine {
 
         static String labelKey(String text) {
             String key = text.trim().toUpperCase(java.util.Locale.ROOT);
+            if (key.startsWith("SYM:") && key.length() > 4) key = "123:" + key.substring(4);
             if (ThemeStudioRuntime.isLanguageLabel(key)) return "En/Ru";
             if (key.equals("?123") || key.equals("!#1")) return "123";
             if (key.equals("ENTER") || key.equals("⏎") || key.equals("ВВОД")) return "↵";
@@ -881,11 +882,17 @@ public final class ThemeStudioEngine {
                 // SwiftKey's own "Long-press symbols" switch, never hidden by a theme profile.
                 if (cfg.secondaryTextColor != null) {
                     int c = applyOpacity(cfg.secondaryTextColor, cfg.secondaryOpacityPercent);
+                    palette.put("Studio Secondary", c);
+                    modified = true;
                     modified |= applyColorPair(palette, c,
                             "light_secondary_characters", "dark_secondary_characters");
+                    modified |= applyColorPair(palette, c,
+                            "Secondary Characters", "Secondary Characters Dark");
                 } else if (cfg.secondaryOpacityPercent < 100) {
                     modified |= scaleExistingOpacity(palette, "light_secondary_characters", cfg.secondaryOpacityPercent);
                     modified |= scaleExistingOpacity(palette, "dark_secondary_characters", cfg.secondaryOpacityPercent);
+                    modified |= scaleExistingOpacity(palette, "Secondary Characters", cfg.secondaryOpacityPercent);
+                    modified |= scaleExistingOpacity(palette, "Secondary Characters Dark", cfg.secondaryOpacityPercent);
                 }
             }
 
@@ -915,6 +922,19 @@ public final class ThemeStudioEngine {
                     if (cfg.seamless != DEFAULT_MODE && ("base".equals(keyType) || "base_with_top_text".equals(keyType) || keyObj.has("seamless"))) {
                         keyObj.put("seamless", cfg.seamless == ON);
                         modified = true;
+                    }
+
+                    if (cfg.secondaryTextColor != null) {
+                        JSONObject topText = keyObj.optJSONObject("top_text_style");
+                        if (topText != null) {
+                            JSONObject topColor = topText.optJSONObject("color");
+                            if (topColor == null) {
+                                topColor = new JSONObject();
+                                topText.put("color", topColor);
+                            }
+                            topColor.put("color", "Studio Secondary");
+                            modified = true;
+                        }
                     }
 
                     if (cfg.secondaryAlign != null && !cfg.secondaryAlign.isEmpty()) {

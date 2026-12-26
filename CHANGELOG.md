@@ -1,3 +1,12 @@
+# 0.7.31-beta.9 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Theme Studio live preview & key sizing fixes**:
+  - Fixed live mirror preview freezing when dragging **Selected keys size / offset** sliders while the IME window is hidden in Preview mode (`KeyDrawHook.captureLiveKeyboard` and `ThemeStudioRuntime.invalidateLiveKeyboardView` now invalidate the live keyboard view tree so `123` and `АБВ` digits resize in real time on the fly).
+  - Fixed `KeyDrawHook.resolveCustomKeyIconRule` latching `langChecked = true` when `mainLabel` was not yet readable on first pass.
+  - Cleared `livePreviewOverride = null` in `ThemeStudioRuntime.saveConfig()` so key/icon edits apply cleanly on the first save without stale cache.
+  - Added explicit `Studio Secondary` color binding in `top_text_style` and `"Secondary Characters"` / `"Secondary Characters Dark"` opacity scaling in `ThemeStudioEngine` for themes with hex palette keys (including `AI type classic`).
+  - Normalized legacy `sym:0`..`sym:9` keys to `123:0`..`123:9` while keeping `АБВ` and `123` digit rows independent.
+
 # 0.7.31-beta.8 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
 
 - **Built-in IME voice dictation modal (`GigaAmVoiceOverlay`)**:

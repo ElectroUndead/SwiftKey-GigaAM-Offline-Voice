@@ -449,6 +449,8 @@ public final class ThemeStudioRuntime {
 
     private static void invalidateLiveKeyboardView() {
         try {
+            android.view.View liveFrame = peekLiveKeyboardFrame();
+            if (liveFrame != null) invalidateTree(liveFrame);
             android.inputmethodservice.InputMethodService ime =
                     hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
             if (ime == null || !ime.isInputViewShown() || ime.getWindow() == null || ime.getWindow().getWindow() == null) return;
@@ -1938,6 +1940,7 @@ public final class ThemeStudioRuntime {
         }
         if (ok) {
             selectedConfig = cfg.copy();
+            livePreviewOverride = null;
             updateEffectiveCacheLocked();
             refreshActiveTheme();
             Log.i(TAG, "Saved theme config (" + cachedSelectedThemeId + "): enabled=" + cfg.enabled
