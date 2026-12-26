@@ -2748,7 +2748,20 @@ public final class ThemeStudioScreen {
                                 enabledSwitch.setChecked(true);
                                 markDirty();
                                 renderPreview();
+                                renderCurrentTab();
                             }));
+                    if (config.seamless == ThemeStudioEngine.ON) {
+                        card.addView(colorRow("seamlessBorderColor",
+                                I18n.tr("Цвет границ (seamless)", "Seamless border color", "Color de bordes (seamless)"),
+                                config.seamlessBorderColor, c -> {
+                                    config.seamlessBorderColor = c;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                    renderCurrentTab();
+                                }));
+                    }
                 }));
 
         controlsHost.addView(sectionCard(

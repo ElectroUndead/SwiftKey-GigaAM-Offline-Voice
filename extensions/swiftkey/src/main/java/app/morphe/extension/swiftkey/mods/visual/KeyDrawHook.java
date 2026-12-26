@@ -147,6 +147,7 @@ public final class KeyDrawHook {
     private static final Rect fillIconSrc = new Rect();
     private static final RectF fillIconDst = new RectF();
     private static final Rect seamlessPadRect = new Rect();
+    private static final Paint seamlessBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final float[] fillIconRadii = new float[8];
     private static final android.graphics.Path fillIconClip = new android.graphics.Path();
     private static final LabelTextProbe langTextProbe = new LabelTextProbe();
@@ -669,6 +670,16 @@ public final class KeyDrawHook {
         }
         try {
             background.draw(canvas);
+            if (seamless && cell.width() > 4 && cell.height() > 4) {
+                Integer borderColor = ThemeStudioRuntime.seamlessBorderColor();
+                if (borderColor != null && (borderColor >>> 24) > 0) {
+                    seamlessBorderPaint.setStyle(Paint.Style.STROKE);
+                    seamlessBorderPaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.75f));
+                    seamlessBorderPaint.setColor(borderColor);
+                    float half = seamlessBorderPaint.getStrokeWidth() * 0.5f;
+                    canvas.drawRect(cell.left + half, cell.top + half, cell.right - half, cell.bottom - half, seamlessBorderPaint);
+                }
+            }
         } finally {
             if (needTint) background.setColorFilter(null);
             if (boundsChanged) background.setBounds(savedL, savedT, savedR, savedB);

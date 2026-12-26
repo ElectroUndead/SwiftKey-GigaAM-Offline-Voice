@@ -128,6 +128,7 @@ public final class ThemeStudioEngine {
         public float padH = 4.0f; // left & right
         public float padV = 5.0f; // top & bottom
         public int seamless = DEFAULT_MODE; // -1 default, 0 false, 1 true
+        public Integer seamlessBorderColor;
 
         // Palette color overrides (nullable ARGB integers)
         public Integer backgroundColor;
@@ -193,6 +194,7 @@ public final class ThemeStudioEngine {
                     || mainOffsetY != 0
                     || keyGapH != 0.0f
                     || keyGapV != 0.0f
+                    || seamlessBorderColor != null
                     || secondaryFontScalePercent != 100
                     || secondaryOffsetX != 0
                     || secondaryOffsetY != 0
@@ -222,6 +224,7 @@ public final class ThemeStudioEngine {
             c.padH = padH;
             c.padV = padV;
             c.seamless = seamless;
+            c.seamlessBorderColor = seamlessBorderColor;
             c.backgroundColor = backgroundColor;
             c.keyBgColor = keyBgColor;
             c.funcKeyBgColor = funcKeyBgColor;
@@ -266,6 +269,7 @@ public final class ThemeStudioEngine {
                 out.padV = theme.padV;
             }
             if (theme.seamless != DEFAULT_MODE) out.seamless = theme.seamless;
+            if (theme.seamlessBorderColor != null) out.seamlessBorderColor = theme.seamlessBorderColor;
             if (theme.backgroundColor != null) out.backgroundColor = theme.backgroundColor;
             if (theme.keyBgColor != null) out.keyBgColor = theme.keyBgColor;
             if (theme.funcKeyBgColor != null) out.funcKeyBgColor = theme.funcKeyBgColor;
@@ -315,6 +319,7 @@ public final class ThemeStudioEngine {
             padH = 4.0f;
             padV = 5.0f;
             seamless = DEFAULT_MODE;
+            seamlessBorderColor = null;
         }
 
         public void resetColors() {
@@ -378,6 +383,7 @@ public final class ThemeStudioEngine {
             o.put("padH", roundHalf(clampF(cfg.padH, 0f, 16f)));
             o.put("padV", roundHalf(clampF(cfg.padV, 0f, 16f)));
             o.put("seamless", cfg.seamless);
+            putNullableInt(o, "seamlessBorderColor", cfg.seamlessBorderColor);
             putNullableInt(o, "backgroundColor", cfg.backgroundColor);
             putNullableInt(o, "keyBgColor", cfg.keyBgColor);
             putNullableInt(o, "funcKeyBgColor", cfg.funcKeyBgColor);
@@ -459,6 +465,7 @@ public final class ThemeStudioEngine {
             cfg.padH = roundHalf(clampF((float) o.optDouble("padH", 4.0), 0f, 16f));
             cfg.padV = roundHalf(clampF((float) o.optDouble("padV", 5.0), 0f, 16f));
             cfg.seamless = clamp(o.optInt("seamless", DEFAULT_MODE), DEFAULT_MODE, ON);
+            cfg.seamlessBorderColor = optNullableInt(o, "seamlessBorderColor");
             cfg.backgroundColor = optNullableInt(o, "backgroundColor");
             cfg.keyBgColor = optNullableInt(o, "keyBgColor");
             cfg.funcKeyBgColor = optNullableInt(o, "funcKeyBgColor");

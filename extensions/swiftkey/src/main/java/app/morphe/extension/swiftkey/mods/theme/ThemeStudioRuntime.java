@@ -151,6 +151,7 @@ public final class ThemeStudioRuntime {
     private static volatile float cachedSecondaryOpacity = 1.0f;
     private static volatile boolean cachedHideSecondary = false;
     private static volatile boolean cachedSeamlessOn = false;
+    private static volatile Integer cachedSeamlessBorderColor = null;
     private static volatile Integer cachedKeyTint = null;
     private static volatile Integer cachedFuncKeyTint = null;
     private static volatile Bitmap cachedLangKeyIcon = null;
@@ -584,6 +585,10 @@ public final class ThemeStudioRuntime {
 
     public static boolean isSeamlessForced() {
         return cachedSeamlessOn;
+    }
+
+    public static Integer seamlessBorderColor() {
+        return cachedSeamlessBorderColor;
     }
 
     public static boolean hasLiveBackgroundOverride() {
@@ -1982,6 +1987,7 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOpacity = Math.max(0f, Math.min(1f, cfg.secondaryOpacityPercent / 100f));
             cachedHideSecondary = false;
             cachedSeamlessOn = cfg.seamless == ThemeStudioEngine.ON;
+            cachedSeamlessBorderColor = cachedSeamlessOn ? cfg.seamlessBorderColor : null;
             cachedKeyTint = !cfg.forceFlatColors ? cfg.keyBgColor : null;
             cachedFuncKeyTint = !cfg.forceFlatColors ? cfg.funcKeyBgColor : null;
         } else {
@@ -1996,6 +2002,7 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOpacity = 1.0f;
             cachedHideSecondary = false;
             cachedSeamlessOn = false;
+            cachedSeamlessBorderColor = null;
             cachedKeyTint = null;
             cachedFuncKeyTint = null;
         }

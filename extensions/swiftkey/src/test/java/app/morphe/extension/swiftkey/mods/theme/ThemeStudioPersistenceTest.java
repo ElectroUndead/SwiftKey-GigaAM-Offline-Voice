@@ -211,5 +211,12 @@ public class ThemeStudioPersistenceTest {
         assertTrue(ThemeStudioRuntime.hasCustomStyle(context));
         assertEquals("kirhe_tufi_arr", ThemeStudioRuntime.getActiveBoundLayoutPreset());
         assertTrue(ThemeStudioRuntime.loadConfig(context).autoContrastTopAndSpace);
+
+        // Seamless border color persists and exposes to runtime only when seamless is ON.
+        ThemeStudioEngine.ThemeConfig sc = ThemeStudioRuntime.loadConfig(context);
+        sc.seamless = ThemeStudioEngine.ON;
+        sc.seamlessBorderColor = 0x88A855F7;
+        assertTrue(ThemeStudioRuntime.saveConfig(context, sc));
+        assertEquals(Integer.valueOf(0x88A855F7), ThemeStudioRuntime.seamlessBorderColor());
     }
 }
