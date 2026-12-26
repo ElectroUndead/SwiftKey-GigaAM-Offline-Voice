@@ -39,6 +39,11 @@ private object ThemeAssetLoaderFingerprint : Fingerprint(
     parameters = listOf("Ljava/lang/String;"),
 )
 
+private object ActiveThemeFingerprint : Fingerprint(
+    strings = listOf("No theme loaded", "pref_keyboard_theme_key"),
+    custom = { method, _ -> method.parameterTypes.isEmpty() },
+)
+
 @Suppress("unused")
 val themeStudioPatch = bytecodePatch(
     name = "Theme Studio (live style.json editor)",
@@ -175,6 +180,27 @@ val themeStudioPatch = bytecodePatch(
         mutableClassDefBy("Lcom/touchtype/KeyboardService;")
             .methods.single { it.name == "onCreate" && it.parameterTypes.isEmpty() }
             .addInstructions(0, "invoke-static { p0 }, $THEME_STUDIO_RUNTIME->ensureInitialized(Landroid/content/Context;)V")
+
+        // Reuse the asynchronous loader called by the active-theme getter, not
+        // the store selection action (which also writes preferences and analytics).
+        val getter = runCatching { ActiveThemeFingerprint.method }.getOrNull()
+        if (getter != null) {
+            val reload = getter.instructions.mapNotNull { insn ->
+                (insn as? ReferenceInstruction)?.reference as? MethodReference
+            }.singleOrNull { ref ->
+                ref.definingClass == getter.definingClass && ref.parameterTypes.size == 1 &&
+                    ref.parameterTypes.first().startsWith("L") && ref.parameterTypes.first().toString() != "Ljava/lang/String;" &&
+                    ref.returnType.startsWith("L")
+            }
+            val target = mutableClassDefBy(getter.definingClass).methods.singleOrNull { it.toString() == reload?.toString() }
+            if (target != null && (target.implementation?.registerCount ?: 0) >= 3) {
+                // v0 is a local, before the original first instruction.
+                target.addInstructions(0, """
+                    const-string v0, "${target.name}"
+                    invoke-static { p0, p1, v0 }, $THEME_STUDIO_RUNTIME->rememberLoader(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/String;)V
+                """.trimIndent())
+            }
+        }
 
         // 3. Hook the style.json UTF-8 reader right before JSON parsing.
         val loaderMethod = ThemeStyleLoaderFingerprint.method

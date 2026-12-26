@@ -2,6 +2,7 @@ package app.morphe.extension.swiftkey;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.util.Log;
 
@@ -1227,6 +1228,139 @@ public final class CustomLayoutsRuntime {
         }
         overrideEntryNames = Collections.unmodifiableSet(names);
         overridesInitialized = true;
+    }
+
+    /** Raw preference key where SwiftKey stores the active layout identifier. */
+    public static String readCurrentLayoutKey(Context context) {
+        String[] keys = layoutKeyCandidates(context);
+        return keys.length == 0 ? "" : keys[0];
+    }
+
+    private static volatile Map<String, String> layoutKeyEntries;
+
+    private static synchronized Map<String, String> layoutKeyEntries(Context app) {
+        if (layoutKeyEntries != null) return layoutKeyEntries;
+        Map<String, String> map = new java.util.HashMap<>();
+        try {
+            ensureResolved();
+            if (enumClass != null && russianTemplate != null) {
+                Resources res = app.getResources();
+                Field keyField = null;
+                Field stdField = null;
+                for (Field f : enumClass.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers())) continue;
+                    f.setAccessible(true);
+                    if (f.getType() == String.class && keyField == null) {
+                        try {
+                            if ("russian".equals(f.get(russianTemplate))) keyField = f;
+                        } catch (Throwable ignored) {
+                        }
+                    } else if (f.getType() == int.class && stdField == null) {
+                        try {
+                            int val = f.getInt(russianTemplate);
+                            if ((val >>> 24) == 0x7f && "raw".equals(res.getResourceTypeName(val))) {
+                                String entry = res.getResourceEntryName(val);
+                                if (entry.startsWith("keyboard_layout_") && !entry.endsWith("_compact") && !entry.endsWith("_pc")) {
+                                    stdField = f;
+                                }
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                if (keyField != null && stdField != null) {
+                    for (Object constant : enumClass.getEnumConstants()) {
+                        if (constant == null) continue;
+                        try {
+                            Object key = keyField.get(constant);
+                            int val = stdField.getInt(constant);
+                            if (key instanceof String && !((String) key).isEmpty() && val != 0) {
+                                map.put(((String) key).trim().toLowerCase(Locale.US), res.getResourceEntryName(val));
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        layoutKeyEntries = map;
+        return map;
+    }
+
+    /** Maps a SwiftKey layout identifier ("qwerty", "russian (compact)", "custom_ru_kirhe_arr", ...) to its raw resource entry. */
+    public static String entryNameForLayoutKey(Context context, String key) {
+        if (key == null || key.isEmpty()) return null;
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return null;
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        Resources res = app.getResources();
+        String pkg = app.getPackageName();
+        String lower = key.trim().toLowerCase(Locale.US);
+        if (lower.startsWith("keyboard_layout_") && res.getIdentifier(lower, "raw", pkg) != 0) return lower;
+        String mapped = layoutKeyEntries(app).get(lower);
+        if (mapped != null && res.getIdentifier(mapped, "raw", pkg) != 0) return mapped;
+        String[] candidates;
+        if (lower.startsWith("custom_")) {
+            candidates = new String[]{"keyboard_layout_" + lower, lower};
+        } else {
+            candidates = new String[]{
+                    "keyboard_layout_standard_" + lower + "_win",
+                    "keyboard_layout_standard_" + lower,
+                    "keyboard_layout_" + lower
+            };
+        }
+        for (String candidate : candidates) {
+            if (res.getIdentifier(candidate, "raw", pkg) != 0) return candidate;
+        }
+        return null;
+    }
+
+    private static String[] layoutKeyCandidates(Context context) {
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return new String[0];
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            // Per-language layout choice (what SwiftKey's Languages screen shows and the keyboard uses).
+            String locales = prefs.getString("list_enabled_locales", "");
+            if (locales != null) {
+                for (String locale : locales.split(",")) {
+                    String trimmed = locale.trim();
+                    if (trimmed.isEmpty()) continue;
+                    String k = prefs.getString(trimmed + "_layout", null);
+                    if (k != null && !k.trim().isEmpty() && !keys.contains(k.trim())) keys.add(k.trim());
+                }
+            }
+            String k = prefs.getString("pref_keyboard_layoutlist_key", null);
+            if (k != null && !k.trim().isEmpty() && !keys.contains(k.trim())) keys.add(k.trim());
+        } catch (Throwable ignored) {
+        }
+        try {
+            Context storage = app.createDeviceProtectedStorageContext();
+            SharedPreferences prefs = storage.getSharedPreferences("protected_prefs", Context.MODE_PRIVATE);
+            for (String name : new String[]{"current_keyboard_layout", "pref_keyboard_direct_boot_layout", "pref_keyboard_layoutlist_key"}) {
+                String k = prefs.getString(name, null);
+                if (k != null && !k.trim().isEmpty() && !keys.contains(k.trim())) keys.add(k.trim());
+            }
+        } catch (Throwable ignored) {
+        }
+        return keys.toArray(new String[0]);
+    }
+
+    /** Entry name of the layout the user currently has selected in SwiftKey, or null if unknown. */
+    public static String resolveCurrentLayoutEntry(Context context) {
+        for (String key : layoutKeyCandidates(context)) {
+            String entry = entryNameForLayoutKey(context, key);
+            if (entry != null) return entry;
+        }
+        return entryNameForLayoutKey(context, "qwerty");
+    }
+
+    public static String currentLayoutDisplayName(Context context) {
+        String entry = resolveCurrentLayoutEntry(context);
+        return entry == null ? "" : displayNameForEntry(entry);
     }
 
     public static List<LayoutSlot> getLayoutSlots() {

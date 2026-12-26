@@ -740,12 +740,17 @@ public final class ThemeStudioEngine {
             String key = it.next();
             Object srcVal = source.get(key);
             Object dstVal = target.opt(key);
-            if (srcVal instanceof JSONObject && dstVal instanceof JSONObject) {
+            if (srcVal instanceof JSONObject && dstVal instanceof JSONObject
+                    && !isAtomicStyleRef((JSONObject) srcVal)) {
                 deepMerge((JSONObject) dstVal, (JSONObject) srcVal);
             } else {
                 target.put(key, srcVal);
             }
         }
+    }
+
+    private static boolean isAtomicStyleRef(JSONObject obj) {
+        return obj.length() == 1 && (obj.has("asset") || obj.has("color"));
     }
 
     /**

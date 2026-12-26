@@ -48,6 +48,7 @@ public final class ThemeStudioRuntime {
     private static final String PORTABLE_STYLE_FILE = "portable_style";
     private static final String CONFIG_FILE = "config.json";
     private static final String CUSTOM_STYLE_FILE = "custom_style.json";
+    private static final String CATALOG_SELECTION_FILE = "catalog_theme";
     private static final String CUSTOM_ASSETS_DIR = "custom_assets";
     private static final String CUSTOM_ICONS_DIR = "custom_icons";
     private static final String ICON_RULES_FILE = "rules.json";
@@ -56,7 +57,7 @@ public final class ThemeStudioRuntime {
     private static final String LANG_KEY_TINT_FILE = "lang_key_tint";
     private static final int DEFAULT_ICON_SCALE_PERCENT = 62;
     private static final int MAX_STYLE_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_ASSET_BYTES = 4 * 1024 * 1024;
+    static final int MAX_ASSET_BYTES = 4 * 1024 * 1024;
     private static final int MAX_ICON_DIM = 512;
 
     /** Display modes for custom key images. */
@@ -776,21 +777,29 @@ public final class ThemeStudioRuntime {
         if (rawJson == null || rawJson.isEmpty()) return rawJson;
         try {
             ensureInitialized(null);
+            String baseRaw = rawJson;
+            String catalogDir = activeCatalogDir;
+            if (catalogDir != null) {
+                String catalogStyle = readBuiltInStyle(getCurrentApplication(), catalogDir);
+                if (catalogStyle != null && ThemeStudioEngine.isValidStyleJson(catalogStyle)) {
+                    baseRaw = catalogStyle;
+                }
+            }
             // Save the active theme's original style.json so Studio can preview/export it.
-            saveLastRawStyleAsync(rawJson);
-            lastThemeName = ThemeStudioEngine.extractThemeName(rawJson, "");
+            saveLastRawStyleAsync(baseRaw);
+            lastThemeName = ThemeStudioEngine.extractThemeName(baseRaw, "");
 
-            activeStyle = rawJson;
-            String liveId = activeId(rawJson);
+            activeStyle = baseRaw;
+            String liveId = activeId(baseRaw);
             lastRenderedThemeId = normalizeThemeId(liveId);
             ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(liveId);
-            String custom = cachedCustomStyle;
+            String custom = catalogDir != null ? null : cachedCustomStyle;
             boolean allowCustom = custom != null && !custom.isEmpty() && cfg.enabled
                     && (previewingSlotId == null || GLOBAL_THEME_ID.equals(previewingSlotId));
 
             String base = allowCustom
-                    ? (portableStyle ? custom : ThemeStudioEngine.mergeStyleJson(rawJson, custom))
-                    : rawJson;
+                    ? (portableStyle ? custom : ThemeStudioEngine.mergeStyleJson(baseRaw, custom))
+                    : baseRaw;
             // Never let a saved theme profile hide secondary hints.
             ThemeStudioEngine.ThemeConfig tweakCfg = cfg;
             if (cfg.hideSecondary) {
@@ -1065,6 +1074,85 @@ public final class ThemeStudioRuntime {
         }
     }
 
+    private static java.lang.ref.WeakReference<Object> loader;
+    private static Object currentRequest;
+    private static String reloadMethod;
+    private static volatile File activeFolder;
+    private static volatile String activeCatalogDir;
+    private static volatile String galleryLabel;
+
+    public static synchronized void rememberLoader(Object manager, Object request, String method) {
+        if (manager != null) loader = new java.lang.ref.WeakReference<>(manager);
+        if (request != null) currentRequest = request;
+        if (method != null && !method.isEmpty()) reloadMethod = method;
+    }
+
+    static boolean refreshKeyboard() {
+        Object manager, request;
+        String name;
+        synchronized (ThemeStudioRuntime.class) {
+            manager = loader == null ? null : loader.get();
+            request = currentRequest;
+            name = reloadMethod;
+        }
+        if (manager != null && request != null && name != null) {
+            try {
+                manager.getClass().getMethod(name, request.getClass()).invoke(manager, request);
+                return true;
+            } catch (Exception error) {
+                Log.w(TAG, "Theme refresh unavailable", error);
+            }
+        }
+        refreshActiveTheme();
+        return true;
+    }
+
+    private static String readBuiltInStyle(Context context, String dir) {
+        Context app = context != null ? context : getCurrentApplication();
+        if (app == null || dir == null || !dir.matches("[A-Za-z0-9_.-]+") || dir.contains("..")) return null;
+        try (java.io.InputStream in = app.getAssets().open("themes/" + dir + "/style.json")) {
+            return readAssetText(in, 512 * 1024);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static synchronized boolean selectCatalogTheme(Context context, String assetDir) {
+        ensureInitialized(context);
+        if (studioDir == null || assetDir == null) return false;
+        String dir = assetDir.trim();
+        String json = readBuiltInStyle(context, dir);
+        if (json == null || !ThemeStudioEngine.isValidStyleJson(json)) return false;
+        try {
+            new ThemeGallery(studioDir).select("");
+        } catch (Exception e) {
+            Log.e(TAG, "Cannot leave gallery", e);
+            return false;
+        }
+        if (!writeTextFileAtomic(new File(studioDir, CATALOG_SELECTION_FILE), dir)) return false;
+        reloadLocked();
+        return true;
+    }
+
+    public static synchronized boolean resetCatalogSelection(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        try {
+            new ThemeGallery(studioDir).select("");
+        } catch (Exception e) {
+            Log.e(TAG, "Cannot reset gallery", e);
+            return false;
+        }
+        new File(studioDir, CATALOG_SELECTION_FILE).delete();
+        reloadLocked();
+        return true;
+    }
+
+    public static synchronized String getActiveCatalogDir(Context context) {
+        ensureInitialized(context);
+        return activeCatalogDir;
+    }
+
     private static void reloadLocked() {
         if (studioDir == null) return;
         portableStyle = new File(studioDir, PORTABLE_STYLE_FILE).isFile();
@@ -1076,12 +1164,40 @@ public final class ThemeStudioRuntime {
         }
         String sel = readTextFile(new File(studioDir, SELECTED_THEME_FILE));
         cachedSelectedThemeId = normalizeThemeId(sel);
+        activeFolder = null;
+        activeCatalogDir = null;
+        galleryLabel = null;
         File cfgFile = configFileForTheme(cachedSelectedThemeId);
+        try {
+            ThemeGallery gallery = new ThemeGallery(studioDir);
+            activeFolder = gallery.dir(gallery.active());
+            if (activeFolder != null) {
+                galleryLabel = gallery.name(gallery.active());
+                cachedSelectedThemeId = GLOBAL_THEME_ID;
+                File profile = new File(activeFolder, "gallery-config.json");
+                if (profile.exists()) cfgFile = profile;
+            }
+        } catch (Exception error) {
+            Log.e(TAG, "Cannot load gallery", error);
+        }
+        if (activeFolder == null) {
+            String catalog = readTextFile(new File(studioDir, CATALOG_SELECTION_FILE));
+            catalog = catalog == null ? null : catalog.trim();
+            String catalogStyle = readBuiltInStyle(null, catalog);
+            if (catalogStyle != null && ThemeStudioEngine.isValidStyleJson(catalogStyle)) {
+                activeCatalogDir = catalog;
+                String catalogName = ThemeStudioEngine.extractThemeName(catalogStyle, catalog).trim();
+                String catalogId = normalizeThemeId(catalogName.isEmpty() ? catalog : catalogName);
+                if (GLOBAL_THEME_ID.equals(catalogId)) catalogId = normalizeThemeId(catalog);
+                cachedSelectedThemeId = catalogId;
+                cfgFile = configFileForTheme(catalogId);
+            }
+        }
         String cfgJson = cfgFile.isFile() ? readTextFile(cfgFile) : null;
         selectedConfig = ThemeStudioEngine.configFromJson(cfgJson);
         updateEffectiveCacheLocked();
 
-        String custom = readTextFile(new File(studioDir, CUSTOM_STYLE_FILE));
+        String custom = activeFolder == null ? null : readTextFile(new File(activeFolder, CUSTOM_STYLE_FILE));
         if (custom != null && ThemeStudioEngine.isValidStyleJson(custom)) {
             cachedCustomStyle = custom;
         } else {
@@ -1754,7 +1870,9 @@ public final class ThemeStudioRuntime {
     public static synchronized boolean saveConfig(Context context, ThemeStudioEngine.ThemeConfig cfg) {
         ensureInitialized(context);
         if (studioDir == null || cfg == null) return false;
-        File target = configFileForTheme(cachedSelectedThemeId);
+        File target = activeFolder == null
+                ? configFileForTheme(cachedSelectedThemeId)
+                : new File(activeFolder, "gallery-config.json");
         boolean ok;
         if (!GLOBAL_THEME_ID.equals(cachedSelectedThemeId) && !cfg.enabled && !cfg.hasAnyEffect()) {
             ok = !target.exists() || target.delete();
@@ -1854,7 +1972,9 @@ public final class ThemeStudioRuntime {
     public static synchronized boolean resetSelectedTheme(Context context) {
         ensureInitialized(context);
         if (studioDir == null) return false;
-        File target = configFileForTheme(cachedSelectedThemeId);
+        File target = activeFolder == null
+                ? configFileForTheme(cachedSelectedThemeId)
+                : new File(activeFolder, "gallery-config.json");
         boolean ok = !target.exists() || target.delete();
         if (!GLOBAL_THEME_ID.equals(cachedSelectedThemeId)) {
             File parent = target.getParentFile();
@@ -1998,12 +2118,36 @@ public final class ThemeStudioRuntime {
     public static synchronized BufferedInputStream openCustomThemeAsset(String relativePath) {
         if (relativePath == null || relativePath.isEmpty()) return null;
         try {
-            if (!cachedConfig.enabled) return null;
+            ensureInitialized(null);
+            String catalog = activeCatalogDir;
+            if (catalog != null) {
+                String catPath = normalizeRelativeAssetPath(relativePath);
+                if (catPath == null || "style.json".equalsIgnoreCase(catPath)) return null;
+                if (catPath.startsWith("themes/")) {
+                    int second = catPath.indexOf('/', "themes/".length());
+                    catPath = second > 0 && second + 1 < catPath.length() ? catPath.substring(second + 1) : null;
+                }
+                if (catPath == null || catPath.isEmpty() || catPath.contains("..")) return null;
+                Context app = getCurrentApplication();
+                if (app == null) return null;
+                try {
+                    return new BufferedInputStream(app.getAssets().open("themes/" + catalog + "/" + catPath));
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            if (!cachedConfig.enabled && activeFolder == null) return null;
             String normalized = normalizeRelativeAssetPath(relativePath);
             if (normalized == null) return null;
+            if (normalized.startsWith("themes/")) {
+                int second = normalized.indexOf('/', "themes/".length());
+                if (second > 0 && second + 1 < normalized.length()) {
+                    normalized = normalized.substring(second + 1);
+                }
+            }
             // style.json is handled by transformStyleJson() so Studio tweaks apply on top.
             if ("style.json".equalsIgnoreCase(normalized)) return null;
-            File dir = studioDir;
+            File dir = activeFolder != null ? activeFolder : studioDir;
             if (dir == null) return null;
             File file = new File(new File(dir, CUSTOM_ASSETS_DIR), normalized);
             if (!file.isFile() || file.length() == 0) return null;
@@ -2017,7 +2161,7 @@ public final class ThemeStudioRuntime {
         }
     }
 
-    private static String normalizeRelativeAssetPath(String raw) {
+    static String normalizeRelativeAssetPath(String raw) {
         if (raw == null) return null;
         String s = raw.replace('\\', '/').trim();
         while (s.startsWith("/")) s = s.substring(1);
@@ -2061,7 +2205,7 @@ public final class ThemeStudioRuntime {
         }
     }
 
-    private static void deleteRecursive(File f) {
+    static void deleteRecursive(File f) {
         if (f.isDirectory()) {
             File[] children = f.listFiles();
             if (children != null) {
@@ -2493,7 +2637,7 @@ public final class ThemeStudioRuntime {
                 + "}";
     }
 
-    private static String readTextFile(File file) {
+    static String readTextFile(File file) {
         if (file == null || !file.isFile() || file.length() == 0 || file.length() > MAX_STYLE_BYTES) {
             return null;
         }
@@ -2511,7 +2655,7 @@ public final class ThemeStudioRuntime {
         }
     }
 
-    private static boolean writeTextFileAtomic(File target, String content) {
+    static boolean writeTextFileAtomic(File target, String content) {
         if (target == null || content == null) return false;
         File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {

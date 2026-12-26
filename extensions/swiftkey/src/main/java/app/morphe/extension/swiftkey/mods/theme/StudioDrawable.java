@@ -12,10 +12,22 @@ final class StudioDrawable {
     private final String dir;
     private final float density;
     private final HashMap<String, Drawable.ConstantState> cache=new HashMap<>();
+    private boolean directAssets;
     StudioDrawable(Context context,String dir) {
         this.context=context;
         this.dir=dir;
         density=context.getResources().getDisplayMetrics().density;
+    }
+    /** Thumbnail loader that reads exactly this built-in theme from APK assets, ignoring any live overlay. */
+    StudioDrawable(Context context,String dir,boolean direct) {
+        this(context,dir);
+        directAssets=direct;
+    }
+
+    private java.io.File previewFolder;
+    StudioDrawable(Context context,java.io.File folder) {
+        this(context, "");
+        previewFolder = folder;
     }
 
     private int px(JSONObject obj,String key) { return Math.round((float)obj.optDouble(key,0)*density); }
@@ -46,8 +58,19 @@ final class StudioDrawable {
                 if(path.isEmpty() || path.contains("..")) return fallback;
                 Drawable.ConstantState state=cache.get(path);
                 if(state!=null) return state.newDrawable(context.getResources());
-                InputStream custom = ThemeStudioRuntime.openCustomThemeAsset(path);
-                try(InputStream in=custom != null ? custom : context.getAssets().open("themes/"+dir+"/"+path)) {
+                InputStream customIn = directAssets ? null : previewFolder == null ? ThemeStudioRuntime.openCustomThemeAsset(path)
+                        : new java.io.FileInputStream(new java.io.File(new java.io.File(previewFolder,"custom_assets"),path));
+                if (customIn != null) {
+                    try (InputStream in = customIn) {
+                        Drawable result = Drawable.createFromStream(in, path);
+                        if (result != null) {
+                            Drawable.ConstantState cs = result.getConstantState();
+                            if (cs != null) cache.put(path, cs);
+                            return result;
+                        }
+                    }
+                }
+                try(InputStream in=context.getAssets().open("themes/"+dir+"/"+path)) {
                     Drawable result=Drawable.createFromStream(in,path);
                     if(result==null) return fallback;
                     cache.put(path,result.getConstantState());

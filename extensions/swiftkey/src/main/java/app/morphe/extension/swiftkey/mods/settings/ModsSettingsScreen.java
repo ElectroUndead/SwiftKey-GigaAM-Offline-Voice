@@ -38,6 +38,7 @@ import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 import app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects;
 import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
+import app.morphe.extension.swiftkey.mods.theme.ThemeCatalogScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbSwipe;
@@ -172,6 +173,10 @@ public final class ModsSettingsScreen {
 
     /** Called first in the host's onCreate, before super.onCreate. */
     public static void beforeCreate(Activity activity) {
+        if (ThemeCatalogScreen.isThemeCatalogIntent(activity)) {
+            ThemeCatalogScreen.beforeCreate(activity);
+            return;
+        }
         if (ThemeStudioScreen.isThemeStudioIntent(activity)) {
             ThemeStudioScreen.beforeCreate(activity);
             return;
@@ -198,6 +203,7 @@ public final class ModsSettingsScreen {
      * @return Whether this built the Mods screen, in which case the host's own onCreate must stop.
      */
     public static boolean onCreate(Activity activity) {
+        if (ThemeCatalogScreen.onCreate(activity)) return true;
         if (ThemeStudioScreen.onCreate(activity)) return true;
         if (LayoutStudioScreen.isPatchEnabled() && LayoutStudioScreen.onCreate(activity)) return true;
         if (isAppearanceScreen(activity)) {
@@ -303,6 +309,14 @@ public final class ModsSettingsScreen {
         }
 
         if (ThemeStudioRuntime.isPatchEnabled()) {
+            list.addView(ModUiStyle.navCard(activity,
+                    I18n.tr("Галерея тем и раскладок", "Theme & layout catalog", "Catálogo de temas y teclados"),
+                    I18n.tr("Поиск, сетка/список, живые превью, «Мои темы» и импорт My Keyboard.",
+                            "Search, grid/list view, live previews, My themes, and My Keyboard import.",
+                            "Búsqueda, vista cuadrícula/lista, vistas previas y My Keyboard."),
+                    "NEW", ModUiStyle.BADGE_OK, null,
+                    () -> activity.startActivity(ThemeCatalogScreen.intent(activity))));
+
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
                     I18n.tr("Студия тем (Theme Studio)", "Theme Studio", "Estudio de temas"),
