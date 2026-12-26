@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/branding/readme-boosty-banner-1600x400.png" alt="SwiftKey Reborn" width="100%"></p>
+
 <p align="center">
   <img src="docs/screenshots/icon-reborn.png" width="96" alt="SwiftKey Reborn icon" />
   &nbsp;&nbsp;
