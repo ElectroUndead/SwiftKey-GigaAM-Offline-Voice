@@ -756,9 +756,9 @@ public final class ThemeStudioScreen {
         }
         if (caps != null && caps.styleLoaded && caps.hasPrimaryLayout) {
             if (!flatOn && caps.keyBgImage) {
-                sb.append(I18n.tr("• «Бесшовные клавиши» (заменят картинки клавиш на однотонную заливку)\n",
-                        "• Seamless keys (replaces key images with flat fills)\n",
-                        "• Teclas sin bordes (cambia las imágenes de teclas por relleno plano)\n"));
+                sb.append(I18n.tr("• «Бесшовные клавиши» (сохраняют текстуру и цвета клавиш)\n",
+                        "• Seamless keys (preserves key textures and colors)\n",
+                        "• Teclas sin bordes (conserva las texturas y colores de teclas)\n"));
             } else {
                 sb.append(I18n.tr("• Внутренние отступы (padding) и «Бесшовные клавиши»\n",
                         "• Inner padding and Seamless keys\n",
@@ -2697,9 +2697,9 @@ public final class ThemeStudioScreen {
                         "⚠ «" + name + "» no tiene sección de teclas en style.json: Teclas sin bordes y padding están desactivados. Espacio entre teclas funciona siempre.");
             } else {
                 warnText = I18n.tr(
-                        "⚠ В теме «" + name + "» клавиши заданы картинками: «Зазор между клавишами» работает сразу, «Бесшовные клавиши» заменят картинки однотонной заливкой, а внутренний отступ (padding) сдвигает только буквы внутри клавиши.",
-                        "⚠ In “" + name + "”, keys are drawn with images: Key gap works right away, Seamless keys replaces key images with flat fills, and inner padding only shifts labels inside each key.",
-                        "⚠ En «" + name + "», las teclas usan imágenes: Espacio entre teclas funciona siempre, Teclas sin bordes usa relleno plano y padding solo mueve el texto interior.");
+                        "⚠ В теме «" + name + "» клавиши заданы картинками: «Зазор между клавишами» и «Бесшовные клавиши» работают сразу (с сохранением текстуры), а внутренний отступ (padding) сдвигает только буквы внутри клавиши.",
+                        "⚠ In “" + name + "”, keys are drawn with images: Key gap and Seamless keys both work right away (preserving textures), while inner padding only shifts labels inside each key.",
+                        "⚠ En «" + name + "», las teclas usan imágenes: Espacio entre teclas y Teclas sin bordes funcionan al instante (conservando texturas), mientras padding solo mueve el texto interior.");
             }
             TextView warn = label(warnText, 12, android.R.attr.textColorPrimary);
             warn.setPadding(dp(10), dp(8), dp(10), dp(8));
