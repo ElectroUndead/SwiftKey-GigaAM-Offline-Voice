@@ -46,6 +46,14 @@ public final class KeysCafeEffects {
     public static final String EFFECT_BUBBLES = "BUBBLES";
     public static final String EFFECT_COMET = "COMET";
     public static final String EFFECT_NEON_GLOW = "NEON_GLOW";
+    public static final String EFFECT_WATERCOLOR_WAVE = "WATERCOLOR_WAVE";
+    public static final String EFFECT_COLOR_SWEEP = "COLOR_SWEEP";
+
+    public static final String PALETTE_NEON = "NEON";
+    public static final String PALETTE_PASTEL = "PASTEL";
+    public static final String PALETTE_TUFI = "TUFI";
+    public static final String PALETTE_MONOCHROME = "MONOCHROME";
+    public static final String PALETTE_MATERIAL = "MATERIAL";
 
     private static final float DENSITY = Resources.getSystem().getDisplayMetrics().density;
     private static final int MAX_BURSTS = 18;
@@ -56,6 +64,40 @@ public final class KeysCafeEffects {
     private static final int[] PALETTE = {
             0xFF22D3EE, 0xFF34D399, 0xFF2DD4BF, 0xFFA78BFA, 0xFFF472B6, 0xFF38BDF8, 0xFFFB7185
     };
+    private static final int[] PASTEL_COLORS = {
+            0xFF93C5FD, 0xFFA7F3D0, 0xFFC4B5FD, 0xFFFBCFE8, 0xFFFDE68A, 0xFFBAE6FD
+    };
+    private static final int[] TUFI_COLORS = {
+            0xFFA855F7, 0xFF8B5CF6, 0xFFC084FC, 0xFF6366F1, 0xFFE879F9, 0xFF7C3AED
+    };
+    private static final int[] MONO_COLORS = {
+            0xFFFFFFFF, 0xFFE2E8F0, 0xFFCBD5E1, 0xFFF8FAFC
+    };
+
+    private static int pickPaletteColor(android.content.Context ctx, int step) {
+        String p = ModSettings.keysCafePalette();
+        if (PALETTE_PASTEL.equals(p)) return PASTEL_COLORS[step % PASTEL_COLORS.length];
+        if (PALETTE_TUFI.equals(p)) return TUFI_COLORS[step % TUFI_COLORS.length];
+        if (PALETTE_MONOCHROME.equals(p)) return MONO_COLORS[step % MONO_COLORS.length];
+        if (PALETTE_MATERIAL.equals(p) && ctx != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            try {
+                int[] ids = {
+                        android.R.color.system_accent1_300,
+                        android.R.color.system_accent2_300,
+                        android.R.color.system_accent3_300,
+                        android.R.color.system_accent1_200
+                };
+                return ctx.getColor(ids[step % ids.length]);
+            } catch (Throwable ignored) {}
+        }
+        return PALETTE[step % PALETTE.length];
+    }
+
+    private static boolean isUnderKeyEffect(String effect) {
+        return EFFECT_NEON_GLOW.equals(effect)
+                || EFFECT_WATERCOLOR_WAVE.equals(effect)
+                || EFFECT_COLOR_SWEEP.equals(effect);
+    }
 
     private static final Random RNG = new Random();
     private static WeakReference<ViewGroup> hostRef = new WeakReference<>(null);
@@ -117,11 +159,11 @@ public final class KeysCafeEffects {
         boolean isDown = (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN);
 
         if (isDown) {
-            lastTapColor = PALETTE[(colorStep++) % PALETTE.length];
+            lastTapColor = pickPaletteColor(ims, colorStep++);
             lastTapTimeMs = now;
         }
 
-        if (EFFECT_NEON_GLOW.equals(effect)) {
+        if (isUnderKeyEffect(effect)) {
             if (!isDown) return;
             View host = findKeyboardHost(inputArea);
             UnderKeyBackgroundDrawable under = ensureUnderKeyBackground(host);
@@ -130,7 +172,7 @@ public final class KeysCafeEffects {
                 host.getLocationOnScreen(hostLoc);
                 float lx = rawX - hostLoc[0];
                 float ly = rawY - hostLoc[1];
-                under.addGlow(lx, ly, now, lastTapColor);
+                under.addGlow(lx, ly, now, effect, lastTapColor);
             }
             return;
         }
@@ -255,7 +297,8 @@ public final class KeysCafeEffects {
                     speeds[i] = (26f + RNG.nextFloat() * 34f) * DENSITY;
                 }
             } else {
-                this.durationMs = EFFECT_NEON_GLOW.equals(this.effect) ? 720L : 340L;
+                this.durationMs = EFFECT_WATERCOLOR_WAVE.equals(this.effect) ? 780L
+                        : (EFFECT_NEON_GLOW.equals(this.effect) || EFFECT_COLOR_SWEEP.equals(this.effect)) ? 700L : 340L;
                 this.angles = null;
                 this.speeds = null;
             }
@@ -297,11 +340,11 @@ public final class KeysCafeEffects {
             return wasNull ? null : getDrawable();
         }
 
-        void addGlow(float x, float y, long now, int color) {
+        void addGlow(float x, float y, long now, String effect, int color) {
             if (glows.size() >= MAX_UNDER_BURSTS) {
                 glows.remove(0);
             }
-            glows.add(new Burst(x, y, now, EFFECT_NEON_GLOW, color));
+            glows.add(new Burst(x, y, now, effect, color));
             scheduleFrame();
         }
 
@@ -320,6 +363,7 @@ public final class KeysCafeEffects {
             if (glows.isEmpty()) return;
 
             long now = SystemClock.uptimeMillis();
+            float intensity = ModSettings.keysCafeIntensity();
             boolean active = false;
             paint.setXfermode(SCREEN_XFER);
             for (int i = glows.size() - 1; i >= 0; i--) {
@@ -331,23 +375,49 @@ public final class KeysCafeEffects {
                 }
                 if (t < 0f) t = 0f;
                 float ease = 1f - (1f - t) * (1f - t);
-                float fade = (1f - t) * (1f - t * 0.45f);
+                float fade = (1f - t) * (1f - t * 0.45f) * intensity;
                 int rgb = b.color & 0x00FFFFFF;
 
-                float outerR = (58f + 78f * ease) * DENSITY;
-                float innerR = (24f + 34f * ease) * DENSITY;
-                int outerCenter = (clampAlpha(fade * 165f) << 24) | rgb;
-                int midStop = (clampAlpha(fade * 80f) << 24) | rgb;
-                int innerCenter = (clampAlpha(fade * 215f) << 24) | rgb;
+                if (EFFECT_WATERCOLOR_WAVE.equals(b.effect)) {
+                    // Expanding watercolor ring + soft inner wash across 6-8 keys.
+                    float outerR = (42f + 125f * ease) * DENSITY;
+                    int ringAlpha = clampAlpha(fade * 195f);
+                    int centerAlpha = clampAlpha(fade * 75f);
+                    paint.setShader(new RadialGradient(b.x, b.y, outerR,
+                            new int[]{(centerAlpha << 24) | rgb, (ringAlpha << 24) | rgb, rgb},
+                            new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(b.x, b.y, outerR, paint);
+                } else if (EFFECT_COLOR_SWEEP.equals(b.effect)) {
+                    // Wide horizontal luminous sweep traveling along the tapped row.
+                    float sweepRx = (68f + 190f * ease) * DENSITY;
+                    float sweepRy = (32f + 36f * ease) * DENSITY;
+                    int cCenter = (clampAlpha(fade * 205f) << 24) | rgb;
+                    int cMid = (clampAlpha(fade * 105f) << 24) | rgb;
+                    int save = canvas.save();
+                    canvas.translate(b.x, b.y);
+                    canvas.scale(sweepRx / Math.max(1f, sweepRy), 1f);
+                    paint.setShader(new RadialGradient(0f, 0f, sweepRy,
+                            new int[]{cCenter, cMid, rgb},
+                            new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(0f, 0f, sweepRy, paint);
+                    canvas.restoreToCount(save);
+                } else {
+                    // NEON_GLOW: rich multi-layered radial bloom.
+                    float outerR = (58f + 78f * ease) * DENSITY;
+                    float innerR = (24f + 34f * ease) * DENSITY;
+                    int outerCenter = (clampAlpha(fade * 165f) << 24) | rgb;
+                    int midStop = (clampAlpha(fade * 80f) << 24) | rgb;
+                    int innerCenter = (clampAlpha(fade * 215f) << 24) | rgb;
 
-                paint.setShader(new RadialGradient(b.x, b.y, outerR,
-                        new int[]{outerCenter, midStop, rgb},
-                        new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawCircle(b.x, b.y, outerR, paint);
+                    paint.setShader(new RadialGradient(b.x, b.y, outerR,
+                            new int[]{outerCenter, midStop, rgb},
+                            new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(b.x, b.y, outerR, paint);
 
-                paint.setShader(new RadialGradient(b.x, b.y, innerR,
-                        innerCenter, rgb, Shader.TileMode.CLAMP));
-                canvas.drawCircle(b.x, b.y, innerR, paint);
+                    paint.setShader(new RadialGradient(b.x, b.y, innerR,
+                            innerCenter, rgb, Shader.TileMode.CLAMP));
+                    canvas.drawCircle(b.x, b.y, innerR, paint);
+                }
                 active = true;
             }
             paint.setShader(null);

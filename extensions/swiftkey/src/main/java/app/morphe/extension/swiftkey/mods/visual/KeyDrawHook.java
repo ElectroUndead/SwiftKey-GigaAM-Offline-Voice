@@ -580,6 +580,28 @@ public final class KeyDrawHook {
                         }
                         return;
                     }
+                    if (glassEnabled && ModSettings.glassStripPills()
+                            && isCandidateOrToolbarDrawable(drawable, state)) {
+                        Rect sb = drawable.getBounds();
+                        if (sb.width() > 16 && sb.height() > 12) {
+                            RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
+                                    sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
+                            float pr = pill.height() * 0.48f;
+                            if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
+                                    GlassTilt.x(), GlassTilt.y(),
+                                    ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
+                                    ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
+                                    ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
+                                glassPaint.setShader(null);
+                                glassPaint.setColor(alpha(0x141C2E, 72f));
+                                canvas.drawRoundRect(pill, pr, pr, glassPaint);
+                                glassEdgePaint.setStyle(Paint.Style.STROKE);
+                                glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
+                                glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
+                                canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
+                            }
+                        }
+                    }
                 }
             }
         } catch (Throwable t) {

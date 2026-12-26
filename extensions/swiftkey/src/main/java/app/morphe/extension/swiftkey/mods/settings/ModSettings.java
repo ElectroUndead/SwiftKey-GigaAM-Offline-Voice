@@ -38,8 +38,11 @@ public final class ModSettings {
     /** Keys Cafe style touch/swipe effects overlay. */
     public static final String KEYS_CAFE_ENABLED = "revanced_keys_cafe_enabled";
     public static final String KEYS_CAFE_EFFECT = "revanced_keys_cafe_effect";
+    public static final String KEYS_CAFE_PALETTE = "revanced_keys_cafe_palette";
+    public static final String KEYS_CAFE_INTENSITY = "revanced_keys_cafe_intensity";
     /** Liquid Glass key surface. */
     public static final String LIQUID_GLASS_ENABLED = "revanced_liquid_glass_enabled";
+    public static final String GLASS_STRIP_PILLS = "revanced_liquid_glass_strip_pills";
     public static final String GLASS_LENS = "revanced_liquid_glass_lens";
     public static final String GLASS_JELLY = "revanced_liquid_glass_jelly";
     public static final String GLASS_TILT_LIGHT = "revanced_liquid_glass_tilt_light";
@@ -69,8 +72,11 @@ public final class ModSettings {
     public static final boolean TWO_THUMB_MODE_DEFAULT = false;
     public static final boolean TEXT_EDIT_PANEL_DEFAULT = true;
     public static final boolean KEYS_CAFE_ENABLED_DEFAULT = true;
-    public static final String KEYS_CAFE_EFFECT_DEFAULT = "SPARKS";
+    public static final String KEYS_CAFE_EFFECT_DEFAULT = "NEON_GLOW";
+    public static final String KEYS_CAFE_PALETTE_DEFAULT = "NEON";
+    public static final int KEYS_CAFE_INTENSITY_DEFAULT = 100;
     public static final boolean LIQUID_GLASS_ENABLED_DEFAULT = false;
+    public static final boolean GLASS_STRIP_PILLS_DEFAULT = true;
     public static final boolean GLASS_LENS_DEFAULT = true;
     public static final boolean GLASS_JELLY_DEFAULT = true;
     public static final boolean GLASS_TILT_LIGHT_DEFAULT = false;
@@ -106,7 +112,10 @@ public final class ModSettings {
     private static volatile boolean textEditPanel = TEXT_EDIT_PANEL_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
     private static volatile String keysCafeEffect = KEYS_CAFE_EFFECT_DEFAULT;
+    private static volatile String keysCafePalette = KEYS_CAFE_PALETTE_DEFAULT;
+    private static volatile int keysCafeIntensity = KEYS_CAFE_INTENSITY_DEFAULT;
     private static volatile boolean liquidGlassEnabled = LIQUID_GLASS_ENABLED_DEFAULT;
+    private static volatile boolean glassStripPills = GLASS_STRIP_PILLS_DEFAULT;
     private static volatile boolean glassLens = GLASS_LENS_DEFAULT;
     private static volatile boolean glassJelly = GLASS_JELLY_DEFAULT;
     private static volatile boolean glassTiltLight = GLASS_TILT_LIGHT_DEFAULT;
@@ -160,7 +169,10 @@ public final class ModSettings {
         textEditPanel = p.getBoolean(TEXT_EDIT_PANEL, TEXT_EDIT_PANEL_DEFAULT);
         keysCafeEnabled = p.getBoolean(KEYS_CAFE_ENABLED, KEYS_CAFE_ENABLED_DEFAULT);
         keysCafeEffect = p.getString(KEYS_CAFE_EFFECT, KEYS_CAFE_EFFECT_DEFAULT);
+        keysCafePalette = p.getString(KEYS_CAFE_PALETTE, KEYS_CAFE_PALETTE_DEFAULT);
+        keysCafeIntensity = p.getInt(KEYS_CAFE_INTENSITY, KEYS_CAFE_INTENSITY_DEFAULT);
         liquidGlassEnabled = p.getBoolean(LIQUID_GLASS_ENABLED, LIQUID_GLASS_ENABLED_DEFAULT);
+        glassStripPills = p.getBoolean(GLASS_STRIP_PILLS, GLASS_STRIP_PILLS_DEFAULT);
         glassLens = p.getBoolean(GLASS_LENS, GLASS_LENS_DEFAULT);
         glassJelly = p.getBoolean(GLASS_JELLY, GLASS_JELLY_DEFAULT);
         glassTiltLight = p.getBoolean(GLASS_TILT_LIGHT, GLASS_TILT_LIGHT_DEFAULT);
@@ -276,9 +288,21 @@ public final class ModSettings {
         return keysCafeEffect != null ? keysCafeEffect : KEYS_CAFE_EFFECT_DEFAULT;
     }
 
+    public static String keysCafePalette() {
+        return keysCafePalette != null ? keysCafePalette : KEYS_CAFE_PALETTE_DEFAULT;
+    }
+
+    public static float keysCafeIntensity() {
+        return Math.max(0.3f, Math.min(1.5f, keysCafeIntensity / 100f));
+    }
+
     /** Liquid Glass key surface. */
     public static boolean liquidGlassEnabled() {
         return liquidGlassEnabled;
+    }
+
+    public static boolean glassStripPills() {
+        return glassStripPills;
     }
 
     public static boolean glassLens() { return glassLens; }

@@ -1513,20 +1513,27 @@ public final class ModsSettingsScreen {
     private void addKeysCafeSettings() {
         if (!KeysCafeEffects.isPatchEnabled()) return;
 
+        LinearLayout cafeGroup = new LinearLayout(activity);
+        cafeGroup.setOrientation(LinearLayout.VERTICAL);
+
         Button effectPicker = new Button(activity);
         String[] labels = {
+                I18n.tr("Неоновое свечение (под клавишами)", "Neon glow (under keys)", "Brillo neón (bajo teclas)"),
+                I18n.tr("Акварельная волна (под клавишами)", "Watercolor wave (under keys)", "Onda acuarela (bajo teclas)"),
+                I18n.tr("Цветовая волна по ряду (под клавишами)", "Color sweep (under keys)", "Barrido de color (bajo teclas)"),
                 I18n.tr("Искры", "Sparks", "Chispas"),
                 I18n.tr("Волна (рябь)", "Ripple", "Onda"),
                 I18n.tr("Пузырьки", "Bubbles", "Burbujas"),
-                I18n.tr("Комета (шлейф)", "Comet trail", "Cometa"),
-                I18n.tr("Неоновое свечение", "Neon glow", "Brillo neón")
+                I18n.tr("Комета (шлейф)", "Comet trail", "Cometa")
         };
         String[] values = {
+                KeysCafeEffects.EFFECT_NEON_GLOW,
+                KeysCafeEffects.EFFECT_WATERCOLOR_WAVE,
+                KeysCafeEffects.EFFECT_COLOR_SWEEP,
                 KeysCafeEffects.EFFECT_SPARKS,
                 KeysCafeEffects.EFFECT_RIPPLE,
                 KeysCafeEffects.EFFECT_BUBBLES,
-                KeysCafeEffects.EFFECT_COMET,
-                KeysCafeEffects.EFFECT_NEON_GLOW
+                KeysCafeEffects.EFFECT_COMET
         };
         String cur = ModSettings.keysCafeEffect();
         String curLabel = labels[0];
@@ -1545,11 +1552,50 @@ public final class ModsSettingsScreen {
                 })
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show());
+        cafeGroup.addView(effectPicker, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
+
+        Button palettePicker = new Button(activity);
+        String[] palLabels = {
+                I18n.tr("Неон (радуга)", "Neon", "Neón"),
+                I18n.tr("Пастель", "Pastel", "Pastel"),
+                I18n.tr("Tufi Фиолетовый", "Tufi Violet", "Violeta Tufi"),
+                I18n.tr("Монохром (белый)", "Monochrome", "Monocromo"),
+                I18n.tr("Системный (Material You)", "System (Material You)", "Sistema (Material You)")
+        };
+        String[] palValues = {
+                KeysCafeEffects.PALETTE_NEON,
+                KeysCafeEffects.PALETTE_PASTEL,
+                KeysCafeEffects.PALETTE_TUFI,
+                KeysCafeEffects.PALETTE_MONOCHROME,
+                KeysCafeEffects.PALETTE_MATERIAL
+        };
+        String curPal = ModSettings.keysCafePalette();
+        String curPalLabel = palLabels[0];
+        for (int i = 0; i < palValues.length; i++) {
+            if (palValues[i].equals(curPal)) curPalLabel = palLabels[i];
+        }
+        palettePicker.setText(I18n.tr("Палитра свечения: ", "Glow palette: ", "Paleta: ") + curPalLabel);
+        ModUiStyle.styleSecondaryButton(palettePicker, activity, 12);
+        palettePicker.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Палитра свечения Keys Cafe", "Keys Cafe glow palette", "Paleta Keys Cafe"))
+                .setItems(palLabels, (d, which) -> {
+                    ModSettings.preferences(activity).edit()
+                            .putString(ModSettings.KEYS_CAFE_PALETTE, palValues[which])
+                            .apply();
+                    palettePicker.setText(I18n.tr("Палитра свечения: ", "Glow palette: ", "Paleta: ") + palLabels[which]);
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show());
+        cafeGroup.addView(palettePicker, ModUiStyle.fullWidthButtonParams(activity, 2, 6));
+
+        cafeGroup.addView(sliderRow(
+                I18n.tr("Интенсивность свечения", "Glow intensity", "Intensidad del brillo"),
+                ModSettings.KEYS_CAFE_INTENSITY, ModSettings.KEYS_CAFE_INTENSITY_DEFAULT, 30, 150, "%"));
 
         toggleCollapsible("Keys Cafe",
-                I18n.tr("Анимация касаний и свайпов", "Touch and swipe effects", "Efectos de toque y deslizamiento"),
-                ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT, effectPicker);
-        list.addView(effectPicker, ModUiStyle.fullWidthButtonParams(activity, 4, 10));
+                I18n.tr("Анимация касаний и свечение под клавишами", "Under-key glow and touch effects", "Brillo bajo teclas y efectos"),
+                ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT, cafeGroup);
+        list.addView(cafeGroup);
     }
 
     private void attachScrollRoot(String title) {
@@ -1639,6 +1685,12 @@ public final class ModsSettingsScreen {
                 13, android.R.attr.textColorSecondary);
         note.setPadding(dp(16), dp(2), dp(16), dp(8));
         group.addView(note);
+
+        group.addView(toggleRow(I18n.tr("Стеклянные пилюли подсказок и тулбара", "Glass candidate & toolbar pills", "Cápsulas de cristal en barra"),
+                I18n.tr("Рисует полупрозрачные капсулы под словами-подсказками и иконками",
+                        "Draws translucent glass pills behind word suggestions and toolbar items",
+                        "Dibuja cápsulas translúcidas tras las sugerencias y la barra"),
+                ModSettings.GLASS_STRIP_PILLS, ModSettings.GLASS_STRIP_PILLS_DEFAULT));
 
         group.addView(toggleRow(I18n.tr("Линза нажатой клавиши", "Pressed key lens", "Lente de tecla pulsada"),
                 I18n.tr("Увеличение и преломление символа под пальцем",
