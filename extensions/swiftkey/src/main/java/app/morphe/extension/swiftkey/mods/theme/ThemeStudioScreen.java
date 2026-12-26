@@ -3175,6 +3175,7 @@ public final class ThemeStudioScreen {
             saved = snapshot = state();
             dirty = false;
             updateStatusBadge();
+            renderPreview();
             Toast.makeText(activity,
                     I18n.tr("Сохранено и применено к открытой клавиатуре",
                             "Saved and applied to the open keyboard",
@@ -4334,6 +4335,7 @@ public final class ThemeStudioScreen {
                 if (config.hasStyleJsonOverrides()) {
                     ThemeStudioRuntime.applyLivePreview(config, true);
                 }
+                renderPreview();
             }
         });
         wrap.addView(sb);
