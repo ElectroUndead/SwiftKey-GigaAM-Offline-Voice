@@ -146,6 +146,7 @@ public final class KeyDrawHook {
     private static final RectF langIconDst = new RectF();
     private static final Rect fillIconSrc = new Rect();
     private static final RectF fillIconDst = new RectF();
+    private static final Rect seamlessPadRect = new Rect();
     private static final float[] fillIconRadii = new float[8];
     private static final android.graphics.Path fillIconClip = new android.graphics.Path();
     private static final LabelTextProbe langTextProbe = new LabelTextProbe();
@@ -613,11 +614,22 @@ public final class KeyDrawHook {
 
         if (needBounds && w > 4 && h > 4) {
             if (seamless && gapH == 0f && gapV == 0f && cell.width() > 4 && cell.height() > 4) {
-                // Stretch 9-patch / vector key background to full cell bounds so keys meet edge-to-edge.
-                l = cell.left - 1;
-                t = cell.top - 1;
-                r = cell.right + 1;
-                b = cell.bottom + 1;
+                // Stretch 9-patch / vector key background past its baked transparent outer padding
+                // and rounded bevels, clipping strictly to the cell so keys meet truly edge-to-edge
+                // without losing original textures or colors.
+                seamlessPadRect.setEmpty();
+                background.getPadding(seamlessPadRect);
+                int extra = Math.max(2, Math.round(2.5f * GLASS_DP));
+                int maxExpandX = Math.max(extra, cell.width() / 3);
+                int maxExpandY = Math.max(extra, cell.height() / 3);
+                int expandL = Math.min(maxExpandX, Math.max(extra, seamlessPadRect.left + extra));
+                int expandT = Math.min(maxExpandY, Math.max(extra, seamlessPadRect.top + extra));
+                int expandR = Math.min(maxExpandX, Math.max(extra, seamlessPadRect.right + extra));
+                int expandB = Math.min(maxExpandY, Math.max(extra, seamlessPadRect.bottom + extra));
+                l = cell.left - expandL;
+                t = cell.top - expandT;
+                r = cell.right + expandR;
+                b = cell.bottom + expandB;
                 clipToCell = true;
             } else {
                 int dx = Math.round(gapH * GLASS_DP * 0.5f);

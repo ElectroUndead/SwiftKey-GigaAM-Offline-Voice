@@ -169,4 +169,47 @@ public class ThemeStudioPersistenceTest {
         assertTrue(reloaded.hintOffsetsX.isEmpty());
         assertTrue(reloaded.hintOffsetsY.isEmpty());
     }
+
+    @Test
+    public void seamlessPreservesNinePatchTexturesUnlessForceFlatEnabled() throws Exception {
+        String raw = "{"
+                + "\"palette\":{\"dark_background_color\":-14671840},"
+                + "\"assets\":{\"tufi_key\":{\"resolutions\":{\"xhdpi\":\"key.9.png\"},\"fallback_color\":{\"color\":\"dark_background_color\"}}},"
+                + "\"primary_layout\":{\"keyboard\":{\"keys\":{\"base\":{\"background\":{\"unpressed\":{\"asset\":\"tufi_key\"}}}}}}"
+                + "}";
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.enabled = true;
+        cfg.seamless = ThemeStudioEngine.ON;
+        cfg.forceFlatColors = false;
+
+        String out = ThemeStudioEngine.applyTweaks(raw, cfg);
+        assertTrue("Expected textured .9.png key asset to be preserved under seamless",
+                out.contains("\"tufi_key\""));
+        assertTrue("Expected seamless flag to be written on base key",
+                out.contains("\"seamless\":true"));
+    }
+
+    @Test
+    public void effectOnlyQuickStartPresetPreservesActiveThemeAndBoundLayout() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ThemeStudioRuntime.resetAllThemes(context);
+        File root = ThemeStudioRuntime.getStudioDir(context);
+
+        String styleJson = "{\"palette\":{\"main_text\":-1},\"name\":\"User Gallery Theme\"}";
+        ThemeGallery gallery = new ThemeGallery(root);
+        gallery.add("User Gallery Theme", styleJson, Collections.emptyMap(), null, null);
+        ThemeStudioRuntime.reloadFromDisk(context);
+
+        ThemeStudioRuntime.selectActiveThemeOnOpen(context);
+        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioRuntime.loadConfig(context);
+        cfg.enabled = true;
+        cfg.boundLayoutPreset = "kirhe_tufi_arr";
+        assertTrue(ThemeStudioRuntime.saveConfig(context, cfg));
+
+        // Applying an effect-only preset (Liquid Glass / Full FX / Minimal) must keep theme and layout.
+        assertTrue(ThemeStudioRuntime.applyQuickStartPreset(context, null, null, true));
+        assertTrue(ThemeStudioRuntime.hasCustomStyle(context));
+        assertEquals("kirhe_tufi_arr", ThemeStudioRuntime.getActiveBoundLayoutPreset());
+        assertTrue(ThemeStudioRuntime.loadConfig(context).autoContrastTopAndSpace);
+    }
 }

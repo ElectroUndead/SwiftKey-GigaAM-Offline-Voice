@@ -2088,12 +2088,9 @@ public final class ThemeStudioRuntime {
                 }
             }
         } else {
-            // Non-theme presets (Clean, Liquid Glass, Full FX) switch back to the global profile
-            // and clear any imported custom style so Liquid Glass is not silently blocked.
-            selectTheme(context, GLOBAL_THEME_ID);
-            if (hasActiveCustomStyle()) {
-                clearCustomStyle(context);
-            }
+            // Effect-only presets (Clean, Liquid Glass, Full FX) keep the user's active theme,
+            // custom style, and bound layout intact instead of wiping them.
+            selectActiveThemeOnOpen(context);
         }
         ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
         cfg.enabled = true;
@@ -2103,13 +2100,13 @@ public final class ThemeStudioRuntime {
             if (!boundLayoutPreset.isEmpty()) {
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
             }
-        } else if (themeId == null || themeId.isEmpty()) {
-            cfg.boundLayoutPreset = "";
         }
         if (fontScalePercent >= 70 && fontScalePercent <= 140) {
             cfg.fontScalePercent = fontScalePercent;
         }
-        return saveConfig(context, cfg);
+        boolean saved = saveConfig(context, cfg);
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
+        return saved;
     }
 
     /** Resets only the currently selected profile (global or specific theme) to stock defaults and refreshes immediately. */
@@ -2126,12 +2123,12 @@ public final class ThemeStudioRuntime {
                 String[] children = parent.list();
                 if (children != null && children.length == 0) parent.delete();
             }
-        } else if (activeFolder == null) {
-            clearCustomStyle(context);
         }
         selectedConfig = new ThemeStudioEngine.ThemeConfig();
         updateEffectiveCacheLocked();
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
         refreshActiveTheme();
+        invalidateLiveKeyboardView();
         Log.i(TAG, "Reset selected theme profile (" + cachedSelectedThemeId + ") to default");
         return ok;
     }

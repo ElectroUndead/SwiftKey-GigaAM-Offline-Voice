@@ -181,9 +181,10 @@ final class StudioStyle {
         JSONObject ref=parent.optJSONObject(field);
         if (ref==null) return;
         boolean texture=textured(ref);
-        boolean flatten = flat || seamless;
-        if (texture && !flatten) return;
-        if (value==null && !(flatten && texture) && !seamless) return;
+        // Never destroy .9.png key textures just because seamless is on; KeyDrawHook stretches
+        // textured key backgrounds to the cell edges with clipRect while keeping colors & texture.
+        if (texture && !flat) return;
+        if (value==null && !(flat && texture) && !seamless) return;
         JSONObject a=child(assets,variant(ref,dark).optString("asset"));
         if (!texture && a.has("layers")) {
             JSONObject copy=new JSONObject(a.toString());
