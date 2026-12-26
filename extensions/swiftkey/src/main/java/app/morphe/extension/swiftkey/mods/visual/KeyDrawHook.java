@@ -267,7 +267,7 @@ public final class KeyDrawHook {
                     String target = null;
                     if (raw != null && !raw.isEmpty()) {
                         if (isPad) target = ThemeStudioEngine.numberPadLabel(raw);
-                        else if (pageIndex == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw))
+                        else if (pageIndex != 0 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw))
                             target = ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(raw);
                         else target = raw;
                     }
@@ -363,7 +363,7 @@ public final class KeyDrawHook {
         if (raw != null && !raw.isEmpty()) {
             if (state.numberPad) {
                 target = ThemeStudioEngine.numberPadLabel(raw);
-            } else if (mirrorCapturePage == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw)) {
+            } else if (mirrorCapturePage != 0 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw)) {
                 target = ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(raw);
             } else {
                 target = raw;
@@ -519,7 +519,12 @@ public final class KeyDrawHook {
                     boolean glassEnabled = liquidGlassActive();
                     boolean hasGap = ThemeStudioRuntime.hasKeyGap();
                     boolean hasBgOverride = ThemeStudioRuntime.hasLiveBackgroundOverride();
-                    if ((glassEnabled || hasGap || hasBgOverride || ThemeStudioRuntime.hasLiveLabelTransforms())
+                    // SwiftKey's "Long-press symbols" switch is the master. Custom layouts can
+                    // carry their own hint layer that SwiftKey would still draw, so route those
+                    // keys through our label renderer to drop the hint layer as well.
+                    boolean stripHints = !hintsVisible() && hasHintLayers(drawable);
+                    if ((glassEnabled || hasGap || hasBgOverride || ThemeStudioRuntime.hasLiveLabelTransforms()
+                            || stripHints)
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
                         drawKeyBackground(drawable, background, state, canvas);
                         if (glassEnabled) {
@@ -718,6 +723,26 @@ public final class KeyDrawHook {
         Drawable patch_letter();
     }
 
+    /** True when SwiftKey's "Long-press symbols" switch is on. */
+    private static boolean hintsVisible() {
+        return ModSettings.stockTopTextEnabled() && !ThemeStudioRuntime.hideSecondary();
+    }
+
+    private static boolean hasHintLayers(LayerDrawable drawable) {
+        int layers = drawable.getNumberOfLayers();
+        if (layers > 2) return true;
+        if (layers > 1) {
+            Drawable first = drawable.getDrawable(1);
+            if (first instanceof StackedLabels) {
+                try {
+                    return ((StackedLabels) first).patch_hint() != null;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
     public static void drawTransformedLabelLayers(LayerDrawable drawable, Canvas canvas) {
         int layers = drawable.getNumberOfLayers();
         Rect b = drawable.getBounds();
@@ -770,7 +795,7 @@ public final class KeyDrawHook {
             fillContrastColor = ThemeStudioRuntime.resolveRuleLabelColor(matchedRule);
         }
 
-        if (stackedHint != null && !ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
+        if (stackedHint != null && hintsVisible() && secOpacity > 0.001f) {
             Rect bounds = stackedHint.getBounds();
             if (filledKey && fillContrastColor != null) {
                 int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
@@ -816,7 +841,7 @@ public final class KeyDrawHook {
             }
         }
 
-        if (layers > 2 && !ThemeStudioRuntime.hideSecondary() && secOpacity > 0.001f) {
+        if (layers > 2 && hintsVisible() && secOpacity > 0.001f) {
             if (filledKey && fillContrastColor != null) {
                 int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
                 int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);

@@ -2,7 +2,6 @@
 package app.morphe.extension.swiftkey.mods.visual;
 
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
-import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -61,6 +60,8 @@ public final class KeyHintWatermark {
 
     // Set while a key's label is built, attached to the key drawable it ends up in.
     private static Drawable pendingHint;
+    // Last value read from SwiftKey's "Long-press symbols" switch (master hint control).
+    private static volatile boolean stockHintsOn = true;
 
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextProbe probe = new TextProbe();
@@ -91,13 +92,15 @@ public final class KeyHintWatermark {
      * @return false, so the key draws only its main label, centred as usual.
      */
     public static boolean showStockTopText(boolean original) {
-        if (ThemeStudioRuntime.hideSecondary()) return false;
+        stockHintsOn = ModSettings.stockTopTextEnabled();
+        if (!stockHintsOn) return false;
         return !ModSettings.watermarkHints() && original;
     }
 
     /** Injected at the start of the top-and-bottom content's render. */
     public static void onRenderHintContent(Object content, Object renderer, Object style) {
-        if (!ModSettings.watermarkHints() || ThemeStudioRuntime.hideSecondary() || !(content instanceof HintContent)) return;
+        stockHintsOn = ModSettings.stockTopTextEnabled();
+        if (!stockHintsOn || !ModSettings.watermarkHints() || !(content instanceof HintContent)) return;
         try {
             pendingHint = ((HintContent) content).patch_buildHint(renderer, style);
         } catch (Throwable t) {
@@ -126,7 +129,7 @@ public final class KeyHintWatermark {
      * @return false to let the key draw stock.
      */
     static boolean drawLayers(LayerDrawable drawable, Canvas canvas, KeyDrawHook.State state) {
-        if (!ModSettings.watermarkHints() || ThemeStudioRuntime.hideSecondary()) return false;
+        if (!stockHintsOn || !ModSettings.watermarkHints()) return false;
 
         int layers = drawable.getNumberOfLayers();
         Drawable background = drawable.getDrawable(0);

@@ -20,7 +20,19 @@ public final class ThemeStudioEngine {
     public static final int ON = 1;
     public static final String NUMBER_PAD_GROUP = "PAD:*";
 
+    // Only used on the pad page. Serialized key type is not SwiftKey's parsed style.
+    static boolean isPadPreviewKey(String label, double width) {
+        return Math.abs(width - 13.0) < 0.1 && (ThemeConfig.isSingleDigit(label)
+                || ",".equals(label) || ".".equals(label));
+    }
+
+    public static String pageTarget(String label, int page, boolean pad) {
+        if (pad) return numberPadLabel(label);
+        return page == 0 ? label : ThemeConfig.symbolsDigitLabel(label);
+    }
+
     public static String numberPadLabel(String label) {
+        if (isNumberPadLabel(label)) return label;
         if (label == null) return null;
         return "PAD:" + (",".equals(label) ? "COMMA" : label);
     }
@@ -151,7 +163,6 @@ public final class ThemeStudioEngine {
                     || autoContrastTopAndSpace
                     || showSpacebarBrand != DEFAULT_MODE
                     || forceFlatColors
-                    || hideSecondary
                     || (secondaryAlign != null && !secondaryAlign.isEmpty())
                     || secondaryOpacityPercent < 100;
         }
@@ -202,7 +213,8 @@ public final class ThemeStudioEngine {
             c.showSpacebarBrand = showSpacebarBrand;
             c.spaceImage = spaceImage;
             c.forceFlatColors = forceFlatColors;
-            c.hideSecondary = hideSecondary;
+            // Hint visibility is owned by SwiftKey's own "Long-press symbols" switch.
+            c.hideSecondary = false;
             c.secondaryFontScalePercent = secondaryFontScalePercent;
             c.secondaryAlign = secondaryAlign != null ? secondaryAlign : "";
             c.secondaryOffsetX = secondaryOffsetX;
@@ -245,7 +257,7 @@ public final class ThemeStudioEngine {
             if (theme.showSpacebarBrand != DEFAULT_MODE) out.showSpacebarBrand = theme.showSpacebarBrand;
             if (theme.spaceImage) out.spaceImage = true;
             if (theme.forceFlatColors) out.forceFlatColors = true;
-            if (theme.hideSecondary) out.hideSecondary = true;
+            out.hideSecondary = false;
             if (theme.secondaryFontScalePercent != 100) out.secondaryFontScalePercent = theme.secondaryFontScalePercent;
             if (!theme.secondaryAlign.isEmpty()) out.secondaryAlign = theme.secondaryAlign;
             if (theme.secondaryOffsetX != 0) out.secondaryOffsetX = theme.secondaryOffsetX;
@@ -414,7 +426,8 @@ public final class ThemeStudioEngine {
             cfg.showSpacebarBrand = clamp(o.optInt("showSpacebarBrand", DEFAULT_MODE), DEFAULT_MODE, ON);
             cfg.spaceImage = o.optBoolean("spaceImage", false);
             cfg.forceFlatColors = o.optBoolean("forceFlatColors", false);
-            cfg.hideSecondary = o.optBoolean("hideSecondary", false);
+            // Old profiles could save hideSecondary=true; hint visibility now belongs to SwiftKey.
+            cfg.hideSecondary = false;
             cfg.secondaryFontScalePercent = clamp(o.optInt("secondaryFontScalePercent", 100), 50, 200);
             String align = o.optString("secondaryAlign", "");
             cfg.secondaryAlign = ("RIGHT".equals(align) || "CENTER".equals(align)) ? align : "";
@@ -859,19 +872,15 @@ public final class ThemeStudioEngine {
                         "light_spacebar_branding", "dark_spacebar_branding",
                         "Spacebar Branding", "Spacebar Branding Dark");
 
-                // Secondary characters: hide overrides opacity to 0; otherwise color + opacity.
-                if (cfg.hideSecondary) {
-                    modified |= applyColorPair(palette, 0x00000000,
+                // Secondary characters: colour + opacity only. Visibility is controlled by
+                // SwiftKey's own "Long-press symbols" switch, never hidden by a theme profile.
+                if (cfg.secondaryTextColor != null) {
+                    int c = applyOpacity(cfg.secondaryTextColor, cfg.secondaryOpacityPercent);
+                    modified |= applyColorPair(palette, c,
                             "light_secondary_characters", "dark_secondary_characters");
-                } else {
-                    if (cfg.secondaryTextColor != null) {
-                        int c = applyOpacity(cfg.secondaryTextColor, cfg.secondaryOpacityPercent);
-                        modified |= applyColorPair(palette, c,
-                                "light_secondary_characters", "dark_secondary_characters");
-                    } else if (cfg.secondaryOpacityPercent < 100) {
-                        modified |= scaleExistingOpacity(palette, "light_secondary_characters", cfg.secondaryOpacityPercent);
-                        modified |= scaleExistingOpacity(palette, "dark_secondary_characters", cfg.secondaryOpacityPercent);
-                    }
+                } else if (cfg.secondaryOpacityPercent < 100) {
+                    modified |= scaleExistingOpacity(palette, "light_secondary_characters", cfg.secondaryOpacityPercent);
+                    modified |= scaleExistingOpacity(palette, "dark_secondary_characters", cfg.secondaryOpacityPercent);
                 }
             }
 
@@ -908,26 +917,6 @@ public final class ThemeStudioEngine {
                         if (topText != null) {
                             topText.put("top_content_alignment", cfg.secondaryAlign);
                             modified = true;
-                        }
-                    }
-
-                    if (cfg.hideSecondary) {
-                        // Also make sure top_text_style points to a transparent entry if theme uses hex-named keys.
-                        JSONObject topText = keyObj.optJSONObject("top_text_style");
-                        if (topText != null) {
-                            JSONObject textStyles = root.optJSONObject("text_styles");
-                            if (textStyles != null && palette != null) {
-                                palette.put("studio_hidden_secondary", 0);
-                                JSONObject hidden = new JSONObject();
-                                hidden.put("bold", false);
-                                hidden.put("italic", false);
-                                hidden.put("light", false);
-                                hidden.put("color", new JSONObject().put("color", "studio_hidden_secondary"));
-                                textStyles.put("Studio Hidden Secondary", hidden);
-                                topText.put("unpressed", "Studio Hidden Secondary");
-                                topText.put("pressed", "Studio Hidden Secondary");
-                                modified = true;
-                            }
                         }
                     }
 

@@ -598,11 +598,11 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "kirhe_tufi_arr", false, 82);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, "tufi_grey_fioled", "kirhe_tufi_arr", false, 100);
             }
             Toast.makeText(activity, I18n.tr(
-                    "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda), раскладка Kirhe Tufi и шрифт 82%",
-                    "Applied Tufi 4PDA: Tufi Custom theme, Kirhe Tufi layout & 82% font",
+                    "Применён набор «Tufi 4PDA»: тема Tufi Custom(4pda), раскладка Kirhe Tufi и шрифт 100%",
+                    "Applied Tufi 4PDA: Tufi Custom theme, Kirhe Tufi layout & 100% font",
                     "Aplicado Tufi 4PDA"), Toast.LENGTH_LONG).show();
         } else if ("glass".equals(preset)) {
             ed.putBoolean(ModSettings.LIQUID_GLASS_ENABLED, true)
@@ -1392,7 +1392,7 @@ public final class ModsSettingsScreen {
                 .setPositiveButton(I18n.tr("Сбросить всё", "Reset all", "Restablecer todo"), (d, which) -> {
                     preferences.edit().clear().apply();
                     if (ThemeStudioRuntime.isPatchEnabled()) {
-                        ThemeStudioRuntime.resetAllThemes(activity);
+                        ThemeStudioRuntime.resetAllThemes(activity, true);
                     }
                     if (CustomLayoutsRuntime.isPatchEnabled()) {
                         for (String entry : CustomLayoutsRuntime.listOverrides(activity)) {
@@ -1429,6 +1429,11 @@ public final class ModsSettingsScreen {
         list.setPadding(0, dp(8), 0, dp(24));
 
         populateAppearanceList();
+        list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+            if (hasFocus && isAppearanceScreen(activity)) {
+                rebuildAppearanceContent();
+            }
+        });
         attachScrollRoot(title);
     }
 
@@ -1457,6 +1462,7 @@ public final class ModsSettingsScreen {
                 list.addView(rippleOpacity);
             }
             if (hasWatermarks) {
+                boolean stockHintsOn = ModSettings.stockTopTextEnabled();
                 View hintOpacity = slider(I18n.tr("Прозрачность подсказок", "Hint opacity", "Opacidad de las marcas"), ModSettings.WATERMARK_OPACITY,
                         1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
                 View hintSize = slider(I18n.tr("Размер подсказок", "Hint size", "Tamaño de las marcas"), ModSettings.WATERMARK_SIZE,
@@ -1465,9 +1471,23 @@ public final class ModsSettingsScreen {
                         -50, 80, 1, ModSettings.WATERMARK_OFFSET_X_DEFAULT, "%d%%", 1f);
                 View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
                         -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
-                toggleCollapsible(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"), null,
+                String wmSummary = stockHintsOn
+                        ? I18n.tr("Стиль подсказок; работает, пока в SwiftKey включены «Символы долгого нажатия».",
+                                "Hint style; works while SwiftKey's \"Long-press symbols\" is on.",
+                                "Estilo de pistas; funciona con «Símbolos de pulsación larga» activado en SwiftKey.")
+                        : I18n.tr("Сейчас выкл. в SwiftKey — включите «Раскладка и клавиши → Символы долгого нажатия».",
+                                "Currently off in SwiftKey — enable Layout & keys → Long-press symbols.",
+                                "Desactivado en SwiftKey: activa «Símbolos de pulsación larga».");
+                toggleCollapsible(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"),
+                        wmSummary,
                         ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                         hintOpacity, hintSize, hintOffsetX, hintOffsetY);
+                if (!stockHintsOn) {
+                    setEnabledDeep(hintOpacity, false);
+                    setEnabledDeep(hintSize, false);
+                    setEnabledDeep(hintOffsetX, false);
+                    setEnabledDeep(hintOffsetY, false);
+                }
                 list.addView(hintOpacity);
                 list.addView(hintSize);
                 list.addView(hintOffsetX);
@@ -1654,9 +1674,18 @@ public final class ModsSettingsScreen {
         });
         group.addView(reset, ModUiStyle.fullWidthButtonParams(activity, 4, 10));
 
+        boolean blockedByCustomStyle = ThemeStudioRuntime.isPatchEnabled() && ThemeStudioRuntime.hasActiveCustomStyle();
+        String glassSummary = blockedByCustomStyle
+                ? I18n.tr("Перекрыто своим стилем из Студии тем — переключитесь на общий профиль или сбросьте стиль",
+                        "Overridden by a Theme Studio custom style — switch to Global profile or clear custom style",
+                        "Anulado por un estilo personalizado de Theme Studio")
+                : I18n.tr("Стеклянное оформление клавиш", "Glass key styling", "Teclas de cristal");
         toggleCollapsible("Liquid Glass",
-                I18n.tr("Стеклянное оформление клавиш", "Glass key styling", "Teclas de cristal"),
+                glassSummary,
                 ModSettings.LIQUID_GLASS_ENABLED, ModSettings.LIQUID_GLASS_ENABLED_DEFAULT, group);
+        if (blockedByCustomStyle) {
+            setEnabledDeep(group, false);
+        }
         list.addView(group);
     }
 

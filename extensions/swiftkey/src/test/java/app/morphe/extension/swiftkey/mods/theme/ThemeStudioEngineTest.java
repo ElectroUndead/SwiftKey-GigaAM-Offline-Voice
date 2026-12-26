@@ -15,6 +15,31 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class ThemeStudioEngineTest {
+    @Test public void pageSizesStayIndependent() {
+        var cfg = new ThemeStudioEngine.ThemeConfig();
+        for (String d : "1234567890".split("")) {
+            cfg.labelSizes.put(d, 80);
+            cfg.labelSizes.put("123:" + d, 120);
+            cfg.labelSizes.put("PAD:" + d, 160);
+            for (int page = 0; page <= 3; ++page) {
+                String target = ThemeStudioEngine.pageTarget(d, page, page == 3);
+                assertEquals(page == 0 ? .8f : page == 3 ? 1.6f : 1.2f, cfg.labelScale(target), .001f);
+                assertEquals(target, ThemeStudioEngine.pageTarget(target, page, page == 3));
+            }
+        }
+    }
+
+    @Test public void padDigitsHaveIndependentSizes() {
+        var cfg = new ThemeStudioEngine.ThemeConfig();
+        for (String d : "1234567890".split("")) {
+            assertTrue(ThemeStudioEngine.isPadPreviewKey(d, 13));
+            cfg.labelSizes.put(ThemeStudioEngine.numberPadLabel(d), 176);
+            assertEquals(1.76f, cfg.labelScale("PAD:" + d), .001f);
+            assertEquals(1f, cfg.labelScale(d), .001f);
+            assertEquals(1f, cfg.labelScale("123:" + d), .001f);
+        }
+        assertFalse(ThemeStudioEngine.isPadPreviewKey("#", 13));
+    }
     @Test public void numberPadOffsetsCombineWithoutChangingNumberRow() {
         ThemeStudioEngine.ThemeConfig config = new ThemeStudioEngine.ThemeConfig();
         String five = ThemeStudioEngine.numberPadLabel("5");
@@ -159,7 +184,7 @@ public class ThemeStudioEngineTest {
         assertEquals(Integer.valueOf(0xFF000000), restored.backgroundColor);
         assertEquals(Integer.valueOf(0xFF1A1A1A), restored.keyBgColor);
         assertEquals(Integer.valueOf(0xFF00BFA5), restored.accentColor);
-        assertTrue(restored.hideSecondary);
+        assertFalse(restored.hideSecondary); // visibility belongs to SwiftKey, never saved as hidden
         assertEquals(135, restored.secondaryFontScalePercent);
         assertEquals("CENTER", restored.secondaryAlign);
         assertEquals(12, restored.secondaryOffsetX);
@@ -196,15 +221,16 @@ public class ThemeStudioEngineTest {
         assertEquals(0xFF000000, palette.getInt("background_color"));
         assertEquals(0xFF000000, palette.getInt("dark_background_color"));
         assertEquals(0xFFE91E63, palette.getInt("accent_color"));
-        assertEquals(0, palette.getInt("light_secondary_characters"));
-        assertEquals(0, palette.getInt("dark_secondary_characters"));
+        assertEquals(-8684677, palette.getInt("light_secondary_characters"));
+        assertEquals(-7303024, palette.getInt("dark_secondary_characters"));
 
         JSONObject baseKey = root.getJSONObject("primary_layout").getJSONObject("keyboard_keys").getJSONObject("base");
         assertTrue(baseKey.getBoolean("seamless"));
         assertEquals(2.0, baseKey.getJSONObject("padding").getJSONObject("unpressed").getDouble("left"), 0.01);
         assertEquals(1.5, baseKey.getJSONObject("padding").getJSONObject("pressed").getDouble("top"), 0.01);
         assertEquals("CENTER", baseKey.getJSONObject("top_text_style").getString("top_content_alignment"));
-        assertEquals("Studio Hidden Secondary", baseKey.getJSONObject("top_text_style").getString("unpressed"));
+        assertEquals("Secondary Characters", baseKey.getJSONObject("top_text_style").getString("unpressed"));
+        assertFalse(root.getJSONObject("text_styles").has("Studio Hidden Secondary"));
 
         JSONObject space = root.getJSONObject("primary_layout").getJSONObject("keyboard_keys").getJSONObject("spacebar");
         assertFalse(space.getBoolean("should_brand"));

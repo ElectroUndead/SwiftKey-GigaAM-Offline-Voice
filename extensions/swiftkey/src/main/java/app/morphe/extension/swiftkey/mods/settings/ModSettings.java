@@ -86,6 +86,7 @@ public final class ModSettings {
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
+    private static Context appContext;
 
     // Held statically: SharedPreferences only keeps weak references to its listeners.
     private static final SharedPreferences.OnSharedPreferenceChangeListener listener =
@@ -135,6 +136,7 @@ public final class ModSettings {
     public static synchronized SharedPreferences preferences(Context context) {
         if (preferences == null) {
             Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+            appContext = app;
             preferences = app.createDeviceProtectedStorageContext()
                     .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
             preferences.registerOnSharedPreferenceChangeListener(listener);
@@ -144,6 +146,7 @@ public final class ModSettings {
     }
 
     private static void load(SharedPreferences p) {
+        boolean previousWatermarkHints = watermarkHints;
         flowHighSensitivity = p.getBoolean(FLOW_HIGH_SENSITIVITY, false);
         rainbowTrail = p.getBoolean(RAINBOW_TRAIL, RAINBOW_TRAIL_DEFAULT);
         keyRipple = p.getBoolean(KEY_RIPPLE, KEY_RIPPLE_DEFAULT);
@@ -176,6 +179,12 @@ public final class ModSettings {
             if (debugLogging) ModJournal.record(ModJournal.Event.ENABLED);
             else ModJournal.clear();
         }
+        if (previousWatermarkHints != watermarkHints) {
+            try {
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.clearLayoutCachesAndReload();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /**
@@ -184,6 +193,60 @@ public final class ModSettings {
      */
     public static boolean debug() {
         return debugLogging;
+    }
+
+    /**
+     * Reads one of SwiftKey's own boolean preferences (CE first, then DE, then optional bool
+     * resource default) so mod features treat SwiftKey's native switches as the single master.
+     */
+    public static boolean readSwiftKeyBoolPref(String key, String defaultResName, boolean fallback) {
+        Context app = appContext;
+        if (app == null) {
+            try {
+                Class<?> at = Class.forName("android.app.ActivityThread");
+                app = (Context) at.getMethod("currentApplication").invoke(null);
+                if (app != null) appContext = app;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (app == null) return fallback;
+        try {
+            SharedPreferences p = android.preference.PreferenceManager.getDefaultSharedPreferences(app);
+            if (p != null && p.contains(key)) return p.getBoolean(key, fallback);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Context de = app.createDeviceProtectedStorageContext();
+            SharedPreferences d = android.preference.PreferenceManager.getDefaultSharedPreferences(de);
+            if (d != null && d.contains(key)) return d.getBoolean(key, fallback);
+        } catch (Throwable ignored) {
+        }
+        if (defaultResName != null && !defaultResName.isEmpty()) {
+            try {
+                int id = app.getResources().getIdentifier(defaultResName, "bool", app.getPackageName());
+                if (id != 0) return app.getResources().getBoolean(id);
+            } catch (Throwable ignored) {
+            }
+        }
+        return fallback;
+    }
+
+    /**
+     * SwiftKey's own "Long-press symbols" switch: the master control for every key hint.
+     * When it is off, neither corner hints nor hint watermarks are drawn.
+     */
+    public static boolean stockTopTextEnabled() {
+        return readSwiftKeyBoolPref("pref_should_always_show_top_text",
+                "pref_should_always_show_top_text_default", false);
+    }
+
+    /**
+     * SwiftKey's own "Number row" switch: the master control for the top digit row
+     * on both stock and custom layouts.
+     */
+    public static boolean stockNumberRowEnabled() {
+        return readSwiftKeyBoolPref("pref_keyboard_show_number_row",
+                "pref_keyboard_show_number_row_default", false);
     }
 
     /** Two-finger swipe mode. Off = SwiftKey's stock touch path. */

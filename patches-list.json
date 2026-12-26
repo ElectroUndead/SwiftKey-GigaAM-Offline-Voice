@@ -220,7 +220,7 @@
     },
     {
       "name": "Hint watermarks",
-      "description": "Draws each key's long-press symbol as a large translucent watermark behind the letter, clipped to the key, instead of a small corner hint. Works with any theme and replaces the Long-press symbols setting.",
+      "description": "Draws each key's long-press symbol as a large translucent watermark behind the letter, clipped to the key, instead of a small corner hint. Works with any theme; SwiftKey's Long-press symbols switch stays the master toggle.",
       "default": false,
       "category": null,
       "compatiblePackages": [

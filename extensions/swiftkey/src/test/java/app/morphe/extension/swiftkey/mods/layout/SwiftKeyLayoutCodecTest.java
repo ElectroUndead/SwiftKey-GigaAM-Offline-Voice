@@ -17,6 +17,19 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class SwiftKeyLayoutCodecTest {
+    @Test public void tufiUsesNativeOptionalDigitRow() throws Exception {
+        try (ZipFile zip = new ZipFile(findCustomLayoutsZip())) {
+            for (String lang : new String[]{"ru", "en"}) {
+                var entry = zip.getEntry("res/raw/keyboard_layout_custom_" + lang + "_kirhe_tufi_arr.json");
+                var layout = SwiftKeyLayoutCodec.parseZlib(readAll(zip.getInputStream(entry)));
+                assertTrue(SwiftKeyLayoutCodec.optionalizeNumberRow(layout));
+                assertEquals(3, layout.rows.get(0).flags);
+                assertFalse(SwiftKeyLayoutCodec.optionalizeNumberRow(layout));
+                layout.rows.remove(0);
+                assertFalse(SwiftKeyLayoutCodec.optionalizeNumberRow(layout));
+            }
+        }
+    }
 
     @Test
     public void roundTripAllBundledLayoutsByteForByte() throws Exception {

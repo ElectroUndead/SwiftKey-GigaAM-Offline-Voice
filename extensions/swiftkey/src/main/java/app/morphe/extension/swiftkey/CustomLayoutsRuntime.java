@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.util.Log;
 
+import app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -65,12 +66,12 @@ public final class CustomLayoutsRuntime {
         if (keyOrEntryName == null) return "";
         String k = keyOrEntryName.toLowerCase(Locale.ROOT);
         if (k.contains("kirhe_tufi")) {
-            return I18n.tr("Стрелки < > рядом с пробелом и допсимволы Kirhe (редакция Tufi)",
+            return I18n.tr("Обе стрелки справа от пробела · допсимволы Kirhe",
                     "Cursor arrows < > next to spacebar + Kirhe hints (Tufi edition)",
                     "Flechas < > junto al espacio + símbolos Kirhe (Tufi)");
         }
         if (k.contains("kirhe_ruen_arr") || k.contains("kirhe_enru_arr")) {
-            return I18n.tr("Стрелки < > рядом с пробелом, совмещённые RU+EN допсимволы",
+            return I18n.tr("Клавиша En/Ru и стрелки по бокам пробела",
                     "Cursor arrows < > next to spacebar + combined RU+EN hints",
                     "Flechas < > junto al espacio + símbolos RU+EN");
         }
@@ -149,13 +150,15 @@ public final class CustomLayoutsRuntime {
                     "Full desktop PC-style layout with numbers and symbols",
                     "Diseño completo estilo PC con números y símbolos");
         }
-        if (k.contains("symbols_secondary") || k.contains("symbols2")) {
+        if (k.contains("symbols_top_row")) return I18n.tr("Цифры в один ряд над знаками", "Digits above symbols", "Dígitos sobre signos");
+        if (k.contains("phone")) return I18n.tr("Поля ввода номера телефона", "Phone number fields", "Campos de teléfono");
+        if (k.contains("symbols_alt") || k.contains("symbols_secondary") || k.contains("symbols2")) {
             return I18n.tr("Вторая страница спецсимволов ({&=)",
                     "Second symbols page ({&=)",
                     "Segunda página de símbolos ({&=)");
         }
         if (k.contains("symbols")) {
-            return I18n.tr("Основная страница цифр и знаков (123)",
+            return I18n.tr("Знаки и цифровой блок в три столбца",
                     "Main numbers & punctuation page (123)",
                     "Página principal de números y signos (123)");
         }
@@ -239,17 +242,21 @@ public final class CustomLayoutsRuntime {
     private static volatile String lastLetterLayoutEntry = null;
 
     public static String getActiveLetterLayoutEntry(Context context) {
-        String e = lastLetterLayoutEntry;
-        if (e != null && !e.isEmpty()) return e;
-        List<String> overrides = listOverrides(context);
-        String fallback = null;
-        for (String name : overrides) {
-            if (isSpecialLayoutEntry(name)) continue;
-            if (name.contains("_ru_")) return name;
-            if (fallback == null) fallback = name;
-        }
-        return fallback != null ? fallback : "keyboard_layout_standard_russian_win";
+        return previewLetterEntry(context, app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset());
     }
+
+    public static String previewLetterEntry(Context context, String preset) {
+        String e = lastLetterLayoutEntry;
+        if (e == null || e.isEmpty()) {
+            String saved = context.getSharedPreferences("layout_preview", Context.MODE_PRIVATE).getString("letter", "");
+            e = saved != null && !saved.isEmpty() && context.getResources().getIdentifier(saved, "raw", context.getPackageName()) != 0
+                    ? saved : "keyboard_layout_standard_russian_win";
+        }
+        Resources res = context.getResources();
+        int id = resolveThemeBoundLayoutResId(res, e, preset);
+        return id == 0 ? e : res.getResourceEntryName(id);
+    }
+
     private static volatile byte[] previewBytes = null;
     private static volatile long previewStamp = 0L;
     private static volatile WeakReference<Object> layoutCacheRef = new WeakReference<>(null);
@@ -614,9 +621,37 @@ public final class CustomLayoutsRuntime {
         boolean targetSpecial = isSpecialLayoutEntry(target);
         boolean reqSpecial = isSpecialLayoutEntry(entryName);
         if (targetSpecial || reqSpecial) {
-            return entryName.equals(target) || entryName.startsWith(target + "_");
+            return entryName.equals(target) || entryName.equals(target + "_compact") || entryName.equals(target + "_pc");
         }
         return true;
+    }
+
+    private static boolean isDigitRow(SwiftKeyLayoutCodec.Row row) {
+        if (row == null || row.keys.size() < 10) return false;
+        for (int i = 0; i < 10; i++) {
+            if (!Integer.toString((i + 1) % 10).equals(row.keys.get(i).label)) return false;
+        }
+        return true;
+    }
+
+    private static InputStream forKeyboard(String entry, InputStream source) throws IOException {
+        if (entry == null) return source;
+        boolean custom = entry.startsWith("keyboard_layout_custom_");
+        if (!entry.contains("_kirhe") && !custom) return source;
+        byte[] bytes;
+        try (InputStream in = source) { bytes = readAllBytes(in, MAX_LAYOUT_BYTES); }
+        try {
+            SwiftKeyLayoutCodec.Layout layout = SwiftKeyLayoutCodec.parseZlib(bytes);
+            boolean changed = entry.contains("_kirhe") && SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
+            // SwiftKey's "Number row" switch is in charge of the digit row for custom layouts too:
+            // hide the row when it is off and force it visible when it is on.
+            changed |= applyNumberRow(layout);
+            // SwiftKey's "Long-press symbols" switch is in charge of corner hints for custom layouts too:
+            // strip baked-in key hints when the master switch is off (long-press actions stay intact).
+            changed |= applyHintsVisibility(layout);
+            if (changed) bytes = SwiftKeyLayoutCodec.serializeZlib(layout);
+        } catch (IOException ignored) { /* Preserve layouts in unsupported formats. */ }
+        return new ByteArrayInputStream(bytes);
     }
 
     private static String safeEntryName(Resources res, int resId) {
@@ -638,17 +673,19 @@ public final class CustomLayoutsRuntime {
         }
     }
 
-    private static int resolveThemeBoundLayoutResId(Resources res, String entryName) {
+    private static int resolveThemeBoundLayoutResId(Resources res, String entryName, String preset) {
         if (res == null || entryName == null || entryName.isEmpty() || isSpecialLayoutEntry(entryName)) {
             return 0;
         }
         if (!entryName.startsWith("keyboard_layout_")) return 0;
-        String preset = app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset();
+        if ("none".equals(preset)) return 0;
         if (preset == null || preset.isEmpty()) return 0;
         String lower = entryName.toLowerCase(Locale.ROOT);
         boolean isRu = lower.contains("russian") || lower.contains("_ru_");
         boolean isEn = !isRu && (lower.contains("qwerty") || lower.contains("_en_") || lower.contains("english"));
         if (!isRu && !isEn) return 0;
+        if (preset.equals(isRu ? getManualOverride(true) : getManualOverride(false))) return 0;
+        if (hasSwitchedAwayFromBoundBase(isRu, lower, preset)) return 0;
 
         String rawBase;
         if ("win_arr".equals(preset)) {
@@ -671,38 +708,234 @@ public final class CustomLayoutsRuntime {
         return id;
     }
 
+    private static final java.util.WeakHashMap<android.view.View, Integer> cards = new java.util.WeakHashMap<>();
+    private static volatile String manualRu, manualEn;
+    private static volatile String boundBaseRu, boundBaseEn;
+    private static volatile boolean manualLoaded;
+
+    private static android.content.SharedPreferences manualPrefs() {
+        Application app = getCurrentApplication();
+        if (app == null) return null;
+        try {
+            return app.createDeviceProtectedStorageContext()
+                    .getSharedPreferences("layout_preview", Context.MODE_PRIVATE);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void ensureManualLoaded() {
+        if (!manualLoaded) {
+            android.content.SharedPreferences p = manualPrefs();
+            if (p != null) {
+                manualRu = p.getString("manual_ru_override", null);
+                manualEn = p.getString("manual_en_override", null);
+                boundBaseRu = p.getString("bound_base_ru", null);
+                boundBaseEn = p.getString("bound_base_en", null);
+                manualLoaded = true;
+            }
+        }
+    }
+
+    private static String getManualOverride(boolean isRu) {
+        ensureManualLoaded();
+        return isRu ? manualRu : manualEn;
+    }
+
+    private static boolean hasSwitchedAwayFromBoundBase(boolean isRu, String normalizedEntry, String preset) {
+        ensureManualLoaded();
+        String base = isRu ? boundBaseRu : boundBaseEn;
+        if (base == null || base.isEmpty()) {
+            if (isRu) boundBaseRu = normalizedEntry;
+            else boundBaseEn = normalizedEntry;
+            android.content.SharedPreferences p = manualPrefs();
+            if (p != null) {
+                p.edit().putString(isRu ? "bound_base_ru" : "bound_base_en", normalizedEntry).apply();
+            }
+            return false;
+        }
+        if (!base.equals(normalizedEntry)) {
+            Log.i(TAG, "Manual layout switch detected (" + base + " -> " + normalizedEntry + "), yielding theme-bound preset=" + preset);
+            setManualOverride(isRu, preset);
+            return true;
+        }
+        return false;
+    }
+
+    private static void setManualOverride(boolean isRu, String preset) {
+        if (isRu) manualRu = preset;
+        else manualEn = preset;
+        manualLoaded = true;
+        android.content.SharedPreferences p = manualPrefs();
+        if (p != null) {
+            p.edit().putString(isRu ? "manual_ru_override" : "manual_en_override", preset).apply();
+        }
+    }
+
+    public static void rememberCard(android.view.View tile, int id) {
+        cards.put(tile, id);
+    }
+
+    public static void resetManualCards() {
+        manualRu = manualEn = null;
+        boundBaseRu = boundBaseEn = null;
+        manualLoaded = true;
+        android.content.SharedPreferences p = manualPrefs();
+        if (p != null) {
+            p.edit()
+                    .remove("manual_ru_override")
+                    .remove("manual_en_override")
+                    .remove("bound_base_ru")
+                    .remove("bound_base_en")
+                    .apply();
+        }
+    }
+
+    public static void bindLayoutClick(android.view.View tile, android.view.View.OnClickListener original) {
+        Integer id = cards.remove(tile);
+        String name = id == null ? null : safeEntryName(tile.getResources(), id);
+        if (name == null || original == null) {
+            tile.setOnClickListener(original);
+            return;
+        }
+        tile.setOnClickListener(v -> {
+            String preset = app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset();
+            if (!preset.isEmpty()) {
+                if (name.contains("_ru_") || name.contains("russian")) setManualOverride(true, preset);
+                else if (name.contains("_en_") || name.contains("qwerty") || name.contains("english")) setManualOverride(false, preset);
+                invalidateBoundLayoutCache();
+            }
+            original.onClick(v);
+            Log.i(TAG, "Selected layout tile: " + name);
+        });
+    }
+
+    private static boolean numberRowVisible() {
+        return app.morphe.extension.swiftkey.mods.settings.ModSettings.stockNumberRowEnabled();
+    }
+
+    private static boolean hintsVisible() {
+        return app.morphe.extension.swiftkey.mods.settings.ModSettings.stockTopTextEnabled();
+    }
+
+    public static android.net.Uri versionCard(android.net.Uri uri) {
+        return uri.buildUpon()
+                .appendQueryParameter("modRows", (numberRowVisible() ? "2-on" : "2-off") + (hintsVisible() ? "-h1" : "-h0"))
+                .build();
+    }
+
+    /** Strips baked-in corner hints when SwiftKey's "Long-press symbols" master switch is off. */
+    public static boolean applyHintsVisibility(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout == null || hintsVisible()) return false;
+        boolean changed = false;
+        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+            for (SwiftKeyLayoutCodec.Key key : row.keys) {
+                if (key.hint != null && !key.hint.isEmpty()) {
+                    key.hint = null;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Applies SwiftKey's own "Number row" switch to a parsed layout; returns true if changed. */
+    private static boolean applyNumberRow(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout.rows.size() >= 4 && isDigitRow(layout.rows.get(0))) {
+            SwiftKeyLayoutCodec.Row top = layout.rows.get(0);
+            if (!numberRowVisible()) {
+                layout.rows.remove(0);
+                return true;
+            }
+            if (top.flags != 0) {
+                top.flags = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static InputStream cardStream(String entry, InputStream source) throws IOException {
+        byte[] bytes;
+        try (InputStream in = source) { bytes = readAllBytes(in, MAX_LAYOUT_BYTES); }
+        try {
+            boolean custom = entry.contains("_kirhe") || entry.startsWith("keyboard_layout_custom_");
+            if (custom) {
+                SwiftKeyLayoutCodec.Layout layout = SwiftKeyLayoutCodec.parseZlib(bytes);
+                boolean changed = entry.contains("_kirhe") && SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
+                changed |= applyNumberRow(layout);
+                changed |= applyHintsVisibility(layout);
+                if (changed) bytes = SwiftKeyLayoutCodec.serializeZlib(layout);
+            }
+        } catch (IOException ignored) { /* Preserve unknown formats. */ }
+        return new ByteArrayInputStream(bytes);
+    }
+
+    // Only the thumbnail producer marks its synchronous resource load. Never share
+    // that state with the live keyboard, which can reload on a different thread.
+    private static final ThreadLocal<Integer> cardResource = new ThreadLocal<>();
+
+    public static void beginLayoutCard(int id) {
+        cardResource.set(id);
+    }
+
+    public static void endLayoutCard() {
+        cardResource.remove();
+    }
+
+    private static boolean isLayoutCard(int id) {
+        Integer marked = cardResource.get();
+        return marked != null && marked == id;
+    }
+
     /**
      * Hooked into SwiftKey's raw layout stream wrapper (<init>(int, Resources)).
-     * Returns the active Layout Studio test preview if bound, otherwise a user-imported
-     * layout file if present, otherwise a theme-bound custom layout, otherwise falls back to Resources.openRawResource(resId).
+     * Returns the active Layout Studio test preview if bound, otherwise resolve the theme slot first,
+     * then use its imported file or its original resource. Cache keys follow the same order.
      */
     public static synchronized InputStream openLayoutResource(Resources res, int resId) {
         try {
+            boolean card = isLayoutCard(resId);
             String entryName = safeEntryName(res, resId);
-            if (entryName != null && !entryName.isEmpty() && !isSpecialLayoutEntry(entryName)
+            if (!card && entryName != null && !entryName.isEmpty() && !isSpecialLayoutEntry(entryName)
                     && (entryName.startsWith("keyboard_layout_") || entryName.startsWith("custom_"))) {
                 boolean changed = !entryName.equals(lastLetterLayoutEntry);
                 lastLetterLayoutEntry = entryName;
                 if (changed) {
+                    Application previewApp = getCurrentApplication();
+                    if (previewApp != null && previewBytes == null) {
+                        try {
+                            previewApp.getSharedPreferences("layout_preview", Context.MODE_PRIVATE).edit().putString("letter", entryName).apply();
+                        } catch (IllegalStateException ignored) { /* device still locked */ }
+                    }
                     app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen.notifyActiveLayoutChanged();
                 }
             }
-            byte[] pBytes = previewBytes;
+            byte[] pBytes = card ? null : previewBytes;
             if (pBytes != null && shouldSubstitutePreview(entryName)) {
                 Log.i(TAG, "Serving Layout Studio test preview: " + previewEntryName + " for " + entryName);
-                return new ByteArrayInputStream(pBytes);
+                return forKeyboard(previewEntryName, new ByteArrayInputStream(pBytes));
             }
-            File overrideFile = findOverrideFileForResId(res, resId);
+            int boundResId = card ? 0 : resolveThemeBoundLayoutResId(res, entryName,
+                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset());
+            int effectiveId = boundResId != 0 ? boundResId : resId;
+            File overrideFile = findOverrideFileForResId(res, effectiveId);
+            if (card && entryName != null && !isSpecialLayoutEntry(entryName)) {
+                return cardStream(entryName, overrideFile == null ? res.openRawResource(resId) : new FileInputStream(overrideFile));
+            }
             if (overrideFile != null) {
                 Log.i(TAG, "Loading user layout override: " + overrideFile.getName());
-                return new FileInputStream(overrideFile);
+                return forKeyboard(safeEntryName(res, effectiveId), new FileInputStream(overrideFile));
             }
-            int boundResId = resolveThemeBoundLayoutResId(res, entryName);
             if (boundResId != 0 && boundResId != resId) {
                 Log.i(TAG, "Serving theme-bound layout resId=0x" + Integer.toHexString(boundResId) + " for " + entryName);
-                return res.openRawResource(boundResId);
+                return forKeyboard(safeEntryName(res, boundResId), res.openRawResource(boundResId));
+            }
+            if (entryName != null && (entryName.contains("_kirhe") || entryName.startsWith("keyboard_layout_custom_"))) {
+                return forKeyboard(entryName, res.openRawResource(resId));
             }
         } catch (Throwable t) {
+            if (cardResource.get() != null) endLayoutCard();
             Log.e(TAG, "Failed to open user layout override for resId=0x" + Integer.toHexString(resId), t);
         }
         return res.openRawResource(resId);
@@ -715,29 +948,46 @@ public final class CustomLayoutsRuntime {
      */
     public static synchronized long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
         try {
+            boolean card = isLayoutCard(resId);
             String entryName = safeEntryName(res, resId);
             String pName = previewEntryName;
-            byte[] pBytes = previewBytes;
+            byte[] pBytes = card ? null : previewBytes;
             if (pName != null && pBytes != null && shouldSubstitutePreview(entryName)) {
                 long hash = 0x4C53505600000000L; // "LSPV"
                 hash ^= ((long) pName.hashCode() & 0xffffffffL) << 16;
                 hash ^= previewStamp * 131L;
                 hash ^= pBytes.length * 31L;
+                hash ^= numberRowVisible() ? 0x1A2BL : 0x1A2CL;
+                hash ^= hintsVisible() ? 0x101L : 0x102L;
                 return hash == stockKey ? hash ^ 1L : hash;
             }
-            File overrideFile = findOverrideFileForResId(res, resId);
+            int boundResId = card ? 0 : resolveThemeBoundLayoutResId(res, entryName,
+                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset());
+            int effectiveId = boundResId != 0 ? boundResId : resId;
+            File overrideFile = findOverrideFileForResId(res, effectiveId);
             if (overrideFile != null) {
                 long hash = 0x4C4F565200000000L; // "LOVR"
                 hash ^= ((long) overrideFile.getName().hashCode() & 0xffffffffL) << 16;
                 hash ^= overrideFile.getParentFile().getName().hashCode();
                 hash ^= overrideFile.lastModified() * 131L;
                 hash ^= overrideFile.length() * 31L;
+                hash ^= numberRowVisible() ? 0x2B3CL : 0x2B3DL;
+                hash ^= hintsVisible() ? 0x201L : 0x202L;
                 return hash == stockKey ? hash ^ 1L : hash;
             }
-            int boundResId = resolveThemeBoundLayoutResId(res, entryName);
             if (boundResId != 0 && boundResId != resId) {
                 long hash = 0x54424C5900000000L; // "TBLY"
                 hash ^= ((long) boundResId & 0xffffffffL) * 131L;
+                hash ^= numberRowVisible() ? 0x3C4DL : 0x3C4EL;
+                hash ^= hintsVisible() ? 0x301L : 0x302L;
+                return hash == stockKey ? hash ^ 1L : hash;
+            }
+            if (entryName != null && (entryName.contains("_kirhe") || entryName.startsWith("keyboard_layout_custom_"))) {
+                long hash = 0x4B524F5700000000L; // "KROW": custom layout transformed by master switches
+                hash ^= ((long) entryName.hashCode() & 0xffffffffL) << 16;
+                hash ^= numberRowVisible() ? 0x4D5EL : 0x4D5FL;
+                hash ^= hintsVisible() ? 0x401L : 0x402L;
+                if (card) hash ^= 0x7A7AL;
                 return hash == stockKey ? hash ^ 1L : hash;
             }
         } catch (Throwable t) {
@@ -907,9 +1157,10 @@ public final class CustomLayoutsRuntime {
         }
         slots.add(new LayoutSlot("keyboard_layout_standard_russian_win", "Russian (stock)"));
         slots.add(new LayoutSlot("keyboard_layout_standard_qwerty", "QWERTY (stock)"));
-        slots.add(new LayoutSlot("keyboard_layout_symbols", "123 (symbols & digits)"));
-        slots.add(new LayoutSlot("keyboard_layout_symbols_alt", "#+= (extra symbols)"));
-        slots.add(new LayoutSlot("keyboard_layout_phone", I18n.tr("Цифровой блок", "Number pad", "Bloque numérico")));
+        slots.add(new LayoutSlot("keyboard_layout_symbols_top_row", I18n.tr("123 · Ряд цифр", "123 · Number row", "123 · Fila numérica")));
+        slots.add(new LayoutSlot("keyboard_layout_symbols", I18n.tr("123 · Цифровой блок", "123 · Number pad", "123 · Bloque numérico")));
+        slots.add(new LayoutSlot("keyboard_layout_symbols_alt", I18n.tr("{&= · Спецсимволы", "{&= · Extra symbols", "{&= · Símbolos")));
+        slots.add(new LayoutSlot("keyboard_layout_phone", I18n.tr("Телефон", "Phone", "Teléfono")));
         return slots;
     }
 

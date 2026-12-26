@@ -306,6 +306,53 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutResourceLoad
 
     val clsType = targetClassType
         ?: throw PatchException("Could not locate SwiftKey layout resource loader class")
+    // The image producer parses a layoutResId URI and draws into a bitmap.
+    // Match the producer by its behavior, not the obfuscated class name.
+    val producers = mutableListOf<Triple<String, String, Int>>()
+    classDefForEach { cls ->
+        for (method in cls.methods) {
+            val code = method.implementation?.instructions?.toList() ?: continue
+            if (code.none { ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == "layoutResId" }) continue
+            if (code.none { (it as? ReferenceInstruction)?.reference?.toString()?.startsWith("Landroid/graphics/Bitmap;->createBitmap(") == true }) continue
+            val idx = code.indices.singleOrNull { i ->
+                code[i].opcode == Opcode.INVOKE_VIRTUAL &&
+                    (code[i] as ReferenceInstruction).reference.toString().endsWith("(I)$clsType") &&
+                    code.getOrNull(i + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT
+            } ?: continue
+            producers.add(Triple(cls.type, method.toString(), idx))
+        }
+    }
+    val (producerType, signature, call) = producers.singleOrNull()
+        ?: throw PatchException("Expected one keyboard layout thumbnail producer, found ${producers.size}")
+    val producer = mutableClassDefBy(producerType).methods.single { it.toString() == signature }
+    val cardId = (producer.instructions[call] as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction).registerD
+    producer.addInstructions(call + 2, "invoke-static {}, $RUNTIME_CLASS->endLayoutCard()V")
+    producer.addInstructions(call, "invoke-static {v$cardId}, $RUNTIME_CLASS->beginLayoutCard(I)V")
+
+    // Bind the ID before SwiftKey reuses its register for the URI. Wrap only
+    // the layout tile's listener, not other controls sharing the click class.
+    val binders = mutableListOf<Pair<String, String>>()
+    classDefForEach { cls ->
+        for (method in cls.methods) {
+            val refs = method.implementation?.instructions?.mapNotNull { (it as? ReferenceInstruction)?.reference?.toString() } ?: continue
+            if (refs.any { it.endsWith("->setImageURI(Landroid/net/Uri;)V") } &&
+                refs.any { it.endsWith("->setOnClickListener(Landroid/view/View\$OnClickListener;)V") } &&
+                refs.any { it.contains("(IL") && it.endsWith(")Landroid/net/Uri;") }) binders.add(cls.type to method.toString())
+        }
+    }
+    val (holder, bindSig) = binders.singleOrNull() ?: throw PatchException("Layout tile binders: ${binders.size}")
+    val bind = mutableClassDefBy(holder).methods.single { it.toString() == bindSig }
+    val ops = bind.instructions.toList()
+    val click = ops.indexOfFirst { (it as? ReferenceInstruction)?.reference?.toString()?.endsWith("->setOnClickListener(Landroid/view/View\$OnClickListener;)V") == true }
+    val uri = ops.indexOfFirst { (it as? ReferenceInstruction)?.reference?.toString()?.endsWith(")Landroid/net/Uri;") == true }
+    if (uri < 0 || uri >= click) throw PatchException("Unexpected layout tile binding order")
+    val listener = ops[click] as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+    val request = ops[uri] as com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+    bind.replaceInstruction(click, "invoke-static {v${listener.registerC}, v${listener.registerD}}, $RUNTIME_CLASS->bindLayoutClick(Landroid/view/View;Landroid/view/View\$OnClickListener;)V")
+    val uriReg = (ops[uri + 1] as OneRegisterInstruction).registerA
+    bind.addInstructions(uri + 2, "invoke-static {v$uriReg}, $RUNTIME_CLASS->versionCard(Landroid/net/Uri;)Landroid/net/Uri;\nmove-result-object v$uriReg")
+    bind.addInstructions(uri, "invoke-static {v${listener.registerC}, v${request.registerC}}, $RUNTIME_CLASS->rememberCard(Landroid/view/View;I)V")
+
     val ctor = mutableClassDefBy(clsType).methods.single { it.toString() == targetCtorSig }
     val insns = ctor.instructions.toList()
 

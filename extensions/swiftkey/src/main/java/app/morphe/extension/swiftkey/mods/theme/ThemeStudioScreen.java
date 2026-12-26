@@ -1061,7 +1061,7 @@ public final class ThemeStudioScreen {
         String digits = "1234567890";
         for (int i = 0; i < digits.length(); i++) {
             String d = digits.substring(i, i + 1);
-            if (pageIndex == 1) out.add(ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(d));
+            if (pageIndex == 1 || pageIndex == 2) out.add(ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(d));
             else if (pageIndex == NUMBER_PAD_PAGE) out.add(ThemeStudioEngine.numberPadLabel(d));
             else out.add(d);
         }
@@ -1070,24 +1070,34 @@ public final class ThemeStudioScreen {
 
     private java.util.List<String> pageAllTargets(int pageIndex) {
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
-        if (pageIndex == NUMBER_PAD_PAGE) {
-            out.addAll(pageDigitTargets(pageIndex));
-            return new java.util.ArrayList<>(out);
+        if (pageIndex != 0) {
+            byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, symbolEntry(pageIndex));
+            if (bytes != null) try {
+                var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+                for (var row : layout.rows.subList(0, Math.min(4, layout.rows.size()))) for (var key : row.keys) {
+                    String label = key.isSpacebar() ? "SwiftKey" : app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
+                    boolean pad = pageIndex == NUMBER_PAD_PAGE && ThemeStudioEngine.isPadPreviewKey(label, key.width);
+                    out.add(ThemeStudioEngine.pageTarget(label, pageIndex, pad));
+                }
+                if (!out.isEmpty()) return new java.util.ArrayList<>(out);
+            } catch (java.io.IOException ignored) { /* fallback below */ }
+            if (pageIndex == NUMBER_PAD_PAGE) return pageDigitTargets(pageIndex);
         }
         boolean showNumberRow = readSwiftKeyBoolPref("pref_keyboard_show_number_row", false);
         boolean showEmojiKey = readSwiftKeyBoolPref("pref_dedicated_emoji_key", true);
         boolean showArrows = readSwiftKeyBoolPref("pref_arrows_key", false);
         if (pageIndex == 0) {
-            String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
+            String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.previewLetterEntry(activity, ThemeStudioRuntime.previewConfigFor(config).boundLayoutPreset);
             byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
             if (bytes != null && bytes.length > 0) {
                 try {
                     var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+                    if (entry != null && entry.contains("_kirhe")) app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
                     if (layout != null && !layout.rows.isEmpty()) {
                         for (var row : selectVisibleLetterRows(layout, showNumberRow, showEmojiKey, showArrows)) {
                             for (var key : row.keys) {
                                 if (key.isSpacebar()) continue;
-                                String lbl = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
+                                String lbl = previewKeyDisplayText(key);
                                 if (lbl != null && !lbl.isEmpty()) out.add(lbl);
                             }
                         }
@@ -1479,7 +1489,7 @@ public final class ThemeStudioScreen {
                             renderCurrentTab();
                         }), gapLp);
             } else {
-                multiBar.addView(multiChip(
+                if (pageIndex != 2) multiBar.addView(multiChip(
                         I18n.tr("Цифры", "Digits", "Dígitos"),
                         0xff2b3040, 0xfff5f6fa, v -> {
                             addTargetsToSelection(pageDigitTargets(pageIndex));
@@ -1550,7 +1560,7 @@ public final class ThemeStudioScreen {
                 host.addView(frame);
                 return;
             }
-            addNumberPadRows(keysWrap, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius);
+            addSymbolRows(keysWrap, pageIndex, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius);
             if (!picking) {
                 String groupTitle = I18n.tr("Сдвиг всего блока", "Move all pad labels", "Mover todo el bloque");
                 Button movePad = fullWidthButton(groupTitle);
@@ -1563,6 +1573,12 @@ public final class ThemeStudioScreen {
         }
 
         if (tryAttachLiveMirror(frame, pageIndex, picking)) {
+            host.addView(frame);
+            return;
+        }
+
+        if ((pageIndex == 1 || pageIndex == 2) && addSymbolRows(keysWrap, pageIndex, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius)) {
+            frame.addView(keysWrap, fixedKeysLp);
             host.addView(frame);
             return;
         }
@@ -1711,11 +1727,12 @@ public final class ThemeStudioScreen {
                                       Typeface tf, Typeface secTf, float mainSp, float hintSp,
                                       int gapH, int gapV, float radius,
                                       ThemeStudioEngine.ThemeConfig eff) {
-        String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
+        String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.previewLetterEntry(activity, ThemeStudioRuntime.previewConfigFor(config).boundLayoutPreset);
         byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
         if (bytes == null || bytes.length == 0) return false;
         try {
             var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+            if (entry != null && entry.contains("_kirhe")) app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
             if (layout == null || layout.rows.isEmpty()) return false;
             boolean showNumberRow = readSwiftKeyBoolPref("pref_keyboard_show_number_row", false);
             boolean showEmojiKey = readSwiftKeyBoolPref("pref_dedicated_emoji_key", true);
@@ -1803,11 +1820,15 @@ public final class ThemeStudioScreen {
         }
     }
 
-    private void addNumberPadRows(LinearLayout host, int keyBg, int textColor, int secColor,
+    private static String symbolEntry(int page) {
+        return page == 1 ? "keyboard_layout_symbols_top_row" : page == 2 ? "keyboard_layout_symbols_alt" : "keyboard_layout_symbols";
+    }
+
+    private boolean addSymbolRows(LinearLayout host, int pageIndex, int keyBg, int textColor, int secColor,
                                   Typeface tf, float mainSp, float hintSp, int gapH, int gapV, float radius) {
         byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(
-                activity, "keyboard_layout_symbols");
-        if (bytes == null) return;
+                activity, symbolEntry(pageIndex));
+        if (bytes == null) return false;
         try {
             var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
             for (var source : layout.rows.subList(0, Math.min(4, layout.rows.size()))) {
@@ -1816,7 +1837,7 @@ public final class ThemeStudioScreen {
                 for (var key : source.keys) {
                     String label = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
                     String hint = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
-                    boolean pad = key.keyType() == 1 && Math.abs(key.width - 13) < 0.1;
+                    boolean pad = pageIndex == NUMBER_PAD_PAGE && ThemeStudioEngine.isPadPreviewKey(label, key.width);
                     float keySp = key.isSpacebar() ? 10.5f
                             : (label.length() >= 3 ? mainSp * 0.58f : (label.length() == 2 ? mainSp * 0.72f : mainSp));
                     row.addView(buildPreviewKey(key.isSpacebar() ? "SwiftKey" : label,
@@ -1826,8 +1847,9 @@ public final class ThemeStudioScreen {
                 host.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
+            return !layout.rows.isEmpty();
         } catch (java.io.IOException ignored) {
-            // An unavailable layout resource should not prevent opening Theme Studio.
+            return false;
         }
     }
 
@@ -1914,9 +1936,7 @@ public final class ThemeStudioScreen {
         FrameLayout cell = new FrameLayout(activity);
         ThemeStudioEngine.ThemeConfig eff = previewConfig != null ? previewConfig : config;
         String label = main.isEmpty() ? "SwiftKey" : main;
-        String target = numberPad ? ThemeStudioEngine.numberPadLabel(label)
-                : (previewPage == 1 && ThemeStudioEngine.ThemeConfig.isSingleDigit(label)
-                        ? ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(label) : label);
+        String target = ThemeStudioEngine.pageTarget(label, iconPicker != null ? iconPage : previewPage, numberPad);
         int offsetX = eff.mainOffsetX + eff.effectiveLabelOffsetX(target);
         int offsetY = eff.mainOffsetY + eff.effectiveLabelOffsetY(target);
         String type;
@@ -1965,7 +1985,9 @@ public final class ThemeStudioScreen {
             else applySavedIcon(target, sourceId);
         });
 
-        boolean showHint = hint != null && !hint.isEmpty() && !eff.hideSecondary && eff.secondaryOpacityPercent > 0;
+        boolean showHint = hint != null && !hint.isEmpty()
+                && readSwiftKeyBoolPref("pref_should_always_show_top_text", false)
+                && !eff.hideSecondary && eff.secondaryOpacityPercent > 0;
         String effectiveAlign = (eff.secondaryAlign != null && !eff.secondaryAlign.isEmpty())
                 ? eff.secondaryAlign
                 : (previewStyle != null ? previewStyle.topContentAlignment(type) : "CENTER");
@@ -2648,70 +2670,54 @@ public final class ThemeStudioScreen {
         controlsHost.addView(sectionCard(
                 I18n.tr("Дополнительные символы", "Secondary characters", "Símbolos secundarios"),
                 card -> {
-                    LinearLayout hideRow = new LinearLayout(activity);
-                    hideRow.setOrientation(LinearLayout.HORIZONTAL);
-                    hideRow.setGravity(Gravity.CENTER_VERTICAL);
-                    hideRow.setPadding(0, 0, 0, dp(8));
-                    hideRow.addView(label(I18n.tr("Скрыть допсимволы", "Hide secondary symbols", "Ocultar símbolos secundarios"),
-                            14, android.R.attr.textColorPrimary),
-                            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                    Switch hideSw = new Switch(activity);
-                    hideSw.setChecked(config.hideSecondary);
-                    hideSw.setOnCheckedChangeListener((b, checked) -> {
-                        config.hideSecondary = checked;
-                        config.enabled = true;
-                        enabledSwitch.setChecked(true);
-                        markDirty();
-                        renderPreview();
-                        renderCurrentTab();
-                    });
-                    hideRow.addView(hideSw);
-                    card.addView(hideRow);
+                    card.addView(label(I18n.tr(
+                            "Видимостью подсказок управляет переключатель SwiftKey «Символы долгого нажатия»: «Раскладка и клавиши → Символы долгого нажатия». Здесь можно только настроить их вид.",
+                            "Hint visibility is controlled by SwiftKey's own \"Long-press symbols\" switch (Layout & keys → Long-press symbols). Here you can only tune how they look.",
+                            "La visibilidad la controla el interruptor «Símbolos de pulsación larga» de SwiftKey; aquí solo se ajusta su aspecto."),
+                            13, android.R.attr.textColorSecondary));
 
-                    if (!config.hideSecondary) {
-                        card.addView(alignSelector());
+                    card.addView(alignSelector());
 
-                        card.addView(intSlider(
-                                I18n.tr("Размер допсимволов", "Secondary hint size", "Tamaño de símbolos"),
-                                50, 200, 5, config.secondaryFontScalePercent, "%d%%",
-                                val -> {
-                                    config.secondaryFontScalePercent = val;
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                        card.addView(intSlider(
-                                I18n.tr("Прозрачность допсимволов", "Hint opacity", "Opacidad de símbolos"),
-                                0, 100, 5, config.secondaryOpacityPercent, "%d%%",
-                                val -> {
-                                    config.secondaryOpacityPercent = val;
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                        card.addView(intSlider(
-                                I18n.tr("Сдвиг допсимволов X (влево/вправо)", "Hint offset X", "Desplazamiento X"),
-                                -30, 50, 1, config.secondaryOffsetX, "%d%%",
-                                val -> {
-                                    config.secondaryOffsetX = val;
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                        card.addView(intSlider(
-                                I18n.tr("Сдвиг допсимволов Y (вверх/вниз)", "Hint offset Y", "Desplazamiento Y"),
-                                -30, 50, 1, config.secondaryOffsetY, "%d%%",
-                                val -> {
-                                    config.secondaryOffsetY = val;
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                    }
+                    card.addView(intSlider(
+                            I18n.tr("Размер допсимволов", "Secondary hint size", "Tamaño de símbolos"),
+                            50, 200, 5, config.secondaryFontScalePercent, "%d%%",
+                            val -> {
+                                config.secondaryFontScalePercent = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
+                            I18n.tr("Прозрачность допсимволов", "Hint opacity", "Opacidad de símbolos"),
+                            0, 100, 5, config.secondaryOpacityPercent, "%d%%",
+                            val -> {
+                                config.secondaryOpacityPercent = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
+                            I18n.tr("Сдвиг допсимволов X (влево/вправо)", "Hint offset X", "Desplazamiento X"),
+                            -30, 50, 1, config.secondaryOffsetX, "%d%%",
+                            val -> {
+                                config.secondaryOffsetX = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    card.addView(intSlider(
+                            I18n.tr("Сдвиг допсимволов Y (вверх/вниз)", "Hint offset Y", "Desplazamiento Y"),
+                            -30, 50, 1, config.secondaryOffsetY, "%d%%",
+                            val -> {
+                                config.secondaryOffsetY = val;
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
                 }));
     }
 
@@ -2754,7 +2760,13 @@ public final class ThemeStudioScreen {
         int subColor = ModUiStyle.secondaryTextColor(activity);
         CharSequence[] items = new CharSequence[codes.length];
         for (int i = 0; i < codes.length; i++) {
-            String full = titles[i] + "\n" + descs[i];
+            String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.previewLetterEntry(activity, codes[i]);
+            boolean custom = app.morphe.extension.swiftkey.CustomLayoutsRuntime.hasOverride(activity, entry);
+            boolean preset = !codes[i].isEmpty() && !"none".equals(codes[i]);
+            String language = entry.contains("_en_") || entry.contains("qwerty") || entry.contains("english") ? "EN"
+                    : entry.contains("_ru_") || entry.contains("russian") ? "RU" : "";
+            String prefix = preset && !language.isEmpty() ? language + " · " : "";
+            String full = titles[i] + "\n" + prefix + (custom && preset ? I18n.tr("Изменённая раскладка", "Modified layout", "Distribución modificada") : descs[i]);
             android.text.SpannableString sp = new android.text.SpannableString(full);
             int start = titles[i].length() + 1;
             sp.setSpan(new android.text.style.RelativeSizeSpan(0.82f), start, sp.length(), 0);
@@ -2772,11 +2784,14 @@ public final class ThemeStudioScreen {
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Раскладка для этой темы", "Layout bound to this theme", "Diseño para este tema"))
                 .setSingleChoiceItems(items, checked, (dialog, which) -> {
+                    app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
                     config.boundLayoutPreset = codes[which];
+                    previewPage = 0;
                     config.enabled = true;
                     enabledSwitch.setChecked(true);
                     markDirty();
                     dialog.dismiss();
+                    renderPreview();
                     renderCurrentTab();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -2844,9 +2859,9 @@ public final class ThemeStudioScreen {
                         config.bold = ThemeStudioEngine.ON;
                         onPresetApplied();
                     }), equalLp(dp(6)));
-                    row2.addView(presetBtn(I18n.tr("Без подсказок", "Clean keys", "Sin símbolos"), () -> {
+                    row2.addView(presetBtn(I18n.tr("Чистый пробел", "Clean spacebar", "Barra limpia"), () -> {
                         config.enabled = true;
-                        config.hideSecondary = true;
+                        config.hideSecondary = false;
                         config.showSpacebarBrand = ThemeStudioEngine.OFF;
                         config.spaceImage = false;
                         onPresetApplied();
@@ -3244,7 +3259,14 @@ public final class ThemeStudioScreen {
             InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.showSoftInput(testInput, InputMethodManager.SHOW_IMPLICIT);
-                testInput.postDelayed(this::syncKeyboardPage, 250);
+                testInput.postDelayed(() -> {
+                    if (!testInput.isAttachedToWindow() || !testInput.hasFocus()) return;
+                    // A hidden keyboard may keep the old letter bitmap until the next Shift.
+                    if (previewPage == 0 && dirty && ThemeStudioRuntime.canSwitchKeyboardPage()) {
+                        ThemeStudioRuntime.previewKeyboardPage(1);
+                    }
+                    syncKeyboardPage();
+                }, 250);
             }
         });
     }
@@ -3338,10 +3360,11 @@ public final class ThemeStudioScreen {
         java.util.List<app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Row> layoutRows = null;
         if (pageIndex == 0) {
             try {
-                String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
+                String entry = app.morphe.extension.swiftkey.CustomLayoutsRuntime.previewLetterEntry(activity, ThemeStudioRuntime.previewConfigFor(config).boundLayoutPreset);
                 byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
                 if (bytes != null) {
                     var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+                    if (entry != null && entry.contains("_kirhe")) app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
                     if (layout != null && !layout.rows.isEmpty()) {
                         layoutRows = selectVisibleLetterRows(layout,
                                 readSwiftKeyBoolPref("pref_keyboard_show_number_row", false),

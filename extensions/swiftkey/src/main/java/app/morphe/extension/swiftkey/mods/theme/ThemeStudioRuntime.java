@@ -8,6 +8,7 @@ import android.util.Log;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import app.morphe.extension.swiftkey.mods.visual.KeyHintWatermark;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -106,8 +107,10 @@ public final class ThemeStudioRuntime {
     }
 
     public static final String GLOBAL_THEME_ID = "__global__";
+    private static final String DEFAULT_STOCK_THEME_ID = "7c610bde-6840-4f22-824f-c3d71efffb61";
     private static final String BY_THEME_DIR = "by_theme";
     private static final String SELECTED_THEME_FILE = "selected_theme";
+    private static final String PENDING_NATIVE_THEME_FILE = "pending_native_theme";
 
     /** Entry in Theme Studio's theme picker (global profile or a specific SwiftKey theme). */
     public static final class ThemeSlot {
@@ -338,10 +341,11 @@ public final class ThemeStudioRuntime {
     public static synchronized void rememberNativeThemeManager(Object manager) {
         if (!(manager instanceof NativeThemePreview)) return;
         nativeThemes = (NativeThemePreview) manager;
+        ensureInitialized(null);
         if (pendingNativeThemeId != null && !pendingNativeThemeId.isEmpty()) {
             final String toApply = pendingNativeThemeId;
             final NativeThemePreview previewRef = nativeThemes;
-            pendingNativeThemeId = null;
+            setPendingNativeThemeLocked(null);
             Log.i(TAG, "Applying deferred native theme on manager init: " + toApply);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 try {
@@ -356,11 +360,12 @@ public final class ThemeStudioRuntime {
     public static synchronized void rememberNativeTheme(Object manager, String id) {
         if (!(manager instanceof NativeThemePreview)) return;
         nativeThemes = (NativeThemePreview) manager;
+        ensureInitialized(null);
         if (pendingNativeThemeId != null && !pendingNativeThemeId.isEmpty()
                 && !pendingNativeThemeId.equalsIgnoreCase(id)) {
             final String toApply = pendingNativeThemeId;
             final NativeThemePreview previewRef = nativeThemes;
-            pendingNativeThemeId = null;
+            setPendingNativeThemeLocked(null);
             Log.i(TAG, "Applying deferred native theme on theme change: " + toApply);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 try {
@@ -370,7 +375,7 @@ public final class ThemeStudioRuntime {
                 }
             });
         } else if (pendingNativeThemeId != null && pendingNativeThemeId.equalsIgnoreCase(id)) {
-            pendingNativeThemeId = null;
+            setPendingNativeThemeLocked(null);
         }
         boolean changed = id != null && !id.equals(nativeThemeId);
         boolean switchedFromAnother = changed && nativeThemeId != null && !nativeThemeId.isEmpty();
@@ -577,7 +582,6 @@ public final class ThemeStudioRuntime {
                 || cachedSecondaryOffsetX != 0.0f
                 || cachedSecondaryOffsetY != 0.0f
                 || cachedSecondaryOpacity < 0.999f
-                || cachedHideSecondary
                 || (cachedConfig.enabled && cachedIconRules.length > 0);
     }
 
@@ -713,10 +717,7 @@ public final class ThemeStudioRuntime {
     }
 
     private static String scopedLabelKey(String text) {
-        if ((activePageAction == 5 || activePageAction == 6) && ThemeStudioEngine.ThemeConfig.isSingleDigit(text)) {
-            return ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(text);
-        }
-        return text;
+        return ThemeStudioEngine.pageTarget(text, currentKeyboardPage(), false);
     }
 
     public static float labelOffsetX(String text) {
@@ -755,9 +756,12 @@ public final class ThemeStudioRuntime {
         return cachedLangKeyTint;
     }
 
-    /** Fast zero-allocation getter for secondary hint visibility. */
+    /**
+     * Secondary hint visibility is owned only by SwiftKey's own "Long-press symbols" switch
+     * (and the optional watermark style layered on top); theme profiles never hide hints.
+     */
     public static boolean hideSecondary() {
-        return cachedHideSecondary;
+        return false;
     }
 
     public static String getLastThemeName() {
@@ -787,10 +791,16 @@ public final class ThemeStudioRuntime {
             String base = allowCustom
                     ? (portableStyle ? custom : ThemeStudioEngine.mergeStyleJson(rawJson, custom))
                     : rawJson;
-            if (!cfg.enabled || !cfg.hasStyleJsonOverrides()) {
+            // Never let a saved theme profile hide secondary hints.
+            ThemeStudioEngine.ThemeConfig tweakCfg = cfg;
+            if (cfg.hideSecondary) {
+                tweakCfg = cfg.copy();
+                tweakCfg.hideSecondary = false;
+            }
+            if (!tweakCfg.enabled || !tweakCfg.hasStyleJsonOverrides()) {
                 return base;
             }
-            String result = ThemeStudioEngine.applyTweaks(base, cfg);
+            String result = ThemeStudioEngine.applyTweaks(base, tweakCfg);
             if (ModSettings.debug()) {
                 Log.d(TAG, "Transformed style.json (" + lastThemeName + "), len="
                         + rawJson.length() + " -> " + (result != null ? result.length() : 0));
@@ -901,8 +911,16 @@ public final class ThemeStudioRuntime {
         updateFastCaches(cachedConfig);
         String newBound = getActiveBoundLayoutPreset();
         if (!newBound.equals(lastEffectiveBoundLayout)) {
+            app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
             lastEffectiveBoundLayout = newBound;
-            app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
+                if (canSwitchKeyboardPage() && currentKeyboardPage() == 0) {
+                    previewKeyboardPage(1);
+                    previewKeyboardPage(0);
+                }
+                notifyLiveKeyboardDrawn();
+            });
         }
     }
 
@@ -1050,6 +1068,12 @@ public final class ThemeStudioRuntime {
     private static void reloadLocked() {
         if (studioDir == null) return;
         portableStyle = new File(studioDir, PORTABLE_STYLE_FILE).isFile();
+        if (pendingNativeThemeId == null) {
+            String pending = readTextFile(new File(studioDir, PENDING_NATIVE_THEME_FILE));
+            if (pending != null && !pending.trim().isEmpty()) {
+                pendingNativeThemeId = pending.trim();
+            }
+        }
         String sel = readTextFile(new File(studioDir, SELECTED_THEME_FILE));
         cachedSelectedThemeId = normalizeThemeId(sel);
         File cfgFile = configFileForTheme(cachedSelectedThemeId);
@@ -1701,7 +1725,7 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOffsetX = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetX / 100f));
             cachedSecondaryOffsetY = Math.max(-0.3f, Math.min(0.5f, cfg.secondaryOffsetY / 100f));
             cachedSecondaryOpacity = Math.max(0f, Math.min(1f, cfg.secondaryOpacityPercent / 100f));
-            cachedHideSecondary = cfg.hideSecondary;
+            cachedHideSecondary = false;
             cachedSeamlessOn = cfg.seamless == ThemeStudioEngine.ON;
             cachedKeyTint = !cfg.forceFlatColors ? cfg.keyBgColor : null;
             cachedFuncKeyTint = !cfg.forceFlatColors ? cfg.funcKeyBgColor : null;
@@ -1788,7 +1812,7 @@ public final class ThemeStudioRuntime {
             if (target != null) {
                 selectTheme(context, target.id);
                 if (nativeThemes != null && !target.assetDir.isEmpty()) {
-                    pendingNativeThemeId = null;
+                    setPendingNativeThemeLocked(null);
                     themeBeforePreview = null;
                     previewingSlotId = null;
                     livePreviewOverride = null;
@@ -1798,8 +1822,15 @@ public final class ThemeStudioRuntime {
                     nativeThemes.patch_selectTheme(target.assetDir);
                 } else if (!target.assetDir.isEmpty()) {
                     Log.i(TAG, "QuickStart deferring native theme until manager init: " + target.assetDir);
-                    pendingNativeThemeId = target.assetDir;
+                    setPendingNativeThemeLocked(target.assetDir);
                 }
+            }
+        } else {
+            // Non-theme presets (Clean, Liquid Glass, Full FX) switch back to the global profile
+            // and clear any imported custom style so Liquid Glass is not silently blocked.
+            selectTheme(context, GLOBAL_THEME_ID);
+            if (hasActiveCustomStyle()) {
+                clearCustomStyle(context);
             }
         }
         ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
@@ -1807,6 +1838,11 @@ public final class ThemeStudioRuntime {
         cfg.autoContrastTopAndSpace = autoContrast;
         if (boundLayoutPreset != null) {
             cfg.boundLayoutPreset = boundLayoutPreset;
+            if (!boundLayoutPreset.isEmpty()) {
+                app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
+            }
+        } else if (themeId == null || themeId.isEmpty()) {
+            cfg.boundLayoutPreset = "";
         }
         if (fontScalePercent >= 70 && fontScalePercent <= 140) {
             cfg.fontScalePercent = fontScalePercent;
@@ -1836,16 +1872,51 @@ public final class ThemeStudioRuntime {
         return ok;
     }
 
+    private static void setPendingNativeThemeLocked(String assetDir) {
+        pendingNativeThemeId = (assetDir != null && !assetDir.trim().isEmpty()) ? assetDir.trim() : null;
+        if (studioDir == null) return;
+        File f = new File(studioDir, PENDING_NATIVE_THEME_FILE);
+        if (pendingNativeThemeId == null) {
+            if (f.exists()) f.delete();
+        } else {
+            writeTextFileAtomic(f, pendingNativeThemeId);
+        }
+    }
+
     /** Resets all Theme Studio overrides (global profile, all per-theme profiles, custom style/assets, and custom PNG icons) and refreshes immediately. */
     public static synchronized boolean resetAllThemes(Context context) {
+        return resetAllThemes(context, false);
+    }
+
+    /**
+     * Resets all Theme Studio overrides and optionally switches SwiftKey's active native theme
+     * (e.g. Tufi) back to the stock default theme.
+     */
+    public static synchronized boolean resetAllThemes(Context context, boolean resetNativeTheme) {
         ensureInitialized(context);
         if (studioDir == null) return false;
+        if (storageRoot != null && !storageRoot.equals(studioDir)) {
+            File pointer = new File(storageRoot, ACTIVE_SNAPSHOT_FILE);
+            if (pointer.exists()) pointer.delete();
+            deleteRecursive(studioDir);
+            studioDir = storageRoot;
+        }
         File globalFile = new File(studioDir, CONFIG_FILE);
         if (globalFile.exists()) globalFile.delete();
+        File selectedFile = new File(studioDir, SELECTED_THEME_FILE);
+        if (selectedFile.exists()) selectedFile.delete();
         File byThemeDir = new File(studioDir, BY_THEME_DIR);
         if (byThemeDir.exists()) deleteRecursive(byThemeDir);
         File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
         if (iconsDir.exists()) deleteRecursive(iconsDir);
+        cachedSelectedThemeId = GLOBAL_THEME_ID;
+        previewingSlotId = null;
+        themeBeforePreview = null;
+        livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
+        setPendingNativeThemeLocked(null);
+        activeStyle = null;
+        portableStyle = false;
         cachedIconRules = new KeyIconRule[0];
         cachedLangKeyIcon = null;
         cachedLangKeyTint = false;
@@ -1855,10 +1926,40 @@ public final class ThemeStudioRuntime {
         clearCustomStyle(context);
         selectedConfig = new ThemeStudioEngine.ThemeConfig();
         cachedConfig = new ThemeStudioEngine.ThemeConfig();
-        updateFastCaches(cachedConfig);
-        refreshActiveTheme();
-        Log.i(TAG, "Reset all Theme Studio profiles, custom styles and icons to default");
+        themeSwitchSeq++;
+        updateEffectiveCacheLocked();
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
+        if (resetNativeTheme) {
+            String stockId = resolveDefaultStockThemeId(context);
+            if (nativeThemes != null) {
+                Log.i(TAG, "Resetting native SwiftKey theme to stock default: " + stockId);
+                nativeThemes.patch_selectTheme(stockId);
+            } else {
+                Log.i(TAG, "Deferring native SwiftKey theme reset to stock default: " + stockId);
+                setPendingNativeThemeLocked(stockId);
+            }
+        } else {
+            refreshActiveTheme();
+        }
+        Log.i(TAG, "Reset all Theme Studio profiles, custom styles and icons to default (resetNativeTheme=" + resetNativeTheme + ")");
         return true;
+    }
+
+    private static String resolveDefaultStockThemeId(Context context) {
+        List<ThemeSlot> slots = listThemes(context);
+        for (ThemeSlot s : slots) {
+            if (!s.isGlobal && DEFAULT_STOCK_THEME_ID.equalsIgnoreCase(s.assetDir)) {
+                return s.assetDir;
+            }
+        }
+        for (ThemeSlot s : slots) {
+            if (!s.isGlobal && s.assetDir != null && !s.assetDir.isEmpty()
+                    && !s.assetDir.toLowerCase(Locale.ROOT).contains("tufi")) {
+                return s.assetDir;
+            }
+        }
+        return DEFAULT_STOCK_THEME_ID;
     }
 
 
@@ -2098,7 +2199,7 @@ public final class ThemeStudioRuntime {
                 if (cfg.secondaryAlign != null && !cfg.secondaryAlign.isEmpty()) {
                     secondaryAlign = cfg.secondaryAlign.toUpperCase(Locale.US);
                 }
-                hideSecondary = cfg.hideSecondary;
+                hideSecondary = false;
             }
             return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent, secondaryAlign, hideSecondary);
         } catch (Throwable t) {

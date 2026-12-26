@@ -233,6 +233,20 @@ public final class SwiftKeyLayoutCodec {
         return new Layout(header, rows, footer);
     }
 
+    // Older Kirhe layouts mark the full top digit row as mandatory (0).
+    // Flag 3 lets SwiftKey itself decide whether to display it. Never edit the source file.
+    public static boolean optionalizeNumberRow(Layout layout) {
+        if (layout.rows.size() < 4) return false;
+        Row top = layout.rows.get(0);
+        if (top.flags != 0 || top.keys.size() < 10) return false;
+        for (int i = 0; i < 10; i++) {
+            if (!Integer.toString((i + 1) % 10).equals(top.keys.get(i).label)) return false;
+        }
+        for (Row row : layout.rows) if (row.flags == 3) return false;
+        top.flags = 3;
+        return true;
+    }
+
     public static byte[] serializeRaw(Layout layout) throws IOException {
         if (layout == null) {
             throw new IOException("Layout is null");

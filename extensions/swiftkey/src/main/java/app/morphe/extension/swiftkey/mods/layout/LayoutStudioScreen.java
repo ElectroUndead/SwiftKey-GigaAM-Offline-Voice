@@ -370,7 +370,7 @@ public final class LayoutStudioScreen {
         ioLp.bottomMargin = dp(8);
         content.addView(ioBar, ioLp);
 
-        // 1a. Quick internal layer switcher (Letters | 123 | #+= | Phone)
+        // 1a. Quick internal layer switcher (Letters | 123 | {&= | Phone)
         layerBarContainer = new LinearLayout(activity);
         layerBarContainer.setOrientation(LinearLayout.HORIZONTAL);
         layerBarContainer.setGravity(Gravity.CENTER_VERTICAL);
@@ -1401,7 +1401,8 @@ public final class LayoutStudioScreen {
     }
 
     private static boolean isInternalLayer(String entryName) {
-        return "keyboard_layout_symbols".equals(entryName)
+        return "keyboard_layout_symbols_top_row".equals(entryName)
+                || "keyboard_layout_symbols".equals(entryName)
                 || "keyboard_layout_symbols_alt".equals(entryName)
                 || "keyboard_layout_phone".equals(entryName);
     }
@@ -1480,10 +1481,13 @@ public final class LayoutStudioScreen {
 
     private String currentTestLayoutHint() {
         if ("keyboard_layout_symbols".equals(currentEntryName)) {
+            return I18n.tr("Включите цифровой блок на странице 123", "Use the pad on page 123", "Usa el bloque en 123");
+        }
+        if ("keyboard_layout_symbols_top_row".equals(currentEntryName)) {
             return I18n.tr("В клавиатуре нажмите 123", "Switch keyboard to 123", "Cambia el teclado a 123");
         }
         if ("keyboard_layout_symbols_alt".equals(currentEntryName)) {
-            return I18n.tr("В клавиатуре откройте #+=", "Switch keyboard to #+=", "Cambia el teclado a #+=");
+            return I18n.tr("В клавиатуре откройте {&=", "Switch keyboard to {&=", "Cambia el teclado a {&=");
         }
         if ("keyboard_layout_phone".equals(currentEntryName)) {
             return I18n.tr("Нужно поле номера телефона", "Needs a phone number field", "Requiere campo de teléfono");
@@ -1502,11 +1506,12 @@ public final class LayoutStudioScreen {
         layerBarContainer.removeAllViews();
         String[][] layers = new String[][]{
                 {lastLetterEntryName, I18n.tr("Буквы", "Letters", "Letras")},
-                {"keyboard_layout_symbols", "123"},
-                {"keyboard_layout_symbols_alt", "#+="},
-                {"keyboard_layout_phone", I18n.tr("Цифровой блок", "Number pad", "Numérico")}
+                {"keyboard_layout_symbols_top_row", "123"},
+                {"keyboard_layout_symbols", I18n.tr("Блок", "Pad", "Bloque")},
+                {"keyboard_layout_symbols_alt", "{&="},
+                {"keyboard_layout_phone", I18n.tr("Телефон", "Phone", "Teléfono")}
         };
-        float[] weights = new float[]{1.0f, 0.72f, 0.72f, 1.56f};
+        float[] weights = new float[]{1.1f, 0.72f, 0.94f, 0.78f, 1.42f};
         for (int i = 0; i < layers.length; i++) {
             final String target = layers[i][0];
             final String label = layers[i][1];
@@ -2592,7 +2597,9 @@ public final class LayoutStudioScreen {
             CustomLayoutsRuntime.LayoutSlot s = slots.get(i);
             String title = CustomLayoutsRuntime.hasOverride(activity, s.entryName)
                     ? s.displayName + modifiedTag : s.displayName;
-            String desc = CustomLayoutsRuntime.describeLayout(s.entryName);
+            String desc = CustomLayoutsRuntime.hasOverride(activity, s.entryName)
+                    ? I18n.tr("Пользовательская раскладка", "Custom layout", "Distribución personalizada")
+                    : CustomLayoutsRuntime.describeLayout(s.entryName);
             if (desc != null && !desc.isEmpty()) {
                 android.text.SpannableString sp = new android.text.SpannableString(title + "\n" + desc);
                 int start = title.length() + 1;
@@ -2779,7 +2786,7 @@ public final class LayoutStudioScreen {
         if (key.isIconKey()) return true;
         String lbl = key.label != null ? key.label : "";
         return "123".equals(lbl) || "label_ABC".equals(lbl) || "ABC".equals(lbl)
-                || "{&=".equals(lbl) || "#+=".equals(lbl) || "En".equals(lbl) || "Ru".equals(lbl);
+                || "{&=".equals(lbl) || "{&=".equals(lbl) || "En".equals(lbl) || "Ru".equals(lbl);
     }
 
     private int previewBgColor() {
