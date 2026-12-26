@@ -756,9 +756,9 @@ public final class ThemeStudioScreen {
         }
         if (caps != null && caps.styleLoaded && caps.hasPrimaryLayout) {
             if (!flatOn && caps.keyBgImage) {
-                sb.append(I18n.tr("• «Бесшовные клавиши» (заменят картинки клавиш на однотонную заливку)\n",
-                        "• Seamless keys (replaces key images with flat fills)\n",
-                        "• Teclas sin bordes (cambia las imágenes de teclas por relleno plano)\n"));
+                sb.append(I18n.tr("• «Бесшовные клавиши» (сохраняют текстуру и цвета клавиш)\n",
+                        "• Seamless keys (preserves key textures and colors)\n",
+                        "• Teclas sin bordes (conserva las texturas y colores de teclas)\n"));
             } else {
                 sb.append(I18n.tr("• Внутренние отступы (padding) и «Бесшовные клавиши»\n",
                         "• Inner padding and Seamless keys\n",
@@ -878,40 +878,135 @@ public final class ThemeStudioScreen {
     private void editKey(String text, String target) {
         String key = ThemeStudioEngine.ThemeConfig.labelKey(target);
         boolean group = ThemeStudioEngine.NUMBER_PAD_GROUP.equals(target);
+        boolean canEditHint = !group && !"SwiftKey".equals(text);
         int[] size = {Math.round(100 * config.labelScale(target))};
         int[] offsetX = {config.labelOffsetX(target)};
         int[] offsetY = {config.labelOffsetY(target)};
+        int[] hSize = {Math.round(100 * config.hintScale(target))};
+        int[] hOffsetX = {config.hintOffsetX(target)};
+        int[] hOffsetY = {config.hintOffsetY(target)};
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(12), dp(18), 0);
+
+        FrameLayout sampleCell = new FrameLayout(activity);
+        sampleCell.setBackground(roundRect(0x22FFFFFF, dp(8), dp(1), 0x44FFFFFF));
         TextView sample = label(text, 20, android.R.attr.textColorPrimary);
         sample.setGravity(Gravity.CENTER);
         sample.setTextSize(20f * size[0] / 100);
-        box.addView(sample, -1, dp(58));
-        if (!group) box.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
+        sample.setTranslationX(dp(58) * offsetX[0] / 100f);
+        sample.setTranslationY(dp(58) * offsetY[0] / 100f);
+        sampleCell.addView(sample, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView hintSample = label("!", 11, android.R.attr.textColorSecondary);
+        if (canEditHint) {
+            hintSample.setTextSize(11f * hSize[0] / 100f);
+            hintSample.setTranslationX(dp(58) * hOffsetX[0] / 100f);
+            hintSample.setTranslationY(dp(58) * hOffsetY[0] / 100f);
+            FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.END);
+            hlp.setMargins(dp(4), dp(2), dp(6), 0);
+            sampleCell.addView(hintSample, hlp);
+        }
+        LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(dp(92), dp(58));
+        cellLp.gravity = Gravity.CENTER_HORIZONTAL;
+        cellLp.bottomMargin = dp(8);
+        box.addView(sampleCell, cellLp);
+
+        LinearLayout mainGroup = new LinearLayout(activity);
+        mainGroup.setOrientation(LinearLayout.VERTICAL);
+        if (!group) mainGroup.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
                 50, 180, 2, size[0], "%d%%", value -> {
                     size[0] = value;
                     sample.setTextSize(20f * value / 100);
                 }));
-        sample.setTranslationX(dp(58) * offsetX[0] / 100f);
-        box.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
+        mainGroup.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
                 -30, 30, 1, offsetX[0], "%d%%", value -> {
                     offsetX[0] = value;
                     sample.setTranslationX(dp(58) * value / 100f);
                 }));
-        sample.setTranslationY(dp(58) * offsetY[0] / 100f);
-        box.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
+        mainGroup.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
                 -30, 30, 1, offsetY[0], "%d%%", value -> {
                     offsetY[0] = value;
                     sample.setTranslationY(dp(58) * value / 100f);
                 }));
+
+        LinearLayout hintGroup = new LinearLayout(activity);
+        hintGroup.setOrientation(LinearLayout.VERTICAL);
+        hintGroup.setVisibility(View.GONE);
+        if (canEditHint) {
+            hintGroup.addView(intSlider(I18n.tr("Размер допсимвола", "Secondary hint size", "Tamaño del símbolo"),
+                    50, 200, 5, hSize[0], "%d%%", value -> {
+                        hSize[0] = value;
+                        hintSample.setTextSize(11f * value / 100f);
+                    }));
+            hintGroup.addView(intSlider(I18n.tr("Сдвиг допсимвола X", "Hint offset X", "Desplazamiento X"),
+                    -30, 50, 1, hOffsetX[0], "%d%%", value -> {
+                        hOffsetX[0] = value;
+                        hintSample.setTranslationX(dp(58) * value / 100f);
+                    }));
+            hintGroup.addView(intSlider(I18n.tr("Сдвиг допсимвола Y", "Hint offset Y", "Desplazamiento Y"),
+                    -30, 50, 1, hOffsetY[0], "%d%%", value -> {
+                        hOffsetY[0] = value;
+                        hintSample.setTranslationY(dp(58) * value / 100f);
+                    }));
+
+            LinearLayout switchRow = new LinearLayout(activity);
+            switchRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            swLp.bottomMargin = dp(8);
+            Button mainTabBtn = new Button(activity);
+            mainTabBtn.setText(I18n.tr("Основной", "Main", "Principal"));
+            mainTabBtn.setAllCaps(false);
+            Button hintTabBtn = new Button(activity);
+            hintTabBtn.setText(I18n.tr("Доп. символ", "Secondary hint", "Secundario"));
+            hintTabBtn.setAllCaps(false);
+            Runnable refreshTabs = () -> {
+                boolean onHint = hintGroup.getVisibility() == View.VISIBLE;
+                if (onHint) {
+                    ModUiStyle.styleSecondaryButton(mainTabBtn, activity, 10);
+                    ModUiStyle.stylePrimaryButton(hintTabBtn, activity, 10);
+                } else {
+                    ModUiStyle.stylePrimaryButton(mainTabBtn, activity, 10);
+                    ModUiStyle.styleSecondaryButton(hintTabBtn, activity, 10);
+                }
+            };
+            mainTabBtn.setOnClickListener(v -> {
+                mainGroup.setVisibility(View.VISIBLE);
+                hintGroup.setVisibility(View.GONE);
+                refreshTabs.run();
+            });
+            hintTabBtn.setOnClickListener(v -> {
+                mainGroup.setVisibility(View.GONE);
+                hintGroup.setVisibility(View.VISIBLE);
+                refreshTabs.run();
+            });
+            LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            tlp1.rightMargin = dp(4);
+            LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            tlp2.leftMargin = dp(4);
+            switchRow.addView(mainTabBtn, tlp1);
+            switchRow.addView(hintTabBtn, tlp2);
+            refreshTabs.run();
+            box.addView(switchRow, swLp);
+        }
+
+        box.addView(mainGroup);
+        if (canEditHint) box.addView(hintGroup);
+
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(text).setView(box)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (d, w) -> applyLabel(key, 100, 0, 0))
-                .setPositiveButton(android.R.string.ok, (d, w) -> applyLabel(key, size[0], offsetX[0], offsetY[0])).create();
-        if (!group && !"SwiftKey".equals(text)) {
+                .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"),
+                        (d, w) -> applyLabelAndHint(key, 100, 0, 0, 100, 0, 0))
+                .setPositiveButton(android.R.string.ok,
+                        (d, w) -> applyLabelAndHint(key, size[0], offsetX[0], offsetY[0],
+                                hSize[0], hOffsetX[0], hOffsetY[0]))
+                .create();
+        if (canEditHint) {
             Button icon = fullWidthButton(I18n.tr("Выбрать картинку / иконку", "Choose image / icon", "Elegir imagen / icono"));
-            box.addView(icon, 1);
+            mainGroup.addView(icon, 0);
             icon.setOnClickListener(v -> {
                 dialog.dismiss();
                 showIconChoices(target);
@@ -922,7 +1017,7 @@ public final class ThemeStudioScreen {
                 final int[] curMode = {existingRule.displayMode()};
                 Button modeBtn = fullWidthButton(
                         I18n.tr("Режим: ", "Mode: ", "Modo: ") + iconModeTitle(curMode[0]));
-                box.addView(modeBtn, 2);
+                mainGroup.addView(modeBtn, 1);
                 modeBtn.setOnClickListener(v -> {
                     curMode[0] = nextIconMode(curMode[0]);
                     ThemeStudioRuntime.setKeyIconMode(activity, existingId, curMode[0]);
@@ -974,13 +1069,20 @@ public final class ThemeStudioScreen {
         }
     }
 
-    private void applyLabel(String key, int size, int offsetX, int offsetY) {
+    private void applyLabelAndHint(String key, int size, int offsetX, int offsetY,
+                                   int hintSize, int hintOffsetX, int hintOffsetY) {
         if (offsetX == 0) config.labelOffsetsX.remove(key);
         else config.labelOffsetsX.put(key, offsetX);
         if (offsetY == 0) config.labelOffsetsY.remove(key);
         else config.labelOffsetsY.put(key, offsetY);
         if (size == 100) config.labelSizes.remove(key);
         else config.labelSizes.put(key, size);
+        if (hintOffsetX == 0) config.hintOffsetsX.remove(key);
+        else config.hintOffsetsX.put(key, hintOffsetX);
+        if (hintOffsetY == 0) config.hintOffsetsY.remove(key);
+        else config.hintOffsetsY.put(key, hintOffsetY);
+        if (hintSize == 100) config.hintSizes.remove(key);
+        else config.hintSizes.put(key, hintSize);
         config.enabled = true;
         enabledSwitch.setChecked(true);
         markDirty();
@@ -1004,51 +1106,178 @@ public final class ThemeStudioScreen {
         renderPreview();
     }
 
+    private void applyHints(java.util.Collection<String> targets, int hintSize, int hintOffsetX, int hintOffsetY) {
+        if (targets == null || targets.isEmpty()) return;
+        for (String target : targets) {
+            String key = ThemeStudioEngine.ThemeConfig.labelKey(target);
+            if (hintOffsetX == 0) config.hintOffsetsX.remove(key);
+            else config.hintOffsetsX.put(key, hintOffsetX);
+            if (hintOffsetY == 0) config.hintOffsetsY.remove(key);
+            else config.hintOffsetsY.put(key, hintOffsetY);
+            if (hintSize == 100) config.hintSizes.remove(key);
+            else config.hintSizes.put(key, hintSize);
+        }
+        config.enabled = true;
+        enabledSwitch.setChecked(true);
+        markDirty();
+        renderPreview();
+    }
+
+    private void applyLabelsAndHints(java.util.Collection<String> targets, int size, int offsetX, int offsetY,
+                                     int hintSize, int hintOffsetX, int hintOffsetY) {
+        if (targets == null || targets.isEmpty()) return;
+        for (String target : targets) {
+            String key = ThemeStudioEngine.ThemeConfig.labelKey(target);
+            if (offsetX == 0) config.labelOffsetsX.remove(key);
+            else config.labelOffsetsX.put(key, offsetX);
+            if (offsetY == 0) config.labelOffsetsY.remove(key);
+            else config.labelOffsetsY.put(key, offsetY);
+            if (size == 100) config.labelSizes.remove(key);
+            else config.labelSizes.put(key, size);
+            if (hintOffsetX == 0) config.hintOffsetsX.remove(key);
+            else config.hintOffsetsX.put(key, hintOffsetX);
+            if (hintOffsetY == 0) config.hintOffsetsY.remove(key);
+            else config.hintOffsetsY.put(key, hintOffsetY);
+            if (hintSize == 100) config.hintSizes.remove(key);
+            else config.hintSizes.put(key, hintSize);
+        }
+        config.enabled = true;
+        enabledSwitch.setChecked(true);
+        markDirty();
+        renderPreview();
+    }
+
     private void editSelectedKeys() {
         if (selectedKeys.isEmpty()) return;
         String first = selectedKeys.iterator().next();
         int[] size = {Math.round(100 * config.labelScale(first))};
         int[] offsetX = {config.labelOffsetX(first)};
         int[] offsetY = {config.labelOffsetY(first)};
+        int[] hSize = {Math.round(100 * config.hintScale(first))};
+        int[] hOffsetX = {config.hintOffsetX(first)};
+        int[] hOffsetY = {config.hintOffsetY(first)};
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(12), dp(18), 0);
+
+        FrameLayout sampleCell = new FrameLayout(activity);
+        sampleCell.setBackground(roundRect(0x22FFFFFF, dp(8), dp(1), 0x44FFFFFF));
         TextView sample = label("1 2 3", 20, android.R.attr.textColorPrimary);
         sample.setGravity(Gravity.CENTER);
         sample.setTextSize(20f * size[0] / 100);
-        box.addView(sample, -1, dp(52));
-        box.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
+        sample.setTranslationX(dp(58) * offsetX[0] / 100f);
+        sample.setTranslationY(dp(58) * offsetY[0] / 100f);
+        sampleCell.addView(sample, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView hintSample = label("! @ #", 11, android.R.attr.textColorSecondary);
+        hintSample.setTextSize(11f * hSize[0] / 100f);
+        hintSample.setTranslationX(dp(58) * hOffsetX[0] / 100f);
+        hintSample.setTranslationY(dp(58) * hOffsetY[0] / 100f);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        hlp.setMargins(dp(4), dp(2), dp(6), 0);
+        sampleCell.addView(hintSample, hlp);
+        LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(dp(120), dp(54));
+        cellLp.gravity = Gravity.CENTER_HORIZONTAL;
+        cellLp.bottomMargin = dp(8);
+        box.addView(sampleCell, cellLp);
+
+        LinearLayout mainGroup = new LinearLayout(activity);
+        mainGroup.setOrientation(LinearLayout.VERTICAL);
+        mainGroup.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
                 50, 180, 2, size[0], "%d%%", value -> {
                     size[0] = value;
                     sample.setTextSize(20f * value / 100);
                 }));
-        sample.setTranslationX(dp(58) * offsetX[0] / 100f);
-        box.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
+        mainGroup.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
                 -30, 30, 1, offsetX[0], "%d%%", value -> {
                     offsetX[0] = value;
                     sample.setTranslationX(dp(58) * value / 100f);
                 }));
-        sample.setTranslationY(dp(58) * offsetY[0] / 100f);
-        box.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
+        mainGroup.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
                 -30, 30, 1, offsetY[0], "%d%%", value -> {
                     offsetY[0] = value;
                     sample.setTranslationY(dp(58) * value / 100f);
                 }));
+
+        LinearLayout hintGroup = new LinearLayout(activity);
+        hintGroup.setOrientation(LinearLayout.VERTICAL);
+        hintGroup.setVisibility(View.GONE);
+        hintGroup.addView(intSlider(I18n.tr("Размер допсимволов", "Secondary hint size", "Tamaño de símbolos"),
+                50, 200, 5, hSize[0], "%d%%", value -> {
+                    hSize[0] = value;
+                    hintSample.setTextSize(11f * value / 100f);
+                }));
+        hintGroup.addView(intSlider(I18n.tr("Сдвиг допсимволов X", "Hint offset X", "Desplazamiento X"),
+                -30, 50, 1, hOffsetX[0], "%d%%", value -> {
+                    hOffsetX[0] = value;
+                    hintSample.setTranslationX(dp(58) * value / 100f);
+                }));
+        hintGroup.addView(intSlider(I18n.tr("Сдвиг допсимволов Y", "Hint offset Y", "Desplazamiento Y"),
+                -30, 50, 1, hOffsetY[0], "%d%%", value -> {
+                    hOffsetY[0] = value;
+                    hintSample.setTranslationY(dp(58) * value / 100f);
+                }));
+
+        LinearLayout switchRow = new LinearLayout(activity);
+        switchRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.bottomMargin = dp(8);
+        Button mainTabBtn = new Button(activity);
+        mainTabBtn.setText(I18n.tr("Основной", "Main", "Principal"));
+        mainTabBtn.setAllCaps(false);
+        Button hintTabBtn = new Button(activity);
+        hintTabBtn.setText(I18n.tr("Доп. символ", "Secondary hint", "Secundario"));
+        hintTabBtn.setAllCaps(false);
+        Runnable refreshTabs = () -> {
+            boolean onHint = hintGroup.getVisibility() == View.VISIBLE;
+            if (onHint) {
+                ModUiStyle.styleSecondaryButton(mainTabBtn, activity, 10);
+                ModUiStyle.stylePrimaryButton(hintTabBtn, activity, 10);
+            } else {
+                ModUiStyle.stylePrimaryButton(mainTabBtn, activity, 10);
+                ModUiStyle.styleSecondaryButton(hintTabBtn, activity, 10);
+            }
+        };
+        mainTabBtn.setOnClickListener(v -> {
+            mainGroup.setVisibility(View.VISIBLE);
+            hintGroup.setVisibility(View.GONE);
+            refreshTabs.run();
+        });
+        hintTabBtn.setOnClickListener(v -> {
+            mainGroup.setVisibility(View.GONE);
+            hintGroup.setVisibility(View.VISIBLE);
+            refreshTabs.run();
+        });
+        LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        tlp1.rightMargin = dp(4);
+        LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        tlp2.leftMargin = dp(4);
+        switchRow.addView(mainTabBtn, tlp1);
+        switchRow.addView(hintTabBtn, tlp2);
+        refreshTabs.run();
+        box.addView(switchRow, swLp);
+        box.addView(mainGroup);
+        box.addView(hintGroup);
+
         String title = I18n.tr("Выбранные клавиши (" + selectedKeys.size() + ")",
                 "Selected keys (" + selectedKeys.size() + ")",
                 "Teclas seleccionadas (" + selectedKeys.size() + ")");
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(title).setView(box)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"),
-                        (d, w) -> applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0))
+                        (d, w) -> applyLabelsAndHints(new java.util.ArrayList<>(selectedKeys), 100, 0, 0, 100, 0, 0))
                 .setPositiveButton(android.R.string.ok,
-                        (d, w) -> applyLabels(new java.util.ArrayList<>(selectedKeys), size[0], offsetX[0], offsetY[0]))
+                        (d, w) -> applyLabelsAndHints(new java.util.ArrayList<>(selectedKeys),
+                                size[0], offsetX[0], offsetY[0], hSize[0], hOffsetX[0], hOffsetY[0]))
                 .create();
         Button imgBtn = fullWidthButton(I18n.tr(
                 "Картинка для выбранных (" + selectedKeys.size() + ")",
                 "Image for selected (" + selectedKeys.size() + ")",
                 "Imagen para seleccionadas (" + selectedKeys.size() + ")"));
-        box.addView(imgBtn, 1);
+        mainGroup.addView(imgBtn, 0);
         imgBtn.setOnClickListener(v -> {
             dialog.dismiss();
             showIconChoicesForTargets(new java.util.ArrayList<>(selectedKeys));
@@ -1966,6 +2195,10 @@ public final class ThemeStudioScreen {
         cell.setContentDescription(label);
         if (multiSelectMode && iconPicker == null && isTargetSelected(target)) {
             cell.setForeground(roundRect(0x333759c8, radius, dp(2), 0xff4f86ff));
+        } else if (eff.seamless == ThemeStudioEngine.ON && eff.seamlessBorderColor != null) {
+            int bc = applyOpacity(eff.seamlessBorderColor, eff.seamlessBorderOpacityPercent);
+            int bw = Math.max(1, Math.round(dpFloat(eff.seamlessBorderWidthDp)));
+            cell.setForeground(roundRect(0x00000000, 0f, bw, bc));
         }
         cell.setOnClickListener(v -> {
             if (iconPicker == null) {
@@ -2084,6 +2317,9 @@ public final class ThemeStudioScreen {
         }
 
         if (showHint) {
+            float keyHintScale = eff.hintScale(target);
+            int keyHintOffX = eff.secondaryOffsetX + eff.hintOffsetX(target);
+            int keyHintOffY = eff.secondaryOffsetY + eff.hintOffsetY(target);
             android.graphics.drawable.Drawable hintIcon = resolveThemeIcon(hint);
             if (hintIcon != null) {
                 ImageView hiv = new ImageView(activity);
@@ -2094,13 +2330,13 @@ public final class ThemeStudioScreen {
                                 ? previewStyle.iconColor("shift", paletteDark) : textColor)
                         : secColor;
                 hiv.setColorFilter(hintTint, PorterDuff.Mode.SRC_IN);
-                int hSize = Math.max(dp(10), Math.round(dp(13) * (eff.secondaryFontScalePercent / 100f)));
+                int hSize = Math.max(dp(10), Math.round(dp(13) * (eff.secondaryFontScalePercent / 100f) * keyHintScale));
                 int align = centeredHint ? (Gravity.TOP | Gravity.CENTER_HORIZONTAL) : (Gravity.TOP | Gravity.END);
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(hSize, hSize, align);
                 hlp.setMargins(dp(2), dp(2), dp(3), 0);
                 cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    hiv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
-                    hiv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
+                    hiv.setTranslationX((right - left) * keyHintOffX / 100f);
+                    hiv.setTranslationY((bottom - top) * keyHintOffY / 100f);
                 });
                 cell.addView(hiv, hlp);
             } else {
@@ -2109,7 +2345,7 @@ public final class ThemeStudioScreen {
                 hintTv.setSingleLine(true);
                 hintTv.setIncludeFontPadding(false);
                 hintTv.setTypeface(currentSecTypeface);
-                hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
+                hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp * keyHintScale);
                 hintTv.setTextColor(customLabelContrast != null
                         ? ((customLabelContrast & 0x00FFFFFF) | 0xD8000000) : secColor);
                 boolean dualHint = hint.indexOf(' ') >= 0 || hint.length() >= 3;
@@ -2120,8 +2356,8 @@ public final class ThemeStudioScreen {
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, align);
                 hlp.setMargins(dp(1), dp(1), dp(2), 0);
                 cell.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    hintTv.setTranslationX((right - left) * eff.secondaryOffsetX / 100f);
-                    hintTv.setTranslationY((bottom - top) * eff.secondaryOffsetY / 100f);
+                    hintTv.setTranslationX((right - left) * keyHintOffX / 100f);
+                    hintTv.setTranslationY((bottom - top) * keyHintOffY / 100f);
                 });
                 cell.addView(hintTv, hlp);
             }
@@ -2179,73 +2415,179 @@ public final class ThemeStudioScreen {
         }
     }
 
+    private void addSelectedKeysCard(boolean startOnHint) {
+        if (!multiSelectMode || selectedKeys.isEmpty()) return;
+        String first = selectedKeys.iterator().next();
+        int initSize = Math.round(100 * config.labelScale(first));
+        int initOffX = config.labelOffsetX(first);
+        int initOffY = config.labelOffsetY(first);
+        int initHintSize = Math.round(100 * config.hintScale(first));
+        int initHintOffX = config.hintOffsetX(first);
+        int initHintOffY = config.hintOffsetY(first);
+        controlsHost.addView(sectionCard(
+                I18n.tr("Выбранные клавиши (" + selectedKeys.size() + ")",
+                        "Selected keys (" + selectedKeys.size() + ")",
+                        "Teclas seleccionadas (" + selectedKeys.size() + ")"),
+                card -> {
+                    LinearLayout mainGroup = new LinearLayout(activity);
+                    mainGroup.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout hintGroup = new LinearLayout(activity);
+                    hintGroup.setOrientation(LinearLayout.VERTICAL);
+
+                    LinearLayout switchRow = new LinearLayout(activity);
+                    switchRow.setOrientation(LinearLayout.HORIZONTAL);
+                    LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    swLp.bottomMargin = dp(8);
+                    Button mainTabBtn = new Button(activity);
+                    mainTabBtn.setText(I18n.tr("Основной", "Main", "Principal"));
+                    mainTabBtn.setAllCaps(false);
+                    Button hintTabBtn = new Button(activity);
+                    hintTabBtn.setText(I18n.tr("Доп. символ", "Secondary hint", "Secundario"));
+                    hintTabBtn.setAllCaps(false);
+                    Runnable refreshTabs = () -> {
+                        boolean onHint = hintGroup.getVisibility() == View.VISIBLE;
+                        if (onHint) {
+                            ModUiStyle.styleSecondaryButton(mainTabBtn, activity, 10);
+                            ModUiStyle.stylePrimaryButton(hintTabBtn, activity, 10);
+                        } else {
+                            ModUiStyle.stylePrimaryButton(mainTabBtn, activity, 10);
+                            ModUiStyle.styleSecondaryButton(hintTabBtn, activity, 10);
+                        }
+                    };
+                    mainTabBtn.setOnClickListener(v -> {
+                        mainGroup.setVisibility(View.VISIBLE);
+                        hintGroup.setVisibility(View.GONE);
+                        refreshTabs.run();
+                    });
+                    hintTabBtn.setOnClickListener(v -> {
+                        mainGroup.setVisibility(View.GONE);
+                        hintGroup.setVisibility(View.VISIBLE);
+                        refreshTabs.run();
+                    });
+                    LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+                    tlp1.rightMargin = dp(4);
+                    LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+                    tlp2.leftMargin = dp(4);
+                    switchRow.addView(mainTabBtn, tlp1);
+                    switchRow.addView(hintTabBtn, tlp2);
+                    mainGroup.setVisibility(startOnHint ? View.GONE : View.VISIBLE);
+                    hintGroup.setVisibility(startOnHint ? View.VISIBLE : View.GONE);
+                    refreshTabs.run();
+                    card.addView(switchRow, swLp);
+
+                    mainGroup.addView(intSlider(
+                            I18n.tr("Размер выбранных клавиш", "Selected keys size", "Tamaño de teclas seleccionadas"),
+                            50, 180, 2, initSize, "%d%%",
+                            val -> {
+                                for (String t : selectedKeys) {
+                                    String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                    if (val == 100) config.labelSizes.remove(k);
+                                    else config.labelSizes.put(k, val);
+                                }
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    mainGroup.addView(intSlider(
+                            I18n.tr("Сдвиг X выбранных (влево/вправо)", "Selected offset X", "Desplazamiento X seleccionado"),
+                            -30, 30, 1, initOffX, "%d%%",
+                            val -> {
+                                for (String t : selectedKeys) {
+                                    String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                    if (val == 0) config.labelOffsetsX.remove(k);
+                                    else config.labelOffsetsX.put(k, val);
+                                }
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    mainGroup.addView(intSlider(
+                            I18n.tr("Сдвиг Y выбранных (вверх/вниз)", "Selected offset Y", "Desplazamiento Y seleccionado"),
+                            -30, 30, 1, initOffY, "%d%%",
+                            val -> {
+                                for (String t : selectedKeys) {
+                                    String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                    if (val == 0) config.labelOffsetsY.remove(k);
+                                    else config.labelOffsetsY.put(k, val);
+                                }
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    Button imgSel = fullWidthButton(I18n.tr(
+                            "Картинка для выбранных (" + selectedKeys.size() + ")",
+                            "Image for selected (" + selectedKeys.size() + ")",
+                            "Imagen para seleccionadas (" + selectedKeys.size() + ")"));
+                    imgSel.setOnClickListener(v -> showIconChoicesForTargets(new java.util.ArrayList<>(selectedKeys)));
+                    mainGroup.addView(imgSel);
+                    Button resetSel = fullWidthButton(I18n.tr("Сбросить выбранные", "Reset selected", "Restablecer selección"));
+                    resetSel.setOnClickListener(v -> {
+                        applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0);
+                        renderCurrentTab();
+                    });
+                    mainGroup.addView(resetSel);
+
+                    hintGroup.addView(intSlider(
+                            I18n.tr("Размер допсимволов выбранных", "Selected hint size", "Tamaño de símbolos"),
+                            50, 200, 5, initHintSize, "%d%%",
+                            val -> {
+                                for (String t : selectedKeys) {
+                                    String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                    if (val == 100) config.hintSizes.remove(k);
+                                    else config.hintSizes.put(k, val);
+                                }
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    hintGroup.addView(intSlider(
+                            I18n.tr("Сдвиг допсимволов X выбранных", "Selected hint offset X", "Desplazamiento X"),
+                            -30, 50, 1, initHintOffX, "%d%%",
+                            val -> {
+                                for (String t : selectedKeys) {
+                                    String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                    if (val == 0) config.hintOffsetsX.remove(k);
+                                    else config.hintOffsetsX.put(k, val);
+                                }
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    hintGroup.addView(intSlider(
+                            I18n.tr("Сдвиг допсимволов Y выбранных", "Selected hint offset Y", "Desplazamiento Y"),
+                            -30, 50, 1, initHintOffY, "%d%%",
+                            val -> {
+                                for (String t : selectedKeys) {
+                                    String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
+                                    if (val == 0) config.hintOffsetsY.remove(k);
+                                    else config.hintOffsetsY.put(k, val);
+                                }
+                                config.enabled = true;
+                                enabledSwitch.setChecked(true);
+                                markDirty();
+                                renderPreview();
+                            }));
+                    Button resetHintsSel = fullWidthButton(I18n.tr(
+                            "Сбросить допсимволы выбранных", "Reset selected hints", "Restablecer símbolos"));
+                    resetHintsSel.setOnClickListener(v -> {
+                        applyHints(new java.util.ArrayList<>(selectedKeys), 100, 0, 0);
+                        renderCurrentTab();
+                    });
+                    hintGroup.addView(resetHintsSel);
+
+                    card.addView(mainGroup);
+                    card.addView(hintGroup);
+                }));
+    }
+
     private void renderFontTab() {
-        if (multiSelectMode && !selectedKeys.isEmpty()) {
-            String first = selectedKeys.iterator().next();
-            int initSize = Math.round(100 * config.labelScale(first));
-            int initOffX = config.labelOffsetX(first);
-            int initOffY = config.labelOffsetY(first);
-            controlsHost.addView(sectionCard(
-                    I18n.tr("Выбранные клавиши (" + selectedKeys.size() + ")",
-                            "Selected keys (" + selectedKeys.size() + ")",
-                            "Teclas seleccionadas (" + selectedKeys.size() + ")"),
-                    card -> {
-                        card.addView(intSlider(
-                                I18n.tr("Размер выбранных клавиш", "Selected keys size", "Tamaño de teclas seleccionadas"),
-                                50, 180, 2, initSize, "%d%%",
-                                val -> {
-                                    for (String t : selectedKeys) {
-                                        String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
-                                        if (val == 100) config.labelSizes.remove(k);
-                                        else config.labelSizes.put(k, val);
-                                    }
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                        card.addView(intSlider(
-                                I18n.tr("Сдвиг X выбранных (влево/вправо)", "Selected offset X", "Desplazamiento X seleccionado"),
-                                -30, 30, 1, initOffX, "%d%%",
-                                val -> {
-                                    for (String t : selectedKeys) {
-                                        String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
-                                        if (val == 0) config.labelOffsetsX.remove(k);
-                                        else config.labelOffsetsX.put(k, val);
-                                    }
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                        card.addView(intSlider(
-                                I18n.tr("Сдвиг Y выбранных (вверх/вниз)", "Selected offset Y", "Desplazamiento Y seleccionado"),
-                                -30, 30, 1, initOffY, "%d%%",
-                                val -> {
-                                    for (String t : selectedKeys) {
-                                        String k = ThemeStudioEngine.ThemeConfig.labelKey(t);
-                                        if (val == 0) config.labelOffsetsY.remove(k);
-                                        else config.labelOffsetsY.put(k, val);
-                                    }
-                                    config.enabled = true;
-                                    enabledSwitch.setChecked(true);
-                                    markDirty();
-                                    renderPreview();
-                                }));
-                        Button imgSel = fullWidthButton(I18n.tr(
-                                "Картинка для выбранных (" + selectedKeys.size() + ")",
-                                "Image for selected (" + selectedKeys.size() + ")",
-                                "Imagen para seleccionadas (" + selectedKeys.size() + ")"));
-                        imgSel.setOnClickListener(v -> showIconChoicesForTargets(new java.util.ArrayList<>(selectedKeys)));
-                        card.addView(imgSel);
-                        Button resetSel = fullWidthButton(I18n.tr("Сбросить выбранные", "Reset selected", "Restablecer selección"));
-                        resetSel.setOnClickListener(v -> {
-                            applyLabels(new java.util.ArrayList<>(selectedKeys), 100, 0, 0);
-                            renderCurrentTab();
-                        });
-                        card.addView(resetSel);
-                    }));
-        }
+        addSelectedKeysCard(false);
         controlsHost.addView(sectionCard(
                 I18n.tr("Размер и начертание шрифта", "Font size & weight", "Tamaño y grosor de fuente"),
                 card -> {
@@ -2355,9 +2697,9 @@ public final class ThemeStudioScreen {
                         "⚠ «" + name + "» no tiene sección de teclas en style.json: Teclas sin bordes y padding están desactivados. Espacio entre teclas funciona siempre.");
             } else {
                 warnText = I18n.tr(
-                        "⚠ В теме «" + name + "» клавиши заданы картинками: «Зазор между клавишами» работает сразу, «Бесшовные клавиши» заменят картинки однотонной заливкой, а внутренний отступ (padding) сдвигает только буквы внутри клавиши.",
-                        "⚠ In “" + name + "”, keys are drawn with images: Key gap works right away, Seamless keys replaces key images with flat fills, and inner padding only shifts labels inside each key.",
-                        "⚠ En «" + name + "», las teclas usan imágenes: Espacio entre teclas funciona siempre, Teclas sin bordes usa relleno plano y padding solo mueve el texto interior.");
+                        "⚠ В теме «" + name + "» клавиши заданы картинками: «Зазор между клавишами» и «Бесшовные клавиши» работают сразу (с сохранением текстуры), а внутренний отступ (padding) сдвигает только буквы внутри клавиши.",
+                        "⚠ In “" + name + "”, keys are drawn with images: Key gap and Seamless keys both work right away (preserving textures), while inner padding only shifts labels inside each key.",
+                        "⚠ En «" + name + "», las teclas usan imágenes: Espacio entre teclas y Teclas sin bordes funcionan al instante (conservando texturas), mientras padding solo mueve el texto interior.");
             }
             TextView warn = label(warnText, 12, android.R.attr.textColorPrimary);
             warn.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -2410,7 +2752,42 @@ public final class ThemeStudioScreen {
                                 enabledSwitch.setChecked(true);
                                 markDirty();
                                 renderPreview();
+                                renderCurrentTab();
                             }));
+                    if (config.seamless == ThemeStudioEngine.ON) {
+                        card.addView(colorRow("seamlessBorderColor",
+                                I18n.tr("Цвет границ (seamless)", "Seamless border color", "Color de bordes (seamless)"),
+                                config.seamlessBorderColor, c -> {
+                                    config.seamlessBorderColor = c;
+                                    config.enabled = true;
+                                    enabledSwitch.setChecked(true);
+                                    markDirty();
+                                    renderPreview();
+                                    renderCurrentTab();
+                                }));
+                        if (config.seamlessBorderColor != null) {
+                            card.addView(intSlider(
+                                    I18n.tr("Толщина границ", "Border thickness", "Grosor de bordes"),
+                                    1, 6, 1, Math.round(config.seamlessBorderWidthDp * 2f), "%.1f dp", 2f,
+                                    val -> {
+                                        config.seamlessBorderWidthDp = val / 2f;
+                                        config.enabled = true;
+                                        enabledSwitch.setChecked(true);
+                                        markDirty();
+                                        renderPreview();
+                                    }));
+                            card.addView(intSlider(
+                                    I18n.tr("Прозрачность границ", "Border opacity", "Opacidad de bordes"),
+                                    10, 100, 5, config.seamlessBorderOpacityPercent, "%d%%",
+                                    val -> {
+                                        config.seamlessBorderOpacityPercent = val;
+                                        config.enabled = true;
+                                        enabledSwitch.setChecked(true);
+                                        markDirty();
+                                        renderPreview();
+                                    }));
+                        }
+                    }
                 }));
 
         controlsHost.addView(sectionCard(
@@ -2667,6 +3044,7 @@ public final class ThemeStudioScreen {
     }
 
     private void renderSecondaryTab() {
+        addSelectedKeysCard(true);
         controlsHost.addView(sectionCard(
                 I18n.tr("Дополнительные символы", "Secondary characters", "Símbolos secundarios"),
                 card -> {
@@ -3175,6 +3553,7 @@ public final class ThemeStudioScreen {
             saved = snapshot = state();
             dirty = false;
             updateStatusBadge();
+            renderPreview();
             Toast.makeText(activity,
                     I18n.tr("Сохранено и применено к открытой клавиатуре",
                             "Saved and applied to the open keyboard",
@@ -4334,6 +4713,7 @@ public final class ThemeStudioScreen {
                 if (config.hasStyleJsonOverrides()) {
                     ThemeStudioRuntime.applyLivePreview(config, true);
                 }
+                renderPreview();
             }
         });
         wrap.addView(sb);
@@ -4478,16 +4858,65 @@ public final class ThemeStudioScreen {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18), dp(12), dp(18), dp(6));
 
+        int initColor = current != null ? current : 0xFF1A73E8;
+        final float[] hsv = new float[3];
+        Color.colorToHSV(initColor, hsv);
+        final int[] alphaRef = {(initColor >>> 24) & 0xFF};
+        final boolean[] updating = {false};
+
         View liveBar = new View(activity);
-        liveBar.setBackground(roundRect(current != null ? current : 0xFF1A73E8, dp(8), dp(1), 0xFF888888));
+        liveBar.setBackground(roundRect(initColor, dp(8), dp(1), 0xFF888888));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
-        barLp.setMargins(0, 0, 0, dp(12));
+        barLp.setMargins(0, 0, 0, dp(10));
         body.addView(liveBar, barLp);
+
+        SeekBar hueBar = new SeekBar(activity);
+        hueBar.setMax(360);
+        hueBar.setProgress(Math.round(hsv[0]));
+        android.graphics.drawable.GradientDrawable hueGrad = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000});
+        hueGrad.setCornerRadius(dp(6));
+        hueBar.setProgressDrawable(hueGrad);
+        hueBar.setPadding(dp(8), dp(4), dp(8), dp(4));
+
+        SeekBar satBar = new SeekBar(activity);
+        satBar.setMax(100);
+        satBar.setProgress(Math.round(hsv[1] * 100f));
+
+        SeekBar valBar = new SeekBar(activity);
+        valBar.setMax(100);
+        valBar.setProgress(Math.round(hsv[2] * 100f));
 
         EditText hexEt = new EditText(activity);
         hexEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         hexEt.setHint("#RRGGBB / #AARRGGBB");
         hexEt.setText(current != null ? ThemeStudioEngine.formatHex(current) : "");
+
+        Runnable syncFromHsv = () -> {
+            if (updating[0]) return;
+            updating[0] = true;
+            int col = Color.HSVToColor(alphaRef[0], hsv);
+            liveBar.setBackground(roundRect(col, dp(8), dp(1), 0xFF888888));
+            hexEt.setText(ThemeStudioEngine.formatHex(col));
+            updating[0] = false;
+        };
+
+        SeekBar.OnSeekBarChangeListener hsvListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                if (seekBar == hueBar) hsv[0] = progress;
+                else if (seekBar == satBar) hsv[1] = progress / 100f;
+                else if (seekBar == valBar) hsv[2] = progress / 100f;
+                syncFromHsv.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        };
+        hueBar.setOnSeekBarChangeListener(hsvListener);
+        satBar.setOnSeekBarChangeListener(hsvListener);
+        valBar.setOnSeekBarChangeListener(hsvListener);
+
         hexEt.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -4495,9 +4924,17 @@ public final class ThemeStudioScreen {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (updating[0]) return;
                 Integer parsed = ThemeStudioEngine.parseHexColor(s.toString());
                 if (parsed != null) {
+                    updating[0] = true;
+                    alphaRef[0] = (parsed >>> 24) & 0xFF;
+                    Color.colorToHSV(parsed, hsv);
+                    hueBar.setProgress(Math.round(hsv[0]));
+                    satBar.setProgress(Math.round(hsv[1] * 100f));
+                    valBar.setProgress(Math.round(hsv[2] * 100f));
                     liveBar.setBackground(roundRect(parsed, dp(8), dp(1), 0xFF888888));
+                    updating[0] = false;
                 }
             }
 
@@ -4505,6 +4942,12 @@ public final class ThemeStudioScreen {
             public void afterTextChanged(Editable s) {
             }
         });
+        body.addView(label(I18n.tr("Оттенок", "Hue", "Tono"), 12, android.R.attr.textColorSecondary));
+        body.addView(hueBar);
+        body.addView(label(I18n.tr("Насыщенность", "Saturation", "Saturación"), 12, android.R.attr.textColorSecondary));
+        body.addView(satBar);
+        body.addView(label(I18n.tr("Яркость", "Brightness", "Brillo"), 12, android.R.attr.textColorSecondary));
+        body.addView(valBar);
         body.addView(hexEt);
 
         // 2 rows of 6 preset swatches

@@ -151,6 +151,8 @@ public final class ThemeStudioRuntime {
     private static volatile float cachedSecondaryOpacity = 1.0f;
     private static volatile boolean cachedHideSecondary = false;
     private static volatile boolean cachedSeamlessOn = false;
+    private static volatile Integer cachedSeamlessBorderColor = null;
+    private static volatile float cachedSeamlessBorderWidthDp = 1.0f;
     private static volatile Integer cachedKeyTint = null;
     private static volatile Integer cachedFuncKeyTint = null;
     private static volatile Bitmap cachedLangKeyIcon = null;
@@ -337,7 +339,16 @@ public final class ThemeStudioRuntime {
     private static NativeThemePreview nativeThemes;
     private static String nativeThemeId;
     private static String themeBeforePreview;
+    private static String previewingAssetDir;
     private static String pendingNativeThemeId;
+
+    private static void clearCatalogSelectionFileLocked() {
+        activeCatalogDir = null;
+        if (studioDir != null) {
+            File f = new File(studioDir, CATALOG_SELECTION_FILE);
+            if (f.exists()) f.delete();
+        }
+    }
 
     public static synchronized void rememberNativeThemeManager(Object manager) {
         if (!(manager instanceof NativeThemePreview)) return;
@@ -347,6 +358,7 @@ public final class ThemeStudioRuntime {
             final String toApply = pendingNativeThemeId;
             final NativeThemePreview previewRef = nativeThemes;
             setPendingNativeThemeLocked(null);
+            clearCatalogSelectionFileLocked();
             Log.i(TAG, "Applying deferred native theme on manager init: " + toApply);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 try {
@@ -367,6 +379,7 @@ public final class ThemeStudioRuntime {
             final String toApply = pendingNativeThemeId;
             final NativeThemePreview previewRef = nativeThemes;
             setPendingNativeThemeLocked(null);
+            clearCatalogSelectionFileLocked();
             Log.i(TAG, "Applying deferred native theme on theme change: " + toApply);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 try {
@@ -377,6 +390,7 @@ public final class ThemeStudioRuntime {
             });
         } else if (pendingNativeThemeId != null && pendingNativeThemeId.equalsIgnoreCase(id)) {
             setPendingNativeThemeLocked(null);
+            clearCatalogSelectionFileLocked();
         }
         boolean changed = id != null && !id.equals(nativeThemeId);
         boolean switchedFromAnother = changed && nativeThemeId != null && !nativeThemeId.isEmpty();
@@ -400,13 +414,14 @@ public final class ThemeStudioRuntime {
             return;
         }
         previewingSlotId = slot.id;
+        previewingAssetDir = slot.assetDir != null ? slot.assetDir.trim() : "";
         themeSwitchSeq++;
-        if (!slot.assetDir.isEmpty() && nativeThemes != null) {
+        if (!previewingAssetDir.isEmpty() && nativeThemes != null) {
             if (themeBeforePreview == null && nativeThemeId != null) {
                 themeBeforePreview = nativeThemeId;
             }
             updateEffectiveCacheLocked();
-            nativeThemes.patch_previewTheme(slot.assetDir);
+            nativeThemes.patch_previewTheme(previewingAssetDir);
         } else {
             updateEffectiveCacheLocked();
         }
@@ -418,6 +433,7 @@ public final class ThemeStudioRuntime {
         String restore = themeBeforePreview;
         themeBeforePreview = null;
         previewingSlotId = null;
+        previewingAssetDir = null;
         boolean hadLive = livePreviewOverride != null;
         livePreviewOverride = null;
         lastLiveHadStyleOverrides = false;
@@ -428,10 +444,31 @@ public final class ThemeStudioRuntime {
     }
 
     static synchronized void commitThemePreview() {
+        String committedDir = previewingAssetDir;
         themeBeforePreview = null;
         previewingSlotId = null;
+        previewingAssetDir = null;
         livePreviewOverride = null;
         lastLiveHadStyleOverrides = false;
+        if (committedDir != null && !committedDir.isEmpty()) {
+            clearCatalogSelectionFileLocked();
+            if (nativeThemes != null) {
+                setPendingNativeThemeLocked(null);
+                nativeThemeId = committedDir;
+                final NativeThemePreview host = nativeThemes;
+                final String dir = committedDir;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    try {
+                        host.patch_selectTheme(dir);
+                        notifyLiveKeyboardDrawn();
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Commit native theme select failed: " + dir, t);
+                    }
+                });
+            } else {
+                setPendingNativeThemeLocked(committedDir);
+            }
+        }
         updateEffectiveCacheLocked();
     }
 
@@ -473,12 +510,15 @@ public final class ThemeStudioRuntime {
     static synchronized void selectActiveThemeOnOpen(Context context) {
         ensureInitialized(context);
         if (studioDir == null) return;
+        // Keep active gallery theme profile intact when opening Theme Studio.
+        if (activeFolder != null) return;
         String targetId = null;
         List<ThemeSlot> slots = listThemes(context);
-        if (nativeThemeId != null && !nativeThemeId.isEmpty()) {
-            String normNative = normalizeThemeId(nativeThemeId);
+        String activeDir = (nativeThemeId != null && !nativeThemeId.isEmpty()) ? nativeThemeId : activeCatalogDir;
+        if (activeDir != null && !activeDir.isEmpty()) {
+            String normNative = normalizeThemeId(activeDir);
             for (ThemeSlot slot : slots) {
-                if (!slot.isGlobal && (slot.assetDir.equals(nativeThemeId) || slot.id.equals(normNative))) {
+                if (!slot.isGlobal && (slot.assetDir.equals(activeDir) || slot.id.equals(normNative))) {
                     targetId = slot.id;
                     break;
                 }
@@ -546,6 +586,14 @@ public final class ThemeStudioRuntime {
 
     public static boolean isSeamlessForced() {
         return cachedSeamlessOn;
+    }
+
+    public static Integer seamlessBorderColor() {
+        return cachedSeamlessBorderColor;
+    }
+
+    public static float seamlessBorderWidthDp() {
+        return cachedSeamlessBorderWidthDp;
     }
 
     public static boolean hasLiveBackgroundOverride() {
@@ -716,7 +764,9 @@ public final class ThemeStudioRuntime {
 
     public static boolean hasLabelOverrides() {
         return cachedConfig.enabled && (!cachedConfig.labelSizes.isEmpty()
-                || !cachedConfig.labelOffsetsX.isEmpty() || !cachedConfig.labelOffsetsY.isEmpty());
+                || !cachedConfig.labelOffsetsX.isEmpty() || !cachedConfig.labelOffsetsY.isEmpty()
+                || !cachedConfig.hintSizes.isEmpty()
+                || !cachedConfig.hintOffsetsX.isEmpty() || !cachedConfig.hintOffsetsY.isEmpty());
     }
 
     private static String scopedLabelKey(String text) {
@@ -733,6 +783,18 @@ public final class ThemeStudioRuntime {
 
     public static float labelScale(String text) {
         return cachedConfig.enabled ? cachedConfig.labelScale(scopedLabelKey(text)) : 1f;
+    }
+
+    public static float hintScale(String text) {
+        return cachedConfig.enabled ? cachedConfig.hintScale(scopedLabelKey(text)) : 1f;
+    }
+
+    public static float hintOffsetX(String text) {
+        return cachedConfig.enabled ? cachedConfig.hintOffsetX(scopedLabelKey(text)) / 100f : 0f;
+    }
+
+    public static float hintOffsetY(String text) {
+        return cachedConfig.enabled ? cachedConfig.hintOffsetY(scopedLabelKey(text)) / 100f : 0f;
     }
 
     private static boolean isLangFamilyKey(String compact) {
@@ -881,16 +943,36 @@ public final class ThemeStudioRuntime {
                 ? ThemeStudioEngine.configFromJson(json) : new ThemeStudioEngine.ThemeConfig();
     }
 
+    private static ThemeStudioEngine.ThemeConfig galleryProfileFromDisk() {
+        if (activeFolder == null) return new ThemeStudioEngine.ThemeConfig();
+        File f = new File(activeFolder, "gallery-config.json");
+        if (!f.isFile() || f.length() == 0) return new ThemeStudioEngine.ThemeConfig();
+        String json = readTextFile(f);
+        return (json != null && !json.trim().isEmpty())
+                ? ThemeStudioEngine.configFromJson(json) : new ThemeStudioEngine.ThemeConfig();
+    }
+
+    private static String resolveSlotIdForAssetDir(Context context, String assetDir, String fallbackName) {
+        if (assetDir != null && !assetDir.isEmpty()) {
+            Context app = context != null ? context : getCurrentApplication();
+            if (app != null) {
+                for (ThemeSlot slot : listThemes(app)) {
+                    if (!slot.isGlobal && (slot.assetDir.equalsIgnoreCase(assetDir)
+                            || slot.id.equalsIgnoreCase(normalizeThemeId(assetDir)))) {
+                        return slot.id;
+                    }
+                }
+            }
+        }
+        String base = (fallbackName != null && !fallbackName.trim().isEmpty()) ? fallbackName : assetDir;
+        String id = normalizeThemeId(base);
+        return GLOBAL_THEME_ID.equals(id) ? normalizeThemeId(assetDir) : id;
+    }
+
     private static String slotIdForNativeTheme(String nativeId) {
         if (previewingSlotId != null) return previewingSlotId;
         if (nativeId != null && !nativeId.isEmpty()) {
-            Context app = getCurrentApplication();
-            if (app != null) {
-                for (ThemeSlot slot : listThemes(app)) {
-                    if (slot.assetDir.equals(nativeId) || slot.id.equals(normalizeThemeId(nativeId))) return slot.id;
-                }
-            }
-            return normalizeThemeId(nativeId);
+            return resolveSlotIdForAssetDir(null, nativeId, nativeId);
         }
         return cachedSelectedThemeId;
     }
@@ -910,6 +992,8 @@ public final class ThemeStudioRuntime {
         ThemeStudioEngine.ThemeConfig profile;
         if (livePreviewOverride != null) {
             profile = livePreviewOverride;
+        } else if (activeFolder != null) {
+            profile = galleryProfileFromDisk();
         } else if (previewingSlotId != null) {
             profile = profileFromDisk(previewingSlotId);
         } else if (nativeThemeId != null) {
@@ -945,6 +1029,10 @@ public final class ThemeStudioRuntime {
     private static ThemeStudioEngine.ThemeConfig resolveConfigForTheme(String themeName) {
         if (livePreviewOverride != null) return cachedConfig;
         if (portableStyle) return cachedConfig;
+        if (activeFolder != null) {
+            return ThemeStudioEngine.ThemeConfig.composeConfig(
+                    profileFromDisk(GLOBAL_THEME_ID), galleryProfileFromDisk());
+        }
         String id = (themeName != null && !themeName.isEmpty()) ? normalizeThemeId(themeName) : cachedSelectedThemeId;
         return ThemeStudioEngine.ThemeConfig.composeConfig(profileFromDisk(GLOBAL_THEME_ID), profileFromDisk(id));
     }
@@ -965,6 +1053,16 @@ public final class ThemeStudioRuntime {
         ensureInitialized(context);
         if (studioDir == null) return;
         String id = normalizeThemeId(themeId);
+        if (!GLOBAL_THEME_ID.equals(id) && activeFolder != null) {
+            try {
+                new ThemeGallery(studioDir).select("");
+            } catch (Exception e) {
+                Log.w(TAG, "Cannot leave gallery when selecting built-in theme", e);
+            }
+            activeFolder = null;
+            galleryLabel = null;
+            cachedCustomStyle = null;
+        }
         if (!id.equals(cachedSelectedThemeId)) {
             themeSwitchSeq++;
         }
@@ -1135,6 +1233,7 @@ public final class ThemeStudioRuntime {
         activeCatalogDir = null;
         themeBeforePreview = null;
         previewingSlotId = null;
+        previewingAssetDir = null;
         livePreviewOverride = null;
         lastLiveHadStyleOverrides = false;
         // Find matching ThemeSlot id for per-theme Studio profile tracking.
@@ -1238,8 +1337,7 @@ public final class ThemeStudioRuntime {
             if (catalogStyle != null && ThemeStudioEngine.isValidStyleJson(catalogStyle)) {
                 activeCatalogDir = catalog;
                 String catalogName = ThemeStudioEngine.extractThemeName(catalogStyle, catalog).trim();
-                String catalogId = normalizeThemeId(catalogName.isEmpty() ? catalog : catalogName);
-                if (GLOBAL_THEME_ID.equals(catalogId)) catalogId = normalizeThemeId(catalog);
+                String catalogId = resolveSlotIdForAssetDir(null, catalog, catalogName);
                 cachedSelectedThemeId = catalogId;
                 cfgFile = configFileForTheme(catalogId);
             }
@@ -1894,6 +1992,15 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOpacity = Math.max(0f, Math.min(1f, cfg.secondaryOpacityPercent / 100f));
             cachedHideSecondary = false;
             cachedSeamlessOn = cfg.seamless == ThemeStudioEngine.ON;
+            if (cachedSeamlessOn && cfg.seamlessBorderColor != null) {
+                int base = cfg.seamlessBorderColor;
+                int origA = (base >>> 24) & 0xFF;
+                int effA = Math.max(0, Math.min(255, Math.round(origA * (cfg.seamlessBorderOpacityPercent / 100f))));
+                cachedSeamlessBorderColor = (effA << 24) | (base & 0x00FFFFFF);
+            } else {
+                cachedSeamlessBorderColor = null;
+            }
+            cachedSeamlessBorderWidthDp = Math.max(0.5f, Math.min(3.0f, cfg.seamlessBorderWidthDp));
             cachedKeyTint = !cfg.forceFlatColors ? cfg.keyBgColor : null;
             cachedFuncKeyTint = !cfg.forceFlatColors ? cfg.funcKeyBgColor : null;
         } else {
@@ -1908,6 +2015,8 @@ public final class ThemeStudioRuntime {
             cachedSecondaryOpacity = 1.0f;
             cachedHideSecondary = false;
             cachedSeamlessOn = false;
+            cachedSeamlessBorderColor = null;
+            cachedSeamlessBorderWidthDp = 1.0f;
             cachedKeyTint = null;
             cachedFuncKeyTint = null;
         }
@@ -1925,7 +2034,7 @@ public final class ThemeStudioRuntime {
                 ? configFileForTheme(cachedSelectedThemeId)
                 : new File(activeFolder, "gallery-config.json");
         boolean ok;
-        if (!GLOBAL_THEME_ID.equals(cachedSelectedThemeId) && !cfg.enabled && !cfg.hasAnyEffect()) {
+        if (activeFolder == null && !GLOBAL_THEME_ID.equals(cachedSelectedThemeId) && !cfg.enabled && !cfg.hasAnyEffect()) {
             ok = !target.exists() || target.delete();
             File parent = target.getParentFile();
             if (parent != null && parent.isDirectory()) {
@@ -1943,6 +2052,7 @@ public final class ThemeStudioRuntime {
             livePreviewOverride = null;
             updateEffectiveCacheLocked();
             refreshActiveTheme();
+            invalidateLiveKeyboardView();
             Log.i(TAG, "Saved theme config (" + cachedSelectedThemeId + "): enabled=" + cfg.enabled
                     + " fontScale=" + cfg.fontScalePercent + "% padOverride=" + cfg.paddingOverride);
         }
@@ -1983,10 +2093,13 @@ public final class ThemeStudioRuntime {
                 selectTheme(context, target.id);
                 if (nativeThemes != null && !target.assetDir.isEmpty()) {
                     setPendingNativeThemeLocked(null);
+                    clearCatalogSelectionFileLocked();
                     themeBeforePreview = null;
                     previewingSlotId = null;
+                    previewingAssetDir = null;
                     livePreviewOverride = null;
                     lastLiveHadStyleOverrides = false;
+                    nativeThemeId = target.assetDir;
                     updateEffectiveCacheLocked();
                     Log.i(TAG, "QuickStart selecting native theme immediately: " + target.assetDir);
                     nativeThemes.patch_selectTheme(target.assetDir);
@@ -1996,12 +2109,9 @@ public final class ThemeStudioRuntime {
                 }
             }
         } else {
-            // Non-theme presets (Clean, Liquid Glass, Full FX) switch back to the global profile
-            // and clear any imported custom style so Liquid Glass is not silently blocked.
-            selectTheme(context, GLOBAL_THEME_ID);
-            if (hasActiveCustomStyle()) {
-                clearCustomStyle(context);
-            }
+            // Effect-only presets (Clean, Liquid Glass, Full FX) keep the user's active theme,
+            // custom style, and bound layout intact instead of wiping them.
+            selectActiveThemeOnOpen(context);
         }
         ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
         cfg.enabled = true;
@@ -2011,13 +2121,13 @@ public final class ThemeStudioRuntime {
             if (!boundLayoutPreset.isEmpty()) {
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
             }
-        } else if (themeId == null || themeId.isEmpty()) {
-            cfg.boundLayoutPreset = "";
         }
         if (fontScalePercent >= 70 && fontScalePercent <= 140) {
             cfg.fontScalePercent = fontScalePercent;
         }
-        return saveConfig(context, cfg);
+        boolean saved = saveConfig(context, cfg);
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
+        return saved;
     }
 
     /** Resets only the currently selected profile (global or specific theme) to stock defaults and refreshes immediately. */
@@ -2028,18 +2138,18 @@ public final class ThemeStudioRuntime {
                 ? configFileForTheme(cachedSelectedThemeId)
                 : new File(activeFolder, "gallery-config.json");
         boolean ok = !target.exists() || target.delete();
-        if (!GLOBAL_THEME_ID.equals(cachedSelectedThemeId)) {
+        if (activeFolder == null && !GLOBAL_THEME_ID.equals(cachedSelectedThemeId)) {
             File parent = target.getParentFile();
             if (parent != null && parent.isDirectory()) {
                 String[] children = parent.list();
                 if (children != null && children.length == 0) parent.delete();
             }
-        } else {
-            clearCustomStyle(context);
         }
         selectedConfig = new ThemeStudioEngine.ThemeConfig();
         updateEffectiveCacheLocked();
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
         refreshActiveTheme();
+        invalidateLiveKeyboardView();
         Log.i(TAG, "Reset selected theme profile (" + cachedSelectedThemeId + ") to default");
         return ok;
     }
@@ -2083,9 +2193,11 @@ public final class ThemeStudioRuntime {
         if (iconsDir.exists()) deleteRecursive(iconsDir);
         cachedSelectedThemeId = GLOBAL_THEME_ID;
         previewingSlotId = null;
+        previewingAssetDir = null;
         themeBeforePreview = null;
         livePreviewOverride = null;
         lastLiveHadStyleOverrides = false;
+        clearCatalogSelectionFileLocked();
         setPendingNativeThemeLocked(null);
         activeStyle = null;
         portableStyle = false;

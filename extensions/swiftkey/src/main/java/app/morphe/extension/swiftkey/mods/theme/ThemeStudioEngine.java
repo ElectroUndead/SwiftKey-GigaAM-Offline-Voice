@@ -54,6 +54,9 @@ public final class ThemeStudioEngine {
         public java.util.Map<String,Integer> labelSizes = new java.util.HashMap<>();
         public final java.util.Map<String,Integer> labelOffsetsX = new java.util.HashMap<>();
         public final java.util.Map<String,Integer> labelOffsetsY = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> hintSizes = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> hintOffsetsX = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> hintOffsetsY = new java.util.HashMap<>();
 
         public int labelOffsetX(String text) {
             return text == null || labelOffsetsX.isEmpty() ? 0 : labelOffsetsX.getOrDefault(labelKey(text), 0);
@@ -61,6 +64,20 @@ public final class ThemeStudioEngine {
 
         public int labelOffsetY(String text) {
             return text == null || labelOffsetsY.isEmpty() ? 0 : labelOffsetsY.getOrDefault(labelKey(text), 0);
+        }
+
+        public int hintOffsetX(String text) {
+            return text == null || hintOffsetsX.isEmpty() ? 0 : hintOffsetsX.getOrDefault(labelKey(text), 0);
+        }
+
+        public int hintOffsetY(String text) {
+            return text == null || hintOffsetsY.isEmpty() ? 0 : hintOffsetsY.getOrDefault(labelKey(text), 0);
+        }
+
+        public float hintScale(String text) {
+            if (hintSizes.isEmpty() || text == null) return 1f;
+            Integer size = hintSizes.get(labelKey(text));
+            return size == null ? 1f : size / 100f;
         }
 
         public int effectiveLabelOffsetX(String text) {
@@ -111,6 +128,9 @@ public final class ThemeStudioEngine {
         public float padH = 4.0f; // left & right
         public float padV = 5.0f; // top & bottom
         public int seamless = DEFAULT_MODE; // -1 default, 0 false, 1 true
+        public Integer seamlessBorderColor;
+        public float seamlessBorderWidthDp = 1.0f;
+        public int seamlessBorderOpacityPercent = 100;
 
         // Palette color overrides (nullable ARGB integers)
         public Integer backgroundColor;
@@ -169,11 +189,14 @@ public final class ThemeStudioEngine {
         }
 
         public boolean hasAnyEffect() {
-            return enabled && (!labelSizes.isEmpty() || !labelOffsetsX.isEmpty() || !labelOffsetsY.isEmpty() || fontScalePercent != 100
+            return enabled && (!labelSizes.isEmpty() || !labelOffsetsX.isEmpty() || !labelOffsetsY.isEmpty()
+                    || !hintSizes.isEmpty() || !hintOffsetsX.isEmpty() || !hintOffsetsY.isEmpty()
+                    || fontScalePercent != 100
                     || mainOffsetX != 0
                     || mainOffsetY != 0
                     || keyGapH != 0.0f
                     || keyGapV != 0.0f
+                    || seamlessBorderColor != null
                     || secondaryFontScalePercent != 100
                     || secondaryOffsetX != 0
                     || secondaryOffsetY != 0
@@ -188,6 +211,9 @@ public final class ThemeStudioEngine {
             c.labelSizes.putAll(labelSizes);
             c.labelOffsetsX.putAll(labelOffsetsX);
             c.labelOffsetsY.putAll(labelOffsetsY);
+            c.hintSizes.putAll(hintSizes);
+            c.hintOffsetsX.putAll(hintOffsetsX);
+            c.hintOffsetsY.putAll(hintOffsetsY);
             c.fontScalePercent = fontScalePercent;
             c.mainOffsetX = mainOffsetX;
             c.mainOffsetY = mainOffsetY;
@@ -200,6 +226,9 @@ public final class ThemeStudioEngine {
             c.padH = padH;
             c.padV = padV;
             c.seamless = seamless;
+            c.seamlessBorderColor = seamlessBorderColor;
+            c.seamlessBorderWidthDp = seamlessBorderWidthDp;
+            c.seamlessBorderOpacityPercent = seamlessBorderOpacityPercent;
             c.backgroundColor = backgroundColor;
             c.keyBgColor = keyBgColor;
             c.funcKeyBgColor = funcKeyBgColor;
@@ -244,6 +273,9 @@ public final class ThemeStudioEngine {
                 out.padV = theme.padV;
             }
             if (theme.seamless != DEFAULT_MODE) out.seamless = theme.seamless;
+            if (theme.seamlessBorderColor != null) out.seamlessBorderColor = theme.seamlessBorderColor;
+            if (theme.seamlessBorderWidthDp != 1.0f) out.seamlessBorderWidthDp = theme.seamlessBorderWidthDp;
+            if (theme.seamlessBorderOpacityPercent != 100) out.seamlessBorderOpacityPercent = theme.seamlessBorderOpacityPercent;
             if (theme.backgroundColor != null) out.backgroundColor = theme.backgroundColor;
             if (theme.keyBgColor != null) out.keyBgColor = theme.keyBgColor;
             if (theme.funcKeyBgColor != null) out.funcKeyBgColor = theme.funcKeyBgColor;
@@ -268,6 +300,9 @@ public final class ThemeStudioEngine {
             out.labelSizes.putAll(theme.labelSizes);
             out.labelOffsetsX.putAll(theme.labelOffsetsX);
             out.labelOffsetsY.putAll(theme.labelOffsetsY);
+            out.hintSizes.putAll(theme.hintSizes);
+            out.hintOffsetsX.putAll(theme.hintOffsetsX);
+            out.hintOffsetsY.putAll(theme.hintOffsetsY);
             return out;
         }
 
@@ -290,6 +325,9 @@ public final class ThemeStudioEngine {
             padH = 4.0f;
             padV = 5.0f;
             seamless = DEFAULT_MODE;
+            seamlessBorderColor = null;
+            seamlessBorderWidthDp = 1.0f;
+            seamlessBorderOpacityPercent = 100;
         }
 
         public void resetColors() {
@@ -316,6 +354,9 @@ public final class ThemeStudioEngine {
             secondaryOffsetX = 0;
             secondaryOffsetY = 0;
             secondaryOpacityPercent = 100;
+            hintSizes.clear();
+            hintOffsetsX.clear();
+            hintOffsetsY.clear();
         }
 
         public void resetAll() {
@@ -335,6 +376,9 @@ public final class ThemeStudioEngine {
             o.put("labelSizes", new JSONObject(cfg.labelSizes));
             o.put("labelOffsetsX", new JSONObject(cfg.labelOffsetsX));
             o.put("labelOffsetsY", new JSONObject(cfg.labelOffsetsY));
+            o.put("hintSizes", new JSONObject(cfg.hintSizes));
+            o.put("hintOffsetsX", new JSONObject(cfg.hintOffsetsX));
+            o.put("hintOffsetsY", new JSONObject(cfg.hintOffsetsY));
             o.put("fontScalePercent", clamp(cfg.fontScalePercent, 70, 140));
             o.put("mainOffsetX", clamp(cfg.mainOffsetX, -30, 30));
             o.put("mainOffsetY", clamp(cfg.mainOffsetY, -30, 30));
@@ -347,6 +391,9 @@ public final class ThemeStudioEngine {
             o.put("padH", roundHalf(clampF(cfg.padH, 0f, 16f)));
             o.put("padV", roundHalf(clampF(cfg.padV, 0f, 16f)));
             o.put("seamless", cfg.seamless);
+            putNullableInt(o, "seamlessBorderColor", cfg.seamlessBorderColor);
+            o.put("seamlessBorderWidthDp", roundHalf(clampF(cfg.seamlessBorderWidthDp, 0.5f, 3.0f)));
+            o.put("seamlessBorderOpacityPercent", clamp(cfg.seamlessBorderOpacityPercent, 10, 100));
             putNullableInt(o, "backgroundColor", cfg.backgroundColor);
             putNullableInt(o, "keyBgColor", cfg.keyBgColor);
             putNullableInt(o, "funcKeyBgColor", cfg.funcKeyBgColor);
@@ -375,11 +422,15 @@ public final class ThemeStudioEngine {
     }
 
     private static void readLabelOffsets(JSONObject offsets, java.util.Map<String, Integer> target) {
+        readOffsets(offsets, target, -30, 30);
+    }
+
+    private static void readOffsets(JSONObject offsets, java.util.Map<String, Integer> target, int min, int max) {
         if (offsets == null) return;
         java.util.Iterator<String> keys = offsets.keys();
         while (keys.hasNext()) {
             String key = keys.next();
-            int offset = clamp(offsets.optInt(key), -30, 30);
+            int offset = clamp(offsets.optInt(key), min, max);
             if (offset != 0) target.put(key, offset);
         }
     }
@@ -401,6 +452,17 @@ public final class ThemeStudioEngine {
             }
             readLabelOffsets(o.optJSONObject("labelOffsetsX"), cfg.labelOffsetsX);
             readLabelOffsets(o.optJSONObject("labelOffsetsY"), cfg.labelOffsetsY);
+            JSONObject hSizes = o.optJSONObject("hintSizes");
+            if (hSizes != null) {
+                java.util.Iterator<String> keys = hSizes.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    int size = clamp(hSizes.optInt(key, 100), 50, 200);
+                    if (size != 100) cfg.hintSizes.put(key, size);
+                }
+            }
+            readOffsets(o.optJSONObject("hintOffsetsX"), cfg.hintOffsetsX, -30, 50);
+            readOffsets(o.optJSONObject("hintOffsetsY"), cfg.hintOffsetsY, -30, 50);
             cfg.fontScalePercent = clamp(o.optInt("fontScalePercent", 100), 70, 140);
             cfg.mainOffsetX = clamp(o.optInt("mainOffsetX", 0), -30, 30);
             cfg.mainOffsetY = clamp(o.optInt("mainOffsetY", 0), -30, 30);
@@ -413,6 +475,9 @@ public final class ThemeStudioEngine {
             cfg.padH = roundHalf(clampF((float) o.optDouble("padH", 4.0), 0f, 16f));
             cfg.padV = roundHalf(clampF((float) o.optDouble("padV", 5.0), 0f, 16f));
             cfg.seamless = clamp(o.optInt("seamless", DEFAULT_MODE), DEFAULT_MODE, ON);
+            cfg.seamlessBorderColor = optNullableInt(o, "seamlessBorderColor");
+            cfg.seamlessBorderWidthDp = roundHalf(clampF((float) o.optDouble("seamlessBorderWidthDp", 1.0), 0.5f, 3.0f));
+            cfg.seamlessBorderOpacityPercent = clamp(o.optInt("seamlessBorderOpacityPercent", 100), 10, 100);
             cfg.backgroundColor = optNullableInt(o, "backgroundColor");
             cfg.keyBgColor = optNullableInt(o, "keyBgColor");
             cfg.funcKeyBgColor = optNullableInt(o, "funcKeyBgColor");
@@ -906,20 +971,20 @@ public final class ThemeStudioEngine {
                     JSONObject keyObj = keys.optJSONObject(keyType);
                     if (keyObj == null) continue;
 
-                    if (cfg.paddingOverride) {
+                    if (cfg.paddingOverride || cfg.seamless == ON) {
                         JSONObject padding = keyObj.optJSONObject("padding");
                         if (padding == null) {
                             padding = new JSONObject();
                             keyObj.put("padding", padding);
                         }
-                        float h = roundHalf(clampF(cfg.padH, 0f, 16f));
-                        float v = roundHalf(clampF(cfg.padV, 0f, 16f));
+                        float h = cfg.paddingOverride ? roundHalf(clampF(cfg.padH, 0f, 16f)) : 0f;
+                        float v = cfg.paddingOverride ? roundHalf(clampF(cfg.padV, 0f, 16f)) : 0f;
                         applyPaddingState(padding, "unpressed", h, v);
                         applyPaddingState(padding, "pressed", h, v);
                         modified = true;
                     }
 
-                    if (cfg.seamless != DEFAULT_MODE && ("base".equals(keyType) || "base_with_top_text".equals(keyType) || keyObj.has("seamless"))) {
+                    if (cfg.seamless != DEFAULT_MODE) {
                         keyObj.put("seamless", cfg.seamless == ON);
                         modified = true;
                     }
