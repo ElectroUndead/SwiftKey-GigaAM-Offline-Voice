@@ -357,30 +357,28 @@ public final class ModsSettingsScreen {
         addKeyboardTestWidget();
 
         if (CustomLayoutsRuntime.isPatchEnabled()) {
-            if (!LayoutStudioScreen.isPatchEnabled()) {
-                header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
-                TextView layoutHint = label(
-                        I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
-                                "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
-                                "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
-                        13, android.R.attr.textColorSecondary);
-                layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
-                list.addView(layoutHint);
+            header(I18n.tr("Пользовательские раскладки", "Custom layouts", "Distribuciones personalizadas"));
+            TextView layoutHint = label(
+                    I18n.tr("Импортируйте (.json / .zip) или экспортируйте (.json) раскладку SwiftKey для редактирования без пересборки APK.",
+                            "Import (.json / .zip) or export (.json) a SwiftKey layout to edit and replace it without rebuilding the APK.",
+                            "Importa (.json / .zip) o exporta (.json) una distribución de SwiftKey para editarla y sustituirla sin recompilar el APK."),
+                    13, android.R.attr.textColorSecondary);
+            layoutHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+            list.addView(layoutHint);
 
-                Button importLayoutButton = new Button(activity);
-                importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
-                ModUiStyle.styleSecondaryButton(importLayoutButton, activity, 12);
-                importLayoutButton.setOnClickListener(v -> startLayoutImport());
-                list.addView(importLayoutButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
+            Button importLayoutButton = new Button(activity);
+            importLayoutButton.setText(I18n.tr("Импортировать раскладку (.json / .zip)", "Import layout (.json / .zip)", "Importar distribución (.json / .zip)"));
+            ModUiStyle.styleSecondaryButton(importLayoutButton, activity, 12);
+            importLayoutButton.setOnClickListener(v -> startLayoutImport());
+            list.addView(importLayoutButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
 
-                Button exportLayoutButton = new Button(activity);
-                exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
-                ModUiStyle.styleSecondaryButton(exportLayoutButton, activity, 12);
-                exportLayoutButton.setOnClickListener(v -> startLayoutExport());
-                list.addView(exportLayoutButton, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
-            } else {
-                header(I18n.tr("Импортированные раскладки", "Imported layouts", "Distribuciones importadas"));
-            }
+            Button exportLayoutButton = new Button(activity);
+            exportLayoutButton.setText(I18n.tr("Экспортировать раскладку (.json)", "Export layout (.json)", "Exportar distribución (.json)"));
+            ModUiStyle.styleSecondaryButton(exportLayoutButton, activity, 12);
+            exportLayoutButton.setOnClickListener(v -> startLayoutExport());
+            list.addView(exportLayoutButton, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
+
+            header(I18n.tr("Импортированные раскладки", "Imported layouts", "Distribuciones importadas"));
 
             importedLayoutsContainer = new LinearLayout(activity);
             importedLayoutsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -2199,6 +2197,7 @@ public final class ModsSettingsScreen {
             }
             activity.runOnUiThread(() -> {
                 refreshImportedLayoutsList();
+                refreshMainBadges();
                 if (!savedTitles.isEmpty()) {
                     String joined = String.join(", ", savedTitles);
                     Toast.makeText(activity,
@@ -2258,6 +2257,7 @@ public final class ModsSettingsScreen {
     private void applyImportedLayout(String entryName, byte[] bytes) {
         boolean ok = CustomLayoutsRuntime.saveOverride(activity, entryName, bytes);
         refreshImportedLayoutsList();
+        refreshMainBadges();
         if (ok) {
             String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
             Toast.makeText(activity,

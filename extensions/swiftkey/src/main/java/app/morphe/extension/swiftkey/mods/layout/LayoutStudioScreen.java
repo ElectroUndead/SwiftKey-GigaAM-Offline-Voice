@@ -8,11 +8,13 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -41,15 +43,20 @@ import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Built-in visual keyboard layout editor ("Layout Studio") hosted inside the existing
@@ -2042,15 +2049,70 @@ public final class LayoutStudioScreen {
                 .show();
     }
 
+    private String resolveDisplayName(Uri uri) {
+        if (uri == null) return "";
+        try (Cursor cursor = activity.getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = cursor.getString(idx);
+                    if (name != null && !name.trim().isEmpty()) return name.trim();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        String seg = uri.getLastPathSegment();
+        if (seg == null) return "";
+        int slash = Math.max(seg.lastIndexOf('/'), seg.lastIndexOf(':'));
+        return slash >= 0 ? seg.substring(slash + 1) : seg;
+    }
+
     private void importLayoutFromUri(Uri uri) {
+        String fileName = resolveDisplayName(uri);
         new Thread(() -> {
             try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IllegalStateException("openInputStream returned null");
                 byte[] raw = LayoutStudioArchive.readBounded(in, LayoutStudioArchive.MAX_ARCHIVE_BYTES);
                 Map<String, byte[]> layouts = LayoutStudioArchive.read(raw);
                 if (layouts != null) {
-                    activity.runOnUiThread(() -> confirmStudioImport(layouts));
+                    activity.runOnUiThread(() -> confirmStudioImport(layouts, true));
                     return;
+                }
+                if (LayoutPresets.isZip(raw)) {
+                    Map<String, byte[]> matched = new LinkedHashMap<>();
+                    List<byte[]> unmatched = new ArrayList<>();
+                    List<String> unmatchedNames = new ArrayList<>();
+                    try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(raw))) {
+                        ZipEntry entry;
+                        while ((entry = zis.getNextEntry()) != null) {
+                            String name = entry.getName();
+                            if (!entry.isDirectory() && name != null && !name.contains("__MACOSX")
+                                    && name.toLowerCase(Locale.US).endsWith(".json")) {
+                                byte[] payload = readZipEntryBounded(zis, 2 * 1024 * 1024);
+                                if (payload != null && CustomLayoutsRuntime.validateLayoutBytes(payload)) {
+                                    String inferred = CustomLayoutsRuntime.inferEntryNameFromFileName(name);
+                                    if (inferred != null) {
+                                        matched.put(inferred, payload);
+                                    } else {
+                                        unmatched.add(payload);
+                                        unmatchedNames.add(name);
+                                    }
+                                }
+                            }
+                            zis.closeEntry();
+                        }
+                    }
+                    if (!matched.isEmpty()) {
+                        activity.runOnUiThread(() -> confirmStudioImport(matched, false));
+                        return;
+                    }
+                    if (unmatched.size() == 1) {
+                        byte[] singlePayload = unmatched.get(0);
+                        String singleName = unmatchedNames.get(0);
+                        activity.runOnUiThread(() -> showStudioImportSlotPicker(singlePayload, singleName));
+                        return;
+                    }
                 }
                 if (raw.length > 2 * 1024 * 1024) throw new IllegalArgumentException("File too large");
                 if (LayoutPresets.looksLikeJbak2OrZip(raw) && currentLayout != null) {
@@ -2064,21 +2126,15 @@ public final class LayoutStudioScreen {
                     applyJbak2BytesAndShowSummary(raw, null);
                     return;
                 }
-                SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(raw);
-                ModJournal.record(ModJournal.Event.LAYOUT_IMPORT);
+                // Validate SwiftKey zlib layout before prompting for target slot.
+                SwiftKeyLayoutCodec.parseZlib(raw);
+                String inferred = CustomLayoutsRuntime.inferEntryNameFromFileName(fileName);
                 activity.runOnUiThread(() -> {
-                    pushUndoSnapshot();
-                    typingBatchActive = false;
-                    currentLayout = parsed;
-                    selectedRowIndex = Math.min(selectedRowIndex, Math.max(0, parsed.rows.size() - 1));
-                    selectedKeyIndex = -1;
-                    markDirty();
-                    renderAll();
-                    Toast.makeText(activity,
-                            I18n.tr("Импортировано в студию — нажмите «Применить сейчас»",
-                                    "Imported into studio — tap Apply now to save",
-                                    "Importado — pulsa Aplicar ahora"),
-                            Toast.LENGTH_LONG).show();
+                    if (inferred != null) {
+                        confirmSingleSlotImport(inferred, raw, fileName);
+                    } else {
+                        showStudioImportSlotPicker(raw, fileName);
+                    }
                 });
             } catch (Throwable t) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
@@ -2088,33 +2144,134 @@ public final class LayoutStudioScreen {
         }).start();
     }
 
-    private void confirmStudioImport(Map<String, byte[]> layouts) {
+    private static byte[] readZipEntryBounded(InputStream in, int maxBytes) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+            total += n;
+            if (total > maxBytes) return null;
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private void confirmSingleSlotImport(String entryName, byte[] raw, String fileName) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
+        String title = CustomLayoutsRuntime.displayNameForEntry(entryName);
         new AlertDialog.Builder(activity)
-                .setTitle(I18n.tr("Восстановить раскладки из ZIP?", "Restore layouts from ZIP?", "¿Restaurar distribuciones del ZIP?"))
-                .setMessage(I18n.tr("Архив заменит все сохранённые правки раскладок. Несохранённые правки в редакторе будут потеряны.",
-                        "The archive will replace all saved layout edits. Unsaved changes in the editor will be lost.",
-                        "El archivo sustituirá todos los cambios guardados. Los cambios sin guardar se perderán."))
-                .setPositiveButton(I18n.tr("Восстановить", "Restore", "Restaurar"), (d, w) -> restoreStudioLayouts(layouts))
+                .setTitle(I18n.tr("Импорт раскладки", "Import layout", "Importar distribución"))
+                .setMessage(I18n.tr("Импортировать в «" + title + "» (" + entryName + ".json)?",
+                        "Import into \"" + title + "\" (" + entryName + ".json)?",
+                        "¿Importar en «" + title + "» (" + entryName + ".json)?"))
+                .setPositiveButton(I18n.tr("Импортировать", "Import", "Importar"),
+                        (d, w) -> applyImportedLayoutToSlot(entryName, raw))
+                .setNeutralButton(I18n.tr("Выбрать слот", "Choose slot", "Elegir espacio"),
+                        (d, w) -> showStudioImportSlotPicker(raw, fileName))
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
     }
 
-    private void restoreStudioLayouts(Map<String, byte[]> layouts) {
+    private void showStudioImportSlotPicker(byte[] raw, String sourceName) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        CharSequence[] labels = new CharSequence[slots.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            CustomLayoutsRuntime.LayoutSlot slot = slots.get(i);
+            String label = slot.displayName;
+            if (slot.entryName.equals(currentEntryName)) {
+                label = label + " •";
+            }
+            labels[i] = label;
+        }
+        String dialogTitle = sourceName != null && !sourceName.isEmpty()
+                ? I18n.tr("Куда импортировать (" + sourceName + ")",
+                        "Import target (" + sourceName + ")",
+                        "Importar en (" + sourceName + ")")
+                : I18n.tr("Выберите слот для раскладки",
+                        "Choose target layout slot",
+                        "Elige el espacio de destino");
+        new AlertDialog.Builder(activity)
+                .setTitle(dialogTitle)
+                .setItems(labels, (d, which) -> applyImportedLayoutToSlot(slots.get(which).entryName, raw))
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void applyImportedLayoutToSlot(String targetEntry, byte[] raw) {
+        boolean ok = CustomLayoutsRuntime.saveOverride(activity, targetEntry, raw);
+        if (!ok) {
+            Toast.makeText(activity,
+                    I18n.tr("Не удалось сохранить импортированную раскладку",
+                            "Failed to save imported layout",
+                            "No se pudo guardar la distribución importada"),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        ModJournal.record(ModJournal.Event.LAYOUT_IMPORT);
+        CustomLayoutsRuntime.clearLayoutCachesAndReload();
+        loadLayout(targetEntry);
+        String title = CustomLayoutsRuntime.displayNameForEntry(targetEntry);
+        Toast.makeText(activity,
+                I18n.tr("Импортировано в «" + title + "» и сохранено",
+                        "Imported into \"" + title + "\" and saved",
+                        "Importado en «" + title + "» y guardado"),
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void confirmStudioImport(Map<String, byte[]> layouts, boolean isBackupArchive) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        int count = layouts.size();
+        String msg = isBackupArchive
+                ? I18n.tr("В архиве " + count + " раскл. «Добавить» сохранит остальные ваши раскладки, «Заменить все» очистит старые и восстановит только архив.",
+                        "Archive contains " + count + " layout(s). \"Add\" keeps your other saved layouts; \"Replace all\" clears them first.",
+                        "El archivo contiene " + count + " distribución(es). «Añadir» conserva las demás; «Reemplazar todo» borra las anteriores.")
+                : I18n.tr("Найдено раскладок в ZIP: " + count + ". Добавить их к вашим раскладкам без удаления остальных?",
+                        "Found " + count + " layout(s) in ZIP. Add them without removing your other saved layouts?",
+                        "Se encontraron " + count + " distribución(es) en el ZIP. ¿Añadirlas sin borrar las demás?");
+        AlertDialog.Builder b = new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Импорт раскладок из ZIP", "Import layouts from ZIP", "Importar distribuciones del ZIP"))
+                .setMessage(msg)
+                .setPositiveButton(I18n.tr("Добавить", "Add", "Añadir"), (d, w) -> restoreStudioLayouts(layouts, false))
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null);
+        if (isBackupArchive) {
+            b.setNeutralButton(I18n.tr("Заменить все", "Replace all", "Reemplazar todo"),
+                    (d, w) -> restoreStudioLayouts(layouts, true));
+        }
+        b.show();
+    }
+
+    private void restoreStudioLayouts(Map<String, byte[]> layouts, boolean replaceAll) {
         // Keep the editor stable until the new set is published and loaded.
         AlertDialog progress = new AlertDialog.Builder(activity)
-                .setMessage(I18n.tr("Восстанавливаем раскладки…", "Restoring layouts…", "Restaurando distribuciones…"))
+                .setMessage(I18n.tr("Импортируем раскладки…", "Importing layouts…", "Importando distribuciones…"))
                 .setCancelable(false).show();
         new Thread(() -> {
             Exception failure = null;
+            String firstImported = null;
             try {
-                CustomLayoutsRuntime.replaceOverrides(activity, layouts);
+                if (replaceAll) {
+                    CustomLayoutsRuntime.replaceOverrides(activity, layouts);
+                } else {
+                    for (Map.Entry<String, byte[]> e : layouts.entrySet()) {
+                        if (!CustomLayoutsRuntime.saveOverride(activity, e.getKey(), e.getValue())) {
+                            throw new IllegalStateException("saveOverride failed for " + e.getKey());
+                        }
+                    }
+                }
+                if (!layouts.isEmpty()) {
+                    firstImported = layouts.keySet().iterator().next();
+                }
                 ModJournal.record(ModJournal.Event.LAYOUT_IMPORT);
             } catch (Exception e) {
                 ModJournal.record(ModJournal.Event.LAYOUT_ERROR);
                 failure = e;
             }
             Exception result = failure;
+            String targetEntry = firstImported != null && !layouts.containsKey(currentEntryName)
+                    ? firstImported : currentEntryName;
+            int importedCount = layouts.size();
             activity.runOnUiThread(() -> {
                 progress.dismiss();
                 if (result != null) {
@@ -2124,8 +2281,11 @@ public final class LayoutStudioScreen {
                 }
                 CustomLayoutsRuntime.clearLayoutCachesAndReload();
                 if (activity.isFinishing() || activity.isDestroyed()) return;
-                loadLayout(currentEntryName);
-                Toast.makeText(activity, I18n.tr("Раскладки восстановлены", "Layouts restored", "Distribuciones restauradas"),
+                loadLayout(targetEntry);
+                Toast.makeText(activity,
+                        I18n.tr("Импортировано раскладок: " + importedCount,
+                                "Imported " + importedCount + " layout(s)",
+                                "Distribuciones importadas: " + importedCount),
                         Toast.LENGTH_SHORT).show();
             });
         }).start();
