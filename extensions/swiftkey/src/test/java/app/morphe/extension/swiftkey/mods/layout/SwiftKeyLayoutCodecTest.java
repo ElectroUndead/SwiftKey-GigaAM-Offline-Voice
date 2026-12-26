@@ -115,6 +115,23 @@ public class SwiftKeyLayoutCodecTest {
         assertEquals(";", SwiftKeyLayoutCodec.keyDisplayText(semi));
     }
 
+    @Test
+    public void lonePeriodIsScaledDownAndAccentsAppendWithoutDuplicates() {
+        assertEquals(0.26f, app.morphe.extension.swiftkey.CustomLayoutsRuntime.digitScaleFactor(".", null), 0.001f);
+        assertEquals(0.26f, app.morphe.extension.swiftkey.CustomLayoutsRuntime.digitScaleFactor(".", ""), 0.001f);
+
+        SwiftKeyLayoutCodec.Key enE = new SwiftKeyLayoutCodec.Key(null, "", null, "", "e", "у", 9.1, (byte) 1, "у", null);
+        SwiftKeyLayoutCodec.Key ruE = new SwiftKeyLayoutCodec.Key(null, "", null, "", "е", "ё t", 9.1, (byte) 1, "t ё", null);
+        SwiftKeyLayoutCodec.Row row = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 20.0, java.util.Arrays.asList(enE, ruE));
+        SwiftKeyLayoutCodec.Layout layout = new SwiftKeyLayoutCodec.Layout(null, java.util.Collections.singletonList(row), null);
+
+        assertTrue(app.morphe.extension.swiftkey.CustomLayoutsRuntime.applyAllAccentsForce(layout));
+        assertTrue(enE.longPress.startsWith("у "));
+        assertTrue(enE.longPress.contains("é"));
+        assertTrue(ruE.longPress.startsWith("ё t "));
+        assertEquals(1, ruE.longPress.split("ё", -1).length - 1);
+    }
+
     private static File findCustomLayoutsZip() {
         File[] candidates = new File[] {
                 new File("../patches/src/main/resources/swiftkey/custom-layouts.zip"),

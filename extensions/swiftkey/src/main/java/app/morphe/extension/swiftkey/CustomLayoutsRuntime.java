@@ -523,6 +523,16 @@ public final class CustomLayoutsRuntime {
                 boolean hasTopHint = topHint != null && !topHint.isEmpty();
                 return hasTopHint ? 0.58f : 0.78f;
             }
+            if (c == '.') {
+                // Without a top hint ("?!" hidden when Long-press symbols is off),
+                // SwiftKey auto-fits the lone "." glyph to the key box and blows it
+                // up into a giant solid circle. Scale it back to a normal period size.
+                boolean hasVisibleTopHint = topHint != null && !topHint.isEmpty()
+                        && app.morphe.extension.swiftkey.mods.settings.ModSettings.stockTopTextEnabled();
+                if (!hasVisibleTopHint) {
+                    return 0.26f;
+                }
+            }
         }
         return 1.0f;
     }
@@ -649,6 +659,8 @@ public final class CustomLayoutsRuntime {
             // SwiftKey's "Long-press symbols" switch is in charge of corner hints for custom layouts too:
             // strip baked-in key hints when the master switch is off (long-press actions stay intact).
             changed |= applyHintsVisibility(layout);
+            // SwiftKey's "Accented characters" switch appends diacritics to letter long-press popups.
+            changed |= applyAllAccents(layout);
             if (changed) bytes = SwiftKeyLayoutCodec.serializeZlib(layout);
         } catch (IOException ignored) { /* Preserve layouts in unsupported formats. */ }
         return new ByteArrayInputStream(bytes);
@@ -830,13 +842,91 @@ public final class CustomLayoutsRuntime {
         boolean changed = false;
         for (SwiftKeyLayoutCodec.Row row : layout.rows) {
             for (SwiftKeyLayoutCodec.Key key : row.keys) {
-                if (key.hint != null && !key.hint.isEmpty()) {
+                if (key.hint != null && !key.hint.isEmpty() && !key.hint.startsWith("icon_")) {
                     key.hint = null;
                     changed = true;
                 }
             }
         }
         return changed;
+    }
+
+    /** Appends standard diacritic characters to letter long-press popups when enabled in SwiftKey. */
+    public static boolean applyAllAccents(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout == null || !app.morphe.extension.swiftkey.mods.settings.ModSettings.stockAllAccentsEnabled()) {
+            return false;
+        }
+        return applyAllAccentsForce(layout);
+    }
+
+    /** Package/test helper: appends diacritics to letter keys without touching existing order. */
+    public static boolean applyAllAccentsForce(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout == null) return false;
+        boolean changed = false;
+        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+            for (SwiftKeyLayoutCodec.Key key : row.keys) {
+                if (key.label == null || key.label.length() != 1) continue;
+                String accents = diacriticsFor(Character.toLowerCase(key.label.charAt(0)));
+                if (accents == null) continue;
+                String merged = mergeLongPressTokens(key.longPress, accents);
+                if (!merged.equals(key.longPress)) {
+                    key.longPress = merged;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static String diacriticsFor(char lower) {
+        switch (lower) {
+            case 'a': return "à á â ä æ ã å ā ă ą";
+            case 'c': return "ç ć č";
+            case 'd': return "ď đ";
+            case 'e': return "è é ê ë ē ė ę ě";
+            case 'g': return "ğ ġ";
+            case 'i': return "ì í î ï ī į";
+            case 'k': return "ķ";
+            case 'l': return "ł ľ ĺ ļ";
+            case 'n': return "ñ ń ň ņ";
+            case 'o': return "ò ó ô ö õ ø ō ő œ";
+            case 'r': return "ř ŕ";
+            case 's': return "ß ś š ş";
+            case 't': return "ť ţ";
+            case 'u': return "ù ú û ü ū ů ű ų";
+            case 'w': return "ŵ";
+            case 'y': return "ý ÿ";
+            case 'z': return "ž ź ż";
+            case 'е': return "ё є ѣ";
+            case 'и': return "й і ї ѝ";
+            case 'г': return "ґ ғ";
+            case 'к': return "қ";
+            case 'о': return "ө";
+            case 'у': return "ў ү ұ";
+            case 'н': return "ң";
+            case 'х': return "ҳ";
+            case 'ь': return "ъ";
+            case 'ъ': return "ь";
+            default: return null;
+        }
+    }
+
+    private static String mergeLongPressTokens(String existing, String extra) {
+        java.util.LinkedHashSet<String> tokens = new java.util.LinkedHashSet<>();
+        if (existing != null && !existing.trim().isEmpty()) {
+            for (String t : existing.trim().split("\\s+")) {
+                if (!t.isEmpty()) tokens.add(t);
+            }
+        }
+        for (String t : extra.split("\\s+")) {
+            if (!t.isEmpty()) tokens.add(t);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String t : tokens) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(t);
+        }
+        return sb.toString();
     }
 
     /** Applies SwiftKey's own "Number row" switch to a parsed layout; returns true if changed. */
@@ -865,6 +955,7 @@ public final class CustomLayoutsRuntime {
                 boolean changed = entry.contains("_kirhe") && SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
                 changed |= applyNumberRow(layout);
                 changed |= applyHintsVisibility(layout);
+                changed |= applyAllAccents(layout);
                 if (changed) bytes = SwiftKeyLayoutCodec.serializeZlib(layout);
             }
         } catch (IOException ignored) { /* Preserve unknown formats. */ }

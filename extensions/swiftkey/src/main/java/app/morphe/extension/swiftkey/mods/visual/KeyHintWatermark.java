@@ -88,13 +88,12 @@ public final class KeyHintWatermark {
 
     /**
      * Injected after SwiftKey reads whether the key's style shows top text.
-     *
-     * @return false, so the key draws only its main label, centred as usual.
+     * Keeps stock corner hints visible even when hint watermarks are also enabled,
+     * so both layers can work together.
      */
     public static boolean showStockTopText(boolean original) {
         stockHintsOn = ModSettings.stockTopTextEnabled();
-        if (!stockHintsOn) return false;
-        return !ModSettings.watermarkHints() && original;
+        return stockHintsOn && original;
     }
 
     /** Injected at the start of the top-and-bottom content's render. */
@@ -207,9 +206,12 @@ public final class KeyHintWatermark {
         int color = probe.paint.getColor();
 
         // The theme's colour for the letter itself. Icons draw no text and keep the hint's colour.
-        if (label != null) {
+        Drawable mainLabel = label instanceof KeyDrawHook.StackedLabels
+                ? ((KeyDrawHook.StackedLabels) label).patch_letter()
+                : label;
+        if (mainLabel != null) {
             probe.reset();
-            label.draw(probe);
+            mainLabel.draw(probe);
             if (probe.text != null) color = probe.paint.getColor();
         }
         watermark.color = color;

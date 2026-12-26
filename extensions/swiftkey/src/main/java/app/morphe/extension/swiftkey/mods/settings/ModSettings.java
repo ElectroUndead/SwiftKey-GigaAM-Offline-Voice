@@ -249,6 +249,14 @@ public final class ModSettings {
                 "pref_keyboard_show_number_row_default", false);
     }
 
+    /**
+     * SwiftKey's own "Accented characters" switch (show all diacritics on long press).
+     */
+    public static boolean stockAllAccentsEnabled() {
+        return readSwiftKeyBoolPref("pref_keyboard_show_all_accents",
+                "pref_keyboard_show_all_accents_default", false);
+    }
+
     /** Two-finger swipe mode. Off = SwiftKey's stock touch path. */
     public static boolean twoThumbMode() {
         return twoThumbMode;
