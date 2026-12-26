@@ -346,6 +346,33 @@
       "options": []
     },
     {
+      "name": "Keyboard height limit",
+      "description": "Increases the maximum keyboard height limit by 50% when dragging the top edge to resize (up to 2.1x instead of 1.4x of the default row height). Default keyboard height is unchanged.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Keys Cafe effects",
       "description": "Adds selectable Keys Cafe style touch and swipe effects (sparks, ripple, bubbles, comet trail, neon glow) with live style switching in Mod settings.",
       "default": false,
