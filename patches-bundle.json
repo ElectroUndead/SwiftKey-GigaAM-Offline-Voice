@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-26T04:10:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.6",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): 25 patches — restores layout Import/Export (.json/.zip) in main Mod Settings, fixes Layout Studio import slot detection/picker and non-destructive multi-layout ZIP import, plus Cloud ASR (Deepgram, Groq, ElevenLabs), Theme Studio, Layout Studio, Liquid Glass, Keys Cafe, GigaAM ONNX/GGUF and 79 themes.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.6/swiftkey-clipboard-patches-0.7.31-beta.6.mpp",
+  "created_at": "2026-12-26T15:55:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.7",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): 26 patches — adds Keyboard height limit (+50% max height up to 2.1x), aligns mod toggles with SwiftKey master settings (Long-press symbols, Number row, layout selection, Liquid Glass presets), plus Cloud ASR (Deepgram, Groq, ElevenLabs), Theme Studio, Layout Studio, Liquid Glass, Keys Cafe, GigaAM ONNX/GGUF and 79 themes.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.7/swiftkey-clipboard-patches-0.7.31-beta.7.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.6"
+  "version": "0.7.31-beta.7"
 }
