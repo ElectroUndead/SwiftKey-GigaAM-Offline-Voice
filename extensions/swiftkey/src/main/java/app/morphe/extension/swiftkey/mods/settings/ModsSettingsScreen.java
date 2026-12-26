@@ -88,6 +88,10 @@ public final class ModsSettingsScreen {
     private static final String URL_TELEGRAM = "https://t.me/swiftkey_reborn";
     private static final String URL_BOOSTY = "https://boosty.to/electroundead";
     private static final String URL_4PDA_PROFILE = "https://4pda.to/forum/index.php?showuser=1951052";
+    private static final String WALLET_USDT_TON = "UQDvOdTPAoCqlkgJ_7uvL2NOTT27IyiGstilNO92L3RYH7fd";
+    private static final String WALLET_USDT_TRC20 = "THdVnJNCgf41F8cgRy8LcVrJN7LiuRBZaC";
+    private static final String WALLET_USDT_EVM = "0x953254AF89D7E3bbD9B3a713f44A1148B61fb5f0";
+    private static final String WALLET_USDT_SOL = "AQXhSWY4brvFqY4Hv2xwLdGdkWAJBD8f1J6XiPLfyafH";
     private static final String URL_MORPHE_MAIN = "https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json";
     private static final String URL_MORPHE_BETA = "https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/beta/patches-bundle.json";
     private static final String GIGAAM_SETTINGS_ACTIVITY = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity";
@@ -525,18 +529,28 @@ public final class ModsSettingsScreen {
         presetHint.setPadding(0, dp(2), 0, dp(6));
         card.addView(presetHint);
 
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.addView(quickPresetChip(
-                I18n.tr("Классика", "Classic", "Clásico"),
-                () -> applyQuickPreset("clean")), quickChipLp(dp(6)));
-        row.addView(quickPresetChip(
+        LinearLayout row1 = new LinearLayout(activity);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(quickPresetChip(
                 I18n.tr("Tufi 4PDA", "Tufi 4PDA", "Tufi 4PDA"),
                 () -> applyQuickPreset("tufi")), quickChipLp(dp(6)));
-        row.addView(quickPresetChip(
+        row1.addView(quickPresetChip(
                 I18n.tr("Liquid Glass", "Liquid Glass", "Liquid Glass"),
                 () -> applyQuickPreset("glass")), quickChipLp(0));
-        card.addView(row);
+        card.addView(row1);
+
+        LinearLayout row2 = new LinearLayout(activity);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        r2Lp.topMargin = dp(6);
+        row2.addView(quickPresetChip(
+                I18n.tr("Полный фарш", "Full FX", "Efectos Full"),
+                () -> applyQuickPreset("full_fx")), quickChipLp(dp(6)));
+        row2.addView(quickPresetChip(
+                I18n.tr("Минимализм", "Minimal", "Minimal"),
+                () -> applyQuickPreset("clean")), quickChipLp(0));
+        card.addView(row2, r2Lp);
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -605,6 +619,20 @@ public final class ModsSettingsScreen {
                     "Включён набор «Liquid Glass»: стеклянные клавиши + рябь + автоконтраст",
                     "Applied Liquid Glass: glass keys + ripple + auto-contrast",
                     "Aplicado Liquid Glass"), Toast.LENGTH_LONG).show();
+        } else if ("full_fx".equals(preset)) {
+            ed.putBoolean(ModSettings.LIQUID_GLASS_ENABLED, true)
+                    .putBoolean(ModSettings.KEYS_CAFE_ENABLED, true)
+                    .putBoolean(ModSettings.RAINBOW_TRAIL, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
+                    .apply();
+            if (ThemeStudioRuntime.isPatchEnabled()) {
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+            }
+            Toast.makeText(activity, I18n.tr(
+                    "Включён «Полный фарш»: Liquid Glass + Keys Cafe + радужный свайп + рябь",
+                    "Applied Full FX: Liquid Glass + Keys Cafe + rainbow swipe + ripple",
+                    "Aplicado Efectos Full"), Toast.LENGTH_LONG).show();
         }
         refreshMainBadges();
         renderQuickStartSlot();
@@ -888,8 +916,95 @@ public final class ModsSettingsScreen {
         pdaLp.topMargin = dp(10);
         root.addView(pdaBtn, pdaLp);
 
+        TextView cryptoHeader = new TextView(activity);
+        cryptoHeader.setText(I18n.tr(
+                "USDT (нажми на сеть, чтобы скопировать адрес)",
+                "USDT (tap network to copy address)",
+                "USDT (toca la red para copiar la direcci\u00f3n)"));
+        cryptoHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        cryptoHeader.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        cryptoHeader.setTextColor(dark ? 0xFF9AA7B8 : 0xFF5A6678);
+        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chLp.topMargin = dp(14);
+        chLp.bottomMargin = dp(6);
+        root.addView(cryptoHeader, chLp);
+
+        String[][] wallets = new String[][] {
+                {"USDT \u00b7 TON", WALLET_USDT_TON},
+                {"USDT \u00b7 Tron (TRC20)", WALLET_USDT_TRC20},
+                {"USDT \u00b7 ERC20 / BEP20 (BNB)", WALLET_USDT_EVM},
+                {"USDT \u00b7 Solana (SOL)", WALLET_USDT_SOL}
+        };
+        for (int i = 0; i < wallets.length; i++) {
+            final String netName = wallets[i][0];
+            final String addr = wallets[i][1];
+            LinearLayout wRow = new LinearLayout(activity);
+            wRow.setOrientation(LinearLayout.HORIZONTAL);
+            wRow.setGravity(Gravity.CENTER_VERTICAL);
+            wRow.setPadding(dp(14), dp(10), dp(14), dp(10));
+            wRow.setBackground(ModUiStyle.roundedRect(
+                    dark ? 0xFF0F2420 : 0xFFECFDF5,
+                    dp(14), dp(1), 0xFF26A17B));
+            wRow.setClickable(true);
+            wRow.setFocusable(true);
+
+            LinearLayout wText = new LinearLayout(activity);
+            wText.setOrientation(LinearLayout.VERTICAL);
+
+            TextView wTitle = new TextView(activity);
+            wTitle.setText(netName);
+            wTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            wTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            wTitle.setTextColor(dark ? 0xFF4ADEB0 : 0xFF0F766E);
+            wText.addView(wTitle);
+
+            TextView wAddr = new TextView(activity);
+            wAddr.setText(addr);
+            wAddr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            wAddr.setTypeface(android.graphics.Typeface.MONOSPACE);
+            wAddr.setSingleLine(true);
+            wAddr.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            wAddr.setTextColor(dark ? 0xFFC5DDD6 : 0xFF334155);
+            LinearLayout.LayoutParams waLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            waLp.topMargin = dp(2);
+            wText.addView(wAddr, waLp);
+
+            wRow.addView(wText, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView copyIcon = new TextView(activity);
+            copyIcon.setText(I18n.tr("Копия", "Copy", "Copiar"));
+            copyIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            copyIcon.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            copyIcon.setTextColor(dark ? 0xFF4ADEB0 : 0xFF0F766E);
+            copyIcon.setPadding(dp(10), 0, 0, 0);
+            wRow.addView(copyIcon);
+
+            wRow.setOnClickListener(v -> {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText(netName, addr));
+                    Toast.makeText(activity, I18n.tr(
+                            "Скопировано: " + netName,
+                            "Copied: " + netName,
+                            "Copiado: " + netName), Toast.LENGTH_SHORT).show();
+                }
+            });
+
+            LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) wLp.topMargin = dp(7);
+            root.addView(wRow, wLp);
+        }
+
+        ScrollView dlgScroll = new ScrollView(activity);
+        dlgScroll.addView(root);
+
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setView(root)
+                .setView(dlgScroll)
                 .create();
         boostyBtn.setOnClickListener(v -> {
             dialog.dismiss();

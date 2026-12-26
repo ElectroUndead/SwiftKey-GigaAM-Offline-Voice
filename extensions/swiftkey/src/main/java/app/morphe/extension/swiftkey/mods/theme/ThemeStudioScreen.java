@@ -123,6 +123,7 @@ public final class ThemeStudioScreen {
     private boolean dirty = false;
     private String pendingIconRuleLabel = "En / Ru";
     private java.util.List<String> pendingIconRuleTargets = null;
+    private Boolean pendingIconAsBackground = null;
     private boolean replacingIcon;
 
     private LinearLayout previewHost;
@@ -1531,8 +1532,12 @@ public final class ThemeStudioScreen {
 
         LinearLayout keysWrap = new LinearLayout(activity);
         keysWrap.setOrientation(LinearLayout.VERTICAL);
+        keysWrap.setGravity(Gravity.CENTER_VERTICAL);
         if (previewStyle != null) keysWrap.setBackground(drawables.render(previewStyle,previewStyle.surface("backgroundColor"),paletteDark,new android.graphics.drawable.ColorDrawable(bg)));
         keysWrap.setPadding(dp(4), dp(4), dp(4), dp(6));
+        LinearLayout.LayoutParams fixedKeysLp = picking
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(242));
 
         if (pageIndex == NUMBER_PAD_PAGE) {
             if (tryAttachLiveMirror(frame, pageIndex, picking)) {
@@ -1552,7 +1557,7 @@ public final class ThemeStudioScreen {
                 movePad.setOnClickListener(v -> editKey(groupTitle, ThemeStudioEngine.NUMBER_PAD_GROUP));
                 keysWrap.addView(movePad);
             }
-            frame.addView(keysWrap);
+            frame.addView(keysWrap, fixedKeysLp);
             host.addView(frame);
             return;
         }
@@ -1563,7 +1568,7 @@ public final class ThemeStudioScreen {
         }
 
         if (pageIndex == 0 && addRealLetterRows(keysWrap, keyBg, funcBg, accent, textColor, brandColor, secColor, tf, secTf, mainSp, hintSp, gapH, gapV, radius, eff)) {
-            frame.addView(keysWrap);
+            frame.addView(keysWrap, fixedKeysLp);
             host.addView(frame);
             return;
         }
@@ -3449,7 +3454,7 @@ public final class ThemeStudioScreen {
             int w = MeasureSpec.getSize(widthMeasureSpec);
             int bw = snapshot != null && !snapshot.bitmap.isRecycled() ? snapshot.bitmap.getWidth() : 1080;
             int bh = snapshot != null && !snapshot.bitmap.isRecycled() ? snapshot.bitmap.getHeight() : 700;
-            int h = bw > 0 ? Math.max(dp(120), Math.round(w * (bh / (float) bw))) : dp(220);
+            int h = bw > 0 ? Math.max(dp(120), Math.min(dp(242), Math.round(w * (bh / (float) bw)))) : dp(220);
             setMeasuredDimension(w, h);
         }
 
@@ -3709,9 +3714,9 @@ public final class ThemeStudioScreen {
 
         String hintText = batch
                 ? I18n.tr(
-                        "Картинка применится сразу ко всем выбранным клавишам (" + targets.size() + "). Рекомендуемый размер: 128×128 или 256×256 px (1:1). Фото без прозрачности ложится фоном под текст с автоконтрастом.",
-                        "Image will apply to all " + targets.size() + " selected keys at once. Recommended size: 128×128 or 256×256 px (1:1). Opaque photos show under text with auto-contrast.",
-                        "La imagen se aplicará a las " + targets.size() + " teclas seleccionadas. Tamaño recomendado: 128×128 o 256×256 px (1:1).")
+                        "Картинка применится сразу ко всем выбранным клавишам (" + targets.size() + "). Рекомендуемый размер: 128×128 или 256×256 px (1:1). Выберите ниже, ложить её фоном под буквы или вместо текста.",
+                        "Image will apply to all " + targets.size() + " selected keys at once. Recommended size: 128×128 or 256×256 px (1:1). Choose below whether to place it behind letters or replace text.",
+                        "La imagen se aplicará a las " + targets.size() + " teclas seleccionadas. Elige abajo si usarla como fondo bajo las letras o en lugar del texto.")
                 : recommendedIconSizeHint(singleTarget);
         TextView sizeHint = label(hintText, 12, android.R.attr.textColorPrimary);
         sizeHint.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -3722,6 +3727,43 @@ public final class ThemeStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         shLp.setMargins(0, 0, 0, dp(10));
         choices.addView(sizeHint, shLp);
+
+        boolean defaultAsBg = batch || (!"SwiftKey".equalsIgnoreCase(singleTarget)
+                && !"⇧".equals(singleTarget) && !"⌫".equals(singleTarget)
+                && !"↵".equals(singleTarget) && !"⏎".equals(singleTarget)
+                && !"☺".equals(singleTarget) && !"🌐".equals(singleTarget));
+        final boolean[] asBackground = {defaultAsBg};
+        LinearLayout modeToggleRow = new LinearLayout(activity);
+        modeToggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView bgModeBtn = new TextView(activity);
+        TextView iconModeBtn = new TextView(activity);
+        bgModeBtn.setText(I18n.tr("Фоном под текстом", "Under text (keycap)", "Fondo bajo texto"));
+        iconModeBtn.setText(I18n.tr("Вместо текста", "Replace text", "Reemplazar texto"));
+        for (TextView b : new TextView[]{bgModeBtn, iconModeBtn}) {
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(8), dp(8), dp(8), dp(8));
+            b.setSingleLine(true);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        Runnable syncModeBtns = () -> {
+            boolean bgOn = asBackground[0];
+            bgModeBtn.setTextColor(bgOn ? Color.WHITE : themeColor(android.R.attr.textColorPrimary));
+            bgModeBtn.setBackground(roundRect(bgOn ? 0xFF3759C8 : (isSystemDark() ? 0xFF262A36 : 0xFFE8ECF2), dp(8), 0, 0));
+            iconModeBtn.setTextColor(!bgOn ? Color.WHITE : themeColor(android.R.attr.textColorPrimary));
+            iconModeBtn.setBackground(roundRect(!bgOn ? 0xFF3759C8 : (isSystemDark() ? 0xFF262A36 : 0xFFE8ECF2), dp(8), 0, 0));
+        };
+        bgModeBtn.setOnClickListener(v -> { asBackground[0] = true; syncModeBtns.run(); });
+        iconModeBtn.setOnClickListener(v -> { asBackground[0] = false; syncModeBtns.run(); });
+        syncModeBtns.run();
+        LinearLayout.LayoutParams m1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        m1.setMarginEnd(dp(6));
+        modeToggleRow.addView(bgModeBtn, m1);
+        modeToggleRow.addView(iconModeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams mtLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mtLp.setMargins(0, 0, 0, dp(10));
+        choices.addView(modeToggleRow, mtLp);
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.addView(choices);
@@ -3738,6 +3780,7 @@ public final class ThemeStudioScreen {
                 .setPositiveButton(I18n.tr("Загрузить картинку", "Upload image", "Cargar imagen"), (d, w) -> {
                     pendingIconRuleLabel = singleTarget;
                     pendingIconRuleTargets = batch ? new java.util.ArrayList<>(targets) : null;
+                    pendingIconAsBackground = asBackground[0];
                     startPickLangIcon(false);
                 })
                 .setNegativeButton(android.R.string.cancel, null);
@@ -3778,16 +3821,16 @@ public final class ThemeStudioScreen {
             row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.setOnClickListener(v -> {
                 picker.dismiss();
-                if (batch) applySavedIconForTargets(targets, rule.id);
-                else applySavedIcon(singleTarget, rule.id);
+                if (batch) applySavedIconForTargets(targets, rule.id, asBackground[0]);
+                else applySavedIcon(singleTarget, rule.id, asBackground[0]);
             });
             choices.addView(row, -1, -2);
         }
         picker.show();
     }
 
-    private void applySavedIconForTargets(java.util.List<String> targets, String sourceId) {
-        if (ThemeStudioRuntime.reuseKeyIconRuleForTargets(activity, targets, sourceId)) {
+    private void applySavedIconForTargets(java.util.List<String> targets, String sourceId, Boolean asBackground) {
+        if (ThemeStudioRuntime.reuseKeyIconRuleForTargets(activity, targets, sourceId, asBackground)) {
             applySelectedIcons(targets);
             Toast.makeText(activity,
                     I18n.tr("Картинка применена к " + targets.size() + " клавишам",
@@ -3821,7 +3864,11 @@ public final class ThemeStudioScreen {
     }
 
     private void applySavedIcon(String target, String sourceId) {
-        if (ThemeStudioRuntime.reuseKeyIconRule(activity, target, sourceId)) {
+        applySavedIcon(target, sourceId, null);
+    }
+
+    private void applySavedIcon(String target, String sourceId, Boolean asBackground) {
+        if (ThemeStudioRuntime.reuseKeyIconRule(activity, target, sourceId, asBackground)) {
             applySelectedIcon(target);
         } else {
             Toast.makeText(activity, I18n.tr("Не удалось применить иконку", "Could not apply icon", "No se pudo aplicar el icono"),
@@ -3984,13 +4031,15 @@ public final class ThemeStudioScreen {
             final String targetLabel = pendingIconRuleLabel != null ? pendingIconRuleLabel : "En / Ru";
             final java.util.List<String> batchTargets = pendingIconRuleTargets != null
                     ? new java.util.ArrayList<>(pendingIconRuleTargets) : null;
+            final Boolean asBg = pendingIconAsBackground;
             pendingIconRuleTargets = null;
+            pendingIconAsBackground = null;
             final boolean replace = replacingIcon;
             new Thread(() -> {
                 byte[] bytes = readUriBytes(uri);
                 boolean ok = (batchTargets != null && !batchTargets.isEmpty())
-                        ? ThemeStudioRuntime.addKeyIconRuleForTargets(activity, batchTargets, bytes)
-                        : ThemeStudioRuntime.addKeyIconRule(activity, targetLabel, bytes);
+                        ? ThemeStudioRuntime.addKeyIconRuleForTargets(activity, batchTargets, bytes, asBg)
+                        : ThemeStudioRuntime.addKeyIconRule(activity, targetLabel, bytes, asBg);
                 activity.runOnUiThread(() -> {
                     if (ok) {
                         if (!replace) {

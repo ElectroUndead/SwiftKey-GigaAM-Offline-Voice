@@ -1344,6 +1344,10 @@ public final class ThemeStudioRuntime {
     }
 
     public static synchronized boolean addKeyIconRule(Context context, String label, byte[] imageBytes) {
+        return addKeyIconRule(context, label, imageBytes, null);
+    }
+
+    public static synchronized boolean addKeyIconRule(Context context, String label, byte[] imageBytes, Boolean forceBackgroundUnderText) {
         ensureInitialized(context);
         if (studioDir == null || imageBytes == null || imageBytes.length == 0 || imageBytes.length > MAX_ASSET_BYTES) {
             return false;
@@ -1354,7 +1358,7 @@ public final class ThemeStudioRuntime {
             Bitmap finalBmp = decodeAndResizeIcon(imageBytes);
             if (finalBmp == null) return false;
             boolean hasAlpha = hasBitmapTransparency(finalBmp);
-            boolean fillKey = !hasAlpha;
+            boolean fillKey = forceBackgroundUnderText != null ? forceBackgroundUnderText : !hasAlpha;
             boolean keepLabel = fillKey && !"SwiftKey".equalsIgnoreCase(cleanLabel);
             return saveKeyIconRuleLocked(cleanLabel, null, finalBmp, fillKey, keepLabel, LABEL_COLOR_AUTO, hasAlpha);
         } catch (Throwable t) {
@@ -1364,6 +1368,10 @@ public final class ThemeStudioRuntime {
     }
 
     public static synchronized boolean addKeyIconRuleForTargets(Context context, java.util.Collection<String> targets, byte[] imageBytes) {
+        return addKeyIconRuleForTargets(context, targets, imageBytes, null);
+    }
+
+    public static synchronized boolean addKeyIconRuleForTargets(Context context, java.util.Collection<String> targets, byte[] imageBytes, Boolean forceBackgroundUnderText) {
         ensureInitialized(context);
         if (studioDir == null || targets == null || targets.isEmpty()
                 || imageBytes == null || imageBytes.length == 0 || imageBytes.length > MAX_ASSET_BYTES) {
@@ -1376,7 +1384,7 @@ public final class ThemeStudioRuntime {
             Bitmap finalBmp = decodeAndResizeIcon(imageBytes);
             if (finalBmp == null) return false;
             boolean hasAlpha = hasBitmapTransparency(finalBmp);
-            boolean fillKey = !hasAlpha;
+            boolean fillKey = forceBackgroundUnderText != null ? forceBackgroundUnderText : !hasAlpha;
             boolean onlySpace = normalized.size() == 1 && "SWIFTKEY".equals(normalized.get(0));
             boolean keepLabel = fillKey && !onlySpace;
             String label = String.join(", ", display);
@@ -1389,6 +1397,10 @@ public final class ThemeStudioRuntime {
     }
 
     public static synchronized boolean reuseKeyIconRuleForTargets(Context context, java.util.Collection<String> targets, String sourceId) {
+        return reuseKeyIconRuleForTargets(context, targets, sourceId, null);
+    }
+
+    public static synchronized boolean reuseKeyIconRuleForTargets(Context context, java.util.Collection<String> targets, String sourceId, Boolean forceBackgroundUnderText) {
         ensureInitialized(context);
         if (studioDir == null || targets == null || targets.isEmpty() || sourceId == null || sourceId.isEmpty()) {
             return false;
@@ -1407,10 +1419,13 @@ public final class ThemeStudioRuntime {
         List<String> normalized = normalizeTargetsForIconRule(targets, display);
         if (normalized.isEmpty()) return false;
         boolean onlySpace = normalized.size() == 1 && "SWIFTKEY".equals(normalized.get(0));
-        boolean keepLabel = source.fillKey && (source.keepLabel || (!onlySpace && !source.hasAlpha));
+        boolean fillKey = forceBackgroundUnderText != null ? forceBackgroundUnderText : source.fillKey;
+        boolean keepLabel = fillKey && (forceBackgroundUnderText != null
+                ? !onlySpace
+                : (source.keepLabel || (!onlySpace && !source.hasAlpha)));
         String label = String.join(", ", display);
         return saveKeyIconRuleLocked(label, normalized.toArray(new String[0]),
-                source.bitmap, source.fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
+                source.bitmap, fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
     }
 
     public static synchronized boolean hasAnyKeyIconRule(java.util.Collection<String> targets) {
@@ -1488,20 +1503,28 @@ public final class ThemeStudioRuntime {
     }
 
     public static synchronized boolean reuseKeyIconRule(Context context, String label, String sourceId) {
+        return reuseKeyIconRule(context, label, sourceId, null);
+    }
+
+    public static synchronized boolean reuseKeyIconRule(Context context, String label, String sourceId, Boolean forceBackgroundUnderText) {
         ensureInitialized(context);
         if (studioDir == null || label == null || label.trim().isEmpty()) return false;
         String clean = label.trim();
         for (KeyIconRule source : cachedIconRules) {
             if (source.id.equals(sourceId)) {
-                if (compactLabel(source.label).equals(compactLabel(clean))) return true;
-                boolean keepLabel = source.fillKey && (source.keepLabel || (!"SwiftKey".equalsIgnoreCase(clean) && !source.hasAlpha));
-                return saveKeyIconRuleLocked(clean, null, source.bitmap, source.fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
+                if (forceBackgroundUnderText == null && compactLabel(source.label).equals(compactLabel(clean))) return true;
+                boolean fillKey = forceBackgroundUnderText != null ? forceBackgroundUnderText : source.fillKey;
+                boolean keepLabel = fillKey && (forceBackgroundUnderText != null
+                        ? !"SwiftKey".equalsIgnoreCase(clean)
+                        : (source.keepLabel || (!"SwiftKey".equalsIgnoreCase(clean) && !source.hasAlpha)));
+                return saveKeyIconRuleLocked(clean, null, source.bitmap, fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
             }
         }
         for (KeyIconRule source : unassignedIconFiles()) {
             if (source.id.equals(sourceId)) {
-                boolean keepLabel = source.fillKey && !"SwiftKey".equalsIgnoreCase(clean);
-                return saveKeyIconRuleLocked(clean, null, source.bitmap, source.fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
+                boolean fillKey = forceBackgroundUnderText != null ? forceBackgroundUnderText : source.fillKey;
+                boolean keepLabel = fillKey && !"SwiftKey".equalsIgnoreCase(clean);
+                return saveKeyIconRuleLocked(clean, null, source.bitmap, fillKey, keepLabel, source.labelColorMode, source.hasAlpha);
             }
         }
         return false;
