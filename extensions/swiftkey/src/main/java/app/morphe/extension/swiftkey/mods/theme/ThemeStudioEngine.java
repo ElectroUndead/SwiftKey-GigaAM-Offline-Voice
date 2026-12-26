@@ -54,6 +54,9 @@ public final class ThemeStudioEngine {
         public java.util.Map<String,Integer> labelSizes = new java.util.HashMap<>();
         public final java.util.Map<String,Integer> labelOffsetsX = new java.util.HashMap<>();
         public final java.util.Map<String,Integer> labelOffsetsY = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> hintSizes = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> hintOffsetsX = new java.util.HashMap<>();
+        public final java.util.Map<String,Integer> hintOffsetsY = new java.util.HashMap<>();
 
         public int labelOffsetX(String text) {
             return text == null || labelOffsetsX.isEmpty() ? 0 : labelOffsetsX.getOrDefault(labelKey(text), 0);
@@ -61,6 +64,20 @@ public final class ThemeStudioEngine {
 
         public int labelOffsetY(String text) {
             return text == null || labelOffsetsY.isEmpty() ? 0 : labelOffsetsY.getOrDefault(labelKey(text), 0);
+        }
+
+        public int hintOffsetX(String text) {
+            return text == null || hintOffsetsX.isEmpty() ? 0 : hintOffsetsX.getOrDefault(labelKey(text), 0);
+        }
+
+        public int hintOffsetY(String text) {
+            return text == null || hintOffsetsY.isEmpty() ? 0 : hintOffsetsY.getOrDefault(labelKey(text), 0);
+        }
+
+        public float hintScale(String text) {
+            if (hintSizes.isEmpty() || text == null) return 1f;
+            Integer size = hintSizes.get(labelKey(text));
+            return size == null ? 1f : size / 100f;
         }
 
         public int effectiveLabelOffsetX(String text) {
@@ -169,7 +186,9 @@ public final class ThemeStudioEngine {
         }
 
         public boolean hasAnyEffect() {
-            return enabled && (!labelSizes.isEmpty() || !labelOffsetsX.isEmpty() || !labelOffsetsY.isEmpty() || fontScalePercent != 100
+            return enabled && (!labelSizes.isEmpty() || !labelOffsetsX.isEmpty() || !labelOffsetsY.isEmpty()
+                    || !hintSizes.isEmpty() || !hintOffsetsX.isEmpty() || !hintOffsetsY.isEmpty()
+                    || fontScalePercent != 100
                     || mainOffsetX != 0
                     || mainOffsetY != 0
                     || keyGapH != 0.0f
@@ -188,6 +207,9 @@ public final class ThemeStudioEngine {
             c.labelSizes.putAll(labelSizes);
             c.labelOffsetsX.putAll(labelOffsetsX);
             c.labelOffsetsY.putAll(labelOffsetsY);
+            c.hintSizes.putAll(hintSizes);
+            c.hintOffsetsX.putAll(hintOffsetsX);
+            c.hintOffsetsY.putAll(hintOffsetsY);
             c.fontScalePercent = fontScalePercent;
             c.mainOffsetX = mainOffsetX;
             c.mainOffsetY = mainOffsetY;
@@ -268,6 +290,9 @@ public final class ThemeStudioEngine {
             out.labelSizes.putAll(theme.labelSizes);
             out.labelOffsetsX.putAll(theme.labelOffsetsX);
             out.labelOffsetsY.putAll(theme.labelOffsetsY);
+            out.hintSizes.putAll(theme.hintSizes);
+            out.hintOffsetsX.putAll(theme.hintOffsetsX);
+            out.hintOffsetsY.putAll(theme.hintOffsetsY);
             return out;
         }
 
@@ -316,6 +341,9 @@ public final class ThemeStudioEngine {
             secondaryOffsetX = 0;
             secondaryOffsetY = 0;
             secondaryOpacityPercent = 100;
+            hintSizes.clear();
+            hintOffsetsX.clear();
+            hintOffsetsY.clear();
         }
 
         public void resetAll() {
@@ -335,6 +363,9 @@ public final class ThemeStudioEngine {
             o.put("labelSizes", new JSONObject(cfg.labelSizes));
             o.put("labelOffsetsX", new JSONObject(cfg.labelOffsetsX));
             o.put("labelOffsetsY", new JSONObject(cfg.labelOffsetsY));
+            o.put("hintSizes", new JSONObject(cfg.hintSizes));
+            o.put("hintOffsetsX", new JSONObject(cfg.hintOffsetsX));
+            o.put("hintOffsetsY", new JSONObject(cfg.hintOffsetsY));
             o.put("fontScalePercent", clamp(cfg.fontScalePercent, 70, 140));
             o.put("mainOffsetX", clamp(cfg.mainOffsetX, -30, 30));
             o.put("mainOffsetY", clamp(cfg.mainOffsetY, -30, 30));
@@ -375,11 +406,15 @@ public final class ThemeStudioEngine {
     }
 
     private static void readLabelOffsets(JSONObject offsets, java.util.Map<String, Integer> target) {
+        readOffsets(offsets, target, -30, 30);
+    }
+
+    private static void readOffsets(JSONObject offsets, java.util.Map<String, Integer> target, int min, int max) {
         if (offsets == null) return;
         java.util.Iterator<String> keys = offsets.keys();
         while (keys.hasNext()) {
             String key = keys.next();
-            int offset = clamp(offsets.optInt(key), -30, 30);
+            int offset = clamp(offsets.optInt(key), min, max);
             if (offset != 0) target.put(key, offset);
         }
     }
@@ -401,6 +436,17 @@ public final class ThemeStudioEngine {
             }
             readLabelOffsets(o.optJSONObject("labelOffsetsX"), cfg.labelOffsetsX);
             readLabelOffsets(o.optJSONObject("labelOffsetsY"), cfg.labelOffsetsY);
+            JSONObject hSizes = o.optJSONObject("hintSizes");
+            if (hSizes != null) {
+                java.util.Iterator<String> keys = hSizes.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    int size = clamp(hSizes.optInt(key, 100), 50, 200);
+                    if (size != 100) cfg.hintSizes.put(key, size);
+                }
+            }
+            readOffsets(o.optJSONObject("hintOffsetsX"), cfg.hintOffsetsX, -30, 50);
+            readOffsets(o.optJSONObject("hintOffsetsY"), cfg.hintOffsetsY, -30, 50);
             cfg.fontScalePercent = clamp(o.optInt("fontScalePercent", 100), 70, 140);
             cfg.mainOffsetX = clamp(o.optInt("mainOffsetX", 0), -30, 30);
             cfg.mainOffsetY = clamp(o.optInt("mainOffsetY", 0), -30, 30);

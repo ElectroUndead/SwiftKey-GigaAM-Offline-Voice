@@ -754,7 +754,9 @@ public final class ThemeStudioRuntime {
 
     public static boolean hasLabelOverrides() {
         return cachedConfig.enabled && (!cachedConfig.labelSizes.isEmpty()
-                || !cachedConfig.labelOffsetsX.isEmpty() || !cachedConfig.labelOffsetsY.isEmpty());
+                || !cachedConfig.labelOffsetsX.isEmpty() || !cachedConfig.labelOffsetsY.isEmpty()
+                || !cachedConfig.hintSizes.isEmpty()
+                || !cachedConfig.hintOffsetsX.isEmpty() || !cachedConfig.hintOffsetsY.isEmpty());
     }
 
     private static String scopedLabelKey(String text) {
@@ -771,6 +773,18 @@ public final class ThemeStudioRuntime {
 
     public static float labelScale(String text) {
         return cachedConfig.enabled ? cachedConfig.labelScale(scopedLabelKey(text)) : 1f;
+    }
+
+    public static float hintScale(String text) {
+        return cachedConfig.enabled ? cachedConfig.hintScale(scopedLabelKey(text)) : 1f;
+    }
+
+    public static float hintOffsetX(String text) {
+        return cachedConfig.enabled ? cachedConfig.hintOffsetX(scopedLabelKey(text)) / 100f : 0f;
+    }
+
+    public static float hintOffsetY(String text) {
+        return cachedConfig.enabled ? cachedConfig.hintOffsetY(scopedLabelKey(text)) / 100f : 0f;
     }
 
     private static boolean isLangFamilyKey(String compact) {

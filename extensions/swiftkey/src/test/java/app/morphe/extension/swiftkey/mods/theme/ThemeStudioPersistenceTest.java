@@ -138,4 +138,35 @@ public class ThemeStudioPersistenceTest {
                 ThemeStudioRuntime.readTextFile(galleryCfg));
         assertEquals(1.0f, savedGallery.labelScale("1"), 0.001f);
     }
+
+    @Test
+    public void perKeyHintOverridesPersistAndApplyToRuntime() {
+        Context context = RuntimeEnvironment.getApplication();
+        ThemeStudioRuntime.resetAllThemes(context);
+
+        ThemeStudioRuntime.selectTheme(context, "tufi_grey_fioled");
+        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioRuntime.loadConfig(context);
+        cfg.enabled = true;
+        cfg.hintSizes.put("1", 160);
+        cfg.hintOffsetsX.put("1", -6);
+        cfg.hintOffsetsY.put("1", 8);
+        assertTrue(ThemeStudioRuntime.saveConfig(context, cfg));
+
+        assertTrue(ThemeStudioRuntime.hasLabelOverrides());
+        assertEquals(1.60f, ThemeStudioRuntime.hintScale("1"), 0.001f);
+        assertEquals(-0.06f, ThemeStudioRuntime.hintOffsetX("1"), 0.001f);
+        assertEquals(0.08f, ThemeStudioRuntime.hintOffsetY("1"), 0.001f);
+        assertEquals(1.0f, ThemeStudioRuntime.hintScale("2"), 0.001f);
+
+        ThemeStudioRuntime.reloadFromDisk(context);
+        ThemeStudioEngine.ThemeConfig reloaded = ThemeStudioRuntime.loadConfig(context);
+        assertEquals(1.60f, reloaded.hintScale("1"), 0.001f);
+        assertEquals(-6, reloaded.hintOffsetX("1"));
+        assertEquals(8, reloaded.hintOffsetY("1"));
+
+        reloaded.resetSecondary();
+        assertTrue(reloaded.hintSizes.isEmpty());
+        assertTrue(reloaded.hintOffsetsX.isEmpty());
+        assertTrue(reloaded.hintOffsetsY.isEmpty());
+    }
 }
