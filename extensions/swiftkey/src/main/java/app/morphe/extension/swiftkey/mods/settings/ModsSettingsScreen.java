@@ -1630,15 +1630,12 @@ public final class ModsSettingsScreen {
         group.setOrientation(LinearLayout.VERTICAL);
 
         TextView note = label(I18n.tr(
-                "Несовместимо: свой стиль клавиш из Theme Studio (стекло отключается, пока он активен) "
-                        + "и кольцо подсветки поверх соседних клавиш. Совместимо: волна нажатия, "
-                        + "Keys Cafe, водяные знаки подсказок.",
-                "Not compatible: a custom key style from Theme Studio (glass turns off while it is active) "
-                        + "and the press ring over neighbouring keys. Compatible: press ripple, "
-                        + "Keys Cafe, hint watermarks.",
-                "Incompatible: estilo de teclas propio de Theme Studio (el cristal se desactiva mientras está activo) "
-                        + "y el anillo sobre las teclas vecinas. Compatible: onda de pulsación, "
-                        + "Keys Cafe, marcas de agua."),
+                "Работает на любых темах, включая темы из Theme Studio. Лучше всего сочетается "
+                        + "с Keys Cafe → Неоновое свечение (под клавишами). Для скруглённых стеклянных капсул выключите «Бесшовные клавиши».",
+                "Works on any theme, including Theme Studio themes. Pairs best with Keys Cafe → Neon glow "
+                        + "(under-key backlight). Turn off Seamless keys for rounded glass capsules.",
+                "Funciona en cualquier tema, incluidos los de Theme Studio. Combina mejor con Keys Cafe → Brillo neón "
+                        + "(bajo las teclas). Desactiva Teclas sin bordes para cápsulas redondeadas."),
                 13, android.R.attr.textColorSecondary);
         note.setPadding(dp(16), dp(2), dp(16), dp(8));
         group.addView(note);
