@@ -111,6 +111,8 @@ public final class LayoutStudioScreen {
     private boolean darkMode = false;
     private ThemeStudioRuntime.PreviewPalette activeThemePalette = null;
     private ThemeStudioRuntime.ThemePreviewAssets activeThemeAssets = null;
+    private int minPreviewHeightPx = 0;
+    private boolean animateNextPreviewSwap = false;
     private boolean suppressFieldWatcher = false;
     private boolean typingBatchActive = false;
     private boolean selectKeyOnTestPress = false;
@@ -1432,6 +1434,7 @@ public final class LayoutStudioScreen {
 
     private void loadLayout(String entryName) {
         currentEntryName = entryName;
+        animateNextPreviewSwap = true;
         if (entryName != null && !isInternalLayer(entryName)) {
             lastLetterEntryName = entryName;
         }
@@ -2361,6 +2364,16 @@ public final class LayoutStudioScreen {
 
     private void renderKeyboardPreview() {
         previewContainer.removeAllViews();
+        previewContainer.setMinimumHeight(minPreviewHeightPx > 0 ? minPreviewHeightPx : dp(244));
+        previewContainer.post(() -> {
+            int h = previewContainer.getHeight();
+            if (h > minPreviewHeightPx) minPreviewHeightPx = h;
+        });
+        if (animateNextPreviewSwap) {
+            animateNextPreviewSwap = false;
+            previewContainer.setAlpha(0.4f);
+            previewContainer.animate().alpha(1f).setDuration(100L).start();
+        }
         activeThemePalette = ThemeStudioRuntime.resolvePreviewPalette(activity, darkMode);
         activeThemeAssets = ThemeStudioRuntime.resolvePreviewAssets(activity, darkMode);
         Drawable fallbackBg = roundedRect(previewBgColor(), strokeColor(), dp(12), dp(1));

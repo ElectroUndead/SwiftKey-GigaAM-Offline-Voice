@@ -120,6 +120,8 @@ public final class ModsSettingsScreen {
     private ScrollView contentScroll;
     private final java.util.Map<String, View> anchorViews = new java.util.HashMap<>();
     private String pendingHighlightTarget;
+    private boolean lastAppearanceStockHints;
+    private boolean lastAppearanceCustomStyle;
     private LinearLayout list;
     private LinearLayout importedLayoutsContainer;
     private LinearLayout quickStartSlot;
@@ -1691,7 +1693,11 @@ public final class ModsSettingsScreen {
         populateAppearanceList();
         list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
             if (hasFocus && isAppearanceScreen(activity)) {
-                rebuildAppearanceContent();
+                boolean stockNow = ModSettings.stockTopTextEnabled();
+                boolean customNow = ThemeStudioRuntime.isPatchEnabled() && ThemeStudioRuntime.hasActiveCustomStyle();
+                if (stockNow != lastAppearanceStockHints || customNow != lastAppearanceCustomStyle) {
+                    rebuildAppearanceContent();
+                }
             }
         });
         attachScrollRoot(title);
@@ -1699,6 +1705,8 @@ public final class ModsSettingsScreen {
 
     private void populateAppearanceList() {
         anchorViews.clear();
+        lastAppearanceStockHints = ModSettings.stockTopTextEnabled();
+        lastAppearanceCustomStyle = ThemeStudioRuntime.isPatchEnabled() && ThemeStudioRuntime.hasActiveCustomStyle();
         addKeyboardTestWidget();
 
         header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
@@ -2142,8 +2150,12 @@ public final class ModsSettingsScreen {
     }
 
     private void rebuildAppearanceContent() {
+        final int savedY = contentScroll != null ? contentScroll.getScrollY() : 0;
         list.removeAllViews();
         populateAppearanceList();
+        if (contentScroll != null && savedY > 0) {
+            contentScroll.post(() -> contentScroll.scrollTo(0, savedY));
+        }
     }
 
     /** Adds a switch row whose dependents collapse (GONE) while the switch is off. */

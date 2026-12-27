@@ -1687,6 +1687,11 @@ public final class ThemeStudioScreen {
     private StudioDrawable drawables;
     private String selectedPaletteThemeId;
     private boolean pressedCell;
+    private int minPreviewKeysHeightPx = 0;
+    private String cachedTweakedStyleKey = null;
+    private StudioStyle cachedTweakedStyle = null;
+    private final java.util.Map<String, app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.Layout> parsedLayoutCache = new java.util.HashMap<>();
+    private boolean animateNextPreviewSwap = false;
 
     private org.json.JSONObject readActiveBasePalette() {
         try {
@@ -1697,6 +1702,8 @@ public final class ThemeStudioScreen {
                 return selectedPalette;
             }
             sourceStyle = null;
+            cachedTweakedStyleKey = null;
+            cachedTweakedStyle = null;
             drawables = null;
             selectedPaletteThemeId = null;
             paletteDark = darkPreview;
@@ -1754,9 +1761,16 @@ public final class ThemeStudioScreen {
         previewConfig = eff;
         previewStyle = sourceStyle;
         if (sourceStyle != null && eff.enabled && eff.hasStyleJsonOverrides()) {
-            try {
-                previewStyle = new StudioStyle(new org.json.JSONObject(ThemeStudioEngine.applyTweaks(sourceStyle.root.toString(),eff)));
-            } catch (Exception ignored) { }
+            String styleKey = System.identityHashCode(sourceStyle) + ":" + ThemeStudioEngine.configToJson(eff);
+            if (styleKey.equals(cachedTweakedStyleKey) && cachedTweakedStyle != null) {
+                previewStyle = cachedTweakedStyle;
+            } else {
+                try {
+                    previewStyle = new StudioStyle(new org.json.JSONObject(ThemeStudioEngine.applyTweaks(sourceStyle.root.toString(), eff)));
+                    cachedTweakedStyleKey = styleKey;
+                    cachedTweakedStyle = previewStyle;
+                } catch (Exception ignored) { }
+            }
         }
         Integer baseBg = basePalColor(basePal, "background_color", "dark_background_color", "light_background_color");
         Integer baseKeyBg = basePalColor(basePal, "light_primary_key_background", "dark_primary_key_background", "Key Background");
@@ -1843,12 +1857,17 @@ public final class ThemeStudioScreen {
             tab.setTextColor(tab.isSelected() ? Color.WHITE : 0xfff5f6fa);
             if (tab.isSelected()) tab.setBackground(roundRect(0xff3759c8, dp(8), 0, 0));
             tab.setOnClickListener(v -> {
-                if (picking) iconPage = page;
-                else {
-                    if (previewPage != page) selectedKeys.clear();
+                if (picking) {
+                    if (iconPage == page) return;
+                    iconPage = page;
+                } else {
+                    if (previewPage == page) return;
+                    boolean hadSelection = !selectedKeys.isEmpty();
+                    if (hadSelection) selectedKeys.clear();
                     previewPage = page;
-                    syncKeyboardPage();
-                    renderCurrentTab();
+                    animateNextPreviewSwap = true;
+                    if (liveKeyboardMode) syncKeyboardPage();
+                    if (hadSelection) renderCurrentTab();
                 }
                 renderPreview(host, page);
             });
@@ -1940,6 +1959,18 @@ public final class ThemeStudioScreen {
         keysWrap.setGravity(Gravity.CENTER_VERTICAL);
         if (previewStyle != null) keysWrap.setBackground(drawables.render(previewStyle,previewStyle.surface("backgroundColor"),paletteDark,new android.graphics.drawable.ColorDrawable(bg)));
         keysWrap.setPadding(dp(4), dp(4), dp(4), dp(6));
+        if (!picking) {
+            keysWrap.setMinimumHeight(minPreviewKeysHeightPx > 0 ? minPreviewKeysHeightPx : dp(198));
+            keysWrap.post(() -> {
+                int h = keysWrap.getHeight();
+                if (h > minPreviewKeysHeightPx) minPreviewKeysHeightPx = h;
+            });
+            if (animateNextPreviewSwap && host == previewHost) {
+                animateNextPreviewSwap = false;
+                keysWrap.setAlpha(0.35f);
+                keysWrap.animate().alpha(1f).setDuration(100L).start();
+            }
+        }
         LinearLayout.LayoutParams fixedKeysLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
@@ -2125,8 +2156,15 @@ public final class ThemeStudioScreen {
         byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, entry);
         if (bytes == null || bytes.length == 0) return false;
         try {
-            var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
-            if (entry != null && entry.contains("_kirhe")) app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
+            String layoutCacheKey = entry + ":" + bytes.length + ":" + java.util.Arrays.hashCode(bytes);
+            var layout = parsedLayoutCache.get(layoutCacheKey);
+            if (layout == null) {
+                layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+                if (entry != null && entry.contains("_kirhe")) {
+                    app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.optionalizeNumberRow(layout);
+                }
+                parsedLayoutCache.put(layoutCacheKey, layout);
+            }
             if (layout == null || layout.rows.isEmpty()) return false;
             boolean showNumberRow = readSwiftKeyBoolPref("pref_keyboard_show_number_row", false);
             boolean showEmojiKey = readSwiftKeyBoolPref("pref_dedicated_emoji_key", true);
