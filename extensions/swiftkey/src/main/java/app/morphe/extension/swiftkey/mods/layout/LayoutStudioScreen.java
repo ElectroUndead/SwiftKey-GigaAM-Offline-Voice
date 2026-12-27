@@ -344,40 +344,40 @@ public final class LayoutStudioScreen {
 
         Button presetsBtn = new Button(activity);
         presetsBtn.setText(I18n.tr("Пресеты", "Presets", "Ajustes"));
-        presetsBtn.setSingleLine(true);
         presetsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        presetsBtn.setGravity(Gravity.CENTER);
-        presetsBtn.setMinHeight(0);
-        presetsBtn.setMinimumHeight(0);
+        presetsBtn.setMinHeight(dp(40));
+        presetsBtn.setMinimumHeight(dp(40));
+        presetsBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(presetsBtn, activity, 10);
+        presetsBtn.setMaxLines(2);
         presetsBtn.setOnClickListener(v -> showPresetsDialog());
-        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         prLp.rightMargin = dp(6);
         ioBar.addView(presetsBtn, prLp);
 
         Button importBtn = new Button(activity);
         importBtn.setText(I18n.tr("Импорт", "Import", "Importar"));
-        importBtn.setSingleLine(true);
         importBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        importBtn.setGravity(Gravity.CENTER);
-        importBtn.setMinHeight(0);
-        importBtn.setMinimumHeight(0);
+        importBtn.setMinHeight(dp(40));
+        importBtn.setMinimumHeight(dp(40));
+        importBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(importBtn, activity, 10);
+        importBtn.setMaxLines(2);
         importBtn.setOnClickListener(v -> startStudioImport());
-        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         impLp.rightMargin = dp(6);
         ioBar.addView(importBtn, impLp);
 
         Button exportBtn = new Button(activity);
         exportBtn.setText(I18n.tr("Экспорт", "Export", "Exportar"));
-        exportBtn.setSingleLine(true);
         exportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        exportBtn.setGravity(Gravity.CENTER);
-        exportBtn.setMinHeight(0);
-        exportBtn.setMinimumHeight(0);
+        exportBtn.setMinHeight(dp(40));
+        exportBtn.setMinimumHeight(dp(40));
+        exportBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(exportBtn, activity, 10);
+        exportBtn.setMaxLines(2);
         exportBtn.setOnClickListener(v -> startStudioExport());
-        ioBar.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(36), 1f));
+        ioBar.addView(exportBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         LinearLayout.LayoutParams ioLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -462,31 +462,40 @@ public final class LayoutStudioScreen {
 
         Button addKeyBtn = new Button(activity);
         addKeyBtn.setText(I18n.tr("+ Клавиша", "+ Key", "+ Tecla"));
-        addKeyBtn.setSingleLine(true);
         addKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        addKeyBtn.setMinHeight(dp(42));
+        addKeyBtn.setMinimumHeight(dp(42));
+        addKeyBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(addKeyBtn, activity, 12);
+        addKeyBtn.setMaxLines(2);
         addKeyBtn.setOnClickListener(v -> addKeyToSelectedRow());
-        LinearLayout.LayoutParams addKeyLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams addKeyLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         addKeyLp.rightMargin = dp(6);
         rowActions.addView(addKeyBtn, addKeyLp);
 
         Button rowHeightBtn = new Button(activity);
         rowHeightBtn.setText(I18n.tr("Высота ряда", "Row height", "Altura fila"));
-        rowHeightBtn.setSingleLine(true);
         rowHeightBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        rowHeightBtn.setMinHeight(dp(42));
+        rowHeightBtn.setMinimumHeight(dp(42));
+        rowHeightBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(rowHeightBtn, activity, 12);
+        rowHeightBtn.setMaxLines(2);
         rowHeightBtn.setOnClickListener(v -> showRowHeightDialog());
-        LinearLayout.LayoutParams rowHeightLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams rowHeightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         rowHeightLp.rightMargin = dp(6);
         rowActions.addView(rowHeightBtn, rowHeightLp);
 
         Button normalizeBtn = new Button(activity);
         normalizeBtn.setText(I18n.tr("Выровнять", "Normalize", "Normalizar"));
-        normalizeBtn.setSingleLine(true);
         normalizeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        normalizeBtn.setMinHeight(dp(42));
+        normalizeBtn.setMinimumHeight(dp(42));
+        normalizeBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(normalizeBtn, activity, 12);
+        normalizeBtn.setMaxLines(2);
         normalizeBtn.setOnClickListener(v -> normalizeSelectedRow());
-        rowActions.addView(normalizeBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        rowActions.addView(normalizeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         rowSectionContainer.addView(rowActions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

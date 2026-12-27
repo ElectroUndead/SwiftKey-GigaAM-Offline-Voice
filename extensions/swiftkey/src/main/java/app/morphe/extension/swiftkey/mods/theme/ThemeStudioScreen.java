@@ -1125,6 +1125,12 @@ public final class ThemeStudioScreen {
             Button matchMainBtn = new Button(activity);
             matchMainBtn.setText(I18n.tr("Как у основных", "Match main", "Igual al principal"));
             matchMainBtn.setAllCaps(false);
+            matchMainBtn.setSingleLine(false);
+            matchMainBtn.setMaxLines(2);
+            matchMainBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            matchMainBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+            matchMainBtn.setMinHeight(dp(42));
+            matchMainBtn.setMinimumHeight(dp(42));
             ModUiStyle.styleSecondaryButton(matchMainBtn, activity, 10);
             matchMainBtn.setOnClickListener(v -> {
                 committed[0] = true;
@@ -1136,8 +1142,14 @@ public final class ThemeStudioScreen {
             syncRow.addView(matchMainBtn, mLp);
 
             Button copyFromBtn = new Button(activity);
-            copyFromBtn.setText(I18n.tr("Копировать с…", "Copy from…", "Copiar de…"));
+            copyFromBtn.setText(I18n.tr("Взять с клавиши", "Copy from key", "Copiar tecla"));
             copyFromBtn.setAllCaps(false);
+            copyFromBtn.setSingleLine(false);
+            copyFromBtn.setMaxLines(2);
+            copyFromBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            copyFromBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+            copyFromBtn.setMinHeight(dp(42));
+            copyFromBtn.setMinimumHeight(dp(42));
             ModUiStyle.styleSecondaryButton(copyFromBtn, activity, 10);
             copyFromBtn.setOnClickListener(v -> {
                 java.util.LinkedHashSet<String> sources = new java.util.LinkedHashSet<>();
@@ -1637,11 +1649,12 @@ public final class ThemeStudioScreen {
             TextView tab = new TextView(activity);
             tab.setText(titles[i]);
             tab.setSingleLine(true);
+            tab.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tab.setGravity(Gravity.CENTER);
             tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             tab.setTextColor(active ? accentFg : themeColor(android.R.attr.textColorPrimary));
-            tab.setPadding(dp(8), dp(7), dp(8), dp(7));
+            tab.setPadding(dp(4), dp(7), dp(4), dp(7));
             tab.setBackground(roundRect(
                     active ? accent : (isSystemDark() ? 0xFF2B2D35 : 0xFFE9ECEF),
                     dp(14), 0, 0));

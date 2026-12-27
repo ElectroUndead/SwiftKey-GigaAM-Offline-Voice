@@ -69,6 +69,8 @@ public final class ModUiStyle {
             int strokeWidthPx
     ) {
         button.setAllCaps(false);
+        button.setSingleLine(false);
+        button.setGravity(Gravity.CENTER);
         button.setTextColor(textColor);
         button.setBackground(roundedRect(fill, radiusPx, strokeWidthPx, stroke));
         button.setStateListAnimator(null);

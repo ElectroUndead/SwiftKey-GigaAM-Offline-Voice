@@ -770,19 +770,20 @@ public final class ModsSettingsScreen {
     private Button quickPresetChip(String text, Runnable action) {
         Button b = new Button(activity);
         b.setText(text);
-        b.setSingleLine(true);
+        b.setSingleLine(false);
+        b.setMaxLines(2);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         ModUiStyle.styleSecondaryButton(b, activity, 10);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
+        b.setMinHeight(dp(38));
+        b.setMinimumHeight(dp(38));
         b.setPadding(dp(8), dp(8), dp(8), dp(8));
         b.setOnClickListener(v -> action.run());
         return b;
     }
 
     private LinearLayout.LayoutParams quickChipLp(int endMarginPx) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMarginEnd(endMarginPx);
         return lp;
     }
@@ -1397,7 +1398,8 @@ public final class ModsSettingsScreen {
         btn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         btn.setTextColor(textColor);
         btn.setGravity(Gravity.CENTER);
-        btn.setSingleLine(true);
+        btn.setSingleLine(false);
+        btn.setMaxLines(2);
         btn.setEllipsize(android.text.TextUtils.TruncateAt.END);
         btn.setPadding(dp(18), dp(14), dp(18), dp(14));
         btn.setBackground(ModUiStyle.roundedRect(fillColor, dp(26), dp(1), strokeColor));
