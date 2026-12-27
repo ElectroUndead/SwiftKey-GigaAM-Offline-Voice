@@ -1,3 +1,8 @@
+# 0.7.31-beta.12 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Unrestricted X/Y positioning for main key labels**:
+  - Removed hard X/Y offset clamping on main key labels in Theme Studio so enlarged digits and letters shift freely wherever you place them.
+
 # 0.7.31-beta.11 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Free vertical positioning for top-row digits & large symbols**:
