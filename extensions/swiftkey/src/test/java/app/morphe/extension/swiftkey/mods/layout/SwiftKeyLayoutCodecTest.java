@@ -32,6 +32,36 @@ public class SwiftKeyLayoutCodecTest {
     }
 
     @Test
+    public void tufiBottomRowPlacesPeriodBeforeArrows() throws Exception {
+        try (ZipFile zip = new ZipFile(findCustomLayoutsZip())) {
+            for (String lang : new String[]{"ru", "en"}) {
+                ZipEntry entry = zip.getEntry("res/raw/keyboard_layout_custom_" + lang + "_kirhe_tufi_arr.json");
+                assertNotNull(entry);
+                SwiftKeyLayoutCodec.Layout layout = SwiftKeyLayoutCodec.parseZlib(readAll(zip.getInputStream(entry)));
+                int checkedRows = 0;
+                for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+                    int leftArrowIdx = -1;
+                    int rightArrowIdx = -1;
+                    int periodIdx = -1;
+                    for (int i = 0; i < row.keys.size(); i++) {
+                        String label = row.keys.get(i).label;
+                        if ("icon_leftArrow".equals(label)) leftArrowIdx = i;
+                        else if ("icon_rightArrow".equals(label)) rightArrowIdx = i;
+                        else if (".".equals(label)) periodIdx = i;
+                    }
+                    if (leftArrowIdx >= 0 && rightArrowIdx == leftArrowIdx + 1 && periodIdx >= 0) {
+                        assertTrue("Expected '.' before arrows in " + entry.getName()
+                                        + " (period=" + periodIdx + ", left=" + leftArrowIdx + ")",
+                                periodIdx < leftArrowIdx);
+                        checkedRows++;
+                    }
+                }
+                assertTrue("Expected at least 4 bottom rows checked in " + entry.getName(), checkedRows >= 4);
+            }
+        }
+    }
+
+    @Test
     public void roundTripAllBundledLayoutsByteForByte() throws Exception {
         File zipFile = findCustomLayoutsZip();
         assertNotNull("custom-layouts.zip should exist", zipFile);

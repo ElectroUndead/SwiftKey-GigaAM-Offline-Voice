@@ -1,6 +1,9 @@
 // Adapted from gusruben/swiftkey-mods, GPL-3.0. See THIRD_PARTY_NOTICES.md.
 package app.morphe.extension.swiftkey.mods.settings;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -9,6 +12,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -21,6 +27,7 @@ import android.view.Gravity;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -86,6 +93,7 @@ public final class ModsSettingsScreen {
     private static final String EXTRA_TYPING_SCREEN = "app.morphe.swiftkey.TYPING_SETTINGS";
     private static final String EXTRA_BACKUP_SCREEN = "app.morphe.swiftkey.BACKUP_SETTINGS";
     private static final String EXTRA_ABOUT_SCREEN = "app.morphe.swiftkey.ABOUT_MOD";
+    private static final String EXTRA_HIGHLIGHT_TARGET = "app.morphe.swiftkey.HIGHLIGHT_TARGET";
     private static final String URL_GITHUB_REPO = "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice";
     private static final String URL_GITHUB_RELEASES_API = "https://api.github.com/repos/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases?per_page=10";
     private static final String URL_TELEGRAM = "https://t.me/swiftkey_reborn";
@@ -109,6 +117,9 @@ public final class ModsSettingsScreen {
 
     private final Activity activity;
     private SharedPreferences preferences;
+    private ScrollView contentScroll;
+    private final java.util.Map<String, View> anchorViews = new java.util.HashMap<>();
+    private String pendingHighlightTarget;
     private LinearLayout list;
     private LinearLayout importedLayoutsContainer;
     private LinearLayout quickStartSlot;
@@ -146,6 +157,13 @@ public final class ModsSettingsScreen {
     /** Opens the About SwiftKey Reborn sub-screen. */
     public static Intent aboutIntent(Context context) {
         return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_ABOUT_SCREEN, true);
+    }
+
+    private static Intent withHighlight(Intent intent, String targetId) {
+        if (targetId != null && !targetId.isEmpty()) {
+            intent.putExtra(EXTRA_HIGHLIGHT_TARGET, targetId);
+        }
+        return intent;
     }
 
     private static boolean isModsScreen(Activity activity) {
@@ -345,7 +363,7 @@ public final class ModsSettingsScreen {
                     return;
                 }
                 for (ModSearchIndex.Entry entry : hits) {
-                    Runnable openAction = resolveSearchAction(entry.section);
+                    Runnable openAction = resolveSearchAction(entry);
                     if (openAction == null) continue;
                     searchResultsContainer.addView(ModUiStyle.navCard(
                             activity,
@@ -552,14 +570,37 @@ public final class ModsSettingsScreen {
         }
     }
 
-    private Runnable resolveSearchAction(String section) {
-        switch (section) {
+    private static boolean isSearchEntryAvailable(String id) {
+        if (id == null) return true;
+        switch (id) {
+            case "keys_cafe":
+                return KeysCafeEffects.isPatchEnabled();
+            case "rainbow_trail":
+                return RainbowTrailPatch.isPatchEnabled();
+            case "watermark_hints":
+                return KeyHintWatermark.isPatchEnabled();
+            case "key_press_ripple":
+                return KeyPressRipple.isPatchEnabled();
+            case "capital_i":
+                return CapitalIPatch.isPatchEnabled();
+            case "two_thumb":
+                return TwoThumbSwipe.isPatchEnabled();
+            case "text_edit_panel":
+                return TextEditOverlay.isPatchEnabled();
+            default:
+                return true;
+        }
+    }
+
+    private Runnable resolveSearchAction(ModSearchIndex.Entry entry) {
+        if (entry == null || !isSearchEntryAvailable(entry.id)) return null;
+        switch (entry.section) {
             case ModSearchIndex.SECTION_GESTURE_ZONES:
                 return () -> app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity);
             case ModSearchIndex.SECTION_APPEARANCE:
-                return () -> activity.startActivity(appearanceIntent(activity));
+                return () -> activity.startActivity(withHighlight(appearanceIntent(activity), entry.id));
             case ModSearchIndex.SECTION_TYPING:
-                return () -> activity.startActivity(typingIntent(activity));
+                return () -> activity.startActivity(withHighlight(typingIntent(activity), entry.id));
             case ModSearchIndex.SECTION_THEME_STUDIO:
                 return ThemeStudioRuntime.isPatchEnabled()
                         ? () -> activity.startActivity(ThemeStudioScreen.intent(activity)) : null;
@@ -579,9 +620,9 @@ public final class ModsSettingsScreen {
                 return canOpenActivity(MAC_CLIPBOARD_ACTIVITY)
                         ? () -> activity.startActivity(activityIntent(MAC_CLIPBOARD_ACTIVITY)) : null;
             case ModSearchIndex.SECTION_BACKUP:
-                return () -> activity.startActivity(backupIntent(activity));
+                return () -> activity.startActivity(withHighlight(backupIntent(activity), entry.id));
             case ModSearchIndex.SECTION_ABOUT:
-                return () -> activity.startActivity(aboutIntent(activity));
+                return () -> activity.startActivity(withHighlight(aboutIntent(activity), entry.id));
             default:
                 return null;
         }
@@ -1478,6 +1519,9 @@ public final class ModsSettingsScreen {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         preferences = ModSettings.preferences(activity);
+        pendingHighlightTarget = activity.getIntent() != null
+                ? activity.getIntent().getStringExtra(EXTRA_HIGHLIGHT_TARGET) : null;
+        anchorViews.clear();
 
         list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -1486,24 +1530,34 @@ public final class ModsSettingsScreen {
         addKeyboardTestWidget();
 
         header(title);
+        int flowIdx = list.getChildCount();
         addFlowSensitivitySetting();
+        registerAnchor("flow_sensitivity", flowIdx);
         if (CapitalIPatch.isPatchEnabled()) {
+            int capIdx = list.getChildCount();
             toggle(I18n.tr("Автоматическая заглавная I", "Automatic capital I", "I mayúscula automática"), null,
                     ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
+            registerAnchor("capital_i", capIdx);
         }
         if (TwoThumbSwipe.isPatchEnabled()) {
+            int twoIdx = list.getChildCount();
             toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
                     ModSettings.TWO_THUMB_MODE, ModSettings.TWO_THUMB_MODE_DEFAULT);
+            registerAnchor("two_thumb", twoIdx);
         }
         if (TextEditOverlay.isPatchEnabled()) {
+            int teIdx = list.getChildCount();
             toggle(I18n.tr("Панель редактирования текста", "Text editing panel", "Panel de edición de texto"),
                     I18n.tr("Свайп вниз по пробелу открывает панель курсора, выделения и буфера обмена.",
                             "Swipe down on the spacebar to open the cursor, selection, and clipboard panel.",
                             "Desliza hacia abajo en la barra espaciadora para abrir el panel de cursor, selección y portapapeles."),
                     ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
+            registerAnchor("text_edit_panel", teIdx);
         }
 
+        int spaceIdx = list.getChildCount();
         header(I18n.tr("Свайп по пробелу", "Spacebar swipe", "Deslizar en la barra espaciadora"));
+        registerAnchor("spacebar_swipe", spaceIdx);
         list.addView(slider(
                 I18n.tr("Порог горизонтального свайпа", "Horizontal swipe threshold", "Umbral de deslizamiento horizontal"),
                 ModSettings.SPACE_SWIPE_THRESHOLD, 10, 60, 5,
@@ -1516,7 +1570,9 @@ public final class ModsSettingsScreen {
                         "Ignora deslizamientos diagonales hacia arriba para evitar cambios accidentales de idioma."),
                 ModSettings.SPACE_SWIPE_ANGLE_LOCK, ModSettings.SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
 
+        int gzIdx = list.getChildCount();
         header(I18n.tr("Зоны жестов", "Gesture zones", "Zonas de gestos"));
+        registerAnchor("gesture_zones", gzIdx);
         Button gestureZonesBtn = new Button(activity);
         gestureZonesBtn.setText(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"));
         ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12);
@@ -1536,12 +1592,17 @@ public final class ModsSettingsScreen {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         preferences = ModSettings.preferences(activity);
+        pendingHighlightTarget = activity.getIntent() != null
+                ? activity.getIntent().getStringExtra(EXTRA_HIGHLIGHT_TARGET) : null;
+        anchorViews.clear();
 
         list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
 
+        int backupIdx = list.getChildCount();
         header(I18n.tr("Бэкап мода", "Mod backup", "Copia del mod"));
+        registerAnchor("backup_reset", backupIdx);
         TextView backupHint = label(
                 I18n.tr("Выберите, что сохранить в ZIP: темы, раскладки или другие настройки мода.",
                         "Choose what to save in the ZIP: themes, layouts, or other mod settings.",
@@ -1613,6 +1674,8 @@ public final class ModsSettingsScreen {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         preferences = ModSettings.preferences(activity);
+        pendingHighlightTarget = activity.getIntent() != null
+                ? activity.getIntent().getStringExtra(EXTRA_HIGHLIGHT_TARGET) : null;
 
         list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -1628,13 +1691,20 @@ public final class ModsSettingsScreen {
     }
 
     private void populateAppearanceList() {
+        anchorViews.clear();
         addKeyboardTestWidget();
 
         header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
+        int glassIdx = list.getChildCount();
         addLiquidGlassSettings();
+        registerAnchor("liquid_glass", glassIdx);
+        int cafeIdx = list.getChildCount();
         addKeysCafeSettings();
+        registerAnchor("keys_cafe", cafeIdx);
 
+        int topBarsIdx = list.getChildCount();
         addTopBarSizingSettings();
+        registerAnchor("top_bars", topBarsIdx);
 
         boolean hasRainbowTrail = RainbowTrailPatch.isPatchEnabled();
         boolean hasKeyRipple = KeyPressRipple.isPatchEnabled();
@@ -1642,13 +1712,16 @@ public final class ModsSettingsScreen {
         if (hasRainbowTrail || hasKeyRipple || hasWatermarks) {
             header(I18n.tr("Визуальные эффекты", "Visual effects", "Efectos visuales"));
             if (hasRainbowTrail) {
+                int rtIdx = list.getChildCount();
                 toggle(I18n.tr("Радужный след свайпа", "Rainbow swipe trail", "Rastro arcoíris al deslizar"),
                         I18n.tr("След свайпа переливается цветами радуги. Требует включённый Flow в SwiftKey и выключенный режим двух пальцев.",
                                 "Swipe trail cycles through rainbow colours. Requires native SwiftKey Flow enabled and Two-Thumb Mode disabled.",
                                 "El rastro al deslizar cambia de color. Requiere Flow de SwiftKey activado y el modo de dos pulgares desactivado."),
                         ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
+                registerAnchor("rainbow_trail", rtIdx);
             }
             if (hasKeyRipple) {
+                int krIdx = list.getChildCount();
                 View rippleOpacity = slider(
                         I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"),
                         I18n.tr("Применяется, когда Liquid Glass выключен.",
@@ -1658,9 +1731,11 @@ public final class ModsSettingsScreen {
                         0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
                 toggleCollapsible(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
                         ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
+                registerAnchor("key_press_ripple", krIdx);
                 list.addView(rippleOpacity);
             }
             if (hasWatermarks) {
+                int wmIdx = list.getChildCount();
                 boolean stockHintsOn = ModSettings.stockTopTextEnabled();
                 View hintOpacity = slider(I18n.tr("Прозрачность подсказок", "Hint opacity", "Opacidad de las marcas"), ModSettings.WATERMARK_OPACITY,
                         1, 40, 1, ModSettings.WATERMARK_OPACITY_DEFAULT, "%d%%", 1f);
@@ -1681,6 +1756,7 @@ public final class ModsSettingsScreen {
                         wmSummary,
                         ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
                         hintOpacity, hintSize, hintOffsetX, hintOffsetY);
+                registerAnchor("watermark_hints", wmIdx);
                 if (!stockHintsOn) {
                     setEnabledDeep(hintOpacity, false);
                     setEnabledDeep(hintSize, false);
@@ -1846,6 +1922,7 @@ public final class ModsSettingsScreen {
         ScrollView scroll = new ScrollView(activity);
         scroll.setClipToPadding(false);
         scroll.addView(list);
+        this.contentScroll = scroll;
 
         Toolbar toolbar = new Toolbar(activity);
         LinearLayout root = new LinearLayout(activity);
@@ -1879,6 +1956,69 @@ public final class ModsSettingsScreen {
         // The host has no up handling of its own. Set after setActionBar, which sets its own listener.
         toolbar.setNavigationOnClickListener(v -> activity.finish());
         root.requestApplyInsets();
+        scheduleHighlightIfNeeded();
+    }
+
+    private void registerAnchor(String id, int startChildIndex) {
+        if (list != null && startChildIndex >= 0 && startChildIndex < list.getChildCount()) {
+            anchorViews.put(id, list.getChildAt(startChildIndex));
+        }
+    }
+
+    private void scheduleHighlightIfNeeded() {
+        if (pendingHighlightTarget == null || contentScroll == null) return;
+        final String targetId = pendingHighlightTarget;
+        pendingHighlightTarget = null;
+        contentScroll.post(() -> {
+            View target = anchorViews.get(targetId);
+            if (target == null || contentScroll == null || list == null) return;
+            View v = target;
+            int y = 0;
+            while (v != null && v != list) {
+                y += v.getTop();
+                ViewParent p = v.getParent();
+                v = (p instanceof View) ? (View) p : null;
+            }
+            contentScroll.smoothScrollTo(0, Math.max(0, y - dp(24)));
+
+            final Drawable originalBg = target.getBackground();
+            final int accent = ModUiStyle.accentColor(activity);
+            final int strokePx = Math.max(1, Math.round(1.5f * activity.getResources().getDisplayMetrics().density));
+            final GradientDrawable highlight = new GradientDrawable();
+            highlight.setCornerRadius(dp(12));
+            target.setBackground(highlight);
+
+            ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(1500L);
+            anim.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                float intensity;
+                if (t < 0.15f) {
+                    intensity = t / 0.15f;
+                } else if (t < 0.55f) {
+                    intensity = 1f;
+                } else {
+                    intensity = Math.max(0f, (1f - t) / 0.45f);
+                }
+                int fillAlpha = Math.round(0x44 * intensity);
+                int strokeAlpha = Math.round(0xCC * intensity);
+                int rgb = accent & 0x00FFFFFF;
+                highlight.setColor((fillAlpha << 24) | rgb);
+                highlight.setStroke(strokePx, (strokeAlpha << 24) | rgb);
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    target.setBackground(originalBg);
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    target.setBackground(originalBg);
+                }
+            });
+            anim.start();
+        });
     }
 
     private Intent activityIntent(String className) {
