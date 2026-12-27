@@ -414,6 +414,13 @@ final class StudioStyle {
         }
     }
 
+    /**
+     * Applies surface, palette, and text-color/opacity overrides to {@code style.json}.
+     * Intentionally preserves original {@code font_size} values on all {@code text_styles}
+     * (all key slots: base, function, space, symbol, punctuation, number_pad, comma, period, go, etc.)
+     * because {@code KeyDrawHook} is the single source of truth for live font scaling
+     * ({@code fontScalePercent}, {@code secondaryFontScalePercent}, {@code labelSizes}, {@code hintSizes}).
+     */
     void apply(ThemeStudioEngine.ThemeConfig c) throws Exception {
         boolean dark = "DARK".equalsIgnoreCase(root.optString("shade"));
         if (c.backgroundColor != null) dark = isDarkColor(c.backgroundColor);

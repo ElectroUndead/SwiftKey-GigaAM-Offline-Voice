@@ -905,6 +905,33 @@ public final class ThemeStudioScreen {
         int[] hSize = {Math.round(100 * config.hintScale(target))};
         int[] hOffsetX = {config.hintOffsetX(target)};
         int[] hOffsetY = {config.hintOffsetY(target)};
+        final int origSize = size[0];
+        final int origOffsetX = offsetX[0];
+        final int origOffsetY = offsetY[0];
+        final int origHSize = hSize[0];
+        final int origHOffsetX = hOffsetX[0];
+        final int origHOffsetY = hOffsetY[0];
+        final boolean origEnabled = config.enabled;
+        final boolean[] committed = {false};
+        final float baseMainSp = Math.max(10f, Math.min(44f, 22.0f * (config.fontScalePercent / 100f)));
+        final float baseHintSp = Math.max(5f, Math.min(22f, 10.5f * (config.secondaryFontScalePercent / 100f)));
+        Runnable syncLiveSample = () -> {
+            if (offsetX[0] == 0) config.labelOffsetsX.remove(key);
+            else config.labelOffsetsX.put(key, offsetX[0]);
+            if (offsetY[0] == 0) config.labelOffsetsY.remove(key);
+            else config.labelOffsetsY.put(key, offsetY[0]);
+            if (size[0] == 100) config.labelSizes.remove(key);
+            else config.labelSizes.put(key, size[0]);
+            if (hOffsetX[0] == 0) config.hintOffsetsX.remove(key);
+            else config.hintOffsetsX.put(key, hOffsetX[0]);
+            if (hOffsetY[0] == 0) config.hintOffsetsY.remove(key);
+            else config.hintOffsetsY.put(key, hOffsetY[0]);
+            if (hSize[0] == 100) config.hintSizes.remove(key);
+            else config.hintSizes.put(key, hSize[0]);
+            config.enabled = true;
+            ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+            ThemeStudioRuntime.invalidateLiveKeyboardView();
+        };
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(12), dp(18), 0);
@@ -913,14 +940,14 @@ public final class ThemeStudioScreen {
         sampleCell.setBackground(roundRect(0x22FFFFFF, dp(8), dp(1), 0x44FFFFFF));
         TextView sample = label(text, 20, android.R.attr.textColorPrimary);
         sample.setGravity(Gravity.CENTER);
-        sample.setTextSize(20f * size[0] / 100);
+        sample.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseMainSp * (size[0] / 100f));
         sample.setTranslationX(dp(58) * offsetX[0] / 100f);
         sample.setTranslationY(dp(58) * offsetY[0] / 100f);
         sampleCell.addView(sample, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         TextView hintSample = label(displayHint, 11, android.R.attr.textColorSecondary);
         if (canEditHint) {
-            hintSample.setTextSize(11f * hSize[0] / 100f);
+            hintSample.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseHintSp * (hSize[0] / 100f));
             hintSample.setTranslationX(dp(58) * hOffsetX[0] / 100f);
             hintSample.setTranslationY(dp(58) * hOffsetY[0] / 100f);
             FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
@@ -939,17 +966,20 @@ public final class ThemeStudioScreen {
         if (!group) mainGroup.addView(intSlider(I18n.tr("Размер надписи", "Label size", "Tamaño del texto"),
                 50, 180, 2, size[0], "%d%%", value -> {
                     size[0] = value;
-                    sample.setTextSize(20f * value / 100);
+                    sample.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseMainSp * (value / 100f));
+                    syncLiveSample.run();
                 }));
         mainGroup.addView(intSlider(I18n.tr("Сдвиг по горизонтали", "Horizontal offset", "Desplazamiento horizontal"),
                 -30, 30, 1, offsetX[0], "%d%%", value -> {
                     offsetX[0] = value;
                     sample.setTranslationX(dp(58) * value / 100f);
+                    syncLiveSample.run();
                 }));
         mainGroup.addView(intSlider(I18n.tr("Сдвиг по вертикали", "Vertical offset", "Desplazamiento vertical"),
                 -30, 30, 1, offsetY[0], "%d%%", value -> {
                     offsetY[0] = value;
                     sample.setTranslationY(dp(58) * value / 100f);
+                    syncLiveSample.run();
                 }));
 
         LinearLayout hintGroup = new LinearLayout(activity);
@@ -959,17 +989,20 @@ public final class ThemeStudioScreen {
             hintGroup.addView(intSlider(I18n.tr("Размер допсимвола", "Secondary hint size", "Tamaño del símbolo"),
                     50, 200, 5, hSize[0], "%d%%", value -> {
                         hSize[0] = value;
-                        hintSample.setTextSize(11f * value / 100f);
+                        hintSample.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseHintSp * (value / 100f));
+                        syncLiveSample.run();
                     }));
             hintGroup.addView(intSlider(I18n.tr("Сдвиг допсимвола X", "Hint offset X", "Desplazamiento X"),
                     -30, 50, 1, hOffsetX[0], "%d%%", value -> {
                         hOffsetX[0] = value;
                         hintSample.setTranslationX(dp(58) * value / 100f);
+                        syncLiveSample.run();
                     }));
             hintGroup.addView(intSlider(I18n.tr("Сдвиг допсимвола Y", "Hint offset Y", "Desplazamiento Y"),
                     -30, 50, 1, hOffsetY[0], "%d%%", value -> {
                         hOffsetY[0] = value;
                         hintSample.setTranslationY(dp(58) * value / 100f);
+                        syncLiveSample.run();
                     }));
 
             LinearLayout switchRow = new LinearLayout(activity);
@@ -1019,11 +1052,36 @@ public final class ThemeStudioScreen {
         AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(text).setView(box)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(I18n.tr("Сбросить", "Reset", "Restablecer"),
-                        (d, w) -> applyLabelAndHint(key, 100, 0, 0, 100, 0, 0))
+                        (d, w) -> {
+                            committed[0] = true;
+                            applyLabelAndHint(key, 100, 0, 0, 100, 0, 0);
+                        })
                 .setPositiveButton(android.R.string.ok,
-                        (d, w) -> applyLabelAndHint(key, size[0], offsetX[0], offsetY[0],
-                                hSize[0], hOffsetX[0], hOffsetY[0]))
+                        (d, w) -> {
+                            committed[0] = true;
+                            applyLabelAndHint(key, size[0], offsetX[0], offsetY[0],
+                                    hSize[0], hOffsetX[0], hOffsetY[0]);
+                        })
                 .create();
+        dialog.setOnDismissListener(d -> {
+            if (!committed[0]) {
+                if (origOffsetX == 0) config.labelOffsetsX.remove(key);
+                else config.labelOffsetsX.put(key, origOffsetX);
+                if (origOffsetY == 0) config.labelOffsetsY.remove(key);
+                else config.labelOffsetsY.put(key, origOffsetY);
+                if (origSize == 100) config.labelSizes.remove(key);
+                else config.labelSizes.put(key, origSize);
+                if (origHOffsetX == 0) config.hintOffsetsX.remove(key);
+                else config.hintOffsetsX.put(key, origHOffsetX);
+                if (origHOffsetY == 0) config.hintOffsetsY.remove(key);
+                else config.hintOffsetsY.put(key, origHOffsetY);
+                if (origHSize == 100) config.hintSizes.remove(key);
+                else config.hintSizes.put(key, origHSize);
+                config.enabled = origEnabled;
+                ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+                ThemeStudioRuntime.invalidateLiveKeyboardView();
+            }
+        });
         if (canEditHint) {
             Button icon = fullWidthButton(I18n.tr("Выбрать картинку / иконку", "Choose image / icon", "Elegir imagen / icono"));
             mainGroup.addView(icon, 0);
@@ -1059,6 +1117,7 @@ public final class ThemeStudioScreen {
             matchMainBtn.setAllCaps(false);
             ModUiStyle.styleSecondaryButton(matchMainBtn, activity, 10);
             matchMainBtn.setOnClickListener(v -> {
+                committed[0] = true;
                 applyLabelAndHint(key, 100, 0, 0, hSize[0], hOffsetX[0], hOffsetY[0]);
                 dialog.dismiss();
             });
@@ -1090,6 +1149,7 @@ public final class ThemeStudioScreen {
                             int srcSize = Math.round(100 * config.labelScale(src));
                             int srcOx = config.labelOffsetX(src);
                             int srcOy = config.labelOffsetY(src);
+                            committed[0] = true;
                             applyLabelAndHint(key, srcSize, srcOx, srcOy, hSize[0], hOffsetX[0], hOffsetY[0]);
                             dialog.dismiss();
                         })
@@ -1160,6 +1220,8 @@ public final class ThemeStudioScreen {
         config.enabled = true;
         enabledSwitch.setChecked(true);
         markDirty();
+        ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+        ThemeStudioRuntime.invalidateLiveKeyboardView();
         renderPreview();
     }
 
@@ -1177,6 +1239,8 @@ public final class ThemeStudioScreen {
         config.enabled = true;
         enabledSwitch.setChecked(true);
         markDirty();
+        ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+        ThemeStudioRuntime.invalidateLiveKeyboardView();
         renderPreview();
     }
 
@@ -1194,6 +1258,8 @@ public final class ThemeStudioScreen {
         config.enabled = true;
         enabledSwitch.setChecked(true);
         markDirty();
+        ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+        ThemeStudioRuntime.invalidateLiveKeyboardView();
         renderPreview();
     }
 
@@ -1218,6 +1284,8 @@ public final class ThemeStudioScreen {
         config.enabled = true;
         enabledSwitch.setChecked(true);
         markDirty();
+        ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+        ThemeStudioRuntime.invalidateLiveKeyboardView();
         renderPreview();
     }
 
@@ -1714,7 +1782,7 @@ public final class ThemeStudioScreen {
         float scale = eff.fontScalePercent / 100f;
         float secScale = eff.secondaryFontScalePercent / 100f;
         float mainSp = Math.max(10f, Math.min(44f, 22.0f * scale));
-        float hintSp = Math.max(5.5f, Math.min(22f, 10.5f * secScale));
+        float hintSp = Math.max(5f, Math.min(22f, 10.5f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -1921,7 +1989,7 @@ public final class ThemeStudioScreen {
         if (pageIndex == 0) bottomRow.addView(buildPreviewKey("En/Ru", null, 1.35f, funcBg, textColor, secColor, tf, mainSp * 0.56f, hintSp, gapH, gapV, radius));
         if (pageIndex != 2) bottomRow.addView(buildPreviewKey(",", null, .7f, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius));
         String spaceLabel = (eff.showSpacebarBrand == ThemeStudioEngine.OFF) ? "" : "SwiftKey";
-        bottomRow.addView(buildPreviewKey(spaceLabel, null, 2.95f, simulatePressed ? pressedBg : keyBg, brandColor, secColor, tf, 10.5f, hintSp, gapH, gapV, radius));
+        bottomRow.addView(buildPreviewKey(spaceLabel, null, 2.95f, simulatePressed ? pressedBg : keyBg, brandColor, secColor, tf, 10.5f * scale, hintSp, gapH, gapV, radius));
         for (String key : pageIndex == 2 ? new String[]{"×", "§", "¶", "°"} : new String[]{"."}) {
             bottomRow.addView(buildPreviewKey(key, null, .85f, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius));
         }
@@ -2090,7 +2158,7 @@ public final class ThemeStudioScreen {
                             || ThemeStudioRuntime.isLanguageLabel(label);
                     int bg = isEnter ? accent : (isFunc ? funcBg : keyBg);
                     int fg = isEnter ? Color.WHITE : (space ? brandColor : textColor);
-                    float keySp = space ? 13.0f
+                    float keySp = space ? (13.0f * (eff.fontScalePercent / 100f))
                             : (label.length() >= 3 ? rowKeySp * 0.64f : (label.length() == 2 ? rowKeySp * 0.78f : rowKeySp));
                     row.addView(buildPreviewKey(label, hint.isEmpty() ? null : hint, w, bg, fg, secColor,
                             tf, keySp, effHintSp, gapH, gapV, radius, false));
@@ -2144,7 +2212,7 @@ public final class ThemeStudioScreen {
                     String label = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
                     String hint = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
                     boolean pad = pageIndex == NUMBER_PAD_PAGE && ThemeStudioEngine.isPadPreviewKey(label, key.width);
-                    float keySp = key.isSpacebar() ? 10.5f
+                    float keySp = key.isSpacebar() ? (mainSp * 0.48f)
                             : (label.length() >= 3 ? mainSp * 0.58f : (label.length() == 2 ? mainSp * 0.72f : mainSp));
                     row.addView(buildPreviewKey(key.isSpacebar() ? "SwiftKey" : label,
                             hint.isEmpty() ? null : hint, (float) key.width, keyBg, textColor, secColor,
@@ -2382,7 +2450,7 @@ public final class ThemeStudioScreen {
             if (iconTint != null) {
                 iv.setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
             }
-            int iconSize = Math.max(dp(14), Math.round(dp(showHint ? 18 : 22) * eff.labelScale(target)));
+            int iconSize = Math.max(dp(12), Math.round(dp(showHint ? 18 : 22) * (eff.fontScalePercent / 100f) * eff.labelScale(target)));
             int iconGravity = showHint ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL) : Gravity.CENTER;
             FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, iconGravity);
             if (showHint) ilp.bottomMargin = dp(4);

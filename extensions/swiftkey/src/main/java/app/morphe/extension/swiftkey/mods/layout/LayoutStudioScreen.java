@@ -2448,7 +2448,7 @@ public final class LayoutStudioScreen {
             if (!hint.isEmpty()) {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
-                float hintSp = Math.max(5f, Math.min(14f, 7.5f * (hintScale / 100f)));
+                float hintSp = Math.max(3.5f, Math.min(22f, 7.5f * (hintScale / 100f)));
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
                 int hintInk = (isSelectedKey || isHighlightedKey)
                         ? ensureReadableInk(Color.parseColor("#E2E8F0"), fillColor, true)
@@ -2481,7 +2481,7 @@ public final class LayoutStudioScreen {
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
             float baseMainSp = display.length() > 2 ? 9f : 13f;
-            float mainSp = Math.max(7f, Math.min(22f, baseMainSp * (fontScale / 100f)));
+            float mainSp = Math.max(5f, Math.min(44f, baseMainSp * (fontScale / 100f)));
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
             int mainInk = (isSelectedKey || isHighlightedKey)
                     ? ensureReadableInk(Color.WHITE, fillColor, false)
