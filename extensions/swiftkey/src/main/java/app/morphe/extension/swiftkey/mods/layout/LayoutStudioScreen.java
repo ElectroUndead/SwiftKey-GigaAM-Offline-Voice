@@ -188,8 +188,17 @@ public final class LayoutStudioScreen {
         if (!isLayoutStudioIntent(activity)) return false;
         String entryName = activity.getIntent().getStringExtra(EXTRA_ENTRY_NAME);
         if (entryName == null || entryName.isEmpty()) {
-            List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
-            entryName = slots.isEmpty() ? "keyboard_layout_custom_ru_kirhe_arr" : slots.get(0).entryName;
+            int night = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            ThemeStudioRuntime.resolvePreviewPalette(activity, night == Configuration.UI_MODE_NIGHT_YES);
+            String active = CustomLayoutsRuntime.getActiveLetterLayoutEntry(activity);
+            if (active != null && !active.isEmpty()
+                    && CustomLayoutsRuntime.readBuiltInLayoutBytes(activity, active) != null) {
+                entryName = active;
+            }
+            if (entryName == null || entryName.isEmpty()) {
+                List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+                entryName = slots.isEmpty() ? "keyboard_layout_custom_ru_kirhe_arr" : slots.get(0).entryName;
+            }
         }
         LayoutStudioScreen screen = new LayoutStudioScreen(activity, entryName);
         activeScreen = new WeakReference<>(screen);
@@ -2397,6 +2406,7 @@ public final class LayoutStudioScreen {
             final SwiftKeyLayoutCodec.Key key = row.keys.get(k);
             boolean isSelectedKey = isSelectedRow && (keyIdx == selectedKeyIndex);
             boolean isHighlightedKey = (rowIdx == highlightedRowIndex) && (keyIdx == highlightedKeyIndex);
+            final boolean isFunc = isFuncPreviewKey(key);
             float weight = (float) Math.max(2.0, key.width);
 
             FrameLayout tile = new FrameLayout(activity);
@@ -2412,7 +2422,6 @@ public final class LayoutStudioScreen {
                 borderColor = Color.WHITE;
                 borderWidth = dp(2);
             } else {
-                boolean isFunc = isFuncPreviewKey(key);
                 fillColor = isFunc
                         ? previewFuncKeyBgColor()
                         : (isSelectedRow ? previewKeyBgSelectedColor() : previewKeyBgColor());
@@ -2448,7 +2457,7 @@ public final class LayoutStudioScreen {
             if (!hint.isEmpty()) {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
-                float hintSp = Math.max(3.5f, Math.min(22f, 7.5f * (hintScale / 100f)));
+                float hintSp = Math.max(4f, Math.min(11f, 7.0f * (hintScale / 100f)));
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
                 int hintInk = (isSelectedKey || isHighlightedKey)
                         ? ensureReadableInk(Color.parseColor("#E2E8F0"), fillColor, true)
@@ -2476,23 +2485,31 @@ public final class LayoutStudioScreen {
                 tile.addView(hintTv, hlp);
             }
 
-            // Main label (center)
+            // Main label (center, or lower portion when a top hint is present so they never overlap)
             TextView mainTv = new TextView(activity);
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
             float baseMainSp = display.length() > 2 ? 9f : 13f;
-            float mainSp = Math.max(5f, Math.min(44f, baseMainSp * (fontScale / 100f)));
+            float mainSp = Math.max(6f, Math.min(20f, baseMainSp * (fontScale / 100f)));
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+            int baseMainInk = (isFunc && activeThemePalette != null && activeThemePalette.accentColor != null)
+                    ? activeThemePalette.accentColor
+                    : previewTextColor();
             int mainInk = (isSelectedKey || isHighlightedKey)
                     ? ensureReadableInk(Color.WHITE, fillColor, false)
-                    : ensureReadableInk(previewTextColor(), liquidGlass ? previewBgColor() : fillColor, false);
+                    : ensureReadableInk(baseMainInk, liquidGlass ? previewBgColor() : fillColor, false);
             mainTv.setTextColor(mainInk);
             mainTv.setSingleLine(true);
-            mainTv.setGravity(Gravity.CENTER);
             mainTv.setTypeface(null, (isSelectedKey || isHighlightedKey) ? Typeface.BOLD : Typeface.NORMAL);
             FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                     Gravity.CENTER);
+            if (!hint.isEmpty()) {
+                mainTv.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                mlp.bottomMargin = dp(4);
+            } else {
+                mainTv.setGravity(Gravity.CENTER);
+            }
             tile.addView(mainTv, mlp);
 
             // Subtle dot indicator if long-press popups exist
