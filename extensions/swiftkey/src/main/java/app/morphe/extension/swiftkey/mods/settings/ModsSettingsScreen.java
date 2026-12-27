@@ -1764,8 +1764,6 @@ public final class ModsSettingsScreen {
                         "El brillo sigue la inclinación del teléfono"),
                 ModSettings.GLASS_TILT_LIGHT, ModSettings.GLASS_TILT_LIGHT_DEFAULT));
 
-        group.addView(slider(I18n.tr("Размытие под клавиатурой", "Blur under keyboard", "Desenfoque bajo el teclado"),
-                ModSettings.GLASS_FROST, 0, 100, 5, ModSettings.GLASS_FROST_DEFAULT, "%d%%", 1f));
         group.addView(slider(I18n.tr("Плотность подложки", "Backdrop density", "Densidad del fondo"),
                 ModSettings.GLASS_BACKDROP, 0, 100, 5, ModSettings.GLASS_BACKDROP_DEFAULT, "%d%%", 1f));
         group.addView(slider(I18n.tr("Толщина стекла", "Glass thickness", "Grosor del cristal"),

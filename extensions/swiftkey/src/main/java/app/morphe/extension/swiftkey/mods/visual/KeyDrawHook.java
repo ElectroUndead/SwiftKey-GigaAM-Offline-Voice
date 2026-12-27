@@ -1183,7 +1183,10 @@ public final class KeyDrawHook {
     }
 
     private static float clampHintScaleY(float secScale, State state, Rect keyBounds) {
-        if (secScale <= 1f || state == null || state.hintTextHeight <= 0f) return secScale;
+        if (state == null || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
+            return Math.min(secScale, 1.0f);
+        }
+        if (secScale <= 1f || state.hintTextHeight <= 0f) return secScale;
         if (keyBounds == null || keyBounds.height() <= 0) return secScale;
         float maxH = keyBounds.height() * 0.42f;
         if (state.hintTextHeight * secScale > maxH) {
@@ -1193,7 +1196,10 @@ public final class KeyDrawHook {
     }
 
     private static float clampHintScaleX(float secScale, State state, Rect hintBounds, Rect keyBounds) {
-        if (secScale <= 1f || state == null || state.hintTextWidth <= 0f) return secScale;
+        if (state == null || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
+            return Math.min(secScale, 1.0f);
+        }
+        if (secScale <= 1f || state.hintTextWidth <= 0f) return secScale;
         Rect ref = (hintBounds != null && !hintBounds.isEmpty()) ? hintBounds : keyBounds;
         if (ref == null || ref.width() <= 0) return secScale;
         float maxW = ref.width() * 0.92f;
