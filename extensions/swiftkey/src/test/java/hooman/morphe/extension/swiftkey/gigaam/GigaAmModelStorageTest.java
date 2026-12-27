@@ -66,4 +66,35 @@ public class GigaAmModelStorageTest {
         assertFalse(tok.exists());
         assertFalse(uk.exists());
     }
+
+    @Test
+    public void migratePrivateToSharedMovesModelsAndCleansDuplicates() throws Exception {
+        File priv = tmp.newFolder("priv");
+        File privOnnx = new File(priv, "gigaam_v4");
+        assertTrue(privOnnx.mkdirs());
+        for (String name : new String[] {"encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"}) {
+            assertTrue(new File(privOnnx, name).createNewFile());
+        }
+        File privGgufDir = new File(priv, "gguf");
+        assertTrue(privGgufDir.mkdirs());
+        assertTrue(new File(privGgufDir, "GigaAM-Dev-Q8_0.gguf").createNewFile());
+
+        File shared = tmp.newFolder("shared");
+        int moved = GigaAmVoiceConfig.migratePrivateToShared(priv, shared);
+        assertTrue(moved == 2);
+        assertTrue(GigaAmVoiceConfig.isValidModelDir(shared));
+        assertTrue(new File(shared, "GigaAM-Dev-Q8_0.gguf").isFile());
+        assertFalse(privOnnx.exists());
+        assertFalse(new File(privGgufDir, "GigaAM-Dev-Q8_0.gguf").exists());
+
+        // Second scenario: duplicate in private when shared already exists -> deletes private duplicate only
+        assertTrue(privOnnx.mkdirs());
+        for (String name : new String[] {"encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"}) {
+            assertTrue(new File(privOnnx, name).createNewFile());
+        }
+        int cleaned = GigaAmVoiceConfig.migratePrivateToShared(priv, shared);
+        assertTrue(cleaned == 1);
+        assertFalse(privOnnx.exists());
+        assertTrue(GigaAmVoiceConfig.isValidModelDir(shared));
+    }
 }

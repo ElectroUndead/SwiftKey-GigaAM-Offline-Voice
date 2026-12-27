@@ -552,6 +552,176 @@ public final class GigaAmVoiceConfig {
         return deletedAny;
     }
 
+    private static File findPrivateOnnxDir(File privateRoot) {
+        if (privateRoot == null) return null;
+        File d1 = new File(privateRoot, "gigaam_v4");
+        if (isValidModelDir(d1)) return d1;
+        File d2 = new File(privateRoot, "gigaam");
+        if (isValidModelDir(d2)) return d2;
+        return null;
+    }
+
+    private static File findGgufInDir(File dir) {
+        if (dir == null || !dir.isDirectory()) return null;
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        File fallback = null;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName().toLowerCase();
+            if (n.endsWith(".gguf")) {
+                if (n.contains("gigaam-dev") || n.contains("gigaam")) return f;
+                if (fallback == null) fallback = f;
+            }
+        }
+        return fallback;
+    }
+
+    public static boolean hasPrivateModels(Context context) {
+        if (context == null) return false;
+        File priv = context.getExternalFilesDir(null);
+        if (priv == null) return false;
+        return findPrivateOnnxDir(priv) != null
+                || findGgufInDir(new File(priv, "gguf")) != null
+                || isValidUkrainianModelDir(new File(priv, "gigaam_uk"));
+    }
+
+    public static long privateModelsBytes(Context context) {
+        if (context == null) return 0L;
+        File priv = context.getExternalFilesDir(null);
+        if (priv == null) return 0L;
+        long total = 0L;
+        File onnx = findPrivateOnnxDir(priv);
+        if (onnx != null) total += sumFiles(onnx);
+        File gguf = findGgufInDir(new File(priv, "gguf"));
+        if (gguf != null) total += gguf.length();
+        File uk = new File(priv, "gigaam_uk");
+        if (isValidUkrainianModelDir(uk)) total += sumFiles(uk);
+        return total;
+    }
+
+    private static long sumFiles(File dir) {
+        long sum = 0L;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isFile()) sum += f.length();
+            }
+        }
+        return sum;
+    }
+
+    /** True if every model currently in private app storage already has a copy in Download/GigaAM. */
+    public static boolean allPrivateModelsExistInShared(Context context) {
+        if (context == null) return false;
+        File priv = context.getExternalFilesDir(null);
+        if (priv == null) return false;
+        File shared = getSharedRootDir();
+        boolean any = false;
+        if (findPrivateOnnxDir(priv) != null) {
+            any = true;
+            if (!isValidModelDir(shared)) return false;
+        }
+        if (findGgufInDir(new File(priv, "gguf")) != null) {
+            any = true;
+            if (findGgufInDir(shared) == null) return false;
+        }
+        if (isValidUkrainianModelDir(new File(priv, "gigaam_uk"))) {
+            any = true;
+            if (!isValidUkrainianModelDir(new File(shared, "uk"))) return false;
+        }
+        return any;
+    }
+
+    public static int migrateOrCleanPrivateModelsToShared(Context context) throws java.io.IOException {
+        if (context == null) return 0;
+        File priv = context.getExternalFilesDir(null);
+        if (priv == null) return 0;
+        return migratePrivateToShared(priv, getSharedRootDir());
+    }
+
+    static int migratePrivateToShared(File privateRoot, File sharedRoot) throws java.io.IOException {
+        if (privateRoot == null || sharedRoot == null) return 0;
+        int handled = 0;
+
+        File privOnnx = findPrivateOnnxDir(privateRoot);
+        if (privOnnx != null) {
+            if (isValidModelDir(sharedRoot)) {
+                deleteOnnxModelFiles(privOnnx, true);
+            } else {
+                if (!sharedRoot.exists()) sharedRoot.mkdirs();
+                File[] files = privOnnx.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        if (!f.isFile()) continue;
+                        String n = f.getName().toLowerCase();
+                        boolean isPart = (n.endsWith(".onnx") && (n.startsWith("encoder") || n.startsWith("decoder") || n.startsWith("joiner")))
+                                || "tokens.txt".equals(n);
+                        if (isPart) {
+                            moveFile(f, new File(sharedRoot, f.getName()));
+                        }
+                    }
+                }
+                deleteOnnxModelFiles(privOnnx, true);
+            }
+            handled++;
+        }
+
+        File privGguf = findGgufInDir(new File(privateRoot, "gguf"));
+        if (privGguf != null) {
+            if (findGgufInDir(sharedRoot) != null) {
+                deleteGgufModelFile(privGguf);
+            } else {
+                if (!sharedRoot.exists()) sharedRoot.mkdirs();
+                moveFile(privGguf, new File(sharedRoot, privGguf.getName()));
+            }
+            handled++;
+        }
+
+        File privUk = new File(privateRoot, "gigaam_uk");
+        if (isValidUkrainianModelDir(privUk)) {
+            File sharedUk = new File(sharedRoot, "uk");
+            if (isValidUkrainianModelDir(sharedUk)) {
+                deleteUkrainianModelFiles(privUk, true);
+            } else {
+                if (!sharedUk.exists()) sharedUk.mkdirs();
+                File[] files = privUk.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        if (!f.isFile()) continue;
+                        String n = f.getName().toLowerCase();
+                        if ((n.endsWith(".onnx") && n.startsWith("model")) || "tokens.txt".equals(n)) {
+                            moveFile(f, new File(sharedUk, f.getName()));
+                        }
+                    }
+                }
+                deleteUkrainianModelFiles(privUk, true);
+            }
+            handled++;
+        }
+
+        return handled;
+    }
+
+    private static void moveFile(File src, File dst) throws java.io.IOException {
+        if (src.renameTo(dst)) return;
+        File tmp = new File(dst.getAbsolutePath() + ".tmp");
+        byte[] buf = new byte[65536];
+        try (java.io.InputStream in = new java.io.FileInputStream(src);
+             java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+        }
+        if (dst.exists()) dst.delete();
+        if (!tmp.renameTo(dst)) {
+            tmp.delete();
+            throw new java.io.IOException("Failed to move " + src.getName());
+        }
+        src.delete();
+    }
+
     public static boolean isValidUkrainianModelDir(File dir) {
         if (dir == null || !dir.isDirectory()) return false;
         return findUkrainianModelFile(dir) != null

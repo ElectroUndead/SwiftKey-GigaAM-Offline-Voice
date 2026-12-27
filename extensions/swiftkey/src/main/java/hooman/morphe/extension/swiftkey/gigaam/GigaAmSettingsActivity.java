@@ -70,6 +70,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnDeleteOnnx;
     private Button btnDeleteGguf;
     private Button btnDeleteUk;
+    private Button btnMigratePrivate;
     private Button btnCloudLang;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
@@ -401,6 +402,15 @@ public final class GigaAmSettingsActivity extends Activity {
             }
         });
         root.addView(sharedFolderHintView);
+
+        LinearLayout.LayoutParams migLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
+        migLp.topMargin = ModUiStyle.dp(this, 4);
+        migLp.bottomMargin = ModUiStyle.dp(this, 4);
+        btnMigratePrivate = new Button(this);
+        btnMigratePrivate.setVisibility(View.GONE);
+        btnMigratePrivate.setOnClickListener(v -> startPrivateMigration());
+        root.addView(btnMigratePrivate, migLp);
 
         statusView = new TextView(this);
         statusView.setPadding(0, gap / 2, 0, gap);
@@ -852,6 +862,28 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
         btnDownloadUk.setEnabled(!busy);
+        if (btnMigratePrivate != null) {
+            boolean showMigrate = sharedOn && hasAccess && GigaAmVoiceConfig.hasPrivateModels(this);
+            btnMigratePrivate.setVisibility(showMigrate ? View.VISIBLE : View.GONE);
+            if (showMigrate) {
+                long mb = Math.max(1L, Math.round(GigaAmVoiceConfig.privateModelsBytes(this) / 1048576.0));
+                boolean dupOnly = GigaAmVoiceConfig.allPrivateModelsExistInShared(this);
+                if (dupOnly) {
+                    btnMigratePrivate.setText(I18n.tr(
+                            "Очистить дубль в папке приложения (~" + mb + " МБ)",
+                            "Clean duplicate in app folder (~" + mb + " MB)",
+                            "Limpiar duplicado en la app (~" + mb + " MB)"));
+                    ModUiStyle.styleDangerButton(btnMigratePrivate, this, 12);
+                } else {
+                    btnMigratePrivate.setText(I18n.tr(
+                            "Перенести в Download/GigaAM (~" + mb + " МБ)",
+                            "Move to Download/GigaAM (~" + mb + " MB)",
+                            "Mover a Download/GigaAM (~" + mb + " MB)"));
+                    ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 12);
+                }
+                btnMigratePrivate.setEnabled(!busy);
+            }
+        }
         if (btnDeleteOnnx != null) {
             btnDeleteOnnx.setVisibility(onnxDir != null ? View.VISIBLE : View.GONE);
             btnDeleteOnnx.setEnabled(!busy);
@@ -865,6 +897,37 @@ public final class GigaAmSettingsActivity extends Activity {
             btnDeleteUk.setEnabled(!busy);
         }
         btnCancel.setVisibility(busy ? View.VISIBLE : View.GONE);
+    }
+
+    private void startPrivateMigration() {
+        if (!downloading.compareAndSet(false, true)) return;
+        final boolean dupOnly = GigaAmVoiceConfig.allPrivateModelsExistInShared(this);
+        setProgressUi(false, 0, dupOnly
+                ? I18n.tr("Очистка дубля...", "Cleaning duplicate...", "Limpiando duplicado...")
+                : I18n.tr("Перенос модели в Download/GigaAM...", "Moving model to Download/GigaAM...", "Moviendo modelo a Download/GigaAM..."));
+        refreshStatus();
+        new Thread(() -> {
+            try {
+                int count = GigaAmVoiceConfig.migrateOrCleanPrivateModelsToShared(GigaAmSettingsActivity.this);
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    String msg = dupOnly
+                            ? I18n.tr("Дубль в папке приложения удалён", "Duplicate in app folder removed", "Duplicado eliminado")
+                            : I18n.tr("Перенесено в Download/GigaAM (моделей: " + count + ")",
+                                    "Moved to Download/GigaAM (models: " + count + ")",
+                                    "Movido a Download/GigaAM (modelos: " + count + ")");
+                    setProgressUi(false, 100, msg);
+                    Toast.makeText(GigaAmSettingsActivity.this, msg, Toast.LENGTH_SHORT).show();
+                    refreshStatus();
+                });
+            } catch (Throwable t) {
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 0, I18n.tr("Ошибка переноса: ", "Move failed: ", "Error al mover: ") + t.getMessage());
+                    refreshStatus();
+                });
+            }
+        }, "gigaam-migrate").start();
     }
 
     private void startOnnxDownload() {
