@@ -368,8 +368,10 @@ public final class ToolbarSettingsActivity extends Activity {
         Switch showCandSwitch = new Switch(this);
         showCandSwitch.setChecked(modPreferences.getBoolean(
             ModSettings.SHOW_CANDIDATE_STRIP, ModSettings.SHOW_CANDIDATE_STRIP_DEFAULT));
-        showCandSwitch.setOnCheckedChangeListener((btn, checked) ->
-            modPreferences.edit().putBoolean(ModSettings.SHOW_CANDIDATE_STRIP, checked).apply());
+        showCandSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            modPreferences.edit().putBoolean(ModSettings.SHOW_CANDIDATE_STRIP, checked).apply();
+            ToolbarHooks.refreshSizing();
+        });
         toggleRow.addView(showCandSwitch, new LinearLayout.LayoutParams(-2, -2));
         toggleText.setOnClickListener(v -> showCandSwitch.performClick());
         topBarsSection.addView(toggleRow);
@@ -391,6 +393,7 @@ public final class ToolbarSettingsActivity extends Activity {
             I18n.tr("Сбросить размеры верхних панелей", "Reset top bar sizes", "Restablecer tamaños"),
             v -> {
                 ModSettings.resetTopBarSizing(modPreferences);
+                ToolbarHooks.refreshSizing();
                 renderTopBarsSection();
             });
         ModUiStyle.styleSecondaryButton(resetTopBars, this, 12, ModUiIcons.Icon.RESET);
@@ -431,7 +434,10 @@ public final class ToolbarSettingsActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int val = min + progress * step;
                 valueView.setText(val + "%");
-                if (fromUser) modPreferences.edit().putInt(key, val).apply();
+                if (fromUser) {
+                    modPreferences.edit().putInt(key, val).apply();
+                    ToolbarHooks.refreshSizing();
+                }
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}

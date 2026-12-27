@@ -1490,15 +1490,16 @@ public final class KeyDrawHook {
             cur = p instanceof android.view.View ? (android.view.View) p : null;
         }
 
+        if (candidateBar != null) {
+            currentCandidateBar = new java.lang.ref.WeakReference<>(candidateBar);
+            applyCandidateBarState(candidateBar, host);
+            return true;
+        }
         if (toolbarView != null && (ModSettings.toolbarHeightScale() != 1f
                 || ModSettings.toolbarIconSizeScale() != 1f)) {
             app.morphe.extension.swiftkey.ToolbarHooks.applySizing(toolbarView);
-            return false;
         }
-        if (candidateBar == null) return false;
-        currentCandidateBar = new java.lang.ref.WeakReference<>(candidateBar);
-        applyCandidateBarState(candidateBar, host);
-        return true;
+        return false;
     }
 
     /** Re-applies candidate strip visibility and height scaling on the live candidate bar. */
@@ -1554,26 +1555,45 @@ public final class KeyDrawHook {
                     }
                 }
             }
-            if (host instanceof android.widget.TextView
-                    && (fontScale != 1f || baseCandidateTextSizes.containsKey(host))) {
-                android.widget.TextView tv = (android.widget.TextView) host;
-                Float basePx = baseCandidateTextSizes.get(tv);
-                if (basePx == null) {
-                    float curPx = tv.getTextSize();
-                    if (curPx > 0f) {
-                        basePx = curPx;
-                        baseCandidateTextSizes.put(tv, basePx);
-                    }
-                }
-                if (basePx != null && basePx > 0f) {
-                    float targetPx = basePx * fontScale;
-                    if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
-                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
-                    }
-                }
+            if (host instanceof android.widget.TextView) {
+                applyCandidateTextScale((android.widget.TextView) host, fontScale);
             }
+            applyCandidateTextScaleRecursive(candidateBar, fontScale, 0);
             candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyCandidateTextScaleRecursive(android.view.View view, float fontScale, int depth) {
+        if (view == null || depth > 5) return;
+        if (view instanceof android.widget.TextView) {
+            applyCandidateTextScale((android.widget.TextView) view, fontScale);
+            return;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, depth + 1);
+            }
+        }
+    }
+
+    private static void applyCandidateTextScale(android.widget.TextView tv, float fontScale) {
+        if (tv == null) return;
+        if (fontScale == 1f && !baseCandidateTextSizes.containsKey(tv)) return;
+        Float basePx = baseCandidateTextSizes.get(tv);
+        if (basePx == null) {
+            float curPx = tv.getTextSize();
+            if (curPx > 0f) {
+                basePx = curPx;
+                baseCandidateTextSizes.put(tv, basePx);
+            }
+        }
+        if (basePx != null && basePx > 0f) {
+            float targetPx = basePx * fontScale;
+            if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+            }
         }
     }
 
