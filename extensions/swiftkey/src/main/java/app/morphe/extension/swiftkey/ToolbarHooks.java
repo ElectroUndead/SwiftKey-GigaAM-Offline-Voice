@@ -11,17 +11,61 @@ import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.WeakHashMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class ToolbarHooks {
     static final String PREFS = "swiftkey_clean_toolbar";
+    static final float SLOT_MIN_DP = 38f;
     private static WeakReference<View> currentToolbar = new WeakReference<>(null);
+    private static volatile Context appContext;
+    private static Set<Integer> lastRememberedIds;
     private static final WeakHashMap<View, Integer> baseToolbarHeights = new WeakHashMap<>();
     private static boolean sizingApplied;
     private ToolbarHooks() {}
+
+    static int computeCapacity(int widthPx, float density) {
+        if (widthPx <= 0 || density <= 0f) return 2;
+        return Math.max(2, (int) (widthPx / (SLOT_MIN_DP * density)));
+    }
+
+    public static void onToolbarRender(View toolbar) {
+        if (toolbar == null) return;
+        currentToolbar = new WeakReference<>(toolbar);
+        Context ctx = toolbar.getContext();
+        if (ctx != null) appContext = ctx.getApplicationContext();
+        scheduleApplySizing(toolbar);
+    }
+
+    private static Context resolveContext() {
+        View toolbar = currentToolbar.get();
+        if (toolbar != null && toolbar.getContext() != null) {
+            Context ctx = toolbar.getContext().getApplicationContext();
+            if (ctx != null) {
+                appContext = ctx;
+                return ctx;
+            }
+            return toolbar.getContext();
+        }
+        Context cached = appContext;
+        if (cached != null) return cached;
+        try {
+            Object app = Class.forName("android.app.ActivityThread")
+                .getMethod("currentApplication")
+                .invoke(null);
+            if (app instanceof Context) {
+                Context ctx = ((Context) app).getApplicationContext();
+                appContext = ctx != null ? ctx : (Context) app;
+                return appContext;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
 
     static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -42,28 +86,41 @@ public final class ToolbarHooks {
         });
     }
 
-    public static ArrayList<Object> select(List<?> dynamic, List<?> fixed, List<?> overflow, View toolbar) {
-        ArrayList<Object> original = new ArrayList<>(dynamic);
-        original.addAll(fixed);
-        UserManager userManager = (UserManager) toolbar.getContext().getSystemService(Context.USER_SERVICE);
-        if (userManager != null && !userManager.isUserUnlocked()) return original;
-        currentToolbar = new WeakReference<>(toolbar);
-        scheduleApplySizing(toolbar);
+    public static ArrayList<?>[] transformState(List<?> dynamic, List<?> fixed, List<?> overflow) {
+        Context ctx = resolveContext();
+        if (ctx == null) return null;
+        UserManager userManager = (UserManager) ctx.getSystemService(Context.USER_SERVICE);
+        if (userManager != null && !userManager.isUserUnlocked()) return null;
         LinkedHashMap<Integer, Object> available = new LinkedHashMap<>();
         for (List<?> source : new List<?>[]{dynamic, fixed, overflow}) {
+            if (source == null) continue;
             for (Object item : source) available.putIfAbsent(ToolbarBridge.itemId(item), item);
         }
-        SharedPreferences preferences = prefs(toolbar.getContext());
-        remember(preferences, available, dynamic);
-        if (!preferences.getBoolean("enabled", false)) return moveMicToRight(dynamic, fixed);
-        int width = toolbar.getWidth();
-        if (width <= 0) width = toolbar.getResources().getDisplayMetrics().widthPixels;
-        float density = toolbar.getResources().getDisplayMetrics().density;
-        int capacity = Math.max(2, (int) (width / (48f * density)));
-        ArrayList<Object> selected = ToolbarSelection.choose(available,
-            ToolbarSelection.parse(preferences.getString("order", "")), capacity);
+        SharedPreferences preferences = prefs(ctx);
+        if (lastRememberedIds == null || !lastRememberedIds.equals(available.keySet()) || !preferences.contains("order")) {
+            remember(preferences, available, dynamic != null ? dynamic : List.of());
+            lastRememberedIds = new LinkedHashSet<>(available.keySet());
+        }
+        if (!preferences.getBoolean("enabled", false)) {
+            return new ArrayList<?>[]{
+                moveMicToRightDynamic(dynamic),
+                fixed != null ? new ArrayList<>(fixed) : new ArrayList<>(),
+                overflow != null ? new ArrayList<>(overflow) : new ArrayList<>()
+            };
+        }
+        View tb = currentToolbar.get();
+        int width = (tb != null && tb.getWidth() > 0)
+            ? tb.getWidth()
+            : ctx.getResources().getDisplayMetrics().widthPixels;
+        float density = ctx.getResources().getDisplayMetrics().density;
+        int capacity = computeCapacity(width, density);
+        ToolbarSelection.Split<Object> split = ToolbarSelection.split(
+            available,
+            ToolbarSelection.parse(preferences.getString("order", "")),
+            capacity);
         // The host's ConstraintSet chain rejects fewer than two views.
-        return selected.size() < 2 ? original : selected;
+        if (split.dynamic.size() + split.fixed.size() < 2) return null;
+        return new ArrayList<?>[]{ split.dynamic, split.fixed, split.overflow };
     }
 
     private static void remember(SharedPreferences preferences, LinkedHashMap<Integer, Object> available,
@@ -103,8 +160,9 @@ public final class ToolbarHooks {
         }
     }
 
-    private static ArrayList<Object> moveMicToRight(List<?> dynamic, List<?> fixed) {
-        ArrayList<Object> reordered = new ArrayList<>(dynamic.size() + fixed.size());
+    private static ArrayList<Object> moveMicToRightDynamic(List<?> dynamic) {
+        ArrayList<Object> reordered = new ArrayList<>(dynamic != null ? dynamic.size() : 0);
+        if (dynamic == null) return reordered;
         Object micItem = null;
         for (Object item : dynamic) {
             String cap = ToolbarBridge.caption(item);
@@ -119,7 +177,6 @@ public final class ToolbarHooks {
             reordered.add(item);
         }
         if (micItem != null) reordered.add(micItem);
-        reordered.addAll(fixed);
         return reordered;
     }
 

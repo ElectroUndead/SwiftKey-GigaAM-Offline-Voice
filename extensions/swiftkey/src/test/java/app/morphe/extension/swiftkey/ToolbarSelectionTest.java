@@ -34,4 +34,33 @@ public class ToolbarSelectionTest {
         assertEquals(Arrays.asList(2, 4), ToolbarSelection.parse("2,garbage,4,2,16,-3,"));
         assertEquals("2,4", ToolbarSelection.encode(Arrays.asList(2, 4, 2, 16, -1)));
     }
+    @Test public void splitPlacesOverflowedSelectedItemsFirstInOverflow() {
+        LinkedHashMap<Integer, String> items = new LinkedHashMap<>();
+        items.put(1, "Themes");
+        items.put(2, "Clipboard");
+        items.put(3, "Emoji");
+        items.put(4, "GIF");
+        items.put(5, "Stickers");
+        items.put(10, "Translator");
+        items.put(15, "Resize");
+        items.put(0, "Settings");
+        items.put(21, "Incognito");
+        items.put(16, "More");
+        List<Integer> requested = Arrays.asList(1, 2, 3, 4, 5, 10, 15, 0);
+        ToolbarSelection.Split<String> split = ToolbarSelection.split(items, requested, 7);
+        assertEquals(Arrays.asList("Themes", "Clipboard", "Emoji", "GIF", "Stickers", "Translator"), split.dynamic);
+        assertEquals(List.of("More"), split.fixed);
+        assertEquals(Arrays.asList("Resize", "Settings", "Incognito"), split.overflow);
+    }
+    @Test public void splitKeepsUnselectedStockItemsReachableInOverflow() {
+        ToolbarSelection.Split<String> split = ToolbarSelection.split(available(), Arrays.asList(2, 4), 7);
+        assertEquals(Arrays.asList("Clipboard", "GIF"), split.dynamic);
+        assertEquals(List.of("More"), split.fixed);
+        assertEquals(List.of("Settings"), split.overflow);
+    }
+    @Test public void capacityFitsEightIconsPlusMoreOn360dpScreen() {
+        assertEquals(9, ToolbarHooks.computeCapacity(1080, 3.0f));
+        assertEquals(9, ToolbarHooks.computeCapacity(Math.round(344 * 3f), 3.0f));
+        assertEquals(10, ToolbarHooks.computeCapacity(Math.round(411 * 3f), 3.0f));
+    }
 }

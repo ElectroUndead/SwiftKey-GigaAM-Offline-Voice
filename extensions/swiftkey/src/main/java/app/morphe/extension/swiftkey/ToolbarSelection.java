@@ -49,4 +49,73 @@ public final class ToolbarSelection {
         if (available.containsKey(MORE)) result.add(available.get(MORE));
         return result;
     }
+
+    /** Partitioned toolbar state matching SwiftKey's (dynamic, fixed, overflow) lists. */
+    public static final class Split<T> {
+        public final ArrayList<T> dynamic;
+        public final ArrayList<T> fixed;
+        public final ArrayList<T> overflow;
+
+        Split(ArrayList<T> dynamic, ArrayList<T> fixed, ArrayList<T> overflow) {
+            this.dynamic = dynamic;
+            this.fixed = fixed;
+            this.overflow = overflow;
+        }
+    }
+
+    /**
+     * Builds (dynamic, fixed, overflow) so selected items that exceed {@code capacity}
+     * appear first in the overflow ("More") menu, followed by every other available item.
+     */
+    public static <T> Split<T> split(Map<Integer, T> available, List<Integer> requested, int capacity) {
+        ArrayList<T> dynamic = new ArrayList<>();
+        ArrayList<T> fixed = new ArrayList<>();
+        ArrayList<T> overflow = new ArrayList<>();
+        LinkedHashSet<Integer> visibleIds = new LinkedHashSet<>();
+        LinkedHashSet<Integer> overflowIds = new LinkedHashSet<>();
+
+        boolean hasMore = available.containsKey(MORE);
+        int dynamicCapacity = Math.max(1, capacity - (hasMore ? 1 : 0));
+        LinkedHashSet<Integer> uniqueRequested = new LinkedHashSet<>(requested);
+
+        for (int id : uniqueRequested) {
+            if (id != MORE && available.containsKey(id) && dynamic.size() < dynamicCapacity) {
+                dynamic.add(available.get(id));
+                visibleIds.add(id);
+            }
+        }
+        // A selected feature may be unavailable for the current field or app state.
+        if (dynamic.isEmpty()) {
+            if (available.containsKey(0)) {
+                dynamic.add(available.get(0));
+                visibleIds.add(0);
+            } else {
+                for (Map.Entry<Integer, T> entry : available.entrySet()) {
+                    int id = entry.getKey();
+                    if (id != MORE) {
+                        dynamic.add(entry.getValue());
+                        visibleIds.add(id);
+                        break;
+                    }
+                }
+            }
+        }
+        if (hasMore) {
+            fixed.add(available.get(MORE));
+        }
+        // Overflowed selected items go first in the user's chosen order.
+        for (int id : uniqueRequested) {
+            if (id != MORE && available.containsKey(id) && !visibleIds.contains(id) && overflowIds.add(id)) {
+                overflow.add(available.get(id));
+            }
+        }
+        // Keep all remaining stock/mod items reachable in "More" without duplicates.
+        for (Map.Entry<Integer, T> entry : available.entrySet()) {
+            int id = entry.getKey();
+            if (id != MORE && !visibleIds.contains(id) && overflowIds.add(id)) {
+                overflow.add(entry.getValue());
+            }
+        }
+        return new Split<>(dynamic, fixed, overflow);
+    }
 }

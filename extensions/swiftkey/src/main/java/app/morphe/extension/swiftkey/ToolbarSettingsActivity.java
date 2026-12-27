@@ -109,9 +109,9 @@ public final class ToolbarSettingsActivity extends Activity {
         LinearLayout body = column();
         body.setPadding(dp(16), dp(4), dp(16), dp(8));
         TextView intro = text(I18n.tr(
-            "Выберите только те элементы, которые хотите показывать. Можно оставить меньше шести.",
-            "Choose only the items you want to show. You can keep fewer than six.",
-            "Elige solo los elementos que quieras mostrar. Puedes dejar menos de seis."), 15, false);
+            "Выберите нужные элементы панели — можно оставить меньше или больше шести (обычно помещается до 8–9 + «Ещё»).",
+            "Choose the toolbar items you want — fewer or more than six (typically up to 8–9 + “More”).",
+            "Elige los elementos de la barra — menos o más de seis (normalmente caben hasta 8–9 + «Más»)."), 15, false);
         intro.setTextColor(mutedColor); body.addView(intro);
         toggle = new Switch(this); toggle.setText(I18n.tr("Использовать мою панель", "Use my toolbar", "Usar mi barra")); toggle.setTextSize(17);
         toggle.setTextColor(textColor); toggle.setMinHeight(dp(56)); toggle.setChecked(enabled);
