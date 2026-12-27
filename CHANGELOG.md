@@ -1,3 +1,8 @@
+# 0.7.31-beta.15 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Show only selected items in the More (`...`) menu**:
+  - Added a toggle in Toolbar settings so the More (`...`) overflow menu shows only the tools you selected (instead of cluttering it with disabled items).
+
 # 0.7.31-beta.14 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Custom actions on any key in Layout Studio**:
