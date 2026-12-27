@@ -1,3 +1,137 @@
+# 0.7.31-beta.17 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Fixed accidental voice input trigger from the toolbar chevron**:
+  - Tapping the toolbar expand/collapse chevron no longer accidentally starts offline voice dictation.
+
+# 0.7.31-beta.16 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Apply row height to all rows with quick presets in Layout Studio**:
+  - Added quick height presets and a one-tap option to apply the chosen row height across all rows at once in Layout Studio.
+
+# 0.7.31-beta.15 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Show only selected items in the More (`...`) menu**:
+  - Added a toggle in Toolbar settings so the More (`...`) overflow menu shows only the tools you selected (instead of cluttering it with disabled items).
+
+# 0.7.31-beta.14 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Custom actions on any key in Layout Studio**:
+  - Added ability to assign native SwiftKey actions and custom mod actions to any key right inside Layout Studio.
+- **Crisp vector icons across Mod UI**:
+  - Replaced emoji placeholders with clean vector icons across Mod Settings, Toolbar Settings, and Layout Studio.
+- **Toolbar icon limit, overflow summary & divider**:
+  - Added a control for the maximum number of visible toolbar icons with an overflow summary and visual divider, while keeping overflow items accessible in the More (`...`) menu.
+- **Separate Spacebar & En/Ru icons + per-icon color tint**:
+  - Decoupled custom icons for Spacebar and the En/Ru language switch key and added a per-icon color tint picker in Theme Studio.
+- **Unified Toolbar settings**:
+  - Moved top-bar sizing controls into Toolbar settings so all toolbar options live in one screen.
+- **Kirhe Custom Tufi En/Ru key**:
+  - Added a dedicated En/Ru language switch key to Kirhe Custom Tufi layouts.
+
+# 0.7.31-beta.13 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Consistent hint sizes across RU/EN switches**:
+  - Normalized top-row and letter-row hint sizes so secondary symbols stay the same size when switching between Russian and English layouts.
+- **Manual layout preserved across theme switches**:
+  - Manually selected layouts are no longer overwritten when switching to themes that have a bound layout.
+- **Theme Catalog fixes (OxygenOS & button clipping)**:
+  - Fixed theme color resolution on OxygenOS/OnePlus and prevented button label clipping in Theme Catalog.
+
+# 0.7.31-beta.12 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Unrestricted X/Y positioning for main key labels**:
+  - Removed hard X/Y offset clamping on main key labels in Theme Studio so enlarged digits and letters shift freely wherever you place them.
+
+# 0.7.31-beta.11 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Free vertical positioning for top-row digits & large symbols**:
+  - Fixed offset clamping so top-row digits and scaled symbols can be shifted smoothly up and down inside keys based on their actual visible shape instead of getting locked in place.
+
+# 0.7.31-beta.10 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Liquid Glass v2 & Keys Cafe key effects**:
+  - Updated **Liquid Glass** now looks great on both **light and dark themes**, and the suggestion bar also gets a frosted glass style.
+  - **Keys Cafe** now glows softly right underneath keys (and works even when Liquid Glass is turned off). Added new **Watercolor Wave** and **Color Sweep** effects, color palette choices, and a brightness slider.
+  - Removed stray white highlights and seam lines between keys, and cleaned up unused sliders.
+- **Custom Gesture Zones & input controls**:
+  - Added a **visual Gesture Zones editor**: place, drag, and resize custom zones right on the keyboard map and assign actions to long-press, swipe up, and swipe down, with crisp haptic feedback.
+  - Added **spacebar swipe protection** to prevent accidental swipes, a toggle to **show or hide the suggestion bar**, and adjustable top bar height.
+- **Redesigned compact Theme Studio & 1:1 preview**:
+  - **Compact layout**: single-row header with neat equal action buttons, removed the extra bottom bar, and trimmed preview height while keeping all rows (including the spacebar) fully visible — giving twice as much room for sliders and settings.
+  - **Exact 1:1 sync between preview and live keyboard**: main font, digits, secondary hints, and seamless key borders match immediately without visual glitches or drift.
+  - Added **quick font-alignment buttons** (match main size, copy from a key, align all), raised max main font size to **180%**, and added a **visual HSV color picker** with accent colors extending to spacebar, punctuation, and function keys.
+  - Preserved textures in seamless mode with live border color/width/opacity preview, improved per-key hint editing without clipping, made theme saving reliable, and added a 2-column layout in landscape.
+- **Bilingual search across all Mod Settings**:
+  - Search any feature or setting in **Russian or English** right from the top of Mod Settings, with light/dark theme support, target highlighting, and direct jumps to the matching tab in Theme Studio.
+- **Layout Studio 1:1 active theme preview**:
+  - Opens directly on your active layout and renders the real textures, icons, fonts, and key scale of your current theme with no label/hint overlap.
+- **Fast Themes gallery & polish**:
+  - Stock **Themes** no longer hangs on slow or blocked connections — if the online catalog does not respond within 3 seconds, it opens your installed themes right away.
+  - Moved the period key before the arrows in the **Tufi** layout, fixed clipped button labels across mod screens, refined watermark font/tilt, added helpful inline hints in settings, made tab/layer transitions smoother with cached previews and preserved settings scroll position, and fixed scaling on rotation/DPI changes.
+
+# 0.7.31-beta.9 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Theme Studio live preview & key sizing fixes**:
+  - Fixed live mirror preview freezing when dragging **Selected keys size / offset** sliders while the IME window is hidden in Preview mode (`KeyDrawHook.captureLiveKeyboard` and `ThemeStudioRuntime.invalidateLiveKeyboardView` now invalidate the live keyboard view tree so `123` and `АБВ` digits resize in real time on the fly).
+  - Fixed `KeyDrawHook.resolveCustomKeyIconRule` latching `langChecked = true` when `mainLabel` was not yet readable on first pass.
+  - Cleared `livePreviewOverride = null` in `ThemeStudioRuntime.saveConfig()` so key/icon edits apply cleanly on the first save without stale cache.
+  - Added explicit `Studio Secondary` color binding in `top_text_style` and `"Secondary Characters"` / `"Secondary Characters Dark"` opacity scaling in `ThemeStudioEngine` for themes with hex palette keys (including `AI type classic`).
+  - Normalized legacy `sym:0`..`sym:9` keys to `123:0`..`123:9` while keeping `АБВ` and `123` digit rows independent.
+
+# 0.7.31-beta.8 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Built-in IME voice dictation modal (`GigaAmVoiceOverlay`)**:
+  - Mounts directly inside SwiftKey's `inputArea` without focus loss or double insertions, triggered from the toolbar mic button, long-press `,`, or **right-side spacebar long-press** (with Android 15–17 coordinate fix).
+  - Live waveform, timer, **Pause / Resume (`❚❚` ↔ `▶`)** button, 1-line fixed-height live status preview, and instant on-the-fly **engine / Cloud ASR switcher** (`GigaAM v4`, `GGUF`, `GigaAM UK`, `Deepgram`, `Groq`, `ElevenLabs`) + **Streaming ↔ After-Stop** toggle in the header.
+  - Quick tools bar with **Select** (long-press Select All), **Copy**, **Clear** (synchronous partial + session erase, deletes selection, long-press clears entire field), unified vector **`↵` (Newline)** (with chunk-epoch lock eliminating phrase duplication on newline) and **`⌫` (Backspace)** (deletes selection or last word).
+- **Silence hallucination & manual VAD noise gate controls**:
+  - Added a manual **VAD noise gate slider (`0–10`)** and toggleable **silence hallucination text filter** (`Mm-hmm`, `Ohhh`, `Uh-huh`, `Hmm`, etc.) in GigaAM settings.
+  - Collapsed **GigaAM Ukrainian** settings into an expandable spoiler to keep GigaAM settings clean.
+- **Theme & Layout Gallery**:
+  - Added **2× / 3× grid / list** toggle on the **Layouts** tab alongside Themes.
+
+# 0.7.31-beta.4 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **«About SwiftKey Reborn» screen & «Support the author» card (Boosty + 4PDA)**:
+  - Added a dedicated **About SwiftKey Reborn** section at the bottom of **Mod settings** showing the mod version, SwiftKey base version, package name, credits, live GitHub update check (with proper beta/prerelease version comparison), **GitHub**, **Telegram (`@swiftkey_reborn`)**, and **Morphe patches source** (1-tap copy).
+  - Added a **Support the author** card and modal dialog with **Boosty (Visa / Mastercard)** and **4PDA (+1 reputation)** links (`RU` / `EN` / `ES` localized).
+- **Updated anonymized English screenshots in `README.md` (`docs/screenshots/`)**: added clean live screenshots of **Mod settings**, **Appearance & Effects**, **Theme Studio**, **Layout Studio**, **About SwiftKey Reborn**, **Support the author (Boosty & 4PDA)**, **Tufi 4PDA**, and **Offline GigaAM dictation**.
+
+# 0.7.31-beta.3 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Rebrand to SwiftKey Reborn & new app icon patch (`SwiftKey Reborn branding`, enabled by default)**:
+  - Replaces the stock launcher icon (adaptive `mipmap-anydpi-v26/launcher_icon.xml` + `mdpi`–`xxxhdpi` legacy & foreground PNGs) with the new **SwiftKey Reborn** icon (classic SwiftKey keyboard + blue **REBORN** pill; automatically adds the orange **BETA** badge for `.beta` builds, with `iconVariant` and `appName` options).
+  - Updates launcher and keyboard picker name to **SwiftKey Reborn Beta** (or **SwiftKey Reborn** for release; **SwiftKey Reborn (clone)** default for `Install alongside the original`).
+  - Added project screenshots gallery (`docs/screenshots/`) and updated branding in `README.md` (GitHub repository URL unchanged so Morphe Manager feeds keep working).
+
+# 0.7.31-beta.2 SwiftKey Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Quick Start «Tufi 4PDA» full layout fix**: bound the full **`Kirhe Custom Tufi`** (`kirhe_tufi_arr`) layout (top digit row `1..0 -` with secondary symbols, `< >` arrows to the right of spacebar, full Kirhe hints) alongside `Tufi Custom(4pda)` theme and compact `82%` font.
+
+# 0.7.31-beta.1 SwiftKey Beta 9.13.22.5 (2026-12-26, `beta` branch)
+
+- **Full `0.7.26`–`0.7.31` port to Microsoft SwiftKey Beta 9.13.22.5 (`com.touchtype.swiftkey.beta`)**: all **24 public Morphe patches** adapted and verified with `--validate --bytecode-mode FULL` (0 errors), including updated obfuscated hooks for Flow thresholds (`Lgd0/j;`), Theme Studio (`Lud0/l;`, `Lud0/k;`, `Lob0/e0;`), KeyDrawHook (`Lob0/c1;`, `Lxc0/u0;`), iOS Emoji (`Lif0/c;`, `Lif0/b;`) and safe `$s1/$s2` scratch registers in `CustomLayoutsPatch`.
+- **Theme Studio (live `style.json` editor)**:
+  - 1:1 live keyboard mirror preview (`KeyboardFrame` + live SwiftKey `Paint` typeface/metrics) with instant apply and collapsible compact header.
+  - Independent main/hint font scale, X/Y offsets, per-key sizing, multi-select key editing (digit/all presets, inline sliders), live key gap & inner padding controls, separate digit sizing between main and `123` layouts.
+  - Custom PNG key icons & backgrounds: upload in Files tab, assign per key or batch-assign in multi-select, `Fill key` (center-crop) and `Bg + text` with automatic label contrast, candidate text color and spacebar/candidate auto-contrast.
+  - Portable `.zip` theme export/import (bundles `style.json`, PNG assets and assignment rules), automatic JSON auto-repair on import with human-readable log, Undo/Redo, per-theme bound layout selector, and exact per-surface theme limitations check.
+- **Quick Start presets & redesigned Mod settings**:
+  - 1-tap **Quick Start** cards: **Classic**, **Tufi 4PDA** (`Tufi Custom(4pda)` carbon/purple theme + standard `< >` arrows with default symbols via `win_arr` + compact `82%` font), and **Liquid Glass**.
+  - Grouped settings with live status badges, human-readable layout descriptions, advanced spoilers, built-in keyboard test widget, and **Backup & reset (`.zip`)** for all mod settings, themes and custom layouts.
+- **79 unique themes & Android 17 9-patch fix**:
+  - `12` stock Beta themes + `67` bundled themes (including **`Tufi Custom(4pda)`** / `tufi_grey_fioled`), merged without duplicates.
+  - Repaired `npTc` chunk order (moved before `IDAT`) and cleared `wasDeserialized` across 350+ `.9.png` assets (including all 30 Tufi `.9.png` files) for Android 17's Rust PNG decoder.
+- **Liquid Glass & Keys Cafe effects**:
+  - Tunable **Liquid Glass** (press lens/jelly, tilt highlights, frost blur) and separate **Keys Cafe effects** Morphe patch with 5 live styles and backlit `SCREEN` glow.
+- **Layout Studio (separate Morphe patch)**:
+  - Visual key/row editor with lossless binary codec, docked inline key editor, Undo/Redo, `123`/`#+=`/phone layers, 4PDA layout presets, Landscape Compact preset, and hardened **JBak2 XML/ZIP importer** (`CP1251`, picker, codes, `longCode`).
+- **Optional patches & Text editing panel**:
+  - Added optional **iOS emoji** (`AppleColorEmoji.ttf`) and **GigaAM Ukrainian** (ONNX CTC + auto-switch by layout) Morphe patches.
+  - **Text editing panel (`TextEditOverlay`)**: adaptive height matching `keyboard_frame`, spacebar-only swipe-down hitbox, launch from SwiftKey toolbar, localized `ABC` key.
+- **Packaging & fixes**:
+  - `extractNativeLibs="true"` with compressed `lib/arm64-v8a/*.so`, `ZIP_STORED` `res/raw/fx_*` and `resources.arsc`, removed `assets/ggml-small-q4_1.bin`, `armeabi-v7a` and extra `res/raw-*/lp.zip` (kept `res/raw/lp.zip`, `ru`, `en`); splash icon dark-mode background fix for Android 12+/OriginOS.
+
 ## 0.7.28 (unreleased)
 
 - Edit layouts in Layout Studio, import JBak2 XML or ZIP files and preview keys. Theme Studio edits keyboard styles.

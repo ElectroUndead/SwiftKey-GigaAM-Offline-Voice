@@ -19,6 +19,7 @@ import android.util.Log;
 import android.view.Gravity;
 
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioEngine;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import java.nio.ByteBuffer;
@@ -42,6 +43,13 @@ import java.util.Locale;
 public final class KeyDrawHook {
     private static final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint glassEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final java.util.WeakHashMap<android.view.View, Integer> baseCandidateHeights =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
+            new java.util.WeakHashMap<>();
+    private static java.lang.ref.WeakReference<android.view.View> currentCandidateBar =
+            new java.lang.ref.WeakReference<>(null);
+    private static boolean candidateSizingApplied;
     /** Added to the key drawable class by the patch. */
     public interface KeyDrawable {
         Object patch_getKeyDrawState();
@@ -93,22 +101,370 @@ public final class KeyDrawHook {
         Drawable hint;
         Object watermark;
 
-        // Cached language/custom PNG icon rule matching for Theme Studio.
+        // Cached per-draw pressed state for Liquid Glass v2 colored press tint.
+        boolean pressed;
+
+        // Cached per key drawable.
         boolean langChecked;
         int langCheckVersion;
         Drawable langCheckedDrawable;
+        String mainLabel;
+        boolean space;
+        boolean functional;
+        boolean numberPad;
+        boolean nonKeyStyle;
         Bitmap customIcon;
+        ThemeStudioRuntime.KeyIconRule customIconRule;
         int langTextColor;
 
         // Cached non-key (candidate strip / toolbar) classification so label transforms skip it.
         boolean stripChecked;
         Object stripCallback;
         boolean isStripItem;
+
+        // Cached secondary-hint anchor so scaling grows inward without clipping off the key edge.
+        Drawable hintPivotDrawable;
+        int hintPivotW;
+        int hintPivotH;
+        float hintPivotX;
+        float hintPivotY;
+        float hintTextWidth;
+        float hintTextHeight;
+        float hintTextSize;
+        float hintDrawLeft;
+        float hintDrawRight;
+        float hintDrawTop;
+        float hintDrawBottom;
+        boolean hintPivotValid;
+
+        // Cached main-label bounding box so scaling and offsets stay inside the key cell.
+        Drawable mainBoxDrawable;
+        int mainBoxW;
+        int mainBoxH;
+        float mainTextWidth;
+        float mainTextHeight;
+        float mainDrawLeft;
+        float mainDrawRight;
+        float mainDrawTop;
+        float mainDrawBottom;
+        boolean mainBoxValid;
     }
 
     private static final Paint langIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private static final Paint contrastLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint contrastShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final HashMap<Integer, PorterDuffColorFilter> contrastFilterCache = new HashMap<>(8);
     private static final RectF langIconDst = new RectF();
+    private static final Rect fillIconSrc = new Rect();
+    private static final RectF fillIconDst = new RectF();
+    private static final Rect seamlessPadRect = new Rect();
+    private static final Paint seamlessBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final float[] fillIconRadii = new float[8];
+    private static final android.graphics.Path fillIconClip = new android.graphics.Path();
     private static final LabelTextProbe langTextProbe = new LabelTextProbe();
+
+    /** Captured key geometry and label from a live keyboard mirror pass. */
+    public static final class CapturedKey {
+        public final RectF bounds;
+        public final String target;
+        public final String label;
+        public final boolean space;
+        public final boolean numberPad;
+
+        CapturedKey(RectF bounds, String target, String label, boolean space, boolean numberPad) {
+            this.bounds = bounds;
+            this.target = target;
+            this.label = label;
+            this.space = space;
+            this.numberPad = numberPad;
+        }
+    }
+
+    /** Pixel-exact snapshot of SwiftKey's real keyboard view plus interactive key bounds. */
+    public static final class MirrorSnapshot {
+        public final Bitmap bitmap;
+        public final java.util.List<CapturedKey> keys;
+
+        MirrorSnapshot(Bitmap bitmap, java.util.List<CapturedKey> keys) {
+            this.bitmap = bitmap;
+            this.keys = keys;
+        }
+    }
+
+    private static java.util.List<CapturedKey> mirrorCaptureList;
+    private static int mirrorCapturePage;
+    private static final android.graphics.Matrix mirrorCaptureMatrix = new android.graphics.Matrix();
+    private static Bitmap mirrorBitmap;
+    private static long lastMirrorNotifyMs;
+
+    /**
+     * Renders SwiftKey's live keyboard frame directly into an offscreen bitmap and records
+     * every drawn key's exact bounds and label in bitmap pixel coordinates.
+     */
+    private static void invalidateViewTree(android.view.View v) {
+        if (v == null) return;
+        v.invalidate();
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                invalidateViewTree(vg.getChildAt(i));
+            }
+        }
+    }
+
+    public static MirrorSnapshot captureLiveKeyboard(android.view.View frame, int pageIndex) {
+        if (frame == null) return null;
+        int w = frame.getWidth();
+        int h = frame.getHeight();
+        if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return null;
+        try {
+            if (mirrorBitmap == null || mirrorBitmap.isRecycled()
+                    || mirrorBitmap.getWidth() != w || mirrorBitmap.getHeight() != h) {
+                mirrorBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            } else {
+                mirrorBitmap.eraseColor(0);
+            }
+            invalidateViewTree(frame);
+            Canvas canvas = new Canvas(mirrorBitmap);
+            drawAncestorBackground(frame, canvas);
+            java.util.ArrayList<CapturedKey> keys = new java.util.ArrayList<>(64);
+            // Prefer SwiftKey's exact normalized key geometry from KeyboardView (works identically
+            // on Android 15/16/17 regardless of Canvas.getMatrix() behavior during offscreen draws).
+            collectKeysFromRippleView(frame, frame, 0f, 0f, pageIndex, keys);
+            boolean usedRipple = keys.size() >= 8;
+            if (!usedRipple) {
+                keys.clear();
+                mirrorCaptureList = keys;
+                mirrorCapturePage = pageIndex;
+            }
+            try {
+                frame.draw(canvas);
+            } finally {
+                mirrorCaptureList = null;
+            }
+            if (!usedRipple && hasCollapsedKeyBounds(keys)) {
+                keys.clear();
+                collectKeysFromRippleView(frame, frame, 0f, 0f, pageIndex, keys);
+            }
+            Log.i(TAG, "captureLiveKeyboard: " + w + "x" + h + " keys=" + keys.size()
+                    + " page=" + pageIndex + " src=" + (usedRipple ? "model" : "draw"));
+            // Ignore transient mid-reload frames (e.g. 2 keys while SwiftKey rebuilds the theme).
+            if (keys.size() < 8) return null;
+            return new MirrorSnapshot(mirrorBitmap, keys);
+        } catch (Throwable t) {
+            mirrorCaptureList = null;
+            Log.w(TAG, "captureLiveKeyboard failed", t);
+            return null;
+        }
+    }
+
+    private static boolean hasCollapsedKeyBounds(java.util.List<CapturedKey> keys) {
+        if (keys == null || keys.size() < 4) return false;
+        int sameOrigin = 0;
+        float firstL = keys.get(0).bounds.left;
+        float firstT = keys.get(0).bounds.top;
+        for (int i = 1; i < keys.size(); i++) {
+            RectF r = keys.get(i).bounds;
+            if (Math.abs(r.left - firstL) < 2f && Math.abs(r.top - firstT) < 2f) {
+                sameOrigin++;
+            }
+        }
+        return sameOrigin >= 3;
+    }
+
+    private static void collectKeysFromRippleView(
+            android.view.View root, android.view.View v, float ox, float oy,
+            int pageIndex, java.util.List<CapturedKey> out) {
+        if (v == null || v.getWidth() <= 0 || v.getHeight() <= 0) return;
+        if (v instanceof KeyPressRipple.KeyboardView) {
+            KeyPressRipple.KeyboardView kv = (KeyPressRipple.KeyboardView) v;
+            java.util.List<?> list = kv.patch_getRippleKeys();
+            if (list != null && !list.isEmpty()) {
+                int vw = v.getWidth();
+                int vh = v.getHeight();
+                float px = ox + ((v instanceof android.view.ViewGroup && ((android.view.ViewGroup) v).getChildCount() > 0)
+                        ? v.getPaddingLeft() : 0f);
+                float py = oy + ((v instanceof android.view.ViewGroup && ((android.view.ViewGroup) v).getChildCount() > 0)
+                        ? v.getPaddingTop() : 0f);
+                for (Object k : list) {
+                    RectF area = kv.patch_getRippleKeyArea(k);
+                    if (area == null) continue;
+                    RectF mapped = new RectF(
+                            px + area.left * vw, py + area.top * vh,
+                            px + area.right * vw, py + area.bottom * vh);
+                    if (mapped.width() < 8f || mapped.height() < 8f) continue;
+                    Drawable d = kv.patch_getRippleKeyDrawable(k);
+                    State st = stateOf(d, false);
+                    boolean isSpace = st != null && st.space;
+                    boolean isPad = st != null && st.numberPad;
+                    if (isSpace) {
+                        out.add(new CapturedKey(mapped, "SwiftKey", "SwiftKey", true, false));
+                        continue;
+                    }
+                    String raw = null;
+                    if (d instanceof LayerDrawable && ((LayerDrawable) d).getNumberOfLayers() > 1) {
+                        Drawable mainLayer = ((LayerDrawable) d).getDrawable(1);
+                        if (mainLayer instanceof StackedLabels) mainLayer = ((StackedLabels) mainLayer).patch_letter();
+                        if (mainLayer != null) {
+                            langTextProbe.reset();
+                            try {
+                                mainLayer.draw(langTextProbe);
+                                raw = langTextProbe.text;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                    if ((raw == null || raw.isEmpty()) && st != null && st.mainLabel != null) raw = st.mainLabel;
+                    String target = null;
+                    if (raw != null && !raw.isEmpty()) {
+                        if (isPad) target = ThemeStudioEngine.numberPadLabel(raw);
+                        else if (pageIndex != 0 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw))
+                            target = ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(raw);
+                        else target = raw;
+                    }
+                    out.add(new CapturedKey(mapped, target, raw, false, isPad));
+                }
+                return;
+            }
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                android.view.View ch = vg.getChildAt(i);
+                if (ch.getVisibility() == android.view.View.VISIBLE) {
+                    collectKeysFromRippleView(root, ch, ox + ch.getX(), oy + ch.getY(), pageIndex, out);
+                }
+            }
+        }
+    }
+
+    private static void rememberFrameFromDrawable(LayerDrawable drawable) {
+        Drawable.Callback cb = drawable.getCallback();
+        if (!(cb instanceof android.view.View)) return;
+        android.view.View v = (android.view.View) cb;
+        android.view.View fallbackKv = null;
+        for (int depth = 0; depth < 8 && v != null; depth++) {
+            String cls = v.getClass().getName();
+            if ("com.touchtype.keyboard.view.frames.KeyboardFrame".equals(cls)) {
+                ThemeStudioRuntime.rememberLiveKeyboardFrame(v);
+                return;
+            }
+            if (fallbackKv == null && v instanceof KeyPressRipple.KeyboardView) {
+                fallbackKv = v;
+            }
+            android.view.ViewParent p = v.getParent();
+            v = p instanceof android.view.View ? (android.view.View) p : null;
+        }
+        if (fallbackKv != null) ThemeStudioRuntime.rememberLiveKeyboardFrame(fallbackKv);
+    }
+
+    private static void drawAncestorBackground(android.view.View frame, Canvas canvas) {
+        if (frame.getBackground() != null) return;
+        int ox = 0;
+        int oy = 0;
+        android.view.View cur = frame;
+        for (int depth = 0; depth < 6; depth++) {
+            ox += cur.getLeft();
+            oy += cur.getTop();
+            android.view.ViewParent p = cur.getParent();
+            if (!(p instanceof android.view.View)) break;
+            android.view.View parent = (android.view.View) p;
+            Drawable bg = parent.getBackground();
+            if (bg != null) {
+                int save = canvas.save();
+                canvas.translate(-ox, -oy);
+                bg.draw(canvas);
+                canvas.restoreToCount(save);
+                return;
+            }
+            cur = parent;
+        }
+    }
+
+    private static void recordCapturedKey(LayerDrawable drawable, State state, Canvas canvas) {
+        Rect b = drawable.getBounds();
+        if (b.width() < 8 || b.height() < 8) return;
+        RectF mapped = new RectF(b);
+        canvas.getMatrix(mirrorCaptureMatrix);
+        mirrorCaptureMatrix.mapRect(mapped);
+        if (mapped.width() < 8f || mapped.height() < 8f) return;
+        if (state.space) {
+            mirrorCaptureList.add(new CapturedKey(mapped, "SwiftKey", "SwiftKey", true, false));
+            return;
+        }
+        String raw = null;
+        if (drawable.getNumberOfLayers() > 1) {
+            Drawable mainLayer = drawable.getDrawable(1);
+            if (mainLayer instanceof StackedLabels) {
+                mainLayer = ((StackedLabels) mainLayer).patch_letter();
+            }
+            if (mainLayer != null) {
+                langTextProbe.reset();
+                try {
+                    mainLayer.draw(langTextProbe);
+                    raw = langTextProbe.text;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if ((raw == null || raw.isEmpty()) && state.mainLabel != null && !state.mainLabel.isEmpty()) {
+            raw = state.mainLabel;
+        }
+        String target = null;
+        if (raw != null && !raw.isEmpty()) {
+            if (state.numberPad) {
+                target = ThemeStudioEngine.numberPadLabel(raw);
+            } else if (mirrorCapturePage != 0 && ThemeStudioEngine.ThemeConfig.isSingleDigit(raw)) {
+                target = ThemeStudioEngine.ThemeConfig.symbolsDigitLabel(raw);
+            } else {
+                target = raw;
+            }
+        }
+        mirrorCaptureList.add(new CapturedKey(mapped, target, raw, false, state.numberPad));
+    }
+
+    public static void markSpace(LayerDrawable key, Object style) {
+        markKey(key, style, false);
+    }
+
+    public static boolean isNumberPadKey(int parsedStyle, float slotWidth) {
+        return parsedStyle == 1 && Math.abs(slotWidth - 0.13f) < 0.001f;
+    }
+
+    public static void markKey(LayerDrawable key, Object style, boolean numberPad) {
+        if (!(style instanceof Enum)) return;
+        String name = ((Enum<?>) style).name();
+        String upper = name.toUpperCase(Locale.US);
+        boolean nonKey = upper.contains("CANDIDATE")
+                || upper.contains("PREDICTION")
+                || upper.contains("SUGGESTION")
+                || upper.contains("TOOLBAR")
+                || upper.contains("RIBBON")
+                || upper.contains("CLIPBOARD")
+                || upper.contains("COMPLETION");
+        boolean space = !nonKey && ("SPACE".equals(upper) || "LSSB".equals(upper)
+                || "EMPTY_SPACE".equals(upper) || upper.contains("SPACEBAR"));
+        boolean functional = !space && (upper.contains("FUNCTION")
+                || upper.contains("MODIFIER")
+                || upper.contains("ACTION")
+                || upper.contains("RETURN")
+                || upper.contains("ENTER")
+                || upper.contains("DELETE")
+                || upper.contains("BACKSPACE")
+                || upper.contains("SHIFT")
+                || upper.contains("SYMBOL")
+                || upper.contains("EMOJI")
+                || upper.contains("ALT"));
+        if (space || functional || numberPad || nonKey) {
+            State state = stateOf(key, true);
+            if (state != null) {
+                state.space = space;
+                state.functional = functional;
+                state.numberPad = numberPad;
+                if (nonKey) state.nonKeyStyle = true;
+            }
+        }
+    }
 
     /** Where the theme visibly paints inside a drawable's bounds. Insets are in px. */
     static final class Shape {
@@ -141,21 +497,139 @@ public final class KeyDrawHook {
                     state.bounds.set(drawable.getBounds());
                     Drawable background = drawable.getDrawable(0);
                     state.backgroundDrawable = background;
+                    state.pressed = isDrawablePressed(drawable) || isDrawablePressed(background);
                     if (background != null) state.background.set(background.getBounds());
+                    if (mirrorCaptureList != null && !isCandidateOrToolbarDrawable(drawable, state)) {
+                        recordCapturedKey(drawable, state, canvas);
+                    } else if (mirrorCaptureList == null && !isCandidateOrToolbarDrawable(drawable, state)) {
+                        if (ThemeStudioRuntime.peekLiveKeyboardFrame() == null) {
+                            rememberFrameFromDrawable(drawable);
+                        }
+                        if (ThemeStudioRuntime.hasMirrorListener()) {
+                            long now = android.os.SystemClock.uptimeMillis();
+                            if (now - lastMirrorNotifyMs >= 120L) {
+                                lastMirrorNotifyMs = now;
+                                rememberFrameFromDrawable(drawable);
+                                ThemeStudioRuntime.notifyLiveKeyboardDrawn();
+                            }
+                        }
+                    }
+                    if (state.space && ThemeStudioRuntime.replaceSpaceBrand()) {
+                        drawKeyBackground(drawable, background, state, canvas);
+                        ThemeStudioRuntime.KeyIconRule spaceRule = ThemeStudioRuntime.spaceIconRule();
+                        Bitmap image = spaceRule != null ? spaceRule.bitmap : null;
+                        if (image != null && !image.isRecycled()) {
+                            if (spaceRule.fillKey) {
+                                drawFillKeyBitmap(drawable, state, image, canvas);
+                                if (liquidGlassActive()) {
+                                    GlassTilt.onDraw(drawable);
+                                    drawLiquidGlass(state, canvas);
+                                }
+                                if (spaceRule.keepLabel && drawable.getNumberOfLayers() > 1) {
+                                    Drawable spaceLabel = drawable.getDrawable(1);
+                                    if (spaceLabel != null) {
+                                        Integer contrast = ThemeStudioRuntime.resolveRuleLabelColor(spaceRule);
+                                        if (contrast != null) {
+                                            Rect sb = drawable.getBounds();
+                                            drawContrastLayer(spaceLabel, sb, canvas, contrast, true,
+                                                    0f, 0f, 1f, sb.exactCenterX(), sb.exactCenterY());
+                                        } else {
+                                            spaceLabel.draw(canvas);
+                                        }
+                                    }
+                                }
+                            } else {
+                                if (liquidGlassActive()) {
+                                    GlassTilt.onDraw(drawable);
+                                    drawLiquidGlass(state, canvas);
+                                }
+                                Rect box = drawable.getBounds();
+                                float scale = Math.min(box.width() * .85f / image.getWidth(),
+                                        box.height() * ThemeStudioRuntime.keyIconScale() / image.getHeight());
+                                float dx = image.getWidth() * scale / 2, dy = image.getHeight() * scale / 2;
+                                float x = box.exactCenterX(), y = box.exactCenterY();
+                                langIconDst.set(x - dx, y - dy, x + dx, y + dy);
+                                langIconPaint.setColorFilter(spaceRule.tintColor != null
+                                        ? new PorterDuffColorFilter(spaceRule.tintColor, PorterDuff.Mode.SRC_IN)
+                                        : null);
+                                canvas.drawBitmap(image, null, langIconDst, langIconPaint);
+                            }
+                        } else if (liquidGlassActive()) {
+                            GlassTilt.onDraw(drawable);
+                            drawLiquidGlass(state, canvas);
+                        }
+                        return;
+                    }
+
+                    if (mirrorCaptureList == null
+                            && !ThemeStudioRuntime.hasCapturedLiveFont()
+                            && !state.space && !state.numberPad
+                            && drawable.getNumberOfLayers() > 1
+                            && !isCandidateOrToolbarDrawable(drawable, state)) {
+                        probeLiveFontMetrics(drawable);
+                    }
 
                     if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
                     boolean glassEnabled = liquidGlassActive();
-                    if ((glassEnabled || ThemeStudioRuntime.hasLiveLabelTransforms())
-                            && drawable.getNumberOfLayers() > 1
+                    boolean hasGap = ThemeStudioRuntime.hasKeyGap();
+                    boolean hasBgOverride = ThemeStudioRuntime.hasLiveBackgroundOverride();
+                    // SwiftKey's "Long-press symbols" switch is the master. Custom layouts can
+                    // carry their own hint layer that SwiftKey would still draw, so route those
+                    // keys through our label renderer to drop the hint layer as well.
+                    boolean stripHints = !hintsVisible() && hasHintLayers(drawable);
+                    boolean normalizeStackedHint = hintsVisible() && hasStackedHint(drawable);
+                    if ((glassEnabled || hasGap || hasBgOverride || ThemeStudioRuntime.hasLiveLabelTransforms()
+                            || stripHints || normalizeStackedHint)
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
-                        if (background != null) background.draw(canvas);
+                        drawKeyBackground(drawable, background, state, canvas);
                         if (glassEnabled) {
                             GlassTilt.onDraw(drawable);
                             drawLiquidGlass(state, canvas);
                         }
-                        drawTransformedLabelLayers(drawable, canvas);
+                        if (drawable.getNumberOfLayers() > 1) {
+                            drawTransformedLabelLayers(drawable, canvas);
+                        }
                         return;
+                    }
+                    if (isCandidateOrToolbarDrawable(drawable, state)) {
+                        boolean isCandidate = applyTopBarSizingForDrawable(drawable);
+                        if (glassEnabled && ModSettings.glassStripPills()) {
+                            Rect sb = drawable.getBounds();
+                            if (sb.width() > 16 && sb.height() > 12) {
+                                RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
+                                        sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
+                                float pr = pill.height() * 0.48f;
+                                if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
+                                        GlassTilt.x(), GlassTilt.y(),
+                                        ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
+                                        ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
+                                        ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
+                                    glassPaint.setShader(null);
+                                    glassPaint.setColor(alpha(0x141C2E, 72f));
+                                    canvas.drawRoundRect(pill, pr, pr, glassPaint);
+                                    glassEdgePaint.setStyle(Paint.Style.STROKE);
+                                    glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
+                                    glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
+                                    canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
+                                }
+                            }
+                        }
+                        float candFontScale = ModSettings.candidateFontSizeScale();
+                        if (isCandidate && Math.abs(candFontScale - 1f) > 0.005f
+                                && drawable.getNumberOfLayers() > 1) {
+                            Drawable bgLayer = drawable.getDrawable(0);
+                            if (bgLayer != null) bgLayer.draw(canvas);
+                            Rect cb = drawable.getBounds();
+                            int save = canvas.save();
+                            canvas.scale(candFontScale, candFontScale, cb.exactCenterX(), cb.exactCenterY());
+                            for (int li = 1; li < drawable.getNumberOfLayers(); li++) {
+                                Drawable layer = drawable.getDrawable(li);
+                                if (layer != null) layer.draw(canvas);
+                            }
+                            canvas.restoreToCount(save);
+                            return;
+                        }
                     }
                 }
             }
@@ -168,19 +642,149 @@ public final class KeyDrawHook {
         ((KeyDrawable) drawable).patch_drawLayers(canvas);
     }
 
-    /** Liquid glass only decorates stock themes, never a Theme Studio custom style. */
+    /**
+     * Draws layer 0 (key background), adjusting its bounds when Theme Studio's live key gap
+     * override is non-zero. Works uniformly across vector and 9-patch themes without distorting
+     * corners, and clips to the key cell when expanding (negative gap) so neighbors never overlap.
+     */
+    static void drawKeyBackground(LayerDrawable drawable, Drawable background, State state, Canvas canvas) {
+        if (background == null) return;
+        float gapH = ThemeStudioRuntime.keyGapH();
+        float gapV = ThemeStudioRuntime.keyGapV();
+        boolean seamless = ThemeStudioRuntime.isSeamlessForced();
+        boolean glass = liquidGlassActive();
+        Integer tintColor = ThemeStudioRuntime.liveKeyTintColor(state != null && state.functional);
+
+        boolean needBounds = (gapH != 0f || gapV != 0f || seamless);
+        boolean needTint = tintColor != null;
+        if (!glass && !needBounds && !needTint) {
+            background.draw(canvas);
+            return;
+        }
+        Rect orig = background.getBounds();
+        Rect cell = drawable.getBounds();
+        int w = orig.width();
+        int h = orig.height();
+        int savedL = orig.left, savedT = orig.top, savedR = orig.right, savedB = orig.bottom;
+        int l = savedL, t = savedT, r = savedR, b = savedB;
+        boolean clipToCell = false;
+
+        if (needBounds && w > 4 && h > 4) {
+            if (seamless && cell.width() > 4 && cell.height() > 4) {
+                // Stretch 9-patch / vector key background past its baked outer bevel/border/padding
+                // and clip strictly to the full cell so adjacent keys fuse seamlessly with zero seams.
+                seamlessPadRect.setEmpty();
+                background.getPadding(seamlessPadRect);
+                int padExtra = Math.max(4, Math.round(4f * GLASS_DP));
+                int extraX = Math.max(Math.round(8f * GLASS_DP), Math.round(cell.width() * 0.24f));
+                int extraY = Math.max(Math.round(8f * GLASS_DP), Math.round(cell.height() * 0.26f));
+                int expandL = Math.max(extraX, seamlessPadRect.left + padExtra);
+                int expandT = Math.max(extraY, seamlessPadRect.top + padExtra);
+                int expandR = Math.max(extraX, seamlessPadRect.right + padExtra);
+                int expandB = Math.max(extraY, seamlessPadRect.bottom + padExtra);
+                l = cell.left - expandL;
+                t = cell.top - expandT;
+                r = cell.right + expandR;
+                b = cell.bottom + expandB;
+                clipToCell = true;
+            } else {
+                int dx = Math.round(gapH * GLASS_DP * 0.5f);
+                int dy = Math.round(gapV * GLASS_DP * 0.5f);
+                int maxDx = Math.max(0, (w - Math.max(12, w / 4)) / 2);
+                int maxDy = Math.max(0, (h - Math.max(12, h / 4)) / 2);
+                if (dx > maxDx) dx = maxDx;
+                if (dy > maxDy) dy = maxDy;
+                int minDx = -Math.max(0, w / 4);
+                int minDy = -Math.max(0, h / 4);
+                if (dx < minDx) dx = minDx;
+                if (dy < minDy) dy = minDy;
+                l = savedL + dx;
+                t = savedT + dy;
+                r = savedR - dx;
+                b = savedB - dy;
+                if (r <= l || b <= t) {
+                    l = savedL; t = savedT; r = savedR; b = savedB;
+                } else {
+                    clipToCell = dx < 0 || dy < 0;
+                }
+            }
+        }
+
+        int save = clipToCell ? canvas.save() : -1;
+        if (clipToCell) {
+            canvas.clipRect(cell);
+        }
+        boolean boundsChanged = (l != savedL || t != savedT || r != savedR || b != savedB);
+        if (boundsChanged) {
+            background.setBounds(l, t, r, b);
+            if (state != null) state.background.set(l, t, r, b);
+        }
+        if (needTint) {
+            // Soft SRC_ATOP tint preserves 9-patch shape, rounded corners, and ~28% of original shading/relief.
+            int softTint = (0xB8 << 24) | (tintColor & 0x00FFFFFF);
+            background.setColorFilter(new PorterDuffColorFilter(softTint, PorterDuff.Mode.SRC_ATOP));
+        }
+        if (glass) {
+            // Skip opaque theme keycap fill so under-key Keys Cafe glow shines through
+            // the translucent Liquid Glass capsule drawn right after this.
+            if (boundsChanged && state != null) state.background.set(l, t, r, b);
+            if (seamless && cell.width() > 4 && cell.height() > 4) {
+                Integer borderColor = ThemeStudioRuntime.seamlessBorderColor();
+                if (borderColor != null && (borderColor >>> 24) > 0) {
+                    seamlessBorderPaint.setStyle(Paint.Style.STROKE);
+                    seamlessBorderPaint.setStrokeWidth(Math.max(1f, GLASS_DP * ThemeStudioRuntime.seamlessBorderWidthDp()));
+                    seamlessBorderPaint.setColor(borderColor);
+                    float half = seamlessBorderPaint.getStrokeWidth() * 0.5f;
+                    canvas.drawRect(cell.left + half, cell.top + half, cell.right - half, cell.bottom - half, seamlessBorderPaint);
+                }
+            }
+            if (save >= 0) canvas.restoreToCount(save);
+            return;
+        }
+        try {
+            background.draw(canvas);
+            if (seamless && cell.width() > 4 && cell.height() > 4) {
+                Integer borderColor = ThemeStudioRuntime.seamlessBorderColor();
+                if (borderColor != null && (borderColor >>> 24) > 0) {
+                    seamlessBorderPaint.setStyle(Paint.Style.STROKE);
+                    seamlessBorderPaint.setStrokeWidth(Math.max(1f, GLASS_DP * ThemeStudioRuntime.seamlessBorderWidthDp()));
+                    seamlessBorderPaint.setColor(borderColor);
+                    float half = seamlessBorderPaint.getStrokeWidth() * 0.5f;
+                    canvas.drawRect(cell.left + half, cell.top + half, cell.right - half, cell.bottom - half, seamlessBorderPaint);
+                }
+            }
+        } finally {
+            if (needTint) background.setColorFilter(null);
+            if (boundsChanged) background.setBounds(savedL, savedT, savedR, savedB);
+            if (save >= 0) canvas.restoreToCount(save);
+        }
+    }
+
+    private static boolean isDrawablePressed(Drawable d) {
+        if (d == null) return false;
+        int[] st = d.getState();
+        if (st == null) return false;
+        for (int s : st) {
+            if (s == android.R.attr.state_pressed) return true;
+        }
+        return false;
+    }
+
+    /** Liquid glass v2 decorates all themes with translucent AGSL capsules and under-key glow. */
     static boolean liquidGlassActive() {
-        return ModSettings.liquidGlassEnabled() && !ThemeStudioRuntime.hasActiveCustomStyle();
+        return ModSettings.liquidGlassEnabled();
     }
 
     static void drawLiquidGlass(State state, Canvas canvas) {
         if (state == null || !liquidGlassActive()) return;
         RectF key = new RectF();
         float[] radii = new float[8];
-        if (!drawnBackground(state, key, radii, 5f)) return;
-        if (key.width() < 2f || key.height() < 2f) return;
+        if (!drawnBackground(state, key, radii, 8f * GLASS_DP)) return;
+        if (key.width() < 12f * GLASS_DP || key.height() < 12f * GLASS_DP) return;
         float tint = ModSettings.glassTint();
-        float edge = ModSettings.glassEdge();
+        boolean seamless = ThemeStudioRuntime.isSeamlessForced();
+        boolean hasCustomSeamlessBorder = seamless && ThemeStudioRuntime.seamlessBorderColor() != null;
+        float edge = hasCustomSeamlessBorder ? 0f : ModSettings.glassEdge();
         float disp = ModSettings.glassDispersion();
         float thick = ModSettings.glassThickness();
         float depth = ModSettings.glassDepth();
@@ -189,67 +793,156 @@ public final class KeyDrawHook {
         float h = key.height();
         float tiltX = GlassTilt.x();
         float tiltY = GlassTilt.y();
+        float capsuleR = seamless ? 0f : Math.max(radii[0], 8f * GLASS_DP);
+        boolean cafeOn = KeysCafeEffects.isPatchEnabled() && ModSettings.keysCafeEnabled();
+        float pressStrength = state.pressed ? 1f : 0f;
+        int pressColor = cafeOn ? KeysCafeEffects.lastTapColor() : 0xFF38BDF8;
+        boolean darkTheme = resolveGlassDarkTheme(state);
 
+        // Android 13+ hardware canvas: AGSL SDF glass capsule with crisp rim-light.
+        if (LiquidGlassShader.drawCapsule(canvas, key, capsuleR, GLASS_DP,
+                tiltX, tiltY, tint, edge, disp, thick, depth, backdrop, pressStrength, pressColor, darkTheme)) {
+            return;
+        }
+
+        // Fallback for Android 8-12 or software/preview canvases: translucent frosted capsule.
         int save = canvas.save();
         android.graphics.Path clip = new android.graphics.Path();
-        clip.addRoundRect(key, radii, android.graphics.Path.Direction.CW);
+        if (seamless) {
+            clip.addRect(key, android.graphics.Path.Direction.CW);
+        } else {
+            clip.addRoundRect(key, capsuleR, capsuleR, android.graphics.Path.Direction.CW);
+        }
         canvas.clipPath(clip);
 
-        // Backdrop: darkens the theme key under the glass.
-        if (backdrop > 0f) {
+        // Translucent glass body: dark-blue on dark themes, crystal-white on light themes.
+        if (darkTheme) {
+            float bodyAlpha = Math.max(48f, Math.min(115f, (66f * Math.max(0.6f, tint) + 28f * backdrop)));
+            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
+                    new int[] { alpha(0x182236, bodyAlpha * 1.15f), alpha(0x0D1322, bodyAlpha * 0.85f) },
+                    new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+        } else {
+            float bodyAlpha = Math.max(88f, Math.min(138f, (108f * Math.max(0.65f, tint) + 22f * backdrop)));
+            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
+                    new int[] { alpha(0xF5F9FF, bodyAlpha * 1.08f), alpha(0xEBF1FA, bodyAlpha * 0.90f) },
+                    new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+        }
+        canvas.drawRect(key, glassPaint);
+
+        if (pressStrength > 0f) {
             glassPaint.setShader(null);
-            glassPaint.setColor(alpha(0x0A1020, 110 * backdrop));
+            glassPaint.setColor(alpha(pressColor, (darkTheme ? 130f : 96f) * pressStrength));
             canvas.drawRect(key, glassPaint);
         }
-        // Glass body, a cool tint that thins toward the bottom.
-        glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
-                new int[] { alpha(0xE6F7FF, 95 * tint), alpha(0x9FD8FF, 40 * tint), alpha(0xB9C6FF, 62 * tint) },
-                new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
-        canvas.drawRect(key, glassPaint);
-        // Specular highlight, nudged by the phone's tilt.
+
+        // Tilt-driven specular highlight.
         float sx = key.left + w * (0.28f + 0.35f * tiltX);
         float sy = key.top + h * (0.05f + 0.35f * tiltY);
         glassPaint.setShader(new android.graphics.RadialGradient(sx, sy, Math.max(w, h) * 0.75f,
-                alpha(0xFFFFFF, 125 * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
+                alpha(0xFFFFFF, (darkTheme ? 95f : 115f) * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
         canvas.drawRect(key, glassPaint);
-        // Depth: inner shadow toward the bottom edge.
+
+        // Depth: subtle inner shadow toward bottom edge.
         if (depth > 0f) {
-            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - h * (0.25f + 0.35f * depth),
-                    alpha(0x000814, 120 * depth), 0x00000814, Shader.TileMode.CLAMP));
-            canvas.drawRect(key, glassPaint);
-        }
-        // Thickness: a light lip along the inside of the lower and upper edges.
-        if (thick > 0f) {
-            float lip = h * (0.06f + 0.22f * thick);
-            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - lip,
-                    alpha(0xFFFFFF, 150 * edge * thick), 0x00FFFFFF, Shader.TileMode.CLAMP));
-            canvas.drawRect(key, glassPaint);
-            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.top + lip * 0.6f,
-                    alpha(0xFFFFFF, 90 * edge * thick), 0x00FFFFFF, Shader.TileMode.CLAMP));
+            int depthColor = darkTheme ? 0x000814 : 0x64748B;
+            float depthAlpha = (darkTheme ? 90f : 42f) * depth;
+            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - h * (0.22f + 0.28f * depth),
+                    alpha(depthColor, depthAlpha), depthColor & 0x00FFFFFF, Shader.TileMode.CLAMP));
             canvas.drawRect(key, glassPaint);
         }
         glassPaint.setShader(null);
         canvas.restoreToCount(save);
 
-        // Rim.
-        float stroke = Math.max(1f, GLASS_DP * (0.6f + 1.6f * thick));
+        // Crisp rim-light stroke.
+        float stroke = Math.max(1f, GLASS_DP * (0.7f + 0.9f * thick));
         RectF rim = new RectF(key);
-        rim.inset(stroke / 2f, stroke / 2f);
+        rim.inset(stroke * 0.5f, stroke * 0.5f);
         glassEdgePaint.setStyle(Paint.Style.STROKE);
         glassEdgePaint.setStrokeWidth(stroke);
-        glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
-                new int[] { alpha(0xFFFFFF, 200 * edge), alpha(0xFFFFFF, 50 * edge), alpha(0xFFFFFF, 120 * edge) },
-                new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
-        canvas.drawRoundRect(rim, radii[0], radii[1], glassEdgePaint);
-        // Chromatic fringe on the edges.
-        if (disp > 0f) {
-            glassEdgePaint.setStrokeWidth(stroke * 1.6f);
+        if (darkTheme) {
             glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
-                    new int[] { alpha(0x4ECBFF, 150 * disp), 0x00FFFFFF, alpha(0xFF78B5, 150 * disp) },
+                    new int[] { alpha(0xFFFFFF, 195f * edge), alpha(0xFFFFFF, 55f * edge), alpha(0xFFFFFF, 125f * edge) },
+                    new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        } else {
+            glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
+                    new int[] { alpha(0xFFFFFF, 210f * edge), alpha(0xCBD5E1, 120f * edge), alpha(0x94A3B8, 135f * edge) },
+                    new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        }
+        if (seamless) {
+            canvas.drawRect(rim, glassEdgePaint);
+        } else {
+            canvas.drawRoundRect(rim, capsuleR, capsuleR, glassEdgePaint);
+        }
+        if (disp > 0f) {
+            glassEdgePaint.setStrokeWidth(stroke * 1.4f);
+            glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
+                    new int[] { alpha(0x4ECBFF, 130f * disp), 0x00FFFFFF, alpha(0xFF78B5, 130f * disp) },
                     null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rim, radii[0], radii[1], glassEdgePaint);
+            if (seamless) {
+                canvas.drawRect(rim, glassEdgePaint);
+            } else {
+                canvas.drawRoundRect(rim, capsuleR, capsuleR, glassEdgePaint);
+            }
         }
         glassEdgePaint.setShader(null);
+    }
+
+    private static boolean resolveGlassDarkTheme(State state) {
+        if (state != null) {
+            Integer tint = ThemeStudioRuntime.liveKeyTintColor(state.functional);
+            if (tint != null && ((tint >>> 24) & 0xFF) >= 96) {
+                return isDarkColor(tint);
+            }
+            if (((state.langTextColor >>> 24) & 0xFF) >= 96) {
+                return !isDarkColor(state.langTextColor);
+            }
+            Integer bgColor = extractDrawableColor(state.backgroundDrawable, 0);
+            if (bgColor != null) {
+                return isDarkColor(bgColor);
+            }
+        }
+        int uiMode = android.content.res.Resources.getSystem().getConfiguration().uiMode;
+        return (uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static Integer extractDrawableColor(Drawable d, int depth) {
+        if (d == null || depth > 4) return null;
+        if (d instanceof ColorDrawable) {
+            int c = ((ColorDrawable) d).getColor();
+            return ((c >>> 24) & 0xFF) >= 96 ? c : null;
+        }
+        if (d instanceof GradientDrawable) {
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                android.content.res.ColorStateList cs = ((GradientDrawable) d).getColor();
+                if (cs != null) {
+                    int c = cs.getDefaultColor();
+                    if (((c >>> 24) & 0xFF) >= 96) return c;
+                }
+            }
+            return null;
+        }
+        if (d instanceof DrawableContainer) {
+            Drawable cur = d.getCurrent();
+            if (cur != null && cur != d) {
+                return extractDrawableColor(cur, depth + 1);
+            }
+        }
+        if (d instanceof LayerDrawable) {
+            LayerDrawable ld = (LayerDrawable) d;
+            for (int i = ld.getNumberOfLayers() - 1; i >= 0; i--) {
+                Integer c = extractDrawableColor(ld.getDrawable(i), depth + 1);
+                if (c != null) return c;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isDarkColor(int argb) {
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        return (r * 299 + g * 587 + b * 114) / 1000 < 140;
     }
 
     private static final float GLASS_DP = android.content.res.Resources.getSystem().getDisplayMetrics().density;
@@ -259,9 +952,98 @@ public final class KeyDrawHook {
         return (v << 24) | (rgb & 0xFFFFFF);
     }
 
+    public interface StackedLabels {
+        Drawable patch_hint();
+        Drawable patch_letter();
+    }
+
+    /** True when SwiftKey's "Long-press symbols" switch is on. */
+    private static boolean hintsVisible() {
+        return ModSettings.stockTopTextEnabled() && !ThemeStudioRuntime.hideSecondary();
+    }
+
+    private static long refHintThemeSeq = Long.MIN_VALUE;
+    private static int refHintLetterKeyHeight = 0;
+    private static float refHintTextSize = 0f;
+    private static long lastRefHintInvalidateMs = 0L;
+    private static final boolean[] hintRefRaisedScratch = new boolean[1];
+
+    static void resetHintNormState() {
+        refHintThemeSeq = Long.MIN_VALUE;
+        refHintLetterKeyHeight = 0;
+        refHintTextSize = 0f;
+        lastRefHintInvalidateMs = 0L;
+    }
+
+    static boolean isNormalizableHintKey(String mainLabel) {
+        if (mainLabel == null || mainLabel.length() != 1) return false;
+        char c = mainLabel.charAt(0);
+        return Character.isLetter(c) || (c >= '0' && c <= '9') || c == '-';
+    }
+
+    static boolean isReferenceLetterKey(String mainLabel) {
+        return mainLabel != null && mainLabel.length() == 1 && Character.isLetter(mainLabel.charAt(0));
+    }
+
+    static float updateAndComputeHintNormScale(long themeSeq, String mainLabel, int keyHeight,
+                                               float hintTextSize, boolean[] refRaisedOut) {
+        if (refRaisedOut != null && refRaisedOut.length > 0) refRaisedOut[0] = false;
+        if (hintTextSize <= 0f || keyHeight <= 0 || !isNormalizableHintKey(mainLabel)) {
+            return 1f;
+        }
+        if (themeSeq != refHintThemeSeq) {
+            refHintThemeSeq = themeSeq;
+            refHintLetterKeyHeight = 0;
+            refHintTextSize = 0f;
+        }
+        if (isReferenceLetterKey(mainLabel)) {
+            if (refHintLetterKeyHeight == 0 || Math.abs(keyHeight - refHintLetterKeyHeight) > 4) {
+                refHintLetterKeyHeight = keyHeight;
+                refHintTextSize = hintTextSize;
+            } else if (hintTextSize > refHintTextSize + 0.25f) {
+                refHintTextSize = hintTextSize;
+                if (refRaisedOut != null && refRaisedOut.length > 0) refRaisedOut[0] = true;
+            }
+        }
+        if (refHintTextSize <= 0f || hintTextSize >= refHintTextSize - 0.15f) {
+            return 1f;
+        }
+        return Math.min(1.22f, Math.max(1f, refHintTextSize / hintTextSize));
+    }
+
+    private static boolean hasStackedHint(LayerDrawable drawable) {
+        if (drawable.getNumberOfLayers() > 1) {
+            Drawable first = drawable.getDrawable(1);
+            if (first instanceof StackedLabels) {
+                try {
+                    return ((StackedLabels) first).patch_hint() != null;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasHintLayers(LayerDrawable drawable) {
+        int layers = drawable.getNumberOfLayers();
+        if (layers > 2) return true;
+        if (layers > 1) {
+            Drawable first = drawable.getDrawable(1);
+            if (first instanceof StackedLabels) {
+                try {
+                    return ((StackedLabels) first).patch_hint() != null;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
     /**
-     * Draws key label layers (1 = main label, 2+ = secondary hints) with Theme Studio
-     * live scale and X/Y shift transforms.
+     * Single source of truth for live-keyboard label and secondary-hint scaling
+     * ({@code fontScalePercent}, {@code secondaryFontScalePercent}, per-key {@code labelScale}
+     * and {@code hintScale}). {@code StudioStyle.apply(...)} leaves {@code font_size} in
+     * {@code style.json} untouched, so scaling here never double-applies on Tufi or other themes.
      */
     public static void drawTransformedLabelLayers(LayerDrawable drawable, Canvas canvas) {
         int layers = drawable.getNumberOfLayers();
@@ -278,19 +1060,132 @@ public final class KeyDrawHook {
         float secScale = ThemeStudioRuntime.secondaryFontScale();
         float secDx = w * ThemeStudioRuntime.secondaryOffsetX();
         float secDy = h * ThemeStudioRuntime.secondaryOffsetY();
+        float secOpacity = ThemeStudioRuntime.secondaryOpacity();
 
         Drawable mainLayer = layers > 1 ? drawable.getDrawable(1) : null;
-        if (mainLayer != null) {
-            boolean replaced = false;
-            if (ThemeStudioRuntime.hasCustomKeyIcons()) {
-                State state = stateOf(drawable, true);
-                if (state != null) {
-                    replaced = drawCustomKeyIcon(drawable, mainLayer, state, canvas, cx, cy, mainScale, mainDx, mainDy);
+        Drawable stackedHint = null;
+        if (mainLayer instanceof StackedLabels) {
+            StackedLabels labels = (StackedLabels) mainLayer;
+            stackedHint = labels.patch_hint();
+            mainLayer = labels.patch_letter();
+        }
+
+        State state = (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides()
+                || stackedHint != null)
+                ? stateOf(drawable, true) : null;
+        ThemeStudioRuntime.KeyIconRule matchedRule = null;
+        if (mainLayer != null && state != null && !state.nonKeyStyle) {
+            matchedRule = resolveCustomKeyIconRule(mainLayer, state, b);
+            // Extra guard: a single-character label on a wide non-spacebar pill (e.g. candidate
+            // suggestion "Я" or "И" drawn without a KeyboardView callback) must never receive a
+            // custom key background image.
+            if (matchedRule != null && !state.space && h > 0f && w > h * 1.9f
+                    && state.mainLabel != null && state.mainLabel.trim().length() == 1) {
+                matchedRule = null;
+            }
+        }
+
+        // If a custom image is set to "Fill key" or "Bg + text" (center-crop), draw it over the
+        // keycap BEFORE the top hint and (when keepLabel is set) the main key text.
+        boolean filledKey = false;
+        boolean keepLabelOverFill = false;
+        Integer fillContrastColor = null;
+        if (matchedRule != null && matchedRule.fillKey
+                && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
+            drawFillKeyBitmap(drawable, state, matchedRule.bitmap, canvas);
+            filledKey = true;
+            keepLabelOverFill = matchedRule.keepLabel;
+            fillContrastColor = ThemeStudioRuntime.resolveRuleLabelColor(matchedRule);
+        }
+
+        if (stackedHint != null && hintsVisible() && secOpacity > 0.001f) {
+            State hintState = state != null ? state : stateOf(drawable, true);
+            ensureHintPivot(stackedHint, b, hintState);
+            float hPivotX = (hintState != null && hintState.hintPivotValid)
+                    ? hintState.hintPivotX : stackedHint.getBounds().exactCenterX();
+            float hPivotY = (hintState != null && hintState.hintPivotValid)
+                    ? hintState.hintPivotY : stackedHint.getBounds().top;
+            float normScale = 1f;
+            if (hintState != null && !hintState.space && !hintState.numberPad && hintState.hintPivotValid) {
+                hintRefRaisedScratch[0] = false;
+                normScale = updateAndComputeHintNormScale(
+                        ThemeStudioRuntime.themeSwitchSeq(), hintState.mainLabel,
+                        b.height(), hintState.hintTextSize, hintRefRaisedScratch);
+                if (hintRefRaisedScratch[0]) {
+                    Drawable.Callback cb = drawable.getCallback();
+                    if (cb instanceof android.view.View) {
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if (now - lastRefHintInvalidateMs >= 80L) {
+                            lastRefHintInvalidateMs = now;
+                            ((android.view.View) cb).postInvalidate();
+                        }
+                    }
                 }
             }
+            float keyHintScale = secScale * normScale * (hintState != null ? ThemeStudioRuntime.hintScale(hintState.mainLabel) : 1f);
+            float keyHintDx = secDx + (hintState != null ? w * ThemeStudioRuntime.hintOffsetX(hintState.mainLabel) : 0f);
+            float keyHintDy = secDy + (hintState != null ? h * ThemeStudioRuntime.hintOffsetY(hintState.mainLabel) : 0f);
+            float effSecScaleY = clampHintScaleY(keyHintScale, hintState, b);
+            float effSecScaleX = clampHintScaleX(effSecScaleY, hintState, stackedHint.getBounds(), b);
+            if (effSecScaleX < effSecScaleY) {
+                effSecScaleY = Math.min(effSecScaleY, effSecScaleX / 0.68f);
+            }
+            if (hintState != null && hintState.hintPivotValid && hintState.hintTextWidth > 0f) {
+                keyHintDx = clampOffsetAxis(keyHintDx,
+                        hPivotX + (hintState.hintDrawLeft - hPivotX) * effSecScaleX,
+                        hPivotX + (hintState.hintDrawRight - hPivotX) * effSecScaleX,
+                        b.left + w * 0.02f, b.right - w * 0.02f);
+                keyHintDy = clampOffsetAxis(keyHintDy,
+                        hPivotY + (hintState.hintDrawTop - hPivotY) * effSecScaleY,
+                        hPivotY + (hintState.hintDrawBottom - hPivotY) * effSecScaleY,
+                        b.top + h * 0.02f, b.bottom - h * 0.02f);
+            }
+            if (filledKey && fillContrastColor != null) {
+                int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
+                int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
+                drawContrastLayer(stackedHint, b, canvas, hintColor, true,
+                        keyHintDx, keyHintDy, effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+            } else if (effSecScaleX == 1f && effSecScaleY == 1f
+                    && keyHintDx == 0f && keyHintDy == 0f && secOpacity >= 0.999f) {
+                stackedHint.draw(canvas);
+            } else {
+                int save = secOpacity < 0.999f
+                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                        : canvas.save();
+                try {
+                    canvas.clipRect(b);
+                    if (keyHintDx != 0f || keyHintDy != 0f) canvas.translate(keyHintDx, keyHintDy);
+                    if (effSecScaleX != 1f || effSecScaleY != 1f) {
+                        canvas.scale(effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+                    }
+                    stackedHint.draw(canvas);
+                } finally {
+                    canvas.restoreToCount(save);
+                }
+            }
+        }
+        if (mainLayer != null && (!filledKey || keepLabelOverFill)) {
+            boolean replaced = false;
+            if (state != null) {
+                if (!filledKey && matchedRule != null && matchedRule.bitmap != null && !matchedRule.bitmap.isRecycled()) {
+                    replaced = drawFitKeyIcon(drawable, mainLayer, state, matchedRule, canvas, cx, cy, mainScale, mainDx, mainDy);
+                }
+                if (!replaced) mainScale *= ThemeStudioRuntime.labelScale(state.mainLabel);
+                mainDx += w * ThemeStudioRuntime.labelOffsetX(state.mainLabel);
+                mainDy += h * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
+            }
             if (!replaced) {
-                if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
+                if (mainScale != 1f) {
+                    State mainState = state != null ? state : stateOf(drawable, true);
+                    ensureMainBox(mainLayer, b, mainState);
+                    mainScale = clampMainScale(mainScale, mainState, b);
+                }
+                if (keepLabelOverFill && fillContrastColor != null) {
+                    drawContrastLayer(mainLayer, b, canvas, fillContrastColor, true,
+                            mainDx, mainDy, mainScale, mainScale, cx, cy);
+                } else if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
                     int save = canvas.save();
+                    canvas.clipRect(b);
                     if (mainDx != 0f || mainDy != 0f) canvas.translate(mainDx, mainDy);
                     if (mainScale != 1f) canvas.scale(mainScale, mainScale, cx, cy);
                     mainLayer.draw(canvas);
@@ -301,28 +1196,208 @@ public final class KeyDrawHook {
             }
         }
 
-        if (layers > 2 && !ThemeStudioRuntime.hideSecondary()) {
-            boolean transformSec = (secScale != 1f || secDx != 0f || secDy != 0f);
-            int save = -1;
-            if (transformSec) {
-                save = canvas.save();
-                if (secDx != 0f || secDy != 0f) canvas.translate(secDx, secDy);
-                if (secScale != 1f) canvas.scale(secScale, secScale, cx, cy);
+        if (layers > 2 && hintsVisible() && secOpacity > 0.001f) {
+            State hintState = state != null ? state : stateOf(drawable, true);
+            Drawable firstSec = drawable.getDrawable(2);
+            ensureHintPivot(firstSec, b, hintState);
+            float hPivotX = (hintState != null && hintState.hintPivotValid) ? hintState.hintPivotX : cx;
+            float hPivotY = (hintState != null && hintState.hintPivotValid) ? hintState.hintPivotY : (b.top + h * 0.15f);
+            float keyHintScale = secScale * (hintState != null ? ThemeStudioRuntime.hintScale(hintState.mainLabel) : 1f);
+            float keyHintDx = secDx + (hintState != null ? w * ThemeStudioRuntime.hintOffsetX(hintState.mainLabel) : 0f);
+            float keyHintDy = secDy + (hintState != null ? h * ThemeStudioRuntime.hintOffsetY(hintState.mainLabel) : 0f);
+            float effSecScaleY = clampHintScaleY(keyHintScale, hintState, b);
+            float effSecScaleX = clampHintScaleX(effSecScaleY, hintState,
+                    firstSec != null ? firstSec.getBounds() : b, b);
+            if (effSecScaleX < effSecScaleY) {
+                effSecScaleY = Math.min(effSecScaleY, effSecScaleX / 0.68f);
             }
-            for (int i = 2; i < layers; i++) {
-                Drawable layer = drawable.getDrawable(i);
-                if (layer != null) layer.draw(canvas);
+            if (hintState != null && hintState.hintPivotValid && hintState.hintTextWidth > 0f) {
+                keyHintDx = clampOffsetAxis(keyHintDx,
+                        hPivotX + (hintState.hintDrawLeft - hPivotX) * effSecScaleX,
+                        hPivotX + (hintState.hintDrawRight - hPivotX) * effSecScaleX,
+                        b.left + w * 0.02f, b.right - w * 0.02f);
+                keyHintDy = clampOffsetAxis(keyHintDy,
+                        hPivotY + (hintState.hintDrawTop - hPivotY) * effSecScaleY,
+                        hPivotY + (hintState.hintDrawBottom - hPivotY) * effSecScaleY,
+                        b.top + h * 0.02f, b.bottom - h * 0.02f);
             }
-            if (save >= 0) canvas.restoreToCount(save);
+            if (filledKey && fillContrastColor != null) {
+                int hintAlpha = Math.max(1, Math.min(255, Math.round(secOpacity * 225f)));
+                int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
+                for (int i = 2; i < layers; i++) {
+                    Drawable layer = drawable.getDrawable(i);
+                    if (layer != null) {
+                        drawContrastLayer(layer, b, canvas, hintColor, true,
+                                keyHintDx, keyHintDy, effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+                    }
+                }
+            } else {
+                boolean transformSec = (effSecScaleX != 1f || effSecScaleY != 1f
+                        || keyHintDx != 0f || keyHintDy != 0f || secOpacity < 0.999f);
+                int save = -1;
+                if (transformSec) {
+                    save = secOpacity < 0.999f
+                            ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
+                            : canvas.save();
+                    canvas.clipRect(b);
+                    if (keyHintDx != 0f || keyHintDy != 0f) canvas.translate(keyHintDx, keyHintDy);
+                    if (effSecScaleX != 1f || effSecScaleY != 1f) {
+                        canvas.scale(effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+                    }
+                }
+                for (int i = 2; i < layers; i++) {
+                    Drawable layer = drawable.getDrawable(i);
+                    if (layer != null) layer.draw(canvas);
+                }
+                if (save >= 0) canvas.restoreToCount(save);
+            }
         }
+    }
+
+    private static void ensureHintPivot(Drawable hintLayer, Rect keyBounds, State state) {
+        if (hintLayer == null || keyBounds == null || state == null) return;
+        int kw = keyBounds.width();
+        int kh = keyBounds.height();
+        if (kw <= 0 || kh <= 0) return;
+        if (state.hintPivotValid && state.hintPivotDrawable == hintLayer
+                && state.hintPivotW == kw && state.hintPivotH == kh) {
+            return;
+        }
+        state.hintPivotDrawable = hintLayer;
+        state.hintPivotW = kw;
+        state.hintPivotH = kh;
+        state.hintTextWidth = 0f;
+        state.hintTextHeight = 0f;
+        state.hintTextSize = 0f;
+        Rect hb = hintLayer.getBounds();
+        Rect ref = (hb != null && !hb.isEmpty()) ? hb : keyBounds;
+        langTextProbe.reset();
+        try {
+            hintLayer.draw(langTextProbe);
+        } catch (Throwable ignored) {
+        }
+        if (langTextProbe.hasPos) {
+            float leftGap = langTextProbe.drawLeft - ref.left;
+            float rightGap = ref.right - langTextProbe.drawRight;
+            float tw = Math.max(1f, langTextProbe.drawRight - langTextProbe.drawLeft);
+            float th = Math.max(1f, langTextProbe.drawBottom - langTextProbe.drawTop);
+            float tol = ref.width() * 0.08f;
+            if (rightGap < leftGap - tol) {
+                state.hintPivotX = langTextProbe.drawRight;
+            } else if (leftGap < rightGap - tol) {
+                state.hintPivotX = langTextProbe.drawLeft;
+            } else {
+                state.hintPivotX = (langTextProbe.drawLeft + langTextProbe.drawRight) * 0.5f;
+            }
+            state.hintPivotY = langTextProbe.drawTop;
+            state.hintTextWidth = tw;
+            state.hintTextHeight = th;
+            state.hintTextSize = langTextProbe.textSize;
+            state.hintDrawLeft = langTextProbe.drawLeft;
+            state.hintDrawRight = langTextProbe.drawRight;
+            state.hintDrawTop = langTextProbe.drawTop;
+            state.hintDrawBottom = langTextProbe.drawBottom;
+        } else {
+            state.hintPivotX = ref.exactCenterX();
+            state.hintPivotY = ref.top + ref.height() * 0.25f;
+        }
+        state.hintPivotValid = true;
+    }
+
+    private static void ensureMainBox(Drawable mainLayer, Rect keyBounds, State state) {
+        if (mainLayer == null || keyBounds == null || state == null) return;
+        int kw = keyBounds.width();
+        int kh = keyBounds.height();
+        if (kw <= 0 || kh <= 0) return;
+        if (state.mainBoxValid && state.mainBoxDrawable == mainLayer
+                && state.mainBoxW == kw && state.mainBoxH == kh) {
+            return;
+        }
+        state.mainBoxDrawable = mainLayer;
+        state.mainBoxW = kw;
+        state.mainBoxH = kh;
+        state.mainTextWidth = 0f;
+        state.mainTextHeight = 0f;
+        langTextProbe.reset();
+        try {
+            mainLayer.draw(langTextProbe);
+        } catch (Throwable ignored) {
+        }
+        if (langTextProbe.hasPos) {
+            state.mainTextWidth = Math.max(1f, langTextProbe.drawRight - langTextProbe.drawLeft);
+            state.mainTextHeight = Math.max(1f, langTextProbe.drawBottom - langTextProbe.drawTop);
+            state.mainDrawLeft = langTextProbe.drawLeft;
+            state.mainDrawRight = langTextProbe.drawRight;
+            state.mainDrawTop = langTextProbe.drawTop;
+            state.mainDrawBottom = langTextProbe.drawBottom;
+        }
+        state.mainBoxValid = true;
+    }
+
+    private static float clampMainScale(float mainScale, State state, Rect keyBounds) {
+        if (state == null || !state.mainBoxValid || state.mainTextWidth <= 0f || state.mainTextHeight <= 0f) {
+            return Math.min(mainScale, 1.0f);
+        }
+        if (mainScale <= 1f || keyBounds == null || keyBounds.width() <= 0 || keyBounds.height() <= 0) {
+            return mainScale;
+        }
+        // mainTextWidth/Height are measured from actual glyph ink bounds (Paint.getTextBounds).
+        float maxW = keyBounds.width() * 0.94f;
+        float maxH = keyBounds.height() * 0.92f;
+        float capW = state.mainTextWidth * mainScale > maxW
+                ? Math.max(1f, maxW / state.mainTextWidth) : mainScale;
+        float capH = state.mainTextHeight * mainScale > maxH
+                ? Math.max(1f, maxH / state.mainTextHeight) : mainScale;
+        return Math.min(mainScale, Math.min(capW, capH));
+    }
+
+    private static float clampHintScaleY(float secScale, State state, Rect keyBounds) {
+        if (state == null || !state.hintPivotValid || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
+            return Math.min(secScale, 1.0f);
+        }
+        if (secScale <= 1f || state.hintTextHeight <= 0f) return secScale;
+        if (keyBounds == null || keyBounds.height() <= 0) return secScale;
+        float maxH = keyBounds.height() * 0.42f;
+        if (state.hintTextHeight * secScale > maxH) {
+            return Math.max(1f, maxH / state.hintTextHeight);
+        }
+        return secScale;
+    }
+
+    private static float clampHintScaleX(float secScale, State state, Rect hintBounds, Rect keyBounds) {
+        if (state == null || !state.hintPivotValid || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
+            return Math.min(secScale, 1.0f);
+        }
+        if (secScale <= 1f || state.hintTextWidth <= 0f) return secScale;
+        Rect ref = (hintBounds != null && !hintBounds.isEmpty()) ? hintBounds : keyBounds;
+        if (ref == null || ref.width() <= 0) return secScale;
+        float maxW = ref.width() * 0.92f;
+        if (state.hintTextWidth * secScale > maxW) {
+            return Math.max(1f, maxW / state.hintTextWidth);
+        }
+        return secScale;
+    }
+
+    static float clampOffsetAxis(float delta, float itemMin, float itemMax, float boundMin, float boundMax) {
+        float minDelta = boundMin - itemMin;
+        float maxDelta = boundMax - itemMax;
+        if (minDelta > maxDelta) {
+            if (delta < maxDelta) return maxDelta;
+            if (delta > minDelta) return minDelta;
+            return delta;
+        }
+        if (delta < minDelta) return minDelta;
+        if (delta > maxDelta) return maxDelta;
+        return delta;
     }
 
     /**
      * Returns true when this drawable is hosted by the prediction/candidate strip or toolbar
-     * rather than a keyboard key, so Theme Studio font scale and X/Y offsets never shift words
-     * in the suggestion bar.
+     * rather than a keyboard key, so Theme Studio font scale, offsets, and custom key images
+     * never leak into the suggestion bar or toolbar.
      */
     private static boolean isCandidateOrToolbarDrawable(LayerDrawable drawable, State state) {
+        if (state != null && state.nonKeyStyle) return true;
         if (state != null && state.hint != null) return false;
         Drawable.Callback cb = drawable.getCallback();
         if (state != null && state.stripChecked && state.stripCallback == cb) {
@@ -331,12 +1406,23 @@ public final class KeyDrawHook {
         boolean strip = false;
         if (cb instanceof android.view.View) {
             android.view.View v = (android.view.View) cb;
+            boolean sawKeyboard = false;
             int depth = 0;
-            while (v != null && depth < 4) {
+            while (v != null && depth < 12) {
+                if (v instanceof KeyPressRipple.KeyboardView) {
+                    sawKeyboard = true;
+                    break;
+                }
                 String cls = v.getClass().getName().toLowerCase(Locale.US);
                 if (cls.contains("candidate") || cls.contains("prediction") || cls.contains("suggestion")
-                        || cls.contains("toolbar") || cls.contains("ribbon")) {
+                        || cls.contains("toolbar") || cls.contains("ribbon") || cls.contains("completion")) {
                     strip = true;
+                    break;
+                }
+                if (cls.equals("com.touchtype.keyboard.view.frames.keyboardframe")
+                        || (cls.contains("keyboard") && !cls.contains("candidate")
+                        && !cls.contains("toolbar") && !cls.contains("ribbon") && !cls.contains("strip"))) {
+                    sawKeyboard = true;
                     break;
                 }
                 int id = v.getId();
@@ -345,7 +1431,8 @@ public final class KeyDrawHook {
                         String entry = v.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
                         if (entry.contains("candidate") || entry.contains("prediction")
                                 || entry.contains("suggestion") || entry.contains("toolbar")
-                                || entry.contains("ribbon") || entry.contains("strip")) {
+                                || entry.contains("ribbon") || entry.contains("strip")
+                                || entry.contains("completion")) {
                             strip = true;
                             break;
                         }
@@ -356,6 +1443,9 @@ public final class KeyDrawHook {
                 v = p instanceof android.view.View ? (android.view.View) p : null;
                 depth++;
             }
+            if (!strip && !sawKeyboard) {
+                strip = true;
+            }
         }
         if (state != null) {
             state.stripChecked = true;
@@ -365,28 +1455,267 @@ public final class KeyDrawHook {
         return strip;
     }
 
-    private static boolean drawCustomKeyIcon(
-            LayerDrawable drawable, Drawable mainLayer, State state, Canvas canvas,
-            float cx, float cy, float mainScale, float mainDx, float mainDy) {
+    /**
+     * Applies candidate strip height/font scaling or toolbar sizing to the host view of a strip
+     * drawable. Returns true if the drawable belongs to the candidate/prediction strip.
+     */
+    private static boolean applyTopBarSizingForDrawable(LayerDrawable drawable) {
+        Drawable.Callback cb = drawable.getCallback();
+        if (!(cb instanceof android.view.View)) return false;
+        android.view.View host = (android.view.View) cb;
+        android.view.View candidateBar = null;
+        android.view.View toolbarView = null;
+        android.view.View cur = host;
+        for (int depth = 0; depth < 8 && cur != null; depth++) {
+            String cls = cur.getClass().getName().toLowerCase(Locale.US);
+            String entry = "";
+            int id = cur.getId();
+            if (id != android.view.View.NO_ID) {
+                try {
+                    entry = cur.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (toolbarView == null && (cls.contains("toolbar") || cls.contains("ribbon")
+                    || entry.contains("toolbar") || entry.contains("ribbon"))) {
+                toolbarView = cur;
+            }
+            if (cls.contains("candidate") || cls.contains("prediction")
+                    || cls.contains("suggestion") || cls.contains("completion")
+                    || entry.contains("candidate") || entry.contains("prediction")
+                    || entry.contains("suggestion") || entry.contains("completion")) {
+                candidateBar = cur;
+            }
+            android.view.ViewParent p = cur.getParent();
+            cur = p instanceof android.view.View ? (android.view.View) p : null;
+        }
+
+        if (toolbarView != null && (ModSettings.toolbarHeightScale() != 1f
+                || ModSettings.toolbarIconSizeScale() != 1f)) {
+            app.morphe.extension.swiftkey.ToolbarHooks.applySizing(toolbarView);
+            return false;
+        }
+        if (candidateBar == null) return false;
+        currentCandidateBar = new java.lang.ref.WeakReference<>(candidateBar);
+        applyCandidateBarState(candidateBar, host);
+        return true;
+    }
+
+    /** Re-applies candidate strip visibility and height scaling on the live candidate bar. */
+    public static void refreshCandidateSizing() {
+        android.view.View bar = currentCandidateBar.get();
+        if (bar != null && bar.isAttachedToWindow()) {
+            bar.post(() -> applyCandidateBarState(bar, null));
+        }
+    }
+
+    private static void applyCandidateBarState(android.view.View candidateBar, android.view.View host) {
+        if (candidateBar == null) return;
+        boolean show = ModSettings.showCandidateStrip();
+        float heightScale = ModSettings.candidateStripHeightScale();
+        float fontScale = ModSettings.candidateFontSizeScale();
+        if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f) {
+            return;
+        }
+
+        try {
+            android.view.ViewGroup.LayoutParams lp = candidateBar.getLayoutParams();
+            if (lp != null) {
+                Integer base = baseCandidateHeights.get(candidateBar);
+                if (base == null) {
+                    int measured = lp.height > 0 ? lp.height : candidateBar.getHeight();
+                    if (measured > 0) {
+                        base = measured;
+                        baseCandidateHeights.put(candidateBar, base);
+                    }
+                }
+                if (!show) {
+                    if (lp.height != 0 || candidateBar.getVisibility() != android.view.View.GONE) {
+                        lp.height = 0;
+                        candidateBar.setMinimumHeight(0);
+                        candidateBar.setVisibility(android.view.View.GONE);
+                        candidateBar.setLayoutParams(lp);
+                        candidateBar.requestLayout();
+                    }
+                    candidateSizingApplied = true;
+                    return;
+                }
+                if (candidateBar.getVisibility() != android.view.View.VISIBLE) {
+                    candidateBar.setVisibility(android.view.View.VISIBLE);
+                }
+                if ((heightScale != 1f || baseCandidateHeights.containsKey(candidateBar))
+                        && base != null && base > 0) {
+                    int target = Math.max(1, Math.round(base * heightScale));
+                    if (lp.height != target) {
+                        lp.height = target;
+                        candidateBar.setMinimumHeight(target);
+                        candidateBar.setLayoutParams(lp);
+                        candidateBar.requestLayout();
+                    }
+                }
+            }
+            if (host instanceof android.widget.TextView
+                    && (fontScale != 1f || baseCandidateTextSizes.containsKey(host))) {
+                android.widget.TextView tv = (android.widget.TextView) host;
+                Float basePx = baseCandidateTextSizes.get(tv);
+                if (basePx == null) {
+                    float curPx = tv.getTextSize();
+                    if (curPx > 0f) {
+                        basePx = curPx;
+                        baseCandidateTextSizes.put(tv, basePx);
+                    }
+                }
+                if (basePx != null && basePx > 0f) {
+                    float targetPx = basePx * fontScale;
+                    if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
+                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+                    }
+                }
+            }
+            candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static PorterDuffColorFilter cachedColorFilter(int color) {
+        PorterDuffColorFilter cf = contrastFilterCache.get(color);
+        if (cf == null) {
+            cf = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+            if (contrastFilterCache.size() > 16) contrastFilterCache.clear();
+            contrastFilterCache.put(color, cf);
+        }
+        return cf;
+    }
+
+    /**
+     * Draws a key label/hint drawable recolored via {@code SRC_IN} with a subtle contrast shadow
+     * so text remains legible on top of custom key background images without mutating shared
+     * theme drawables.
+     */
+    private static void drawContrastLayer(Drawable layer, Rect bounds, Canvas canvas,
+                                          int color, boolean withShadow,
+                                          float dx, float dy, float scale, float pivotX, float pivotY) {
+        drawContrastLayer(layer, bounds, canvas, color, withShadow, dx, dy, scale, scale, pivotX, pivotY);
+    }
+
+    private static void drawContrastLayer(Drawable layer, Rect bounds, Canvas canvas,
+                                          int color, boolean withShadow,
+                                          float dx, float dy, float scaleX, float scaleY, float pivotX, float pivotY) {
+        if (layer == null || bounds == null || bounds.isEmpty()) return;
+        if (withShadow) {
+            int lum = ((color >> 16) & 0xFF) * 299 + ((color >> 8) & 0xFF) * 587 + (color & 0xFF) * 114;
+            int alpha = (color >>> 24) & 0xFF;
+            int shadowAlpha = Math.max(24, (alpha * (lum > 140000 ? 175 : 140)) / 255);
+            int shadowColor = (shadowAlpha << 24) | (lum > 140000 ? 0x000000 : 0xFFFFFF);
+            contrastShadowPaint.setColorFilter(cachedColorFilter(shadowColor));
+            int sSave = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, contrastShadowPaint);
+            try {
+                canvas.clipRect(bounds);
+                float off = Math.max(1f, GLASS_DP * 0.9f);
+                canvas.translate(dx, dy + off);
+                if (scaleX != 1f || scaleY != 1f) canvas.scale(scaleX, scaleY, pivotX, pivotY);
+                layer.draw(canvas);
+            } finally {
+                canvas.restoreToCount(sSave);
+            }
+        }
+        contrastLabelPaint.setColorFilter(cachedColorFilter(color));
+        int save = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, contrastLabelPaint);
+        try {
+            canvas.clipRect(bounds);
+            if (dx != 0f || dy != 0f) canvas.translate(dx, dy);
+            if (scaleX != 1f || scaleY != 1f) canvas.scale(scaleX, scaleY, pivotX, pivotY);
+            layer.draw(canvas);
+        } finally {
+            canvas.restoreToCount(save);
+        }
+    }
+
+    /** Center-crops and draws an image filling the visible keycap with matching rounded corners. */
+    private static void drawFillKeyBitmap(LayerDrawable drawable, State state, Bitmap bmp, Canvas canvas) {
+        if (bmp == null || bmp.isRecycled()) return;
+        int bw = bmp.getWidth();
+        int bh = bmp.getHeight();
+        if (bw <= 0 || bh <= 0) return;
+
+        boolean gotBg = state != null && drawnBackground(state, fillIconDst, fillIconRadii, 5f);
+        if (!gotBg || fillIconDst.width() < 4f || fillIconDst.height() < 4f) {
+            fillIconDst.set(drawable.getBounds());
+            Arrays.fill(fillIconRadii, 5f * GLASS_DP);
+        }
+        float dw = fillIconDst.width();
+        float dh = fillIconDst.height();
+        if (dw < 2f || dh < 2f) return;
+
+        float scale = Math.max(dw / bw, dh / bh);
+        float cropW = dw / scale;
+        float cropH = dh / scale;
+        int sl = Math.max(0, Math.round((bw - cropW) * 0.5f));
+        int st = Math.max(0, Math.round((bh - cropH) * 0.5f));
+        int sr = Math.min(bw, Math.max(sl + 1, Math.round((bw + cropW) * 0.5f)));
+        int sb = Math.min(bh, Math.max(st + 1, Math.round((bh + cropH) * 0.5f)));
+        fillIconSrc.set(sl, st, sr, sb);
+
+        fillIconClip.reset();
+        fillIconClip.addRoundRect(fillIconDst, fillIconRadii, android.graphics.Path.Direction.CW);
+        int save = canvas.save();
+        try {
+            canvas.clipPath(fillIconClip);
+            langIconPaint.setColorFilter(null);
+            canvas.drawBitmap(bmp, fillIconSrc, fillIconDst, langIconPaint);
+        } finally {
+            canvas.restoreToCount(save);
+        }
+    }
+
+    static String resolveEffectiveMainLabel(String probedText, boolean isSpace, boolean isNumberPad, int width, int height) {
+        if (isSpace) return "SwiftKey";
+        if (!isNumberPad && height > 0 && width > height * 2.1f && isLanguageSwitchLabel(probedText)) {
+            return "SwiftKey";
+        }
+        return isNumberPad ? ThemeStudioEngine.numberPadLabel(probedText) : probedText;
+    }
+
+    private static ThemeStudioRuntime.KeyIconRule resolveCustomKeyIconRule(Drawable mainLayer, State state, Rect bounds) {
         int ver = ThemeStudioRuntime.langKeyIconVersion();
-        if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer) {
-            state.langChecked = true;
+        if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer
+                || state.mainLabel == null) {
             state.langCheckVersion = ver;
             state.langCheckedDrawable = mainLayer;
             state.customIcon = null;
+            state.customIconRule = null;
+            state.mainLabel = null;
             langTextProbe.reset();
             try {
                 mainLayer.draw(langTextProbe);
-                Bitmap matched = ThemeStudioRuntime.findKeyIconForLabel(langTextProbe.text);
+                String probed = langTextProbe.text;
+                int bw = bounds != null ? bounds.width() : 0;
+                int bh = bounds != null ? bounds.height() : 0;
+                boolean spaceKey = state.space
+                        || (!state.numberPad && bh > 0 && bw > bh * 2.1f && isLanguageSwitchLabel(probed));
+                state.mainLabel = resolveEffectiveMainLabel(probed, state.space, state.numberPad, bw, bh);
+                state.langChecked = state.mainLabel != null && !state.mainLabel.isEmpty();
+                ThemeStudioRuntime.KeyIconRule matched = spaceKey
+                        ? ThemeStudioRuntime.spaceIconRule()
+                        : ThemeStudioRuntime.findKeyIconRuleForLabel(state.mainLabel);
                 if (matched != null) {
-                    state.customIcon = matched;
+                    state.customIconRule = matched;
+                    state.customIcon = matched.bitmap;
                     state.langTextColor = langTextProbe.color;
                 }
             } catch (Throwable ignored) {
+                state.langChecked = false;
                 state.customIcon = null;
+                state.customIconRule = null;
             }
         }
-        Bitmap icon = state.customIcon;
+        return state.customIconRule;
+    }
+
+    private static boolean drawFitKeyIcon(
+            LayerDrawable drawable, Drawable mainLayer, State state, ThemeStudioRuntime.KeyIconRule rule,
+            Canvas canvas, float cx, float cy, float mainScale, float mainDx, float mainDy) {
+        Bitmap icon = rule != null ? rule.bitmap : null;
         if (icon == null || icon.isRecycled()) return false;
 
         Rect area = mainLayer.getBounds();
@@ -400,12 +1729,13 @@ public final class KeyDrawHook {
         float fit = Math.min(maxSide / iw, maxSide / ih);
         float dw = iw * fit;
         float dh = ih * fit;
-        float centerX = cx + mainDx;
-        float centerY = cy + mainDy;
+        float centerX = cx + mainDx + drawable.getBounds().width() * ThemeStudioRuntime.labelOffsetX(state.mainLabel);
+        float centerY = cy + mainDy + drawable.getBounds().height() * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
         langIconDst.set(centerX - dw / 2f, centerY - dh / 2f, centerX + dw / 2f, centerY + dh / 2f);
 
-        if (ThemeStudioRuntime.tintLangKeyIcon()) {
-            langIconPaint.setColorFilter(new PorterDuffColorFilter(state.langTextColor, PorterDuff.Mode.SRC_IN));
+        Integer tint = ThemeStudioRuntime.resolveIconTintColor(rule, state.langTextColor);
+        if (tint != null) {
+            langIconPaint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
         } else {
             langIconPaint.setColorFilter(null);
         }
@@ -431,52 +1761,169 @@ public final class KeyDrawHook {
                 || "АНГ".equals(compact);
     }
 
-    /** Records the first drawn text string and its paint color without drawing pixels. */
+    private static void probeLiveFontMetrics(LayerDrawable drawable) {
+        Rect b = drawable.getBounds();
+        int h = b.height();
+        if (h <= 20) return;
+        Drawable layer1 = drawable.getDrawable(1);
+        if (layer1 == null) return;
+        Drawable mainLayer = layer1;
+        Drawable hintLayer = null;
+        if (layer1 instanceof StackedLabels) {
+            StackedLabels sl = (StackedLabels) layer1;
+            hintLayer = sl.patch_hint();
+            mainLayer = sl.patch_letter();
+        } else if (drawable.getNumberOfLayers() > 2) {
+            hintLayer = drawable.getDrawable(2);
+        }
+        if (mainLayer != null && ThemeStudioRuntime.liveMainTextSizeRatio() <= 0f) {
+            langTextProbe.reset();
+            try {
+                mainLayer.draw(langTextProbe);
+                if (langTextProbe.text != null && langTextProbe.text.length() == 1
+                        && Character.isLetter(langTextProbe.text.charAt(0))
+                        && langTextProbe.textSize > 0f) {
+                    ThemeStudioRuntime.captureLiveMainFont(
+                            langTextProbe.typeface, langTextProbe.textSize / h, langTextProbe.textScaleX);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (hintLayer != null && ThemeStudioRuntime.liveHintTextSizeRatio() <= 0f) {
+            langTextProbe.reset();
+            try {
+                hintLayer.draw(langTextProbe);
+                if (langTextProbe.text != null && !langTextProbe.text.isEmpty()
+                        && langTextProbe.textSize > 0f) {
+                    ThemeStudioRuntime.captureLiveHintFont(
+                            langTextProbe.typeface, langTextProbe.textSize / h);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Records the first drawn text string, its paint metrics, and mapped bounds without drawing pixels. */
     private static final class LabelTextProbe extends Canvas {
         String text;
         int color = 0xFFFFFFFF;
+        android.graphics.Typeface typeface;
+        float textSize;
+        float textScaleX = 1f;
+        boolean hasPos;
+        float drawLeft, drawRight, drawTop, drawBottom;
+        private final android.graphics.Matrix probeMatrix = new android.graphics.Matrix();
+        private final RectF probeRect = new RectF();
+        private final Rect probeInk = new Rect();
+        private final Paint.FontMetrics probeFm = new Paint.FontMetrics();
 
         void reset() {
             text = null;
             color = 0xFFFFFFFF;
+            typeface = null;
+            textSize = 0f;
+            textScaleX = 1f;
+            hasPos = false;
+            drawLeft = drawRight = drawTop = drawBottom = 0f;
+            try {
+                setMatrix(null);
+            } catch (Throwable ignored) {
+            }
         }
 
-        private void capture(CharSequence drawn, Paint drawnWith) {
-            if (text != null || drawn == null || drawn.length() == 0) return;
-            text = drawn.toString();
-            if (drawnWith != null) color = drawnWith.getColor();
+        private void capture(CharSequence drawn, float x, float y, Paint drawnWith) {
+            if (drawn == null || drawn.length() == 0) return;
+            if (text == null) {
+                text = drawn.toString();
+                if (drawnWith != null) {
+                    color = drawnWith.getColor();
+                    typeface = drawnWith.getTypeface();
+                    textSize = drawnWith.getTextSize();
+                    textScaleX = drawnWith.getTextScaleX();
+                }
+            }
+            if (drawnWith != null) {
+                try {
+                    float tw = drawnWith.measureText(drawn, 0, drawn.length());
+                    Paint.Align align = drawnWith.getTextAlign();
+                    float left;
+                    float right;
+                    if (align == Paint.Align.RIGHT) {
+                        left = x - tw;
+                        right = x;
+                    } else if (align == Paint.Align.CENTER) {
+                        left = x - tw * 0.5f;
+                        right = x + tw * 0.5f;
+                    } else {
+                        left = x;
+                        right = x + tw;
+                    }
+                    String s = drawn.toString();
+                    probeInk.setEmpty();
+                    drawnWith.getTextBounds(s, 0, s.length(), probeInk);
+                    if (!probeInk.isEmpty()) {
+                        float inkLeft = left + probeInk.left;
+                        float inkRight = left + probeInk.right;
+                        if (inkRight <= inkLeft) {
+                            inkLeft = left;
+                            inkRight = right;
+                        }
+                        probeRect.set(inkLeft, y + probeInk.top, inkRight, y + probeInk.bottom);
+                    } else {
+                        drawnWith.getFontMetrics(probeFm);
+                        probeRect.set(left, y + probeFm.ascent, right, y + probeFm.descent);
+                    }
+                    getMatrix(probeMatrix);
+                    if (!probeMatrix.isIdentity()) {
+                        probeMatrix.mapRect(probeRect);
+                    }
+                    if (!hasPos) {
+                        drawLeft = probeRect.left;
+                        drawRight = probeRect.right;
+                        drawTop = probeRect.top;
+                        drawBottom = probeRect.bottom;
+                        hasPos = true;
+                    } else {
+                        if (probeRect.left < drawLeft) drawLeft = probeRect.left;
+                        if (probeRect.right > drawRight) drawRight = probeRect.right;
+                        if (probeRect.top < drawTop) drawTop = probeRect.top;
+                        if (probeRect.bottom > drawBottom) drawBottom = probeRect.bottom;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
         }
 
         @Override
         public void drawText(String text, float x, float y, Paint paint) {
-            capture(text, paint);
+            capture(text, x, y, paint);
         }
 
         @Override
         public void drawText(String text, int start, int end, float x, float y, Paint paint) {
-            capture(text.substring(start, end), paint);
+            capture(text.substring(start, end), x, y, paint);
         }
 
         @Override
         public void drawText(char[] text, int index, int count, float x, float y, Paint paint) {
-            capture(new String(text, index, count), paint);
+            capture(new String(text, index, count), x, y, paint);
         }
 
         @Override
         public void drawText(CharSequence text, int start, int end, float x, float y, Paint paint) {
-            capture(text.subSequence(start, end), paint);
+            capture(text.subSequence(start, end), x, y, paint);
         }
 
         @Override
         public void drawTextRun(char[] text, int index, int count, int contextIndex, int contextCount,
                                 float x, float y, boolean isRtl, Paint paint) {
-            capture(new String(text, index, count), paint);
+            capture(new String(text, index, count), x, y, paint);
         }
 
         @Override
         public void drawTextRun(CharSequence text, int start, int end, int contextStart, int contextEnd,
                                 float x, float y, boolean isRtl, Paint paint) {
-            capture(text.subSequence(start, end), paint);
+            capture(text.subSequence(start, end), x, y, paint);
         }
     }
 

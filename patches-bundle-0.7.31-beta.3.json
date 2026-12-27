@@ -1,0 +1,8 @@
+{
+  "created_at": "2026-12-26T01:35:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.3",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): 25 patches — adds SwiftKey Reborn branding patch (new Reborn + BETA launcher icon & SwiftKey Reborn Beta app name), Quick Start Tufi 4PDA with full Kirhe Custom Tufi layout and 82% compact font, Theme Studio, Liquid Glass, Keys Cafe, Layout Studio, optional iOS Emoji & Ukrainian GigaAM, offline GigaAM voice (ONNX & GGUF), Text editing panel, 31 custom layouts and 79 themes.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.3/swiftkey-clipboard-patches-0.7.31-beta.3.mpp",
+  "signature_download_url": "",
+  "version": "0.7.31-beta.3"
+}

@@ -25,7 +25,10 @@ import java.util.ArrayList;
  */
 final class GlassPress {
     private static final String TAG = "GlassPress";
-    private static final float DP = Resources.getSystem().getDisplayMetrics().density;
+    private static float density() {
+        Resources res = Resources.getSystem();
+        return (res != null && res.getDisplayMetrics() != null) ? res.getDisplayMetrics().density : 1f;
+    }
     private static final long DOWN_MS = 90;
     private static final long HOLD_MS = 70;
     private static final long RELEASE_MS = 460;
@@ -145,15 +148,18 @@ final class GlassPress {
             float rx = press.radii[0] * (1f + grow);
             float ry = press.radii[1] * (1f + grow);
 
+            int tintColor = (KeysCafeEffects.isPatchEnabled() && ModSettings.keysCafeEnabled())
+                    ? KeysCafeEffects.lastTapColor() : 0xFFCFE9FF;
             fill.setShader(new android.graphics.LinearGradient(bubble.left, bubble.top, bubble.left, bubble.bottom,
-                    alpha(0xFFFFFF, 70 * tint * strength), alpha(0xCFE9FF, 25 * tint * strength),
+                    alpha(0xFFFFFF, 78 * tint * strength), alpha(tintColor, 58 * tint * strength),
                     Shader.TileMode.CLAMP));
             canvas.drawRoundRect(bubble, rx, ry, fill);
 
-            float stroke = Math.max(1f, DP * 1.2f);
+            float dp = density();
+            float stroke = Math.max(1f, dp * 1.25f);
             rim.setStrokeWidth(stroke);
             rim.setShader(null);
-            rim.setColor(alpha(0xFFFFFF, 190 * edge * strength));
+            rim.setColor(alpha(0xFFFFFF, 210 * edge * strength));
             canvas.drawRoundRect(bubble, rx, ry, rim);
 
             if (lens) {
@@ -166,8 +172,8 @@ final class GlassPress {
                         new float[] { 0f, 0.6f, 0.86f, 1f }, Shader.TileMode.CLAMP));
                 canvas.drawCircle(cx, cy, radius, fill);
                 if (disp > 0f) {
-                    float shift = DP * (0.5f + 2.5f * disp) * strength;
-                    rim.setStrokeWidth(Math.max(1f, DP * 1.4f));
+                    float shift = dp * (0.5f + 2.5f * disp) * strength;
+                    rim.setStrokeWidth(Math.max(1f, dp * 1.4f));
                     rim.setColor(alpha(0x4ECBFF, 170 * disp * strength));
                     canvas.drawCircle(cx - shift, cy, radius * 0.86f, rim);
                     rim.setColor(alpha(0xFF78B5, 170 * disp * strength));

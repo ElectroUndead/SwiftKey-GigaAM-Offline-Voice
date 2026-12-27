@@ -1,0 +1,8 @@
+{
+  "created_at": "2026-12-26T02:05:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.4",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): 25 patches — adds About SwiftKey Reborn screen (version, live GitHub update checker, SwiftKey base/package info, GitHub, Telegram @swiftkey_reborn, 1-tap Morphe source copy) and Support the author dialog (Boosty + 4PDA reputation) in Mod settings, plus clean anonymized English screenshots, SwiftKey Reborn branding & BETA icon, Theme Studio, Layout Studio, Liquid Glass, Keys Cafe, GigaAM ONNX/GGUF/UK and 79 themes.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.4/swiftkey-clipboard-patches-0.7.31-beta.4.mpp",
+  "signature_download_url": "",
+  "version": "0.7.31-beta.4"
+}

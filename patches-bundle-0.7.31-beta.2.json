@@ -1,0 +1,8 @@
+{
+  "created_at": "2026-12-26T01:05:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.2",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nBeta branch for Microsoft SwiftKey Beta 9.13.22.5 (com.touchtype.swiftkey.beta): 24 patches — Quick Start Tufi 4PDA now binds the full Kirhe Custom Tufi layout (number row 1..0 -, En key, < > arrows to the right of period, 82% compact font) with Tufi Custom(4pda) theme, plus Theme Studio, Liquid Glass, Keys Cafe, Layout Studio, optional iOS Emoji & Ukrainian GigaAM, offline GigaAM voice (ONNX & GGUF), Text editing panel, 31 custom layouts and 79 themes.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.2/swiftkey-clipboard-patches-0.7.31-beta.2.mpp",
+  "signature_download_url": "",
+  "version": "0.7.31-beta.2"
+}

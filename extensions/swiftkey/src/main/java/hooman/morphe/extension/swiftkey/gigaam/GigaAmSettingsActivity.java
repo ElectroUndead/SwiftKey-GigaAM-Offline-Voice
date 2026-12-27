@@ -1,18 +1,28 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
+import android.app.ActionBar;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
+import android.view.DisplayCutout;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.widget.Toolbar;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -24,6 +34,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
+import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 
 public final class GigaAmSettingsActivity extends Activity {
     private static final String ONNX_BASE_URL =
@@ -45,44 +57,100 @@ public final class GigaAmSettingsActivity extends Activity {
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     private TextView statusView;
+    private TextView ukStatusView;
+    private CheckBox ukUseCheck;
+    private TextView cloudStatusView;
     private TextView progressText;
     private ProgressBar progressBar;
+    private Button btnCloudKeys;
+    private Button btnCloudLang;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
     private Button btnDownloadUk;
     private Button btnCancel;
 
+    private static final String[][] CLOUD_LANGUAGES = {
+            {"auto", "Автоопределение (Auto)", "Auto-detect (Auto)", "Detección automática (Auto)"},
+            {"en", "English (en)", "English (en)", "English (en)"},
+            {"ru", "Русский (ru)", "Russian (ru)", "Ruso (ru)"},
+            {"es", "Español (es)", "Spanish (es)", "Español (es)"},
+            {"de", "Deutsch (de)", "German (de)", "Alemán (de)"},
+            {"fr", "Français (fr)", "French (fr)", "Francés (fr)"},
+            {"uk", "Українська (uk)", "Ukrainian (uk)", "Ucraniano (uk)"},
+            {"pl", "Polski (pl)", "Polish (pl)", "Polaco (pl)"},
+            {"pt", "Português (pt)", "Portuguese (pt)", "Portugués (pt)"},
+            {"it", "Italiano (it)", "Italian (it)", "Italiano (it)"},
+            {"tr", "Türkçe (tr)", "Turkish (tr)", "Turco (tr)"}
+    };
+
+    private boolean maybeRouteModScreen() {
+        Intent incoming = getIntent();
+        String route = incoming != null ? incoming.getStringExtra("mod_screen") : null;
+        if (route == null || route.isEmpty()) return false;
+        Intent target = null;
+        if ("mods".equals(route)) {
+            target = ModsSettingsScreen.intent(this);
+        } else if ("appearance".equals(route)) {
+            target = ModsSettingsScreen.appearanceIntent(this);
+        } else if ("typing".equals(route)) {
+            target = ModsSettingsScreen.typingIntent(this);
+        } else if ("backup".equals(route)) {
+            target = ModsSettingsScreen.backupIntent(this);
+        } else if ("theme_studio".equals(route)) {
+            target = ThemeStudioScreen.intent(this);
+        }
+        if (target == null) return false;
+        startActivity(target);
+        finish();
+        return true;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(Build.VERSION.SDK_INT >= 29
+                ? android.R.style.Theme_DeviceDefault_DayNight
+                : android.R.style.Theme_DeviceDefault_Light);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(savedInstanceState);
+        if (maybeRouteModScreen()) return;
         GigaAmVoiceConfig.init(this);
-        setTitle(I18n.tr("Голосовой ввод GigaAM (SwiftKey)", "GigaAM voice input (SwiftKey)", "Dictado por voz GigaAM (SwiftKey)"));
+        String title = I18n.tr("Голосовой ввод GigaAM", "GigaAM voice input", "Dictado por voz GigaAM");
+        setTitle(title);
 
         float density = getResources().getDisplayMetrics().density;
-        int pad = (int) (20 * density);
-        int gap = (int) (12 * density);
+        int pad = (int) (16 * density);
+        int gap = (int) (10 * density);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, dp(8), pad, dp(24));
+        scroll.addView(root);
+
+        Toolbar toolbar = new Toolbar(this);
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.addView(toolbar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        outer.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        outer.setOnApplyWindowInsetsListener((view, insets) -> {
             int left = insets.getSystemWindowInsetLeft();
             int top = insets.getSystemWindowInsetTop();
             int right = insets.getSystemWindowInsetRight();
             int bottom = insets.getSystemWindowInsetBottom();
-            if (android.os.Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
-                android.view.DisplayCutout cutout = insets.getDisplayCutout();
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                DisplayCutout cutout = insets.getDisplayCutout();
                 left = Math.max(left, cutout.getSafeInsetLeft());
                 top = Math.max(top, cutout.getSafeInsetTop());
                 right = Math.max(right, cutout.getSafeInsetRight());
                 bottom = Math.max(bottom, cutout.getSafeInsetBottom());
             }
-            view.setPadding(left, top, right, bottom);
+            view.setPadding(left, top, right, 0);
+            scroll.setPadding(0, 0, 0, bottom);
             return insets;
         });
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-        scroll.addView(root);
 
         TextView header = new TextView(this);
         header.setText(I18n.tr("Движок голосового ввода в SwiftKey", "Voice input engine in SwiftKey", "Motor de dictado por voz de SwiftKey"));
@@ -102,30 +170,88 @@ public final class GigaAmSettingsActivity extends Activity {
         rbUk.setId(4);
         rbUk.setText(I18n.tr("GigaAM Ukrainian (ONNX CTC, только украинский)", "GigaAM Ukrainian (ONNX CTC, Ukrainian only)", "GigaAM Ukrainian (ONNX CTC, solo ucraniano)"));
 
+        RadioButton rbDeepgram = new RadioButton(this);
+        rbDeepgram.setId(5);
+        rbDeepgram.setText("Deepgram Nova-3 (Cloud API)");
+
+        RadioButton rbGroq = new RadioButton(this);
+        rbGroq.setId(6);
+        rbGroq.setText("Groq Whisper v3 Turbo (Cloud API)");
+
+        RadioButton rbEleven = new RadioButton(this);
+        rbEleven.setId(7);
+        rbEleven.setText("ElevenLabs Scribe v2 (Cloud API)");
+
         RadioButton rbSys = new RadioButton(this);
         rbSys.setId(3);
         rbSys.setText(I18n.tr("Встроенный SwiftKey (Google / системный)", "SwiftKey built-in (Google / system)", "El de SwiftKey (Google / del sistema)"));
 
         group.addView(rbGiga);
         group.addView(rbGguf);
-        if (GigaAmVoiceConfig.hasUkrainian()) group.addView(rbUk);
+        group.addView(rbDeepgram);
+        group.addView(rbGroq);
+        group.addView(rbEleven);
         group.addView(rbSys);
         String cur = GigaAmVoiceConfig.getEngine(this);
-        group.check(GigaAmVoiceConfig.ENGINE_GGUF.equals(cur) ? 2
-                : (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur) ? 4
-                : (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur) ? 3 : 1)));
+        int checkedId = 1;
+        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(cur)) checkedId = 2;
+        else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = -1;
+        else if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(cur)) checkedId = 5;
+        else if (GigaAmVoiceConfig.ENGINE_GROQ.equals(cur)) checkedId = 6;
+        else if (GigaAmVoiceConfig.ENGINE_ELEVENLABS.equals(cur)) checkedId = 7;
+        else if (GigaAmVoiceConfig.ENGINE_SYSTEM.equals(cur)) checkedId = 3;
+        if (checkedId != -1) group.check(checkedId);
         TextView punctuation = new TextView(this);
-        punctuation.setText(punctuationStatus(group.getCheckedRadioButtonId()));
+        punctuation.setText(punctuationStatus(checkedId == -1 ? 4 : group.getCheckedRadioButtonId()));
         group.setOnCheckedChangeListener((g, id) -> {
+                if (id == -1) return;
                 punctuation.setText(punctuationStatus(id));
-                GigaAmVoiceConfig.setEngine(
-                        this,
-                        id == 2 ? GigaAmVoiceConfig.ENGINE_GGUF
-                                : (id == 4 ? GigaAmVoiceConfig.ENGINE_UKRAINIAN
-                                : (id == 3 ? GigaAmVoiceConfig.ENGINE_SYSTEM : GigaAmVoiceConfig.ENGINE_GIGAAM)));
+                String nextEngine;
+                if (id == 2) nextEngine = GigaAmVoiceConfig.ENGINE_GGUF;
+                else if (id == 5) nextEngine = GigaAmVoiceConfig.ENGINE_DEEPGRAM;
+                else if (id == 6) nextEngine = GigaAmVoiceConfig.ENGINE_GROQ;
+                else if (id == 7) nextEngine = GigaAmVoiceConfig.ENGINE_ELEVENLABS;
+                else if (id == 3) nextEngine = GigaAmVoiceConfig.ENGINE_SYSTEM;
+                else nextEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
+                GigaAmVoiceConfig.setEngine(this, nextEngine);
+                if (ukUseCheck != null && ukUseCheck.isChecked()) {
+                    ukUseCheck.setChecked(false);
+                }
         });
         root.addView(group);
         root.addView(punctuation);
+
+        TextView cloudHeader = new TextView(this);
+        cloudHeader.setText(I18n.tr("Облачные провайдеры (API)", "Cloud providers (API)", "Proveedores en la nube (API)"));
+        cloudHeader.setTextSize(16f);
+        cloudHeader.setPadding(0, pad, 0, gap / 2);
+        root.addView(cloudHeader);
+
+        cloudStatusView = new TextView(this);
+        cloudStatusView.setPadding(0, 0, 0, gap / 2);
+        root.addView(cloudStatusView);
+
+        LinearLayout.LayoutParams cloudBtnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        cloudBtnLp.topMargin = ModUiStyle.dp(this, 6);
+
+        btnCloudKeys = new Button(this);
+        btnCloudKeys.setText(I18n.tr(
+                "API-ключи (Deepgram, Groq, ElevenLabs)",
+                "API keys (Deepgram, Groq, ElevenLabs)",
+                "Claves API (Deepgram, Groq, ElevenLabs)"));
+        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12);
+        btnCloudKeys.setOnClickListener(v -> showCloudKeysDialog());
+        root.addView(btnCloudKeys, cloudBtnLp);
+
+        LinearLayout.LayoutParams cloudLangLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        cloudLangLp.topMargin = ModUiStyle.dp(this, 8);
+
+        btnCloudLang = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12);
+        btnCloudLang.setOnClickListener(v -> showCloudLanguageDialog());
+        root.addView(btnCloudLang, cloudLangLp);
 
         TextView modeHeader = new TextView(this);
         modeHeader.setText(I18n.tr("Режим диктовки", "Dictation mode", "Modo de dictado"));
@@ -189,13 +315,59 @@ public final class GigaAmSettingsActivity extends Activity {
                 GigaAmVoiceConfig.setHoldToTalk(this, checked));
         root.addView(cbHold);
 
+        CheckBox cbOverlay = new CheckBox(this);
+        cbOverlay.setText(I18n.tr("Встроенная модалка диктовки (стабильная, без двойных вставок)", "Built-in dictation modal (stable, no duplicate text)", "Panel integrado de dictado (estable, sin duplicados)"));
+        cbOverlay.setPadding(0, 0, 0, gap);
+        cbOverlay.setChecked(GigaAmVoiceConfig.isVoiceOverlayEnabled(this));
+        cbOverlay.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setVoiceOverlayEnabled(this, checked));
+        root.addView(cbOverlay);
+
+        CheckBox cbSpaceRight = new CheckBox(this);
+        cbSpaceRight.setText(I18n.tr("Диктовка по правой части пробела (удержание)", "Dictate by holding right side of spacebar", "Dictar manteniendo el lado derecho de la barra espaciadora"));
+        cbSpaceRight.setPadding(0, 0, 0, gap);
+        cbSpaceRight.setChecked(GigaAmVoiceConfig.isSpacebarRightVoiceEnabled(this));
+        cbSpaceRight.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setSpacebarRightVoiceEnabled(this, checked));
+        root.addView(cbSpaceRight);
+
+        CheckBox cbFilterHallucinations = new CheckBox(this);
+        cbFilterHallucinations.setText(I18n.tr(
+                "Фильтр фантомных слов (убирать Mm-hmm, Ohhh, Hmm)",
+                "Hallucination text filter (drop Mm-hmm, Ohhh, Hmm)",
+                "Filtro de palabras fantasma (quitar Mm-hmm, Ohhh, Hmm)"));
+        cbFilterHallucinations.setPadding(0, 0, 0, gap);
+        cbFilterHallucinations.setChecked(GigaAmVoiceConfig.isSilenceHallucinationFilterEnabled(this));
+        cbFilterHallucinations.setOnCheckedChangeListener((btn, checked) ->
+                GigaAmVoiceConfig.setSilenceHallucinationFilterEnabled(this, checked));
+        root.addView(cbFilterHallucinations);
+
+        int curVad = GigaAmVoiceConfig.getVadNoiseGateLevel(this);
+        TextView vadLabel = new TextView(this);
+        vadLabel.setText(formatVadLabel(curVad));
+        vadLabel.setTextSize(14f);
+        vadLabel.setPadding(0, gap / 2, 0, gap / 4);
+        root.addView(vadLabel);
+
+        android.widget.SeekBar vadSeek = new android.widget.SeekBar(this);
+        vadSeek.setMax(10);
+        vadSeek.setProgress(curVad);
+        vadSeek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
+                vadLabel.setText(formatVadLabel(progress));
+                if (fromUser) GigaAmVoiceConfig.setVadNoiseGateLevel(GigaAmSettingsActivity.this, progress);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar seekBar) {}
+        });
+        root.addView(vadSeek);
+
         CheckBox cbAutoUk = new CheckBox(this);
         cbAutoUk.setText(I18n.tr("Автопереключение на украинский по раскладке клавиатуры", "Switch to Ukrainian automatically by keyboard layout", "Cambiar a ucraniano automáticamente según la distribución del teclado"));
         cbAutoUk.setPadding(0, 0, 0, gap);
         cbAutoUk.setChecked(GigaAmVoiceConfig.isAutoUkByLayout(this));
         cbAutoUk.setOnCheckedChangeListener((btn, checked) ->
                 GigaAmVoiceConfig.setAutoUkByLayout(this, checked));
-        if (GigaAmVoiceConfig.hasUkrainian()) root.addView(cbAutoUk);
 
         statusView = new TextView(this);
         statusView.setPadding(0, pad, 0, gap);
@@ -221,15 +393,70 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf, dlLp2);
 
-        LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp3.topMargin = ModUiStyle.dp(this, 8);
-
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
-        if (GigaAmVoiceConfig.hasUkrainian()) root.addView(btnDownloadUk, dlLp3);
+
+        if (GigaAmVoiceConfig.hasUkrainian()) {
+            boolean startExpanded = GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur);
+            Button ukSpoilerToggle = new Button(this);
+            ModUiStyle.styleSecondaryButton(ukSpoilerToggle, this, 12);
+            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
+            spLp.topMargin = ModUiStyle.dp(this, 14);
+
+            LinearLayout ukSpoilerBody = new LinearLayout(this);
+            ukSpoilerBody.setOrientation(LinearLayout.VERTICAL);
+            ukSpoilerBody.setPadding(ModUiStyle.dp(this, 8), ModUiStyle.dp(this, 6), ModUiStyle.dp(this, 8), ModUiStyle.dp(this, 6));
+            ukSpoilerBody.setVisibility(startExpanded ? View.VISIBLE : View.GONE);
+
+            ukSpoilerToggle.setText((startExpanded ? "▾ " : "▸ ") + I18n.tr(
+                    "GigaAM Ukrainian (украинская модель)",
+                    "GigaAM Ukrainian (Ukrainian model)",
+                    "GigaAM Ukrainian (modelo ucraniano)"));
+            ukSpoilerToggle.setOnClickListener(v -> {
+                boolean nowOpen = ukSpoilerBody.getVisibility() != View.VISIBLE;
+                ukSpoilerBody.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+                ukSpoilerToggle.setText((nowOpen ? "▾ " : "▸ ") + I18n.tr(
+                        "GigaAM Ukrainian (украинская модель)",
+                        "GigaAM Ukrainian (Ukrainian model)",
+                        "GigaAM Ukrainian (modelo ucraniano)"));
+            });
+
+            ukUseCheck = new CheckBox(this);
+            ukUseCheck.setText(I18n.tr(
+                    "Использовать GigaAM Ukrainian как основной движок",
+                    "Use GigaAM Ukrainian as primary engine",
+                    "Usar GigaAM Ukrainian como motor principal"));
+            ukUseCheck.setPadding(0, 0, 0, gap);
+            ukUseCheck.setChecked(GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur));
+            ukUseCheck.setOnCheckedChangeListener((btn, checked) -> {
+                if (checked) {
+                    group.clearCheck();
+                    GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_UKRAINIAN);
+                    punctuation.setText(punctuationStatus(4));
+                } else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(GigaAmVoiceConfig.getEngine(this))) {
+                    group.check(1);
+                    GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_GIGAAM);
+                    punctuation.setText(punctuationStatus(1));
+                }
+            });
+            ukSpoilerBody.addView(ukUseCheck);
+            ukSpoilerBody.addView(cbAutoUk);
+
+            ukStatusView = new TextView(this);
+            ukStatusView.setPadding(0, gap / 2, 0, gap / 2);
+            ukSpoilerBody.addView(ukStatusView);
+
+            LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+            dlLp3.topMargin = ModUiStyle.dp(this, 4);
+            ukSpoilerBody.addView(btnDownloadUk, dlLp3);
+
+            root.addView(ukSpoilerToggle, spLp);
+            root.addView(ukSpoilerBody);
+        }
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
@@ -253,7 +480,29 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(btnCancel, cancelLp);
 
         refreshStatus();
-        setContentView(scroll);
+        setContentView(outer);
+        setActionBar(toolbar);
+        ActionBar bar = getActionBar();
+        if (bar != null) {
+            bar.setTitle(title);
+            bar.setDisplayHomeAsUpEnabled(true);
+        }
+        toolbar.setNavigationOnClickListener(v -> finish());
+        outer.requestApplyInsets();
+    }
+
+    private String formatVadLabel(int level) {
+        String hint;
+        if (level == 0) hint = I18n.tr("выкл · макс. чувствительность", "off · max sensitivity", "apagado · máx. sensibilidad");
+        else if (level <= 3) hint = I18n.tr("мягкий", "gentle", "suave");
+        else if (level <= 6) hint = I18n.tr("средний", "medium", "medio");
+        else hint = I18n.tr("сильное шумоподавление", "strong noise gate", "fuerte");
+        return I18n.tr("Порог шума микрофона (VAD): ", "Mic noise gate (VAD): ", "Umbral de ruido (VAD): ")
+                + level + "/10 (" + hint + ")";
+    }
+
+    private int dp(int value) {
+        return ModUiStyle.dp(this, value);
     }
 
     @Override
@@ -266,20 +515,143 @@ public final class GigaAmSettingsActivity extends Activity {
         switch (id) {
             case 4: return I18n.tr("Пунктуация: недоступна в украинской модели CTC", "Punctuation: unavailable in Ukrainian CTC", "Puntuación: no disponible en CTC ucraniano");
             case 2: return I18n.tr("Пунктуация: зависит от модели GGUF", "Punctuation: depends on the GGUF model", "Puntuación: depende del modelo GGUF");
+            case 5: return I18n.tr("Облако Deepgram Nova-3: 30+ языков, автопунктуация (нужен API-ключ)", "Cloud Deepgram Nova-3: 30+ languages, auto-punctuation (API key required)", "Nube Deepgram Nova-3: 30+ idiomas, puntuación automática (requiere clave API)");
+            case 6: return I18n.tr("Облако Groq Whisper v3 Turbo: 90+ языков, очень быстрый (нужен API-ключ)", "Cloud Groq Whisper v3 Turbo: 90+ languages, ultra-fast (API key required)", "Nube Groq Whisper v3 Turbo: 90+ idiomas, muy rápido (requiere clave API)");
+            case 7: return I18n.tr("Облако ElevenLabs Scribe v2: 90+ языков, высокая точность (нужен API-ключ)", "Cloud ElevenLabs Scribe v2: 90+ languages, high accuracy (API key required)", "Nube ElevenLabs Scribe v2: 90+ idiomas, alta precisión (requiere clave API)");
             case 3: return I18n.tr("Пунктуация: зависит от системного движка", "Punctuation: depends on the system engine", "Puntuación: depende del motor del sistema");
             default: return I18n.tr("Пунктуация: автоматическая в GigaAM v4 (RU/EN)", "Punctuation: automatic in GigaAM v4 (RU/EN)", "Puntuación: automática en GigaAM v4 (RU/EN)");
         }
     }
 
+    private void showCloudKeysDialog() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        sv.addView(box);
+
+        EditText dgKey = makeKeyInput("Deepgram API Key", GigaAmVoiceConfig.getDeepgramApiKey(this));
+        EditText gqKey = makeKeyInput("Groq API Key", GigaAmVoiceConfig.getGroqApiKey(this));
+        EditText elKey = makeKeyInput("ElevenLabs API Key", GigaAmVoiceConfig.getElevenLabsApiKey(this));
+
+        box.addView(makeFieldLabel("Deepgram (Nova-3)"));
+        box.addView(dgKey);
+        box.addView(makeFieldLabel("Groq (Whisper Large v3 Turbo)"));
+        box.addView(gqKey);
+        box.addView(makeFieldLabel("ElevenLabs (Scribe v2)"));
+        box.addView(elKey);
+
+        CheckBox showKeys = new CheckBox(this);
+        showKeys.setText(I18n.tr("Показать ключи", "Show keys", "Mostrar claves"));
+        showKeys.setOnCheckedChangeListener((b, visible) -> {
+            int type = InputType.TYPE_CLASS_TEXT
+                    | (visible ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            dgKey.setInputType(type);
+            gqKey.setInputType(type);
+            elKey.setInputType(type);
+            dgKey.setSelection(dgKey.getText().length());
+            gqKey.setSelection(gqKey.getText().length());
+            elKey.setSelection(elKey.getText().length());
+        });
+        box.addView(showKeys);
+
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Облачные API-ключи", "Cloud API keys", "Claves API en la nube"))
+                .setView(sv)
+                .setPositiveButton(I18n.tr("Сохранить", "Save", "Guardar"), (d, w) -> {
+                    GigaAmVoiceConfig.setDeepgramApiKey(this, dgKey.getText().toString().trim());
+                    GigaAmVoiceConfig.setGroqApiKey(this, gqKey.getText().toString().trim());
+                    GigaAmVoiceConfig.setElevenLabsApiKey(this, elKey.getText().toString().trim());
+                    refreshStatus();
+                    Toast.makeText(this, I18n.tr("API-ключи сохранены", "API keys saved", "Claves API guardadas"), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showCloudLanguageDialog() {
+        String current = GigaAmVoiceConfig.getCloudLanguage(this);
+        String[] labels = new String[CLOUD_LANGUAGES.length];
+        int checked = 0;
+        for (int i = 0; i < CLOUD_LANGUAGES.length; i++) {
+            labels[i] = I18n.tr(CLOUD_LANGUAGES[i][1], CLOUD_LANGUAGES[i][2], CLOUD_LANGUAGES[i][3]);
+            if (CLOUD_LANGUAGES[i][0].equals(current)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Язык облачной диктовки", "Cloud dictation language", "Idioma del dictado en la nube"))
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    GigaAmVoiceConfig.setCloudLanguage(this, CLOUD_LANGUAGES[which][0]);
+                    refreshStatus();
+                    d.dismiss();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private TextView makeFieldLabel(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(13f);
+        tv.setPadding(0, dp(8), 0, dp(2));
+        return tv;
+    }
+
+    private EditText makeKeyInput(String hint, String value) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setSingleLine(true);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        et.setText(value == null ? "" : value);
+        return et;
+    }
+
+    private String cloudLanguageLabel(String code) {
+        for (String[] row : CLOUD_LANGUAGES) {
+            if (row[0].equals(code)) {
+                return I18n.tr(row[1], row[2], row[3]);
+            }
+        }
+        return code;
+    }
+
     private void refreshStatus() {
+        String setLabel = I18n.tr("задан", "set", "configurada");
+        String unsetLabel = I18n.tr("не задан", "not set", "sin configurar");
+        boolean hasDg = !GigaAmVoiceConfig.getDeepgramApiKey(this).isEmpty();
+        boolean hasGq = !GigaAmVoiceConfig.getGroqApiKey(this).isEmpty();
+        boolean hasEl = !GigaAmVoiceConfig.getElevenLabsApiKey(this).isEmpty();
+        if (cloudStatusView != null) {
+            cloudStatusView.setText(
+                    "Deepgram: " + (hasDg ? setLabel : unsetLabel)
+                            + "  |  Groq: " + (hasGq ? setLabel : unsetLabel)
+                            + "\nElevenLabs: " + (hasEl ? setLabel : unsetLabel)
+            );
+        }
+        if (btnCloudLang != null) {
+            String lang = GigaAmVoiceConfig.getCloudLanguage(this);
+            btnCloudLang.setText(I18n.tr("Язык облака: ", "Cloud language: ", "Idioma nube: ") + cloudLanguageLabel(lang));
+        }
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         statusView.setText(
-                "ONNX GigaAM v4: " + (onnxDir != null ? I18n.tr("установлена (", "installed (", "instalado (") + onnxDir.getAbsolutePath() + ")" : I18n.tr("не скачана", "not downloaded", "no descargado"))
-                        + "\n\nGGUF GigaAM-Dev: " + (ggufFile != null ? I18n.tr("установлена (", "installed (", "instalado (") + ggufFile.getName() + ")" : I18n.tr("не скачана", "not downloaded", "no descargado"))
-                        + (GigaAmVoiceConfig.hasUkrainian() ? "\n\nONNX GigaAM Ukrainian: " + (ukDir != null ? I18n.tr("установлена (", "installed (", "instalado (") + ukDir.getAbsolutePath() + ")" : I18n.tr("не скачана", "not downloaded", "no descargado")) : "")
+                "ONNX GigaAM v4: " + (onnxDir != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
+                        + "\nGGUF GigaAM-Dev: " + (ggufFile != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
         );
+        if (ukStatusView != null) {
+            ukStatusView.setText("ONNX GigaAM Ukrainian: " + (ukDir != null
+                    ? I18n.tr("установлена", "installed", "instalado")
+                    : I18n.tr("не скачана", "not downloaded", "no descargado")));
+        }
+        btnDownloadOnnx.setText(onnxDir != null
+                ? I18n.tr("Переустановить GigaAM v4 (ONNX, ~247 МБ)", "Reinstall GigaAM v4 (ONNX, ~247 MB)", "Reinstalar GigaAM v4 (ONNX, ~247 MB)")
+                : I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
+        btnDownloadGguf.setText(ggufFile != null
+                ? I18n.tr("Переустановить GigaAM-Dev (GGUF, ~250 МБ)", "Reinstall GigaAM-Dev (GGUF, ~250 MB)", "Reinstalar GigaAM-Dev (GGUF, ~250 MB)")
+                : I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
+        btnDownloadUk.setText(ukDir != null
+                ? I18n.tr("Переустановить GigaAM Ukrainian (ONNX, ~225 МБ)", "Reinstall GigaAM Ukrainian (ONNX, ~225 MB)", "Reinstalar GigaAM Ukrainian (ONNX, ~225 MB)")
+                : I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
