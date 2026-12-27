@@ -1047,6 +1047,60 @@ public final class ThemeStudioScreen {
                 });
             }
         }
+        if (!group) {
+            LinearLayout syncRow = new LinearLayout(activity);
+            syncRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            srLp.topMargin = dp(8);
+
+            Button matchMainBtn = new Button(activity);
+            matchMainBtn.setText(I18n.tr("Как у основных", "Match main", "Igual al principal"));
+            matchMainBtn.setAllCaps(false);
+            ModUiStyle.styleSecondaryButton(matchMainBtn, activity, 10);
+            matchMainBtn.setOnClickListener(v -> {
+                applyLabelAndHint(key, 100, 0, 0, hSize[0], hOffsetX[0], hOffsetY[0]);
+                dialog.dismiss();
+            });
+            LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            mLp.rightMargin = dp(4);
+            syncRow.addView(matchMainBtn, mLp);
+
+            Button copyFromBtn = new Button(activity);
+            copyFromBtn.setText(I18n.tr("Копировать с…", "Copy from…", "Copiar de…"));
+            copyFromBtn.setAllCaps(false);
+            ModUiStyle.styleSecondaryButton(copyFromBtn, activity, 10);
+            copyFromBtn.setOnClickListener(v -> {
+                java.util.LinkedHashSet<String> sources = new java.util.LinkedHashSet<>();
+                sources.addAll(config.labelSizes.keySet());
+                sources.addAll(config.labelOffsetsX.keySet());
+                sources.addAll(config.labelOffsetsY.keySet());
+                sources.remove(key);
+                if (sources.isEmpty()) {
+                    Toast.makeText(activity,
+                            I18n.tr("Нет других настроенных клавиш", "No other customized keys", "No hay otras teclas"),
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final String[] items = sources.toArray(new String[0]);
+                new AlertDialog.Builder(activity)
+                        .setTitle(I18n.tr("Скопировать размер и сдвиг с клавиши", "Copy size & offset from key", "Copiar de tecla"))
+                        .setItems(items, (d2, which) -> {
+                            String src = items[which];
+                            int srcSize = Math.round(100 * config.labelScale(src));
+                            int srcOx = config.labelOffsetX(src);
+                            int srcOy = config.labelOffsetY(src);
+                            applyLabelAndHint(key, srcSize, srcOx, srcOy, hSize[0], hOffsetX[0], hOffsetY[0]);
+                            dialog.dismiss();
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            cLp.leftMargin = dp(4);
+            syncRow.addView(copyFromBtn, cLp);
+            mainGroup.addView(syncRow, srLp);
+        }
         dialog.show();
     }
 
@@ -2621,6 +2675,25 @@ public final class ThemeStudioScreen {
                                 markDirty();
                                 renderPreview();
                             }));
+                    Button alignAllBtn = fullWidthButton(I18n.tr(
+                            "Выровнять все клавиши по основному шрифту",
+                            "Match all keys to main font",
+                            "Igualar todas las teclas al tamaño principal"));
+                    alignAllBtn.setOnClickListener(v -> {
+                        config.labelSizes.clear();
+                        config.labelOffsetsX.clear();
+                        config.labelOffsetsY.clear();
+                        markDirty();
+                        ThemeStudioRuntime.applyLivePreview(config, true);
+                        renderPreview();
+                        renderCurrentTab();
+                        Toast.makeText(activity,
+                                I18n.tr("Все клавиши выровнены по основному шрифту",
+                                        "All keys matched to main font",
+                                        "Todas las teclas igualadas"),
+                                Toast.LENGTH_SHORT).show();
+                    });
+                    card.addView(alignAllBtn);
                     card.addView(triStateSelector(
                             I18n.tr("Жирный (bold)", "Bold", "Negrita"),
                             config.bold,
