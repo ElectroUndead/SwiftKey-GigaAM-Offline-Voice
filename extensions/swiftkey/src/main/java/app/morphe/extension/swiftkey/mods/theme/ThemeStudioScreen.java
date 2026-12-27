@@ -235,14 +235,16 @@ public final class ThemeStudioScreen {
         themeLimitsBanner.setText("⚠");
         themeLimitsBanner.setContentDescription(I18n.tr("Проверка темы", "Theme check", "Comprobación del tema"));
         themeLimitsBanner.setGravity(Gravity.CENTER);
-        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        themeLimitsBanner.setIncludeFontPadding(false);
+        themeLimitsBanner.setPadding(0, 0, 0, 0);
+        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         themeLimitsBanner.setBackground(roundRect(
                 isSystemDark() ? 0xFF3A2D16 : 0xFFFFF3CD,
-                dp(9), dp(1), isSystemDark() ? 0xFF7D5D26 : 0xFFE5BA5D));
+                dp(10), dp(1), isSystemDark() ? 0xFF7D5D26 : 0xFFE5BA5D));
         themeLimitsBanner.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF7A5200);
         themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
         themeLimitsBanner.setVisibility(View.GONE);
-        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(36), dp(36));
         tlbLp.setMargins(0, 0, dp(4), 0);
         topBar.addView(themeLimitsBanner, tlbLp);
 
@@ -264,30 +266,33 @@ public final class ThemeStudioScreen {
         TextView resetBtn = new TextView(activity);
         resetBtn.setText("↺");
         resetBtn.setGravity(Gravity.CENTER);
+        resetBtn.setIncludeFontPadding(false);
+        resetBtn.setPadding(0, 0, 0, 0);
         resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         resetBtn.setTypeface(Typeface.DEFAULT_BOLD);
         resetBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
         resetBtn.setContentDescription(I18n.tr("Сбросить", "Reset", "Restablecer"));
         resetBtn.setBackground(roundRect(
                 isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
-                dp(9), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
+                dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
         resetBtn.setOnClickListener(v -> confirmReset());
-        LinearLayout.LayoutParams rstLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        LinearLayout.LayoutParams rstLp = new LinearLayout.LayoutParams(dp(36), dp(36));
         rstLp.setMargins(0, 0, dp(4), 0);
         topBar.addView(resetBtn, rstLp);
 
         saveBtn = pillButton("✓");
         saveBtn.setContentDescription(I18n.tr("Сохранить и применить", "Save & Apply", "Guardar y aplicar"));
         ModUiStyle.stylePrimaryButton(saveBtn, activity, 10);
-        saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        saveBtn.setMinWidth(dp(40));
-        saveBtn.setMinimumWidth(dp(40));
-        saveBtn.setMinHeight(dp(34));
-        saveBtn.setMinimumHeight(dp(34));
-        saveBtn.setPadding(dp(10), 0, dp(10), 0);
+        saveBtn.setIncludeFontPadding(false);
+        saveBtn.setGravity(Gravity.CENTER);
+        saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        saveBtn.setMinWidth(0);
+        saveBtn.setMinimumWidth(0);
+        saveBtn.setMinHeight(0);
+        saveBtn.setMinimumHeight(0);
+        saveBtn.setPadding(0, 0, 0, 0);
         saveBtn.setOnClickListener(v -> saveAndApply());
-        topBar.addView(saveBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+        topBar.addView(saveBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         root.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
