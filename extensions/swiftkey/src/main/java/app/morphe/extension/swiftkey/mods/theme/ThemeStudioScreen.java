@@ -198,71 +198,55 @@ public final class ThemeStudioScreen {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        // Top toolbar (compact in landscape so preview + controls have full height)
-        Toolbar toolbar = new Toolbar(activity);
-        if (!isLandscape) {
-            root.addView(toolbar, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
+        // Unified compact top bar: ← | Theme Name ▾ / status | ⚠ | Switch | ↺ | ✓
+        LinearLayout topBar = new LinearLayout(activity);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(6), dp(4), dp(8), dp(4));
 
-        // Status + master toggle strip
-        LinearLayout topStrip = new LinearLayout(activity);
-        topStrip.setOrientation(LinearLayout.HORIZONTAL);
-        topStrip.setGravity(Gravity.CENTER_VERTICAL);
-        topStrip.setPadding(dp(10), dp(4), dp(8), dp(4));
+        TextView backBtn = new TextView(activity);
+        backBtn.setText("←");
+        backBtn.setGravity(Gravity.CENTER);
+        backBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        backBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        backBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
+        backBtn.setContentDescription(I18n.tr("Назад", "Back", "Atrás"));
+        backBtn.setOnClickListener(v -> activity.finish());
+        topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.setPadding(dp(4), dp(2), dp(6), dp(2));
+        titleCol.setOnClickListener(v -> showThemePickerDialog());
         activeThemeTv = label(currentThemeLabel(), 13, android.R.attr.textColorPrimary);
+        activeThemeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         activeThemeTv.setTypeface(Typeface.DEFAULT_BOLD);
+        activeThemeTv.setSingleLine(true);
+        activeThemeTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleCol.addView(activeThemeTv);
-        statusBadge = label("", 11, android.R.attr.textColorSecondary);
+        statusBadge = label("", 10, android.R.attr.textColorSecondary);
+        statusBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        statusBadge.setSingleLine(true);
+        statusBadge.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleCol.addView(statusBadge);
-        topStrip.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView chooseThemeBtn = new TextView(activity);
-        chooseThemeBtn.setText(I18n.tr("Выбрать", "Choose", "Elegir"));
-        chooseThemeBtn.setSingleLine(true);
-        chooseThemeBtn.setGravity(Gravity.CENTER);
-        chooseThemeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        chooseThemeBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        chooseThemeBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
-        chooseThemeBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
-        chooseThemeBtn.setMinHeight(dp(36));
-        chooseThemeBtn.setBackground(roundRect(
-                isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
-                dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
-        chooseThemeBtn.setOnClickListener(v -> showThemePickerDialog());
-        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-        cbp.setMargins(dp(6), 0, dp(6), 0);
-        topStrip.addView(chooseThemeBtn, cbp);
+        topBar.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         themeLimitsBanner = new TextView(activity);
         themeLimitsBanner.setText("⚠");
         themeLimitsBanner.setContentDescription(I18n.tr("Проверка темы", "Theme check", "Comprobación del tema"));
         themeLimitsBanner.setGravity(Gravity.CENTER);
-        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        themeLimitsBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         themeLimitsBanner.setBackground(roundRect(
                 isSystemDark() ? 0xFF3A2D16 : 0xFFFFF3CD,
-                dp(10), dp(1), isSystemDark() ? 0xFF7D5D26 : 0xFFE5BA5D));
+                dp(9), dp(1), isSystemDark() ? 0xFF7D5D26 : 0xFFE5BA5D));
         themeLimitsBanner.setTextColor(isSystemDark() ? 0xFFFFDF9E : 0xFF7A5200);
         themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
         themeLimitsBanner.setVisibility(View.GONE);
-        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(36), dp(36));
-        tlbLp.setMargins(0, 0, dp(2), 0);
-        topStrip.addView(themeLimitsBanner, tlbLp);
-        root.addView(topStrip);
+        LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        tlbLp.setMargins(0, 0, dp(4), 0);
+        topBar.addView(themeLimitsBanner, tlbLp);
 
-        // Explicit edits toggle row so it's clear the switch toggles Studio overrides (not the theme itself)
-        LinearLayout toggleRow = new LinearLayout(activity);
-        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
-        toggleRow.setGravity(Gravity.CENTER_VERTICAL);
-        toggleRow.setPadding(dp(12), dp(2), dp(8), dp(2));
-
-        toggleLabelTv = label("", 12, android.R.attr.textColorSecondary);
-        toggleRow.addView(toggleLabelTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
+        toggleLabelTv = null;
         enabledSwitch = new Switch(activity);
         enabledSwitch.setChecked(config.enabled);
         enabledSwitch.setOnCheckedChangeListener((btn, checked) -> {
@@ -272,14 +256,47 @@ public final class ThemeStudioScreen {
             ThemeStudioRuntime.applyLivePreview(config, true);
             renderPreview();
         });
-        toggleRow.addView(enabledSwitch);
-        root.addView(toggleRow);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.setMargins(0, 0, dp(4), 0);
+        topBar.addView(enabledSwitch, swLp);
+
+        TextView resetBtn = new TextView(activity);
+        resetBtn.setText("↺");
+        resetBtn.setGravity(Gravity.CENTER);
+        resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        resetBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        resetBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
+        resetBtn.setContentDescription(I18n.tr("Сбросить", "Reset", "Restablecer"));
+        resetBtn.setBackground(roundRect(
+                isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
+                dp(9), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
+        resetBtn.setOnClickListener(v -> confirmReset());
+        LinearLayout.LayoutParams rstLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        rstLp.setMargins(0, 0, dp(4), 0);
+        topBar.addView(resetBtn, rstLp);
+
+        saveBtn = pillButton("✓");
+        saveBtn.setContentDescription(I18n.tr("Сохранить и применить", "Save & Apply", "Guardar y aplicar"));
+        ModUiStyle.stylePrimaryButton(saveBtn, activity, 10);
+        saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        saveBtn.setMinWidth(dp(40));
+        saveBtn.setMinimumWidth(dp(40));
+        saveBtn.setMinHeight(dp(34));
+        saveBtn.setMinimumHeight(dp(34));
+        saveBtn.setPadding(dp(10), 0, dp(10), 0);
+        saveBtn.setOnClickListener(v -> saveAndApply());
+        topBar.addView(saveBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+
+        root.addView(topBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Mode toggle: Preview (for key tap & multi-select) vs Live keyboard (100% native SwiftKey render) + collapse toggle
         LinearLayout modeRow = new LinearLayout(activity);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
         modeRow.setGravity(Gravity.CENTER_VERTICAL);
-        modeRow.setPadding(dp(10), dp(2), dp(10), dp(3));
+        modeRow.setPadding(dp(10), dp(1), dp(10), dp(2));
         modePreviewBtn = new TextView(activity);
         modePreviewBtn.setText(I18n.tr("Превью", "Preview", "Vista previa"));
         modePreviewBtn.setSingleLine(true);
@@ -380,7 +397,7 @@ public final class ThemeStudioScreen {
         tabsRow = new LinearLayout(activity);
         tabsRow.setOrientation(LinearLayout.HORIZONTAL);
         tabsRow.setGravity(Gravity.CENTER_VERTICAL);
-        tabsRow.setPadding(dp(10), dp(0), dp(10), dp(6));
+        tabsRow.setPadding(dp(10), dp(0), dp(10), dp(4));
         tabsScroll.addView(tabsRow);
 
         // Scrollable controls container
@@ -425,28 +442,7 @@ public final class ThemeStudioScreen {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         }
 
-        // Sticky bottom action bar
-        LinearLayout bottomBar = new LinearLayout(activity);
-        bottomBar.setOrientation(LinearLayout.HORIZONTAL);
-        bottomBar.setPadding(dp(12), dp(8), dp(12), dp(10));
-        bottomBar.setGravity(Gravity.CENTER_VERTICAL);
-
-        Button resetBtn = pillButton(I18n.tr("Сбросить", "Reset", "Restablecer"));
-        resetBtn.setOnClickListener(v -> confirmReset());
-        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
-        resetLp.setMargins(0, 0, dp(8), 0);
-        bottomBar.addView(resetBtn, resetLp);
-
-        saveBtn = pillButton(I18n.tr("Сохранить и применить", "Save & Apply", "Guardar y aplicar"));
-        ModUiStyle.stylePrimaryButton(saveBtn, activity, 12);
-        saveBtn.setOnClickListener(v -> saveAndApply());
-        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, dp(42), 1.6f);
-        bottomBar.addView(saveBtn, saveLp);
-
-        root.addView(bottomBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Insets handling (Android 15+ edge-to-edge)
+        // Insets handling (Android 15+ edge-to-edge) — no sticky bottom bar for maximum workspace
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int left = insets.getSystemWindowInsetLeft(), top = insets.getSystemWindowInsetTop();
             int right = insets.getSystemWindowInsetRight(), bottom = insets.getSystemWindowInsetBottom();
@@ -458,7 +454,7 @@ public final class ThemeStudioScreen {
                 bottom = Math.max(bottom, cutout.getSafeInsetBottom());
             }
             view.setPadding(left, top, right, 0);
-            bottomBar.setPadding(dp(12), dp(8), dp(12), dp(10) + bottom);
+            scroll.setPadding(0, 0, 0, bottom);
             return insets;
         });
 
@@ -478,13 +474,6 @@ public final class ThemeStudioScreen {
                 ThemeStudioRuntime.endThemePreview();
             }
         });
-        activity.setActionBar(toolbar);
-        ActionBar bar = activity.getActionBar();
-        if (bar != null) {
-            bar.setTitle(I18n.tr("Студия тем", "Theme Studio", "Estudio de temas"));
-            bar.setDisplayHomeAsUpEnabled(true);
-        }
-        toolbar.setNavigationOnClickListener(v -> activity.finish());
         root.requestApplyInsets();
 
         updateStatusBadge();
@@ -560,7 +549,11 @@ public final class ThemeStudioScreen {
 
     private void updateStatusBadge() {
         if (activeThemeTv != null) {
-            activeThemeTv.setText(currentThemeLabel());
+            String rawName = currentThemeLabel();
+            if (rawName != null) {
+                rawName = rawName.replaceFirst("^(Тема: |Theme: |Tema: |Импортированная: |Imported: |Importado: )", "");
+            }
+            activeThemeTv.setText((rawName != null ? rawName : "") + " ▾");
         }
         if (toggleLabelTv != null) {
             boolean isGlobal = ThemeStudioRuntime.GLOBAL_THEME_ID.equals(
@@ -570,10 +563,10 @@ public final class ThemeStudioScreen {
                     : I18n.tr("Применять правки к этой теме", "Apply edits to this theme", "Aplicar cambios a este tema"));
         }
         String state = config.enabled
-                ? I18n.tr("Правки включены", "Edits on", "Cambios activados")
-                : I18n.tr("Правки выключены", "Edits off", "Cambios desactivados");
+                ? I18n.tr("Правки вкл", "Edits on", "Activado")
+                : I18n.tr("Правки выкл", "Edits off", "Desactivado");
         String dirtyStr = dirty
-                ? I18n.tr(" · есть несохранённые правки", " · unsaved changes", " · cambios sin guardar")
+                ? I18n.tr(" · не сохр.", " · unsaved", " · sin guardar")
                 : "";
         statusBadge.setText(state + dirtyStr);
         updateThemeLimitsBanner();
@@ -1944,7 +1937,7 @@ public final class ThemeStudioScreen {
         keysWrap.setPadding(dp(4), dp(4), dp(4), dp(6));
         LinearLayout.LayoutParams fixedKeysLp = picking
                 ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(242));
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(190));
 
         if (pageIndex == NUMBER_PAD_PAGE) {
             if (tryAttachLiveMirror(frame, pageIndex, picking)) {
@@ -2894,8 +2887,7 @@ public final class ThemeStudioScreen {
 
     private void renderSpacingTab() {
         ThemeStudioEngine.ThemeCapabilities caps = ThemeStudioRuntime.inspectSelectedTheme(activity);
-        boolean flatOn = config != null && config.forceFlatColors;
-        if (caps != null && (!caps.styleLoaded || !caps.hasPrimaryLayout || (caps.keyBgImage && !flatOn))) {
+        if (caps != null && (!caps.styleLoaded || !caps.hasPrimaryLayout)) {
             String name = shortActiveThemeName(caps);
             String warnText;
             if (!caps.styleLoaded) {
@@ -2903,16 +2895,11 @@ public final class ThemeStudioScreen {
                         "⚠ Стиль темы «" + name + "» ещё не считан. Откройте клавиатуру один раз, чтобы проверить её настройки; «Зазор между клавишами» работает уже сейчас.",
                         "⚠ Style for “" + name + "” is not loaded yet. Open the keyboard once to inspect it; Key gap works right away.",
                         "⚠ El estilo de «" + name + "» aún no se ha leído. Abre el teclado una vez; Espacio entre teclas ya funciona.");
-            } else if (!caps.hasPrimaryLayout) {
+            } else {
                 warnText = I18n.tr(
                         "⚠ В файле стиля темы «" + name + "» нет секции клавиш: «Бесшовные клавиши» и внутренний отступ (padding) отключены. «Зазор между клавишами» ниже работает сразу.",
                         "⚠ “" + name + "” has no keyboard_keys section in style.json: Seamless keys and inner padding are off. Key gap below works right away.",
                         "⚠ «" + name + "» no tiene sección de teclas en style.json: Teclas sin bordes y padding están desactivados. Espacio entre teclas funciona siempre.");
-            } else {
-                warnText = I18n.tr(
-                        "⚠ В теме «" + name + "» клавиши заданы картинками: «Зазор между клавишами» и «Бесшовные клавиши» работают сразу (с сохранением текстуры), а внутренний отступ (padding) сдвигает только буквы внутри клавиши.",
-                        "⚠ In “" + name + "”, keys are drawn with images: Key gap and Seamless keys both work right away (preserving textures), while inner padding only shifts labels inside each key.",
-                        "⚠ En «" + name + "», las teclas usan imágenes: Espacio entre teclas y Teclas sin bordes funcionan al instante (conservando texturas), mientras padding solo mueve el texto interior.");
             }
             TextView warn = label(warnText, 12, android.R.attr.textColorPrimary);
             warn.setPadding(dp(10), dp(8), dp(10), dp(8));
