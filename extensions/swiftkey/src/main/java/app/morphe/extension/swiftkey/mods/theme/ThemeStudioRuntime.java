@@ -2674,6 +2674,114 @@ public final class ThemeStudioRuntime {
         }
     }
 
+    /**
+     * Real theme drawable and text-color loader for Layout Studio and external previews.
+     */
+    public static final class ThemePreviewAssets {
+        private final StudioStyle style;
+        private final StudioDrawable drawables;
+        private final boolean paletteDark;
+        private final float density;
+
+        ThemePreviewAssets(Context context, StudioStyle style, StudioDrawable drawables, boolean paletteDark) {
+            this.style = style;
+            this.drawables = drawables;
+            this.paletteDark = paletteDark;
+            this.density = context.getResources().getDisplayMetrics().density;
+        }
+
+        public android.graphics.drawable.Drawable backgroundDrawable(android.graphics.drawable.Drawable fallback) {
+            try {
+                return drawables.render(style, style.surface("backgroundColor"), paletteDark, fallback);
+            } catch (Throwable t) {
+                return fallback;
+            }
+        }
+
+        public android.graphics.drawable.Drawable keyDrawable(String keyType, boolean seamless,
+                                                              android.graphics.drawable.Drawable fallback) {
+            try {
+                android.graphics.drawable.Drawable d =
+                        drawables.render(style, style.background(keyType, false), paletteDark, fallback);
+                if (seamless && d != null
+                        && !(d instanceof android.graphics.drawable.GradientDrawable)
+                        && !(d instanceof android.graphics.drawable.ColorDrawable)) {
+                    final android.graphics.drawable.Drawable inner = d;
+                    final int minOverscan = Math.round(8f * density);
+                    final int dp4 = Math.round(4f * density);
+                    d = new android.graphics.drawable.DrawableWrapper(inner) {
+                        @Override
+                        public void draw(android.graphics.Canvas canvas) {
+                            android.graphics.Rect orig = getBounds();
+                            if (orig == null || orig.isEmpty()) return;
+                            android.graphics.Rect pad = new android.graphics.Rect();
+                            inner.getPadding(pad);
+                            int ex = Math.max(minOverscan, Math.max(Math.round(orig.width() * 0.24f),
+                                    Math.max(pad.left, pad.right) + dp4));
+                            int ey = Math.max(minOverscan, Math.max(Math.round(orig.height() * 0.26f),
+                                    Math.max(pad.top, pad.bottom) + dp4));
+                            int save = canvas.save();
+                            canvas.clipRect(orig);
+                            inner.setBounds(orig.left - ex, orig.top - ey, orig.right + ex, orig.bottom + ey);
+                            try {
+                                inner.draw(canvas);
+                            } finally {
+                                inner.setBounds(orig);
+                                canvas.restoreToCount(save);
+                            }
+                        }
+                    };
+                }
+                return d;
+            } catch (Throwable t) {
+                return fallback;
+            }
+        }
+
+        public Integer keyTextColor(String keyType) {
+            try {
+                return opaqueColorOrNull(style.color(style.text(keyType, "text_style"), paletteDark));
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+
+        public Integer keyHintColor(String keyType) {
+            try {
+                return opaqueColorOrNull(style.color(style.text(keyType, "top_text_style"), paletteDark));
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+    }
+
+    public static synchronized ThemePreviewAssets resolvePreviewAssets(Context context, boolean darkMode) {
+        try {
+            ensureInitialized(context);
+            selectActiveThemeOnOpen(context);
+            String raw = readSelectedStyle(context);
+            if (raw == null || raw.isEmpty()) return null;
+            JSONObject obj = new JSONObject(raw);
+            boolean paletteDark = obj.optBoolean("light_dark_theme", true)
+                    ? darkMode
+                    : "DARK".equalsIgnoreCase(obj.optString("shade"));
+            ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
+            ThemeStudioEngine.ThemeConfig eff = previewConfigFor(cfg);
+            StudioStyle style;
+            if (eff != null && eff.enabled && eff.hasStyleJsonOverrides()) {
+                style = new StudioStyle(new JSONObject(ThemeStudioEngine.applyTweaks(raw, eff)));
+            } else {
+                style = new StudioStyle(obj);
+            }
+            ThemeSlot slot = matchStyle(context, raw);
+            StudioDrawable drawables = new StudioDrawable(context, slot == null ? "" : slot.assetDir);
+            return new ThemePreviewAssets(context, style, drawables, paletteDark);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to resolve theme preview assets", t);
+            return null;
+        }
+    }
+
     private static boolean isDarkColor(int argb) {
         int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
         return (r * 299 + g * 587 + b * 114) / 1000 < 140;

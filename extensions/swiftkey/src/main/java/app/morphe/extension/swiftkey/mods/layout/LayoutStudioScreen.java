@@ -11,7 +11,9 @@ import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.OpenableColumns;
@@ -106,6 +108,7 @@ public final class LayoutStudioScreen {
     private boolean dirty = false;
     private boolean darkMode = false;
     private ThemeStudioRuntime.PreviewPalette activeThemePalette = null;
+    private ThemeStudioRuntime.ThemePreviewAssets activeThemeAssets = null;
     private boolean suppressFieldWatcher = false;
     private boolean typingBatchActive = false;
     private boolean selectKeyOnTestPress = false;
@@ -2348,7 +2351,16 @@ public final class LayoutStudioScreen {
     private void renderKeyboardPreview() {
         previewContainer.removeAllViews();
         activeThemePalette = ThemeStudioRuntime.resolvePreviewPalette(activity, darkMode);
-        previewContainer.setBackground(roundedRect(previewBgColor(), strokeColor(), dp(12), dp(1)));
+        activeThemeAssets = ThemeStudioRuntime.resolvePreviewAssets(activity, darkMode);
+        Drawable fallbackBg = roundedRect(previewBgColor(), strokeColor(), dp(12), dp(1));
+        Drawable themedBg = activeThemeAssets != null ? activeThemeAssets.backgroundDrawable(null) : null;
+        if (themedBg != null) {
+            previewContainer.setBackground(themedBg);
+            previewContainer.setClipToOutline(true);
+        } else {
+            previewContainer.setBackground(fallbackBg);
+            previewContainer.setClipToOutline(false);
+        }
         if (currentLayout == null || currentLayout.rows.isEmpty()) {
             TextView empty = makeText(
                     I18n.tr("Раскладка не загружена", "No layout loaded", "Sin distribución cargada"),
@@ -2449,6 +2461,24 @@ public final class LayoutStudioScreen {
                 }
             }
             tile.setBackground(roundedRect(fillColor, borderColor, tileCorner, borderWidth));
+            String keyType = themeKeyType(key);
+            if (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null) {
+                Drawable themedKey = activeThemeAssets.keyDrawable(keyType, seamless, null);
+                if (themedKey != null) {
+                    boolean addOverlayBorder = borderWidth > 0 && borderColor != Color.TRANSPARENT
+                            && ((seamless && activeThemePalette != null && activeThemePalette.seamlessBorderColor != null)
+                            || liquidGlass);
+                    if (addOverlayBorder) {
+                        tile.setBackground(new LayerDrawable(new Drawable[]{
+                                themedKey,
+                                roundedRect(Color.TRANSPARENT, borderColor, tileCorner, borderWidth)
+                        }));
+                    } else {
+                        tile.setBackground(themedKey);
+                    }
+                    tile.setPadding(0, 0, 0, 0);
+                }
+            }
 
             // Secondary hint preview (aligned to active theme / Theme Studio setting)
             boolean hideHint = activeThemePalette != null && activeThemePalette.hideSecondary;
@@ -2457,11 +2487,14 @@ public final class LayoutStudioScreen {
             if (!hint.isEmpty()) {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
-                float hintSp = Math.max(4f, Math.min(11f, 7.0f * (hintScale / 100f)));
+                float hintSp = Math.max(4f, Math.min(9.5f, 6.5f * (hintScale / 100f)));
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
+                Integer themeHintInk = (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null)
+                        ? activeThemeAssets.keyHintColor(keyType) : null;
+                int baseHintInk = themeHintInk != null ? themeHintInk : previewHintColor();
                 int hintInk = (isSelectedKey || isHighlightedKey)
                         ? ensureReadableInk(Color.parseColor("#E2E8F0"), fillColor, true)
-                        : ensureReadableInk(previewHintColor(), liquidGlass ? previewBgColor() : fillColor, true);
+                        : ensureReadableInk(baseHintInk, liquidGlass ? previewBgColor() : fillColor, true);
                 hintTv.setTextColor(hintInk);
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -2476,7 +2509,7 @@ public final class LayoutStudioScreen {
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                         hintGravity);
-                hlp.topMargin = dp(2);
+                hlp.topMargin = dp(1);
                 if ("LEFT".equals(hintAlign)) {
                     hlp.leftMargin = dp(3);
                 } else if ("RIGHT".equals(hintAlign) || hintAlign.isEmpty()) {
@@ -2492,9 +2525,13 @@ public final class LayoutStudioScreen {
             float baseMainSp = display.length() > 2 ? 9f : 13f;
             float mainSp = Math.max(6f, Math.min(20f, baseMainSp * (fontScale / 100f)));
             mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
-            int baseMainInk = (isFunc && activeThemePalette != null && activeThemePalette.accentColor != null)
+            Integer themeMainInk = (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null)
+                    ? activeThemeAssets.keyTextColor(keyType) : null;
+            int baseMainInk = themeMainInk != null
+                    ? themeMainInk
+                    : ((isFunc && activeThemePalette != null && activeThemePalette.accentColor != null)
                     ? activeThemePalette.accentColor
-                    : previewTextColor();
+                    : previewTextColor());
             int mainInk = (isSelectedKey || isHighlightedKey)
                     ? ensureReadableInk(Color.WHITE, fillColor, false)
                     : ensureReadableInk(baseMainInk, liquidGlass ? previewBgColor() : fillColor, false);
@@ -2506,7 +2543,7 @@ public final class LayoutStudioScreen {
                     Gravity.CENTER);
             if (!hint.isEmpty()) {
                 mainTv.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-                mlp.bottomMargin = dp(4);
+                mlp.bottomMargin = dp(5);
             } else {
                 mainTv.setGravity(Gravity.CENTER);
             }
@@ -2518,8 +2555,9 @@ public final class LayoutStudioScreen {
                 int dotColor = (isSelectedKey || isHighlightedKey) ? Color.WHITE : accentColor();
                 dot.setBackground(roundedRect(dotColor, dotColor, dp(2), 0));
                 FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(4), dp(4),
-                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-                dlp.bottomMargin = dp(3);
+                        Gravity.BOTTOM | Gravity.START);
+                dlp.leftMargin = dp(3);
+                dlp.bottomMargin = dp(2);
                 tile.addView(dot, dlp);
             }
 
@@ -2838,6 +2876,21 @@ public final class LayoutStudioScreen {
 
     private int selectedRowBgColor() {
         return darkMode ? Color.parseColor("#1E3A5F") : Color.parseColor("#DBEAFE");
+    }
+
+    private String themeKeyType(SwiftKeyLayoutCodec.Key key) {
+        if (key == null) return "base";
+        if (key.isSpacebar()) return "spacebar";
+        String lbl = key.label != null ? key.label : "";
+        if ("icon_ShiftKey".equals(lbl)) return "shift";
+        if ("icon_DeleteKey".equals(lbl)) return "backspace";
+        if ("icon_IMEGoKey".equals(lbl) || "icon_ReturnKey".equals(lbl)) return "go";
+        if ("123".equals(lbl) || "label_ABC".equals(lbl)) return "123";
+        if ("icon_leftArrow".equals(lbl) || "icon_rightArrow".equals(lbl)
+                || "icon_upArrow".equals(lbl) || "icon_downArrow".equals(lbl)) {
+            return "arrow";
+        }
+        return isFuncPreviewKey(key) ? "function" : "base";
     }
 
     private boolean isFuncPreviewKey(SwiftKeyLayoutCodec.Key key) {
