@@ -55,7 +55,10 @@ public final class KeysCafeEffects {
     public static final String PALETTE_MONOCHROME = "MONOCHROME";
     public static final String PALETTE_MATERIAL = "MATERIAL";
 
-    private static final float DENSITY = Resources.getSystem().getDisplayMetrics().density;
+    private static float density() {
+        Resources res = Resources.getSystem();
+        return (res != null && res.getDisplayMetrics() != null) ? res.getDisplayMetrics().density : 1f;
+    }
     private static final int MAX_BURSTS = 18;
     private static final int MAX_UNDER_BURSTS = 24;
     private static final int MAX_TRAIL_POINTS = 28;
@@ -286,13 +289,14 @@ public final class KeysCafeEffects {
             this.startMs = startMs;
             this.effect = effect != null ? effect : EFFECT_SPARKS;
             this.color = color;
+            float d = density();
             if (EFFECT_BUBBLES.equals(this.effect)) {
                 this.durationMs = 560L;
                 this.angles = new float[5];
                 this.speeds = new float[5];
                 for (int i = 0; i < 5; i++) {
-                    angles[i] = (RNG.nextFloat() - 0.5f) * 32f * DENSITY;
-                    speeds[i] = (34f + RNG.nextFloat() * 44f) * DENSITY;
+                    angles[i] = (RNG.nextFloat() - 0.5f) * 32f * d;
+                    speeds[i] = (34f + RNG.nextFloat() * 44f) * d;
                 }
             } else if (EFFECT_SPARKS.equals(this.effect)) {
                 this.durationMs = 380L;
@@ -300,7 +304,7 @@ public final class KeysCafeEffects {
                 this.speeds = new float[8];
                 for (int i = 0; i < 8; i++) {
                     angles[i] = (float) (i * (Math.PI * 2.0 / 8.0) + (RNG.nextFloat() - 0.5f) * 0.4f);
-                    speeds[i] = (26f + RNG.nextFloat() * 34f) * DENSITY;
+                    speeds[i] = (26f + RNG.nextFloat() * 34f) * d;
                 }
             } else {
                 this.durationMs = EFFECT_WATERCOLOR_WAVE.equals(this.effect) ? 780L
@@ -331,9 +335,10 @@ public final class KeysCafeEffects {
 
     private static void drawGlowBurst(Canvas canvas, Paint paint, Burst b, float ease, float fade) {
         int rgb = b.color & 0x00FFFFFF;
+        float d = density();
         if (EFFECT_WATERCOLOR_WAVE.equals(b.effect)) {
             // Expanding watercolor ring + soft inner wash across 6-8 keys.
-            float outerR = (42f + 125f * ease) * DENSITY;
+            float outerR = (42f + 125f * ease) * d;
             int ringAlpha = clampAlpha(fade * 195f);
             int centerAlpha = clampAlpha(fade * 75f);
             paint.setShader(new RadialGradient(b.x, b.y, outerR,
@@ -342,8 +347,8 @@ public final class KeysCafeEffects {
             canvas.drawCircle(b.x, b.y, outerR, paint);
         } else if (EFFECT_COLOR_SWEEP.equals(b.effect)) {
             // Wide horizontal luminous sweep traveling along the tapped row.
-            float sweepRx = (68f + 190f * ease) * DENSITY;
-            float sweepRy = (32f + 36f * ease) * DENSITY;
+            float sweepRx = (68f + 190f * ease) * d;
+            float sweepRy = (32f + 36f * ease) * d;
             int cCenter = (clampAlpha(fade * 205f) << 24) | rgb;
             int cMid = (clampAlpha(fade * 105f) << 24) | rgb;
             int save = canvas.save();
@@ -356,8 +361,8 @@ public final class KeysCafeEffects {
             canvas.restoreToCount(save);
         } else {
             // NEON_GLOW: rich multi-layered radial bloom.
-            float outerR = (58f + 78f * ease) * DENSITY;
-            float innerR = (24f + 34f * ease) * DENSITY;
+            float outerR = (58f + 78f * ease) * d;
+            float innerR = (24f + 34f * ease) * d;
             int outerCenter = (clampAlpha(fade * 165f) << 24) | rgb;
             int midStop = (clampAlpha(fade * 80f) << 24) | rgb;
             int innerCenter = (clampAlpha(fade * 215f) << 24) | rgb;
@@ -491,6 +496,7 @@ public final class KeysCafeEffects {
         public void draw(Canvas canvas) {
             long now = SystemClock.uptimeMillis();
             float intensity = ModSettings.keysCafeIntensity();
+            float d = density();
             boolean active = false;
 
             // 1. Draw bursts
@@ -519,24 +525,24 @@ public final class KeysCafeEffects {
                     for (int p = 0; p < b.angles.length; p++) {
                         float dist = ease * b.speeds[p];
                         float px = b.x + (float) Math.cos(b.angles[p]) * dist;
-                        float py = b.y + (float) Math.sin(b.angles[p]) * dist + t * t * 14f * DENSITY;
-                        float r = (3.4f - 2.0f * t) * DENSITY;
+                        float py = b.y + (float) Math.sin(b.angles[p]) * dist + t * t * 14f * d;
+                        float r = (3.4f - 2.0f * t) * d;
                         canvas.drawCircle(px, py, Math.max(1f, r), fillPaint);
                     }
                 } else if (EFFECT_BUBBLES.equals(b.effect) && b.angles != null) {
                     strokePaint.setColor((alpha << 24) | rgb);
-                    strokePaint.setStrokeWidth(1.8f * DENSITY);
+                    strokePaint.setStrokeWidth(1.8f * d);
                     for (int p = 0; p < b.angles.length; p++) {
                         float px = b.x + b.angles[p] * ease;
                         float py = b.y - b.speeds[p] * ease;
-                        float r = (3.5f + 5.5f * ease) * DENSITY;
+                        float r = (3.5f + 5.5f * ease) * d;
                         canvas.drawCircle(px, py, r, strokePaint);
                     }
                 } else {
                     // RIPPLE
-                    float r = (8f + 36f * ease) * DENSITY;
+                    float r = (8f + 36f * ease) * d;
                     strokePaint.setColor((alpha << 24) | rgb);
-                    strokePaint.setStrokeWidth((3.2f - 2.2f * t) * DENSITY);
+                    strokePaint.setStrokeWidth((3.2f - 2.2f * t) * d);
                     canvas.drawCircle(b.x, b.y, r, strokePaint);
                 }
                 active = true;
@@ -557,7 +563,7 @@ public final class KeysCafeEffects {
                     if (life <= 0f) continue;
                     int alpha = clampAlpha(life * 220f * intensity);
                     strokePaint.setColor((alpha << 24) | (b.color & 0x00FFFFFF));
-                    strokePaint.setStrokeWidth((1.5f + 6.5f * life) * DENSITY);
+                    strokePaint.setStrokeWidth((1.5f + 6.5f * life) * d);
                     canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
                 }
             }
