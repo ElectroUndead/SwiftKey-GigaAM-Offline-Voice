@@ -174,6 +174,12 @@ public final class KeysCafeEffects {
                 float ly = rawY - hostLoc[1];
                 under.addGlow(lx, ly, now, effect, lastTapColor);
             }
+            if (!ModSettings.liquidGlassEnabled()) {
+                EffectsDrawable d = ensureOverlay(inputArea);
+                if (d != null) {
+                    d.addBurst(x, y, now, effect, lastTapColor);
+                }
+            }
             return;
         }
 
@@ -182,7 +188,7 @@ public final class KeysCafeEffects {
         if (isDown) {
             d.addBurst(x, y, now, effect, lastTapColor);
         } else if (action == MotionEvent.ACTION_MOVE && EFFECT_COMET.equals(effect)) {
-            d.addTrailPoint(x, y, now);
+            d.addTrailPoint(x, y, now, pickPaletteColor(ims, colorStep++));
         }
     }
 
@@ -319,6 +325,54 @@ public final class KeysCafeEffects {
         }
     }
 
+    private static int clampAlpha(float a) {
+        return Math.max(0, Math.min(255, Math.round(a)));
+    }
+
+    private static void drawGlowBurst(Canvas canvas, Paint paint, Burst b, float ease, float fade) {
+        int rgb = b.color & 0x00FFFFFF;
+        if (EFFECT_WATERCOLOR_WAVE.equals(b.effect)) {
+            // Expanding watercolor ring + soft inner wash across 6-8 keys.
+            float outerR = (42f + 125f * ease) * DENSITY;
+            int ringAlpha = clampAlpha(fade * 195f);
+            int centerAlpha = clampAlpha(fade * 75f);
+            paint.setShader(new RadialGradient(b.x, b.y, outerR,
+                    new int[]{(centerAlpha << 24) | rgb, (ringAlpha << 24) | rgb, rgb},
+                    new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(b.x, b.y, outerR, paint);
+        } else if (EFFECT_COLOR_SWEEP.equals(b.effect)) {
+            // Wide horizontal luminous sweep traveling along the tapped row.
+            float sweepRx = (68f + 190f * ease) * DENSITY;
+            float sweepRy = (32f + 36f * ease) * DENSITY;
+            int cCenter = (clampAlpha(fade * 205f) << 24) | rgb;
+            int cMid = (clampAlpha(fade * 105f) << 24) | rgb;
+            int save = canvas.save();
+            canvas.translate(b.x, b.y);
+            canvas.scale(sweepRx / Math.max(1f, sweepRy), 1f);
+            paint.setShader(new RadialGradient(0f, 0f, sweepRy,
+                    new int[]{cCenter, cMid, rgb},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(0f, 0f, sweepRy, paint);
+            canvas.restoreToCount(save);
+        } else {
+            // NEON_GLOW: rich multi-layered radial bloom.
+            float outerR = (58f + 78f * ease) * DENSITY;
+            float innerR = (24f + 34f * ease) * DENSITY;
+            int outerCenter = (clampAlpha(fade * 165f) << 24) | rgb;
+            int midStop = (clampAlpha(fade * 80f) << 24) | rgb;
+            int innerCenter = (clampAlpha(fade * 215f) << 24) | rgb;
+
+            paint.setShader(new RadialGradient(b.x, b.y, outerR,
+                    new int[]{outerCenter, midStop, rgb},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(b.x, b.y, outerR, paint);
+
+            paint.setShader(new RadialGradient(b.x, b.y, innerR,
+                    innerCenter, rgb, Shader.TileMode.CLAMP));
+            canvas.drawCircle(b.x, b.y, innerR, paint);
+        }
+    }
+
     /**
      * Background wrapper drawing soft, vivid Keys Cafe radial blooms strictly UNDERNEATH the
      * keyboard's keycaps so light radiates through gaps and translucent Liquid Glass keys.
@@ -376,48 +430,7 @@ public final class KeysCafeEffects {
                 if (t < 0f) t = 0f;
                 float ease = 1f - (1f - t) * (1f - t);
                 float fade = (1f - t) * (1f - t * 0.45f) * intensity;
-                int rgb = b.color & 0x00FFFFFF;
-
-                if (EFFECT_WATERCOLOR_WAVE.equals(b.effect)) {
-                    // Expanding watercolor ring + soft inner wash across 6-8 keys.
-                    float outerR = (42f + 125f * ease) * DENSITY;
-                    int ringAlpha = clampAlpha(fade * 195f);
-                    int centerAlpha = clampAlpha(fade * 75f);
-                    paint.setShader(new RadialGradient(b.x, b.y, outerR,
-                            new int[]{(centerAlpha << 24) | rgb, (ringAlpha << 24) | rgb, rgb},
-                            new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(b.x, b.y, outerR, paint);
-                } else if (EFFECT_COLOR_SWEEP.equals(b.effect)) {
-                    // Wide horizontal luminous sweep traveling along the tapped row.
-                    float sweepRx = (68f + 190f * ease) * DENSITY;
-                    float sweepRy = (32f + 36f * ease) * DENSITY;
-                    int cCenter = (clampAlpha(fade * 205f) << 24) | rgb;
-                    int cMid = (clampAlpha(fade * 105f) << 24) | rgb;
-                    int save = canvas.save();
-                    canvas.translate(b.x, b.y);
-                    canvas.scale(sweepRx / Math.max(1f, sweepRy), 1f);
-                    paint.setShader(new RadialGradient(0f, 0f, sweepRy,
-                            new int[]{cCenter, cMid, rgb},
-                            new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(0f, 0f, sweepRy, paint);
-                    canvas.restoreToCount(save);
-                } else {
-                    // NEON_GLOW: rich multi-layered radial bloom.
-                    float outerR = (58f + 78f * ease) * DENSITY;
-                    float innerR = (24f + 34f * ease) * DENSITY;
-                    int outerCenter = (clampAlpha(fade * 165f) << 24) | rgb;
-                    int midStop = (clampAlpha(fade * 80f) << 24) | rgb;
-                    int innerCenter = (clampAlpha(fade * 215f) << 24) | rgb;
-
-                    paint.setShader(new RadialGradient(b.x, b.y, outerR,
-                            new int[]{outerCenter, midStop, rgb},
-                            new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(b.x, b.y, outerR, paint);
-
-                    paint.setShader(new RadialGradient(b.x, b.y, innerR,
-                            innerCenter, rgb, Shader.TileMode.CLAMP));
-                    canvas.drawCircle(b.x, b.y, innerR, paint);
-                }
+                drawGlowBurst(canvas, paint, b, ease, fade);
                 active = true;
             }
             paint.setShader(null);
@@ -426,20 +439,16 @@ public final class KeysCafeEffects {
                 scheduleFrame();
             }
         }
-
-        private static int clampAlpha(float a) {
-            return Math.max(0, Math.min(255, Math.round(a)));
-        }
     }
 
     private static final class EffectsDrawable extends Drawable {
+        private static final PorterDuffXfermode SCREEN_XFER = new PorterDuffXfermode(PorterDuff.Mode.SCREEN);
         private final WeakReference<ViewGroup> hostRef;
         private final List<Burst> bursts = new ArrayList<>();
         private final List<TrailPoint> trail = new ArrayList<>();
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
-        private int trailColorIdx = 0;
 
         EffectsDrawable(ViewGroup host) {
             this.hostRef = new WeakReference<>(host);
@@ -451,7 +460,7 @@ public final class KeysCafeEffects {
 
         void addBurst(float x, float y, long now, String effect, int color) {
             if (EFFECT_COMET.equals(effect)) {
-                addTrailPoint(x, y, now);
+                addTrailPoint(x, y, now, color);
                 return;
             }
             if (bursts.size() >= MAX_BURSTS) {
@@ -461,12 +470,11 @@ public final class KeysCafeEffects {
             scheduleFrame();
         }
 
-        void addTrailPoint(float x, float y, long now) {
+        void addTrailPoint(float x, float y, long now, int color) {
             if (trail.size() >= MAX_TRAIL_POINTS) {
                 trail.remove(0);
             }
-            int c = PALETTE[(trailColorIdx++) % PALETTE.length];
-            trail.add(new TrailPoint(x, y, now, c));
+            trail.add(new TrailPoint(x, y, now, color));
             scheduleFrame();
         }
 
@@ -482,6 +490,7 @@ public final class KeysCafeEffects {
         @Override
         public void draw(Canvas canvas) {
             long now = SystemClock.uptimeMillis();
+            float intensity = ModSettings.keysCafeIntensity();
             boolean active = false;
 
             // 1. Draw bursts
@@ -494,11 +503,18 @@ public final class KeysCafeEffects {
                 }
                 if (t < 0f) t = 0f;
                 float ease = 1f - (1f - t) * (1f - t);
-                int alpha = Math.max(0, Math.min(255, Math.round((1f - t) * 220f)));
+                int alpha = clampAlpha((1f - t) * 220f * intensity);
                 int rgb = b.color & 0x00FFFFFF;
 
-                if (EFFECT_SPARKS.equals(b.effect) && b.angles != null) {
+                if (isUnderKeyEffect(b.effect)) {
+                    float fade = (1f - t) * (1f - t * 0.45f) * intensity * 0.78f;
+                    fillPaint.setXfermode(SCREEN_XFER);
+                    drawGlowBurst(canvas, fillPaint, b, ease, fade);
                     fillPaint.setShader(null);
+                    fillPaint.setXfermode(null);
+                } else if (EFFECT_SPARKS.equals(b.effect) && b.angles != null) {
+                    fillPaint.setShader(null);
+                    fillPaint.setXfermode(null);
                     fillPaint.setColor((alpha << 24) | rgb);
                     for (int p = 0; p < b.angles.length; p++) {
                         float dist = ease * b.speeds[p];
@@ -539,7 +555,7 @@ public final class KeysCafeEffects {
                     TrailPoint b = trail.get(i);
                     float life = 1f - (now - b.timeMs) / (float) TRAIL_LIFE_MS;
                     if (life <= 0f) continue;
-                    int alpha = Math.max(0, Math.min(255, Math.round(life * 220f)));
+                    int alpha = clampAlpha(life * 220f * intensity);
                     strokePaint.setColor((alpha << 24) | (b.color & 0x00FFFFFF));
                     strokePaint.setStrokeWidth((1.5f + 6.5f * life) * DENSITY);
                     canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
