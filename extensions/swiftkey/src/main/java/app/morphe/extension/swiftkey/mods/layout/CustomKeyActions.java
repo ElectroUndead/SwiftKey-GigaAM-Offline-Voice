@@ -372,20 +372,15 @@ public final class CustomKeyActions {
 
     private static View findVoiceToolbarButton(View root) {
         if (root == null || root.getVisibility() != View.VISIBLE) return null;
-        CharSequence cd = root.getContentDescription();
-        if (cd != null && cd.length() > 0) {
-            String lower = cd.toString().toLowerCase(Locale.ROOT);
-            if (lower.contains("voice") || lower.contains("голос")
-                    || lower.contains("микрофон") || lower.contains("mic") || lower.contains("voz")) {
-                View clickable = root;
-                while (clickable != null && !clickable.isClickable() && clickable.getParent() instanceof View) {
-                    clickable = (View) clickable.getParent();
-                }
-                if (clickable != null && clickable.isClickable()) {
-                    return clickable;
-                }
-                return root;
+        if (hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.isVoiceMicDescription(root.getContentDescription())) {
+            View clickable = root;
+            while (clickable != null && !clickable.isClickable() && clickable.getParent() instanceof View) {
+                clickable = (View) clickable.getParent();
             }
+            if (clickable != null && clickable.isClickable()) {
+                return clickable;
+            }
+            return root;
         }
         if (root instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) root;

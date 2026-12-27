@@ -202,13 +202,10 @@ public final class ToolbarHooks {
         Object micItem = null;
         for (Object item : dynamic) {
             String cap = ToolbarBridge.caption(item);
-            if (micItem == null && cap != null) {
-                String lower = cap.toLowerCase();
-                // Keep Russian and English matches: SwiftKey may label the item in either language
-                if (lower.contains("voice") || lower.contains("voz") || lower.contains("mic") || lower.contains("голос") || lower.contains("микрофон")) {
-                    micItem = item;
-                    continue;
-                }
+            if (micItem == null
+                    && hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.isVoiceMicDescription(cap)) {
+                micItem = item;
+                continue;
             }
             reordered.add(item);
         }

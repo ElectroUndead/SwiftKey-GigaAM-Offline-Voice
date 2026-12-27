@@ -147,15 +147,38 @@ public final class GigaAmVoiceHook {
                 if (found != null) return found;
             }
         }
-        CharSequence desc = root.getContentDescription();
-        if (desc != null) {
-            String s = desc.toString().toLowerCase();
-            // Match both Russian and English labels (system/SwiftKey language may be either)
-            if (s.contains("microphone") || s.contains("voice") || s.contains("voz") || s.contains("mic") || s.contains("микрофон") || s.contains("голос")) {
-                return root;
-            }
+        if (isVoiceMicDescription(root.getContentDescription())) {
+            return root;
         }
         return null;
+    }
+
+    /**
+     * Matches voice/microphone accessibility labels without false-positiving on
+     * substrings like "Microsoft" (e.g. "Открыть панель инструментов Microsoft SwiftKey").
+     */
+    public static boolean isVoiceMicDescription(CharSequence desc) {
+        if (desc == null || desc.length() == 0) return false;
+        String s = desc.toString().toLowerCase(java.util.Locale.ROOT);
+        return s.contains("microphone")
+                || s.contains("микрофон")
+                || s.contains("voice")
+                || s.contains("голос")
+                || containsWholeWord(s, "mic")
+                || containsWholeWord(s, "voz");
+    }
+
+    private static boolean containsWholeWord(String text, String word) {
+        int len = word.length();
+        int idx = 0;
+        while ((idx = text.indexOf(word, idx)) >= 0) {
+            boolean startOk = idx == 0 || !Character.isLetter(text.charAt(idx - 1));
+            int end = idx + len;
+            boolean endOk = end == text.length() || !Character.isLetter(text.charAt(end));
+            if (startOk && endOk) return true;
+            idx = end;
+        }
+        return false;
     }
 
     public static void clearStreamingPartialSync() {
