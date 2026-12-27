@@ -183,14 +183,17 @@ public final class ThemeStudioScreen {
 
         int nightMask = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         darkPreview = (nightMask == Configuration.UI_MODE_NIGHT_YES);
+        boolean isLandscape = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        // Top toolbar
+        // Top toolbar (compact in landscape so preview + controls have full height)
         Toolbar toolbar = new Toolbar(activity);
-        root.addView(toolbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!isLandscape) {
+            root.addView(toolbar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         // Status + master toggle strip
         LinearLayout topStrip = new LinearLayout(activity);
@@ -300,7 +303,6 @@ public final class ThemeStudioScreen {
         modeRow.addView(modePreviewBtn, mpLp);
         modeRow.addView(modeLiveBtn, mlLp);
         modeRow.addView(collapsePreviewBtn, cpLp);
-        root.addView(modeRow);
         updateModeToggleUi();
 
         // Pinned live keyboard preview
@@ -309,7 +311,6 @@ public final class ThemeStudioScreen {
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         previewLp.setMargins(dp(10), dp(2), dp(10), dp(4));
-        root.addView(previewHost, previewLp);
 
         // Live test input bar (visible only in Live keyboard mode so Preview leaves more room for controls)
         testRow = new LinearLayout(activity);
@@ -361,7 +362,6 @@ public final class ThemeStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         testRowLp.setMargins(dp(10), 0, dp(10), dp(6));
         testRow.setVisibility(liveKeyboardMode ? View.VISIBLE : View.GONE);
-        root.addView(testRow, testRowLp);
 
         // Category tabs (sized so all 5 tabs fit cleanly on a 1080p screen without scrolling)
         HorizontalScrollView tabsScroll = new HorizontalScrollView(activity);
@@ -372,8 +372,6 @@ public final class ThemeStudioScreen {
         tabsRow.setGravity(Gravity.CENTER_VERTICAL);
         tabsRow.setPadding(dp(10), dp(0), dp(10), dp(6));
         tabsScroll.addView(tabsRow);
-        root.addView(tabsScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Scrollable controls container
         ScrollView scroll = new ScrollView(activity);
@@ -382,8 +380,40 @@ public final class ThemeStudioScreen {
         controlsHost.setOrientation(LinearLayout.VERTICAL);
         controlsHost.setPadding(dp(12), dp(4), dp(12), dp(16));
         scroll.addView(controlsHost);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        if (isLandscape) {
+            LinearLayout split = new LinearLayout(activity);
+            split.setOrientation(LinearLayout.HORIZONTAL);
+
+            ScrollView leftScroll = new ScrollView(activity);
+            leftScroll.setFillViewport(true);
+            LinearLayout leftCol = new LinearLayout(activity);
+            leftCol.setOrientation(LinearLayout.VERTICAL);
+            leftCol.addView(modeRow);
+            leftCol.addView(previewHost, previewLp);
+            leftCol.addView(testRow, testRowLp);
+            leftScroll.addView(leftCol);
+            split.addView(leftScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.48f));
+
+            LinearLayout rightCol = new LinearLayout(activity);
+            rightCol.setOrientation(LinearLayout.VERTICAL);
+            rightCol.addView(tabsScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            rightCol.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            split.addView(rightCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.52f));
+
+            root.addView(split, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        } else {
+            root.addView(modeRow);
+            root.addView(previewHost, previewLp);
+            root.addView(testRow, testRowLp);
+            root.addView(tabsScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        }
 
         // Sticky bottom action bar
         LinearLayout bottomBar = new LinearLayout(activity);
