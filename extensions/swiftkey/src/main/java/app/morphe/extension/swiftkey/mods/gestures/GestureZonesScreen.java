@@ -164,16 +164,16 @@ public final class GestureZonesScreen {
         Button addBtn = new Button(activity);
         addBtn.setText(I18n.tr("+ Зона", "+ Zone", "+ Zona"));
         addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        ModUiStyle.stylePrimaryButton(addBtn, activity, 10);
+        ModUiStyle.stylePrimaryButton(addBtn, activity, 10, app.morphe.extension.swiftkey.ModUiIcons.Icon.ADD);
 
         deleteBtn.setText(I18n.tr("Удалить", "Delete", "Eliminar"));
         deleteBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        ModUiStyle.styleDangerButton(deleteBtn, activity, 10);
+        ModUiStyle.styleDangerButton(deleteBtn, activity, 10, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
 
         Button resetBtn = new Button(activity);
         resetBtn.setText(I18n.tr("Сброс", "Reset", "Restablecer"));
         resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        ModUiStyle.styleSecondaryButton(resetBtn, activity, 10);
+        ModUiStyle.styleSecondaryButton(resetBtn, activity, 10, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
 
         LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, ModUiStyle.dp(activity, 40), 1f);
         b1Lp.rightMargin = ModUiStyle.dp(activity, 6);
@@ -327,7 +327,7 @@ public final class GestureZonesScreen {
         Button saveBtn = new Button(activity);
         saveBtn.setText(I18n.tr("Сохранить", "Save", "Guardar"));
         saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        ModUiStyle.stylePrimaryButton(saveBtn, activity, 12);
+        ModUiStyle.stylePrimaryButton(saveBtn, activity, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.SAVE);
 
         LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(0, ModUiStyle.dp(activity, 44), 1f);
         cancelLp.rightMargin = ModUiStyle.dp(activity, 6);

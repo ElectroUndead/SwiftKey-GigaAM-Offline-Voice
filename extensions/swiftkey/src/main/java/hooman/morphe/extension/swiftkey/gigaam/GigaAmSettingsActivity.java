@@ -259,7 +259,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 "API-ключи (Deepgram, Groq, ElevenLabs)",
                 "API keys (Deepgram, Groq, ElevenLabs)",
                 "Claves API (Deepgram, Groq, ElevenLabs)"));
-        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12);
+        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.SETTINGS);
         btnCloudKeys.setOnClickListener(v -> showCloudKeysDialog());
         root.addView(btnCloudKeys, cloudBtnLp);
 
@@ -268,7 +268,7 @@ public final class GigaAmSettingsActivity extends Activity {
         cloudLangLp.topMargin = ModUiStyle.dp(this, 8);
 
         btnCloudLang = new Button(this);
-        ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12);
+        ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
         btnCloudLang.setOnClickListener(v -> showCloudLanguageDialog());
         root.addView(btnCloudLang, cloudLangLp);
 
@@ -433,7 +433,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         btnDownloadOnnx = new Button(this);
         btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
-        ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12);
+        ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
         root.addView(btnDownloadOnnx, dlLp);
 
@@ -442,7 +442,7 @@ public final class GigaAmSettingsActivity extends Activity {
         delOnnxLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteOnnx = new Button(this);
         btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4 (ONNX)", "Delete GigaAM v4 (ONNX)", "Eliminar GigaAM v4 (ONNX)"));
-        ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12);
+        ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
         btnDeleteOnnx.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM v4 (ONNX)",
                 GigaAmVoiceConfig.findModelDirectory(this),
@@ -455,7 +455,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         btnDownloadGguf = new Button(this);
         btnDownloadGguf.setText(I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
-        ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12);
+        ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf, dlLp2);
 
@@ -464,7 +464,7 @@ public final class GigaAmSettingsActivity extends Activity {
         delGgufLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteGguf = new Button(this);
         btnDeleteGguf.setText(I18n.tr("Удалить GigaAM-Dev (GGUF)", "Delete GigaAM-Dev (GGUF)", "Eliminar GigaAM-Dev (GGUF)"));
-        ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12);
+        ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
         btnDeleteGguf.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM-Dev (GGUF)",
                 GigaAmVoiceConfig.findGgufModelFile(this),
@@ -473,12 +473,12 @@ public final class GigaAmSettingsActivity extends Activity {
 
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
-        ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12);
+        ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
 
         btnDeleteUk = new Button(this);
         btnDeleteUk.setText(I18n.tr("Удалить GigaAM Ukrainian", "Delete GigaAM Ukrainian", "Eliminar GigaAM Ukrainian"));
-        ModUiStyle.styleDangerButton(btnDeleteUk, this, 12);
+        ModUiStyle.styleDangerButton(btnDeleteUk, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
         btnDeleteUk.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM Ukrainian (ONNX)",
                 GigaAmVoiceConfig.findUkrainianModelDirectory(this),
@@ -565,7 +565,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         btnCancel = new Button(this);
         btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
-        ModUiStyle.styleDangerButton(btnCancel, this, 12);
+        ModUiStyle.styleDangerButton(btnCancel, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
         btnCancel.setVisibility(View.GONE);
         btnCancel.setOnClickListener(v -> cancelled.set(true));
         root.addView(btnCancel, cancelLp);
@@ -758,7 +758,7 @@ public final class GigaAmSettingsActivity extends Activity {
         pingBtn.setMinHeight(dp(30));
         pingBtn.setMinimumHeight(dp(30));
         pingBtn.setPadding(dp(12), dp(2), dp(12), dp(2));
-        ModUiStyle.styleSecondaryButton(pingBtn, this, 8);
+        ModUiStyle.styleSecondaryButton(pingBtn, this, 8, app.morphe.extension.swiftkey.ModUiIcons.Icon.SEARCH);
         header.addView(pingBtn);
 
         TextView pingStatus = new TextView(this);
@@ -895,13 +895,13 @@ public final class GigaAmSettingsActivity extends Activity {
                             "Очистить дубль в папке приложения (~" + mb + " МБ)",
                             "Clean duplicate in app folder (~" + mb + " MB)",
                             "Limpiar duplicado en la app (~" + mb + " MB)"));
-                    ModUiStyle.styleDangerButton(btnMigratePrivate, this, 12);
+                    ModUiStyle.styleDangerButton(btnMigratePrivate, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
                 } else {
                     btnMigratePrivate.setText(I18n.tr(
                             "Перенести в Download/GigaAM (~" + mb + " МБ)",
                             "Move to Download/GigaAM (~" + mb + " MB)",
                             "Mover a Download/GigaAM (~" + mb + " MB)"));
-                    ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 12);
+                    ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.ARCHIVE);
                 }
                 btnMigratePrivate.setEnabled(!busy);
             }
