@@ -148,6 +148,7 @@ public final class LayoutStudioScreen {
 
     // Inline editor widgets (kept alive so typing never steals focus)
     private TextView editorTitleView;
+    private TextView keyActionValueView;
     private EditText labelEt;
     private EditText longPressEt;
     private TextView rawPopupToggle;
@@ -693,6 +694,45 @@ public final class LayoutStudioScreen {
 
         card.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Key action row (native SwiftKey action or custom mod action)
+        LinearLayout actionRow = new LinearLayout(activity);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setGravity(Gravity.CENTER_VERTICAL);
+        actionRow.setPadding(dp(10), dp(6), dp(8), dp(6));
+        actionRow.setBackground(roundedRect(keyBgColor(), strokeColor(), dp(8), dp(1)));
+        LinearLayout.LayoutParams actionRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        actionRowLp.topMargin = dp(8);
+        actionRowLp.bottomMargin = dp(4);
+
+        LinearLayout actionTextCol = new LinearLayout(activity);
+        actionTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView actionCaption = makeText(
+                I18n.tr("Действие клавиши", "Key action", "Acción de tecla"),
+                11, secondaryTextColor(), false);
+        actionTextCol.addView(actionCaption);
+        keyActionValueView = makeText("", 13, primaryTextColor(), true);
+        keyActionValueView.setSingleLine(true);
+        actionTextCol.addView(keyActionValueView);
+        actionRow.addView(actionTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button pickActionBtn = new Button(activity);
+        pickActionBtn.setText(I18n.tr("Изменить ▾", "Change ▾", "Cambiar ▾"));
+        pickActionBtn.setAllCaps(false);
+        pickActionBtn.setSingleLine(true);
+        pickActionBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        pickActionBtn.setPadding(dp(10), 0, dp(10), 0);
+        pickActionBtn.setMinWidth(0);
+        pickActionBtn.setMinimumWidth(0);
+        pickActionBtn.setMinHeight(0);
+        pickActionBtn.setMinimumHeight(0);
+        stylePillButton(pickActionBtn, cardColor(), accentSoftStrokeColor(), primaryTextColor(), 8);
+        pickActionBtn.setOnClickListener(v -> showKeyActionPicker(false));
+        actionRow.addView(pickActionBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        actionRow.setOnClickListener(v -> showKeyActionPicker(false));
+        card.addView(actionRow, actionRowLp);
 
         // Compact 2-column row: Main label | Corner hint (+ quick sync from 1st popup)
         LinearLayout pair1 = new LinearLayout(activity);
@@ -1632,6 +1672,9 @@ public final class LayoutStudioScreen {
         editorTitleView.setText(I18n.tr("Клавиша: ", "Key: ", "Tecla: ")
                 + SwiftKeyLayoutCodec.keyDisplayText(key)
                 + " (" + (selectedRowIndex + 1) + ":" + (selectedKeyIndex + 1) + ")");
+        if (keyActionValueView != null) {
+            keyActionValueView.setText(CustomKeyActions.describeKey(key));
+        }
 
         boolean hasPopup = key.longPress != null && !key.longPress.trim().isEmpty();
         if (syncHintBtn != null) {
@@ -2650,30 +2693,52 @@ public final class LayoutStudioScreen {
 
     private void addKeyToSelectedRow() {
         if (currentLayout == null || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) return;
-        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
-        SwiftKeyLayoutCodec.Key template = null;
-        for (SwiftKeyLayoutCodec.Key k : row.keys) {
-            if (k.keyType() == 0) {
-                template = k;
-                break;
-            }
+        showKeyActionPicker(true);
+    }
+
+    private boolean isCurrentLayoutRussian() {
+        String name = currentEntryName != null ? currentEntryName.toLowerCase(Locale.ROOT) : "";
+        return name.contains("_ru_") || name.contains("russian");
+    }
+
+    private void showKeyActionPicker(boolean addNew) {
+        if (currentLayout == null || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) return;
+        final SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        if (!addNew && (selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size())) return;
+
+        final List<CustomKeyActions.ActionSpec> specs = CustomKeyActions.allSpecs();
+        final String[] items = new String[specs.size()];
+        for (int i = 0; i < specs.size(); i++) {
+            CustomKeyActions.ActionSpec s = specs.get(i);
+            items[i] = s.categoryLabel() + " · " + s.title();
         }
-        if (template == null && !row.keys.isEmpty()) {
-            template = row.keys.get(0);
-        }
-        SwiftKeyLayoutCodec.Key created = template != null ? template.copy()
-                : new SwiftKeyLayoutCodec.Key(null, "", null, "", "?", "", 9.0, (byte) 1, null, null);
-        created.action = "";
-        created.altLabel = "";
-        created.label = "?";
-        created.longPress = "";
-        created.hint = null;
-        pushUndoSnapshot();
-        typingBatchActive = false;
-        row.keys.add(created);
-        selectedKeyIndex = row.keys.size() - 1;
-        markDirty();
-        renderAll();
+        String title = addNew
+                ? I18n.tr("Новая клавиша — выберите действие", "New key — choose action", "Nueva tecla — elige acción")
+                : I18n.tr("Действие клавиши", "Key action", "Acción de tecla");
+
+        new AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setItems(items, (d, which) -> {
+                    CustomKeyActions.ActionSpec spec = specs.get(which);
+                    boolean isRu = isCurrentLayoutRussian();
+                    pushUndoSnapshot();
+                    typingBatchActive = false;
+                    if (addNew) {
+                        SwiftKeyLayoutCodec.Key created = new SwiftKeyLayoutCodec.Key(
+                                null, "", null, "", "?", "", spec.defaultWidth, (byte) 1, null, null);
+                        CustomKeyActions.applyAction(created, spec, isRu);
+                        created.width = spec.defaultWidth;
+                        row.keys.add(created);
+                        selectedKeyIndex = row.keys.size() - 1;
+                    } else {
+                        SwiftKeyLayoutCodec.Key target = row.keys.get(selectedKeyIndex);
+                        CustomKeyActions.applyAction(target, spec, isRu);
+                    }
+                    markDirty();
+                    renderAll();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
     }
 
     private void showRowHeightDialog() {
@@ -2939,7 +3004,7 @@ public final class LayoutStudioScreen {
 
     private boolean isFuncPreviewKey(SwiftKeyLayoutCodec.Key key) {
         if (key == null) return false;
-        if (key.isIconKey()) return true;
+        if (key.isIconKey() || key.keyType() == 0x00090000 || CustomKeyActions.isModAction(key)) return true;
         String lbl = key.label != null ? key.label : "";
         return "123".equals(lbl) || "label_ABC".equals(lbl) || "ABC".equals(lbl)
                 || "{&=".equals(lbl) || "{&=".equals(lbl) || "En".equals(lbl) || "Ru".equals(lbl);

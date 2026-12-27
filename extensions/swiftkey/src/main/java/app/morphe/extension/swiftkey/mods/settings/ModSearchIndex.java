@@ -139,7 +139,7 @@ public final class ModSearchIndex {
                 "Визуальный редактор клавиш, рядов, пресетов и импорт/экспорт раскладок.",
                 "Visual key and row editor, presets, and layout import/export.",
                 "Editor visual de teclas, filas y distribuciones.",
-                "редактор раскладок раскладка layout studio клавиши ряды пресеты kirhe tanh arrows стрелки импорт экспорт",
+                "редактор раскладок раскладка layout studio клавиши ряды пресеты kirhe tanh arrows стрелки импорт экспорт действия клавиш копировать вставить вырезать undo смена языка key actions custom action",
                 SECTION_LAYOUT_STUDIO));
 
         list.add(new Entry(

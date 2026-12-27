@@ -334,6 +334,9 @@ public final class SwiftKeyLayoutCodec {
     public static String keyDisplayText(Key key) {
         if (key == null) return "";
         if (key.isSpacebar()) return "␣";
+        if (key.action != null && key.action.startsWith("mod:") && key.label != null && !key.label.isEmpty()) {
+            return key.label;
+        }
         String lbl = key.label != null ? key.label : "";
         String mapped = mapSystemToken(lbl);
         if (mapped != null) return mapped;

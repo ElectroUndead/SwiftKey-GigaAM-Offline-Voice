@@ -593,7 +593,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performCut(InputMethodService ims) {
+    public static void performCut(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.cut)) {
@@ -622,7 +622,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void openClipboard(InputMethodService ims) {
+    public static void openClipboard(InputMethodService ims) {
         if (ims == null) return;
         try {
             Dialog dlg = ims.getWindow();
@@ -693,7 +693,7 @@ public final class TextEditOverlay {
         return null;
     }
 
-    private static void performUndo(InputMethodService ims) {
+    public static void performUndo(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.undo)) {
@@ -701,7 +701,7 @@ public final class TextEditOverlay {
         }
     }
 
-    private static void performRedo(InputMethodService ims) {
+    public static void performRedo(InputMethodService ims) {
         InputConnection c = ic(ims);
         if (c == null) return;
         if (!c.performContextMenuAction(android.R.id.redo)) {

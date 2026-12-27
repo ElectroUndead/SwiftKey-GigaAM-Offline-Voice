@@ -25,6 +25,7 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 private const val RUNTIME_CLASS = "Lapp/morphe/extension/swiftkey/CustomLayoutsRuntime;"
+private const val ACTIONS_CLASS = "Lapp/morphe/extension/swiftkey/mods/layout/CustomKeyActions;"
 
 private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_ru_jazzuri" to "Jazzuri",
@@ -672,18 +673,63 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
         throw PatchException("Unexpected register count in $c9: ${case9Method.implementation!!.registerCount}")
     }
 
+    // Resolve cycleCharsField on e1Type (Lxc0/d1;) structurally via "getCycleCharacters(...)".
+    var builderCycleField: FieldReference? = null
+    classDefForEach { cls ->
+        if (builderCycleField != null) return@classDefForEach
+        for (m in cls.methods) {
+            val insns = m.implementation?.instructions?.toList() ?: continue
+            val strIdx = insns.indexOfFirst {
+                ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == "getCycleCharacters(...)"
+            }
+            if (strIdx < 0) continue
+            for (k in strIdx + 1 until minOf(insns.size, strIdx + 10)) {
+                if (insns[k].opcode == Opcode.IPUT_OBJECT) {
+                    val fr = (insns[k] as? ReferenceInstruction)?.reference as? FieldReference
+                    if (fr != null && fr.type == "Ljava/util/ArrayList;") {
+                        builderCycleField = fr
+                        break
+                    }
+                }
+            }
+            if (builderCycleField != null) break
+        }
+    }
+    val bCycle = builderCycleField
+        ?: throw PatchException("Could not find builder cycleCharacters field via getCycleCharacters(...)")
+    val e1Class = classDefBy(e1Type)
+    val e1InitInsns = e1Class.methods.singleOrNull {
+        it.name == "<init>" && it.parameterTypes.map(CharSequence::toString) == listOf(bCycle.definingClass)
+    }?.implementation?.instructions?.toList()
+        ?: throw PatchException("Could not find $e1Type.<init>(${bCycle.definingClass})")
+    val cycleCharsField = e1InitInsns.indices.firstNotNullOfOrNull { idx ->
+        val insn = e1InitInsns[idx]
+        if (insn.opcode == Opcode.IGET_OBJECT &&
+            ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.toString() == bCycle.toString()
+        ) {
+            (idx + 1 until minOf(e1InitInsns.size, idx + 4)).firstNotNullOfOrNull { k ->
+                val next = e1InitInsns[k]
+                if (next.opcode == Opcode.IPUT_OBJECT) {
+                    val fr = (next as? ReferenceInstruction)?.reference as? FieldReference
+                    if (fr != null && fr.definingClass == e1Type && fr.type == "Ljava/util/ArrayList;") fr else null
+                } else null
+            }
+        } else null
+    } ?: throw PatchException("Could not find cycleChars field on $e1Type")
+
     val firstCase9Insn = c9Insns.first()
     case9Method.addInstructionsWithLabels(
         0,
         """
             invoke-virtual {p2}, $bottomLabelMethod
             move-result-object v0
-            invoke-static {v0}, $RUNTIME_CLASS->isKirheLangSwitchLabel(Ljava/lang/String;)Z
+            iget-object v1, p2, $cycleCharsField
+            invoke-static {v0, v1}, $ACTIONS_CLASS->resolveActionCode(Ljava/lang/String;Ljava/util/List;)I
             move-result v1
             if-eqz v1, :stock_lang_switch_key
             new-instance v2, $p1Type
-            iget-object v1, p0, $fieldD
-            invoke-direct {v2, v1}, $p1Ctor
+            iget-object v3, p0, $fieldD
+            invoke-direct {v2, v3}, $p1Ctor
             iget-object v3, p2, $styleField
             if-nez v3, :kirhe_has_style
             sget-object v3, $styleDefault
@@ -697,9 +743,8 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
             invoke-static/range {v5 .. v10}, $labelMethod
             move-result-object v4
             iget-object v5, p0, $fieldK
-            const/4 v6, -0x3
             const/4 v7, 0x1
-            invoke-virtual {v5, v2, p1, v6, v7}, $actionBuilderMethod
+            invoke-virtual {v5, v2, p1, v1, v7}, $actionBuilderMethod
             move-result-object v5
             new-instance v6, $a11yType
             invoke-direct {v6, v0}, $a11yCtor
@@ -710,6 +755,95 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookKirheLangSwitchAnd
             return-object v0
         """.trimIndent(),
         ExternalLabel("stock_lang_switch_key", firstCase9Insn),
+    )
+
+    // Hook codeLookupMethod (Lj2/f;->a(I)I) and actionRunnerMethod (Lxc0/z;->a(Lei0/b;)V)
+    // so custom mod action codes (-9001..-9099) bypass SwiftKey's fixed enum lookup and execute directly.
+    val actionBuilderDef = classDefBy(actionBuilderMethod.definingClass).methods.single {
+        it.toString() == actionBuilderMethod.toString()
+    }
+    val abInsns = actionBuilderDef.implementation!!.instructions.toList()
+    val vLambdaType = abInsns.firstNotNullOfOrNull { insn ->
+        if (insn.opcode == Opcode.INVOKE_DIRECT || insn.opcode == Opcode.INVOKE_DIRECT_RANGE) {
+            val mr = (insn as? ReferenceInstruction)?.reference as? MethodReference
+            if (mr != null && mr.name == "<init>" && mr.parameterTypes.size >= 4 &&
+                mr.parameterTypes[0].toString() == actionBuilderMethod.definingClass &&
+                mr.parameterTypes[1].toString() == "I"
+            ) mr.definingClass else null
+        } else null
+    } ?: throw PatchException("Could not find action lambda type in $actionBuilderMethod")
+
+    val vInvokeInsns = classDefBy(vLambdaType).methods.single { it.name == "invoke" }
+        .implementation!!.instructions.toList()
+    val codeLookupRef = vInvokeInsns.indices.firstNotNullOfOrNull { idx ->
+        val insn = vInvokeInsns[idx]
+        if (insn.opcode == Opcode.INVOKE_STATIC) {
+            val mr = (insn as? ReferenceInstruction)?.reference as? MethodReference
+            if (mr != null && mr.returnType == "I" && mr.parameterTypes.map(CharSequence::toString) == listOf("I")) {
+                val hasCheck = (idx + 1 until minOf(vInvokeInsns.size, idx + 5)).any { k ->
+                    val next = vInvokeInsns[k]
+                    next.opcode == Opcode.INVOKE_STATIC &&
+                        ((next as? ReferenceInstruction)?.reference as? MethodReference)?.let { n ->
+                            n.returnType == "V" && n.parameterTypes.map(CharSequence::toString) == listOf("I")
+                        } == true
+                }
+                if (hasCheck) mr else null
+            } else null
+        } else null
+    } ?: throw PatchException("Could not find action code lookup method in $vLambdaType.invoke")
+
+    val zRunnerType = vInvokeInsns.firstNotNullOfOrNull { insn ->
+        if (insn.opcode == Opcode.INVOKE_DIRECT) {
+            val mr = (insn as? ReferenceInstruction)?.reference as? MethodReference
+            if (mr != null && mr.name == "<init>" &&
+                mr.parameterTypes.map(CharSequence::toString) == listOf(actionBuilderMethod.definingClass, "I")
+            ) mr.definingClass else null
+        } else null
+    } ?: throw PatchException("Could not find action runner type in $vLambdaType.invoke")
+
+    val codeLookupMethod = mutableClassDefBy(codeLookupRef.definingClass).methods.single {
+        it.toString() == codeLookupRef.toString()
+    }
+    if (codeLookupMethod.implementation!!.registerCount < 2) {
+        throw PatchException("Unexpected register count in $codeLookupRef")
+    }
+    val firstCodeLookupInsn = codeLookupMethod.instructions.first()
+    codeLookupMethod.addInstructionsWithLabels(
+        0,
+        """
+            invoke-static {p0}, $ACTIONS_CLASS->isCustomActionCode(I)Z
+            move-result v0
+            if-eqz v0, :stock_code_lookup
+            return p0
+        """.trimIndent(),
+        ExternalLabel("stock_code_lookup", firstCodeLookupInsn),
+    )
+
+    val zRunnerClass = mutableClassDefBy(zRunnerType)
+    val zCodeField = zRunnerClass.fields.singleOrNull { it.type == "I" }
+        ?: throw PatchException("Could not find unique int code field on $zRunnerType")
+    val zRunMethod = zRunnerClass.methods.singleOrNull { m ->
+        m.name != "<init>" && m.returnType == "V" &&
+            m.implementation?.instructions?.any {
+                it.opcode == Opcode.IGET &&
+                    ((it as? ReferenceInstruction)?.reference as? FieldReference)?.toString() ==
+                    "${zRunnerType}->${zCodeField.name}:I"
+            } == true
+    } ?: throw PatchException("Could not find unique action execution method on $zRunnerType")
+    if (zRunMethod.implementation!!.registerCount < 3) {
+        throw PatchException("Unexpected register count in $zRunMethod")
+    }
+    val firstZRunInsn = zRunMethod.instructions.first()
+    zRunMethod.addInstructionsWithLabels(
+        0,
+        """
+            iget v0, p0, ${zRunnerType}->${zCodeField.name}:I
+            invoke-static {v0}, $ACTIONS_CLASS->execute(I)Z
+            move-result v0
+            if-eqz v0, :stock_key_exec
+            return-void
+        """.trimIndent(),
+        ExternalLabel("stock_key_exec", firstZRunInsn),
     )
 
     // Hook labelMethod (Loc0/b1;->l) AFTER Ls70/x;->t(...) creates the grouped main label
