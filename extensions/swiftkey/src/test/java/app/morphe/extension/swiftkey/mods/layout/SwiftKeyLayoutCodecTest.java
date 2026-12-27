@@ -203,6 +203,26 @@ public class SwiftKeyLayoutCodecTest {
         assertEquals(1, ruE.longPress.split("ё", -1).length - 1);
     }
 
+    @Test
+    public void setAllRowHeightsAppliesAndClampsAcrossAllRows() {
+        SwiftKeyLayoutCodec.Row r0 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 0.85, new java.util.ArrayList<>());
+        SwiftKeyLayoutCodec.Row r1 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.00, new java.util.ArrayList<>());
+        SwiftKeyLayoutCodec.Row r2 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.10, new java.util.ArrayList<>());
+        SwiftKeyLayoutCodec.Layout layout = new SwiftKeyLayoutCodec.Layout(null, java.util.Arrays.asList(r0, r1, r2), null);
+
+        assertEquals(3, layout.setAllRowHeights(1.20));
+        assertEquals(1.20, r0.height, 0.0001);
+        assertEquals(1.20, r1.height, 0.0001);
+        assertEquals(1.20, r2.height, 0.0001);
+
+        layout.setAllRowHeights(0.10);
+        assertEquals(0.50, r0.height, 0.0001);
+        assertEquals(0.50, r2.height, 0.0001);
+
+        layout.setAllRowHeights(3.00);
+        assertEquals(1.60, r1.height, 0.0001);
+    }
+
     private static File findCustomLayoutsZip() {
         File[] candidates = new File[] {
                 new File("../patches/src/main/resources/swiftkey/custom-layouts.zip"),

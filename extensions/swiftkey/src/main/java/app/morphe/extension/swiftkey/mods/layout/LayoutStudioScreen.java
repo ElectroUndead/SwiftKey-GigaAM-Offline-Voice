@@ -32,6 +32,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -2782,6 +2783,7 @@ public final class LayoutStudioScreen {
     private void showRowHeightDialog() {
         if (currentLayout == null || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) return;
         final SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        final int rowCount = currentLayout.rows.size();
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(22), dp(16), dp(22), dp(8));
@@ -2804,6 +2806,47 @@ public final class LayoutStudioScreen {
         });
         box.addView(bar);
 
+        LinearLayout presetsRow = new LinearLayout(activity);
+        presetsRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetsRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams presetsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        presetsLp.topMargin = dp(10);
+        final double[] presets = {0.85, 1.00, 1.15, 1.25};
+        for (int i = 0; i < presets.length; i++) {
+            final double presetVal = presets[i];
+            Button chip = new Button(activity);
+            chip.setText(String.format(Locale.US, "%.2f×", presetVal));
+            chip.setAllCaps(false);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            chip.setMinWidth(0);
+            chip.setMinimumWidth(0);
+            chip.setMinHeight(dp(34));
+            chip.setMinimumHeight(dp(34));
+            chip.setPadding(dp(8), dp(4), dp(8), dp(4));
+            ModUiStyle.styleSecondaryButton(chip, activity, 10);
+            chip.setOnClickListener(v -> {
+                int p = (int) Math.round((presetVal - 0.50) / 0.05);
+                bar.setProgress(Math.max(0, Math.min(22, p)));
+            });
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < presets.length - 1) chipLp.rightMargin = dp(6);
+            presetsRow.addView(chip, chipLp);
+        }
+        box.addView(presetsRow, presetsLp);
+
+        final CheckBox applyAllCheck = new CheckBox(activity);
+        applyAllCheck.setText(I18n.tr(
+                "Применить ко всем рядам (" + rowCount + ")",
+                "Apply to all rows (" + rowCount + ")",
+                "Aplicar a todas las filas (" + rowCount + ")"));
+        applyAllCheck.setTextColor(primaryTextColor());
+        applyAllCheck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        checkLp.topMargin = dp(12);
+        box.addView(applyAllCheck, checkLp);
+
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Высота ряда " + (selectedRowIndex + 1),
                         "Row " + (selectedRowIndex + 1) + " height",
@@ -2812,7 +2855,19 @@ public final class LayoutStudioScreen {
                 .setPositiveButton(I18n.tr("OK", "OK", "OK"), (d, which) -> {
                     pushUndoSnapshot();
                     typingBatchActive = false;
-                    row.height = 0.50 + bar.getProgress() * 0.05;
+                    double targetHeight = 0.50 + bar.getProgress() * 0.05;
+                    if (applyAllCheck.isChecked()) {
+                        int count = currentLayout.setAllRowHeights(targetHeight);
+                        Toast.makeText(activity,
+                                String.format(Locale.US,
+                                        I18n.tr("Высота %.2f× применена ко всем рядам (%d)",
+                                                "Height %.2f× applied to all rows (%d)",
+                                                "Altura %.2f× aplicada a todas las filas (%d)"),
+                                        targetHeight, count),
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        row.height = targetHeight;
+                    }
                     markDirty();
                     renderAll();
                 })

@@ -49,6 +49,15 @@ public final class SwiftKeyLayoutCodec {
             }
             return new Layout(Arrays.copyOf(header, header.length), copiedRows, Arrays.copyOf(footer, footer.length));
         }
+
+        /** Sets the same clamped row height multiplier (0.50x–1.60x) on every row. */
+        public int setAllRowHeights(double height) {
+            double clamped = Math.max(0.50, Math.min(1.60, height));
+            for (Row row : rows) {
+                row.height = clamped;
+            }
+            return rows.size();
+        }
     }
 
     public static final class Row {
