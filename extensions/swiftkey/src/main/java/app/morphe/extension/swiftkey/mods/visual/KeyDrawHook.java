@@ -773,9 +773,11 @@ public final class KeyDrawHook {
         RectF key = new RectF();
         float[] radii = new float[8];
         if (!drawnBackground(state, key, radii, 8f * GLASS_DP)) return;
-        if (key.width() < 2f || key.height() < 2f) return;
+        if (key.width() < 12f * GLASS_DP || key.height() < 12f * GLASS_DP) return;
         float tint = ModSettings.glassTint();
-        float edge = ModSettings.glassEdge();
+        boolean seamless = ThemeStudioRuntime.isSeamlessForced();
+        boolean hasCustomSeamlessBorder = seamless && ThemeStudioRuntime.seamlessBorderColor() != null;
+        float edge = hasCustomSeamlessBorder ? 0f : ModSettings.glassEdge();
         float disp = ModSettings.glassDispersion();
         float thick = ModSettings.glassThickness();
         float depth = ModSettings.glassDepth();
@@ -784,7 +786,6 @@ public final class KeyDrawHook {
         float h = key.height();
         float tiltX = GlassTilt.x();
         float tiltY = GlassTilt.y();
-        boolean seamless = ThemeStudioRuntime.isSeamlessForced();
         float capsuleR = seamless ? 0f : Math.max(radii[0], 8f * GLASS_DP);
         boolean cafeOn = KeysCafeEffects.isPatchEnabled() && ModSettings.keysCafeEnabled();
         float pressStrength = state.pressed ? 1f : 0f;
