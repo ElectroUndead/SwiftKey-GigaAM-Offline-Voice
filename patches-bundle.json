@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-27T17:00:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.10",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): Liquid Glass v2 (with light-theme support & glass suggestion bar), Keys Cafe under-key glow (Watercolor Wave & Color Sweep), visual Gesture Zones editor, Spacebar swipe guard, bilingual RU/EN search across all mod settings, redesigned compact Theme Studio (1:1 live font/digit/seamless sync, HSV color picker, font alignment buttons up to 180%), 1:1 active theme preview in Layout Studio, fast 3-second timeout for stock Themes gallery, plus GigaAM ONNX/GGUF voice dictation & 80 themes.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.10/swiftkey-clipboard-patches-0.7.31-beta.10.mpp",
+  "created_at": "2026-12-27T17:45:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.11",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes vertical offset locking on top-row digits and large glyphs in Theme Studio so symbols shift freely inside keys, plus all beta.10 features (Liquid Glass v2 with light themes, Keys Cafe under-key glow, Gesture Zones editor, bilingual RU/EN Mod Settings search, compact Theme Studio 1:1, Layout Studio 1:1, fast Themes gallery, GigaAM ONNX/GGUF & 80 themes).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.11/swiftkey-clipboard-patches-0.7.31-beta.11.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.10"
+  "version": "0.7.31-beta.11"
 }

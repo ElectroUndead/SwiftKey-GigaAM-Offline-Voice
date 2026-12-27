@@ -1,3 +1,8 @@
+# 0.7.31-beta.11 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Free vertical positioning for top-row digits & large symbols**:
+  - Fixed offset clamping so top-row digits and scaled symbols can be shifted smoothly up and down inside keys based on their actual visible shape instead of getting locked in place.
+
 # 0.7.31-beta.10 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Liquid Glass v2 & Keys Cafe key effects**:
