@@ -8,19 +8,24 @@ import app.morphe.extension.swiftkey.mods.toolbar.ToolbarItems;
 import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -74,6 +79,11 @@ public final class ToolbarSettingsActivity extends Activity {
             : android.R.style.Theme_DeviceDefault_Light);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
+        if (getWindow() != null) {
+            getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
         preferences = ToolbarHooks.prefs(this);
         modPreferences = ModSettings.preferences(this);
         selected = ToolbarSelection.parse(state == null ? preferences.getString("order", "2,4,0")
@@ -344,6 +354,50 @@ public final class ToolbarSettingsActivity extends Activity {
         headerRow.addView(header, new LinearLayout.LayoutParams(0, -2, 1f));
         topBarsSection.addView(headerRow);
 
+        LinearLayout liveRow = new LinearLayout(this);
+        liveRow.setOrientation(LinearLayout.HORIZONTAL);
+        liveRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams liveRowLp = new LinearLayout.LayoutParams(-1, -2);
+        liveRowLp.bottomMargin = dp(8);
+
+        EditText liveInput = new EditText(this);
+        liveInput.setHint(I18n.tr(
+            "Нажмите для живого превью клавиатуры…",
+            "Tap for live keyboard preview…",
+            "Pulsa para vista previa en vivo…"));
+        liveInput.setHintTextColor(mutedColor);
+        liveInput.setTextColor(textColor);
+        liveInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        liveInput.setSingleLine(true);
+        liveInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        liveInput.setBackground(ModUiStyle.roundedRect(
+            dark ? 0xFF0E131D : 0xFFF1F5F9, dp(10), dp(1), ModUiStyle.strokeColor(this)));
+        liveInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        inputLp.setMarginEnd(dp(6));
+        liveRow.addView(liveInput, inputLp);
+
+        Button liveToggleBtn = button(I18n.tr("Клавиатура", "Keyboard", "Teclado"), v -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            if (liveInput.hasFocus()) {
+                liveInput.clearFocus();
+                imm.hideSoftInputFromWindow(liveInput.getWindowToken(), 0);
+            } else {
+                liveInput.requestFocus();
+                imm.showSoftInput(liveInput, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+        ModUiStyle.styleSecondaryButton(liveToggleBtn, this, 10, ModUiIcons.Icon.KEYBOARD);
+        liveToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        liveToggleBtn.setMinHeight(0);
+        liveToggleBtn.setMinimumHeight(0);
+        liveToggleBtn.setMinWidth(0);
+        liveToggleBtn.setMinimumWidth(0);
+        liveToggleBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        liveRow.addView(liveToggleBtn, new LinearLayout.LayoutParams(-2, dp(38)));
+        topBarsSection.addView(liveRow, liveRowLp);
+
         LinearLayout toggleRow = new LinearLayout(this);
         toggleRow.setGravity(Gravity.CENTER_VERTICAL);
         toggleRow.setPadding(0, dp(2), 0, dp(6));
@@ -368,8 +422,10 @@ public final class ToolbarSettingsActivity extends Activity {
         Switch showCandSwitch = new Switch(this);
         showCandSwitch.setChecked(modPreferences.getBoolean(
             ModSettings.SHOW_CANDIDATE_STRIP, ModSettings.SHOW_CANDIDATE_STRIP_DEFAULT));
-        showCandSwitch.setOnCheckedChangeListener((btn, checked) ->
-            modPreferences.edit().putBoolean(ModSettings.SHOW_CANDIDATE_STRIP, checked).apply());
+        showCandSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            modPreferences.edit().putBoolean(ModSettings.SHOW_CANDIDATE_STRIP, checked).apply();
+            ToolbarHooks.refreshSizing();
+        });
         toggleRow.addView(showCandSwitch, new LinearLayout.LayoutParams(-2, -2));
         toggleText.setOnClickListener(v -> showCandSwitch.performClick());
         topBarsSection.addView(toggleRow);
@@ -391,6 +447,7 @@ public final class ToolbarSettingsActivity extends Activity {
             I18n.tr("Сбросить размеры верхних панелей", "Reset top bar sizes", "Restablecer tamaños"),
             v -> {
                 ModSettings.resetTopBarSizing(modPreferences);
+                ToolbarHooks.refreshSizing();
                 renderTopBarsSection();
             });
         ModUiStyle.styleSecondaryButton(resetTopBars, this, 12, ModUiIcons.Icon.RESET);
@@ -431,7 +488,10 @@ public final class ToolbarSettingsActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int val = min + progress * step;
                 valueView.setText(val + "%");
-                if (fromUser) modPreferences.edit().putInt(key, val).apply();
+                if (fromUser) {
+                    modPreferences.edit().putInt(key, val).apply();
+                    ToolbarHooks.refreshSizing();
+                }
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}

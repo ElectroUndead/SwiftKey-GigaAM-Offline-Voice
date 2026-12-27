@@ -237,11 +237,24 @@ public final class ToolbarHooks {
 
     private static void scheduleApplySizing(View toolbar) {
         if (toolbar == null) return;
-        if (!sizingApplied && ModSettings.toolbarHeightScale() == 1f
-                && ModSettings.toolbarIconSizeScale() == 1f) {
+        boolean toolbarNeedsSizing = sizingApplied
+                || ModSettings.toolbarHeightScale() != 1f
+                || ModSettings.toolbarIconSizeScale() != 1f;
+        boolean candidateNeedsSizing = !ModSettings.showCandidateStrip()
+                || ModSettings.candidateStripHeightScale() != 1f
+                || ModSettings.candidateFontSizeScale() != 1f;
+        if (!toolbarNeedsSizing && !candidateNeedsSizing) {
             return;
         }
-        toolbar.post(() -> applySizing(toolbar));
+        toolbar.post(() -> {
+            if (toolbarNeedsSizing) {
+                applySizing(toolbar);
+            }
+            try {
+                app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.applyCandidateSizingFromRoot(toolbar.getRootView());
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     /** Applies ModSettings toolbar height % and icon size % to a live toolbar view. */
