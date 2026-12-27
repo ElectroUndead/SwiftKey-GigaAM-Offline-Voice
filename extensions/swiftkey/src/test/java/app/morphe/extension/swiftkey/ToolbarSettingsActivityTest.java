@@ -175,4 +175,20 @@ public class ToolbarSettingsActivityTest {
                 modPrefs.getInt(ModSettings.TOOLBAR_ICON_SIZE, 0));
         }
     }
+    @Test public void overflowSummaryAndManualMaxIconsPersistOnSave() {
+        prefs.edit()
+            .putString("order", "1,2,3,4,5,10")
+            .putInt(ToolbarHooks.PREF_MAX_ICONS, 4)
+            .putBoolean("enabled", true)
+            .apply();
+        try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
+            ToolbarSettingsActivity activity = controller.get();
+            find(activity, "Items selected: 6");
+            find(activity, "First 4 shown on bar, 2 more → “More”");
+            find(activity, "+").performClick();
+            find(activity, "First 5 shown on bar, 1 more → “More”");
+            find(activity, "Save changes").performClick();
+            assertEquals(5, prefs.getInt(ToolbarHooks.PREF_MAX_ICONS, 0));
+        }
+    }
 }

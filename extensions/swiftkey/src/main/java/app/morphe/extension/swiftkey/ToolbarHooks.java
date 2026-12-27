@@ -20,6 +20,9 @@ import org.json.JSONObject;
 
 public final class ToolbarHooks {
     static final String PREFS = "swiftkey_clean_toolbar";
+    static final String PREF_MAX_ICONS = "max_icons";
+    static final int MIN_MANUAL_ICONS = 2;
+    static final int MAX_MANUAL_ICONS = 12;
     static final float SLOT_MIN_DP = 38f;
     private static WeakReference<View> currentToolbar = new WeakReference<>(null);
     private static volatile Context appContext;
@@ -31,6 +34,30 @@ public final class ToolbarHooks {
     static int computeCapacity(int widthPx, float density) {
         if (widthPx <= 0 || density <= 0f) return 2;
         return Math.max(2, (int) (widthPx / (SLOT_MIN_DP * density)));
+    }
+
+    static int effectiveCapacity(int widthPx, float density, int maxIconsPref) {
+        if (maxIconsPref > 0) {
+            int clamped = Math.max(MIN_MANUAL_ICONS, Math.min(MAX_MANUAL_ICONS, maxIconsPref));
+            return clamped + 1; // reserve 1 slot for "More"
+        }
+        return computeCapacity(widthPx, density);
+    }
+
+    private static int resolveWidthPx(Context context) {
+        View tb = currentToolbar.get();
+        if (tb != null && tb.getWidth() > 0) return tb.getWidth();
+        return context.getResources().getDisplayMetrics().widthPixels;
+    }
+
+    static int autoVisibleIcons(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        return Math.max(1, computeCapacity(resolveWidthPx(context), density) - 1);
+    }
+
+    static int maxVisibleIcons(Context context, int maxIconsPref) {
+        float density = context.getResources().getDisplayMetrics().density;
+        return Math.max(1, effectiveCapacity(resolveWidthPx(context), density, maxIconsPref) - 1);
     }
 
     public static void onToolbarRender(View toolbar) {
@@ -72,7 +99,7 @@ public final class ToolbarHooks {
     }
 
     public static void resetToStock(Context context) {
-        prefs(context).edit().remove("order").putBoolean("enabled", false).apply();
+        prefs(context).edit().remove("order").remove(PREF_MAX_ICONS).putBoolean("enabled", false).apply();
         refresh();
     }
 
@@ -113,7 +140,8 @@ public final class ToolbarHooks {
             ? tb.getWidth()
             : ctx.getResources().getDisplayMetrics().widthPixels;
         float density = ctx.getResources().getDisplayMetrics().density;
-        int capacity = computeCapacity(width, density);
+        int maxIcons = preferences.getInt(PREF_MAX_ICONS, 0);
+        int capacity = effectiveCapacity(width, density, maxIcons);
         ToolbarSelection.Split<Object> split = ToolbarSelection.split(
             available,
             ToolbarSelection.parse(preferences.getString("order", "")),

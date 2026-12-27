@@ -63,4 +63,11 @@ public class ToolbarSelectionTest {
         assertEquals(9, ToolbarHooks.computeCapacity(Math.round(344 * 3f), 3.0f));
         assertEquals(10, ToolbarHooks.computeCapacity(Math.round(411 * 3f), 3.0f));
     }
+    @Test public void effectiveCapacityRespectsManualOverrideAndClamps() {
+        assertEquals(9, ToolbarHooks.effectiveCapacity(1080, 3.0f, 0));
+        assertEquals(10, ToolbarHooks.effectiveCapacity(Math.round(411 * 3f), 3.0f, 0));
+        assertEquals(11, ToolbarHooks.effectiveCapacity(1080, 3.0f, 10));
+        assertEquals(3, ToolbarHooks.effectiveCapacity(1080, 3.0f, 1));
+        assertEquals(13, ToolbarHooks.effectiveCapacity(1080, 3.0f, 99));
+    }
 }

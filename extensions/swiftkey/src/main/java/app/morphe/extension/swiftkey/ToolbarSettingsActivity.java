@@ -40,6 +40,7 @@ public final class ToolbarSettingsActivity extends Activity {
     private final LinkedHashMap<Integer, Item> catalog = new LinkedHashMap<>();
     private List<Integer> selected;
     private boolean enabled;
+    private int maxIcons;
     private boolean dark;
     private int textColor;
     private int mutedColor;
@@ -48,6 +49,11 @@ public final class ToolbarSettingsActivity extends Activity {
     private LinearLayout topBarsSection;
     private LinearLayout rows;
     private TextView count;
+    private TextView capacitySummary;
+    private TextView maxIconsValue;
+    private Button maxIconsMinusBtn;
+    private Button maxIconsAutoBtn;
+    private Button maxIconsPlusBtn;
     private Switch toggle;
     private SharedPreferences preferences;
     private SharedPreferences modPreferences;
@@ -73,6 +79,9 @@ public final class ToolbarSettingsActivity extends Activity {
             : state.getString("order", "2,4,0"));
         if (selected.isEmpty()) selected.add(0);
         enabled = state == null ? preferences.getBoolean("enabled", false) : state.getBoolean("enabled");
+        maxIcons = state == null
+            ? preferences.getInt(ToolbarHooks.PREF_MAX_ICONS, 0)
+            : state.getInt(ToolbarHooks.PREF_MAX_ICONS, 0);
         loadCatalog();
         textColor = ModUiStyle.primaryTextColor(this);
         mutedColor = ModUiStyle.secondaryTextColor(this);
@@ -84,6 +93,7 @@ public final class ToolbarSettingsActivity extends Activity {
     @Override public void onSaveInstanceState(Bundle state) {
         state.putString("order", ToolbarSelection.encode(selected));
         state.putBoolean("enabled", enabled);
+        state.putInt(ToolbarHooks.PREF_MAX_ICONS, maxIcons);
         super.onSaveInstanceState(state);
     }
 
@@ -135,6 +145,74 @@ public final class ToolbarSettingsActivity extends Activity {
         toggle.setOnCheckedChangeListener((button, checked) -> enabled = checked);
         body.addView(toggle);
         count = text("", 14, true); body.addView(count);
+        capacitySummary = new TextView(this);
+        capacitySummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        capacitySummary.setTextColor(mutedColor);
+        capacitySummary.setPadding(0, 0, 0, dp(8));
+        body.addView(capacitySummary);
+
+        LinearLayout maxIconsCard = new LinearLayout(this);
+        maxIconsCard.setOrientation(LinearLayout.HORIZONTAL);
+        maxIconsCard.setGravity(Gravity.CENTER_VERTICAL);
+        maxIconsCard.setBackground(ModUiStyle.roundedRect(cardColor, dp(10), dp(1), ModUiStyle.strokeColor(this)));
+        maxIconsCard.setPadding(dp(12), dp(8), dp(8), dp(8));
+        LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-1, -2);
+        micLp.bottomMargin = dp(8);
+
+        LinearLayout maxTextCol = column();
+        TextView maxTitle = new TextView(this);
+        maxTitle.setText(I18n.tr("Максимум иконок на панели", "Max icons on bar", "Máximo de iconos"));
+        maxTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        maxTitle.setTextColor(textColor);
+        maxTextCol.addView(maxTitle);
+        maxIconsValue = new TextView(this);
+        maxIconsValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        maxIconsValue.setTextColor(mutedColor);
+        maxTextCol.addView(maxIconsValue);
+        maxIconsCard.addView(maxTextCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        maxIconsMinusBtn = button("−", v -> {
+            int base = maxIcons == 0 ? ToolbarHooks.autoVisibleIcons(this) : maxIcons;
+            maxIcons = Math.max(ToolbarHooks.MIN_MANUAL_ICONS, base - 1);
+            toggle.setChecked(true);
+            renderRows();
+        });
+        ModUiStyle.styleSecondaryButton(maxIconsMinusBtn, this, 8);
+        maxIconsMinusBtn.setMinHeight(0); maxIconsMinusBtn.setMinimumHeight(0);
+        maxIconsMinusBtn.setMinWidth(0); maxIconsMinusBtn.setMinimumWidth(0);
+        maxIconsMinusBtn.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams minusLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        minusLp.setMarginEnd(dp(4));
+        maxIconsCard.addView(maxIconsMinusBtn, minusLp);
+
+        maxIconsAutoBtn = button(I18n.tr("Авто", "Auto", "Auto"), v -> {
+            maxIcons = 0;
+            toggle.setChecked(true);
+            renderRows();
+        });
+        ModUiStyle.styleSecondaryButton(maxIconsAutoBtn, this, 8);
+        maxIconsAutoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        maxIconsAutoBtn.setMinHeight(0); maxIconsAutoBtn.setMinimumHeight(0);
+        maxIconsAutoBtn.setMinWidth(0); maxIconsAutoBtn.setMinimumWidth(0);
+        maxIconsAutoBtn.setPadding(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams autoLp = new LinearLayout.LayoutParams(-2, dp(36));
+        autoLp.setMarginEnd(dp(4));
+        maxIconsCard.addView(maxIconsAutoBtn, autoLp);
+
+        maxIconsPlusBtn = button("+", v -> {
+            int base = maxIcons == 0 ? ToolbarHooks.autoVisibleIcons(this) : maxIcons;
+            maxIcons = Math.min(ToolbarHooks.MAX_MANUAL_ICONS, base + 1);
+            toggle.setChecked(true);
+            renderRows();
+        });
+        ModUiStyle.styleSecondaryButton(maxIconsPlusBtn, this, 8);
+        maxIconsPlusBtn.setMinHeight(0); maxIconsPlusBtn.setMinimumHeight(0);
+        maxIconsPlusBtn.setMinWidth(0); maxIconsPlusBtn.setMinimumWidth(0);
+        maxIconsPlusBtn.setPadding(0, 0, 0, 0);
+        maxIconsCard.addView(maxIconsPlusBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        body.addView(maxIconsCard, micLp);
+
         TextView help = text(I18n.tr(
             "Порядок меняется стрелками. Скрытые элементы и те, на которые не хватило места, остаются в разделе «Ещё».",
             "Change the order with the arrows. Hidden items, and those that do not fit, stay under “More”.",
@@ -163,7 +241,7 @@ public final class ToolbarSettingsActivity extends Activity {
                 "SwiftKey volverá a decidir los elementos de la barra y su orden."))
             .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
             .setPositiveButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (dialog, which) -> {
-                preferences.edit().remove("order").putBoolean("enabled", false).apply();
+                preferences.edit().remove("order").remove(ToolbarHooks.PREF_MAX_ICONS).putBoolean("enabled", false).apply();
                 ToolbarHooks.refresh(); finish();
             }).show());
         ModUiStyle.styleSecondaryButton(resetBtn, this, 12, ModUiIcons.Icon.RESET);
@@ -316,10 +394,63 @@ public final class ToolbarSettingsActivity extends Activity {
     private void renderRows() {
         rows.removeAllViews();
         count.setText(I18n.tr("Выбрано элементов: ", "Items selected: ", "Elementos elegidos: ") + selected.size());
+        int autoMax = ToolbarHooks.autoVisibleIcons(this);
+        int visibleLimit = ToolbarHooks.maxVisibleIcons(this, maxIcons);
+        if (maxIconsValue != null) {
+            maxIconsValue.setText(maxIcons == 0
+                ? I18n.tr("Авто (до " + autoMax + ")", "Auto (up to " + autoMax + ")", "Auto (hasta " + autoMax + ")")
+                : String.valueOf(visibleLimit));
+        }
+        if (maxIconsMinusBtn != null) {
+            boolean canDec = maxIcons == 0 || visibleLimit > ToolbarHooks.MIN_MANUAL_ICONS;
+            maxIconsMinusBtn.setEnabled(canDec);
+            maxIconsMinusBtn.setAlpha(canDec ? 1f : 0.35f);
+        }
+        if (maxIconsPlusBtn != null) {
+            boolean canInc = maxIcons == 0 || visibleLimit < ToolbarHooks.MAX_MANUAL_ICONS;
+            maxIconsPlusBtn.setEnabled(canInc);
+            maxIconsPlusBtn.setAlpha(canInc ? 1f : 0.35f);
+        }
+        if (maxIconsAutoBtn != null) {
+            boolean isAuto = maxIcons == 0;
+            maxIconsAutoBtn.setEnabled(!isAuto);
+            maxIconsAutoBtn.setAlpha(isAuto ? 0.5f : 1f);
+        }
+        if (capacitySummary != null) {
+            if (selected.size() <= visibleLimit) {
+                capacitySummary.setText(I18n.tr(
+                    "На панели отобразятся все " + selected.size() + " (лимит: " + visibleLimit + " + «Ещё»)",
+                    "All " + selected.size() + " shown on bar (limit: " + visibleLimit + " + “More”)",
+                    "Se mostrarán los " + selected.size() + " en la barra (límite: " + visibleLimit + " + «Más»)"));
+                capacitySummary.setTextColor(mutedColor);
+            } else {
+                int overflowCount = selected.size() - visibleLimit;
+                capacitySummary.setText(I18n.tr(
+                    "На панели отобразятся первые " + visibleLimit + ", ещё " + overflowCount + " → в «Ещё»",
+                    "First " + visibleLimit + " shown on bar, " + overflowCount + " more → “More”",
+                    "Se mostrarán los primeros " + visibleLimit + ", otros " + overflowCount + " → «Más»"));
+                capacitySummary.setTextColor(accentColor);
+            }
+        }
         rows.addView(text(I18n.tr("На вашей панели", "On your toolbar", "En tu barra"), 16, true));
         for (int i = 0; i < selected.size(); i++) {
+            if (i == visibleLimit) {
+                TextView overflowDivider = new TextView(this);
+                overflowDivider.setText(I18n.tr(
+                    "↓ Не поместятся на панель — будут первыми в «Ещё» (…)",
+                    "↓ Overflow — shown first under “More” (…)",
+                    "↓ No caben — saldrán primero en «Más» (…)"));
+                overflowDivider.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                overflowDivider.setTextColor(mutedColor);
+                overflowDivider.setPadding(dp(4), dp(6), dp(4), dp(6));
+                rows.addView(overflowDivider);
+            }
             Item item = catalog.get(selected.get(i));
-            if (item != null) rows.addView(itemRow(item, i));
+            if (item != null) {
+                LinearLayout rowView = itemRow(item, i);
+                if (i >= visibleLimit) rowView.setAlpha(0.72f);
+                rows.addView(rowView);
+            }
         }
         rows.addView(text(I18n.tr("Ещё элементы", "More items", "Más elementos"), 16, true));
         for (Item item : catalog.values()) if (!selected.contains(item.id)) rows.addView(itemRow(item, -1));
@@ -380,7 +511,11 @@ public final class ToolbarSettingsActivity extends Activity {
         toggle.setChecked(true); renderRows();
     }
     private void save() {
-        preferences.edit().putString("order", ToolbarSelection.encode(selected)).putBoolean("enabled", enabled).apply();
+        preferences.edit()
+            .putString("order", ToolbarSelection.encode(selected))
+            .putInt(ToolbarHooks.PREF_MAX_ICONS, maxIcons)
+            .putBoolean("enabled", enabled)
+            .apply();
         ToolbarHooks.refresh(); Toast.makeText(this, I18n.tr("Панель сохранена", "Toolbar saved", "Barra guardada"), Toast.LENGTH_SHORT).show(); finish();
     }
 
