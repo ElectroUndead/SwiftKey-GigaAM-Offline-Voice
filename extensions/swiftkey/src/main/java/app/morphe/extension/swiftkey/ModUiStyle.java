@@ -280,4 +280,40 @@ public final class ModUiStyle {
         card.setLayoutParams(lp);
         return card;
     }
+
+    /** Compact amber warning card listing active conflicts with native SwiftKey settings. */
+    public static LinearLayout warningBanner(Context context, java.util.List<String> messages) {
+        boolean dark = isDark(context);
+        int bg = dark ? 0xFF2B2314 : 0xFFFFF8E1;
+        int stroke = dark ? 0xFF6B4F1D : 0xFFFFD54F;
+        int titleColor = dark ? 0xFFFFD54F : 0xFF8D5B00;
+        int bodyColor = dark ? 0xFFF3E5C0 : 0xFF5D4000;
+
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(roundedRect(bg, dp(context, 12), dp(context, 1), stroke));
+        box.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
+
+        TextView title = new TextView(context);
+        title.setText("⚠ " + I18n.tr(
+                "Конфликт с настройками SwiftKey",
+                "Conflict with SwiftKey settings",
+                "Conflicto con los ajustes de SwiftKey"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(titleColor);
+        box.addView(title);
+
+        if (messages != null) {
+            for (String msg : messages) {
+                TextView line = new TextView(context);
+                line.setText("• " + msg);
+                line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                line.setTextColor(bodyColor);
+                line.setPadding(0, dp(context, 4), 0, 0);
+                box.addView(line);
+            }
+        }
+        return box;
+    }
 }

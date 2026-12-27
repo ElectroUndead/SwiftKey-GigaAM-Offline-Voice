@@ -1760,6 +1760,15 @@ public final class ModsSettingsScreen {
         lastAppearanceCustomStyle = ThemeStudioRuntime.isPatchEnabled() && ThemeStudioRuntime.hasActiveCustomStyle();
         addKeyboardTestWidget();
 
+        java.util.List<String> appearanceWarnings = SwiftKeyConflictDetector.forAppearance(activity);
+        if (!appearanceWarnings.isEmpty()) {
+            LinearLayout banner = ModUiStyle.warningBanner(activity, appearanceWarnings);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.setMargins(dp(16), dp(8), dp(16), dp(4));
+            list.addView(banner, blp);
+        }
+
         header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
         int glassIdx = list.getChildCount();
         addLiquidGlassSettings();

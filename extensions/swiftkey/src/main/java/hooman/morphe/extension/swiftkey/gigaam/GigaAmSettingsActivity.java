@@ -64,6 +64,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private CheckBox cbSharedFolder;
     private TextView sharedFolderHintView;
     private TextView cloudStatusView;
+    private LinearLayout conflictBannerHost;
     private TextView progressText;
     private ProgressBar progressBar;
     private Button btnCloudKeys;
@@ -165,6 +166,15 @@ public final class GigaAmSettingsActivity extends Activity {
         header.setTextSize(18f);
         root.addView(header);
 
+        conflictBannerHost = new LinearLayout(this);
+        conflictBannerHost.setOrientation(LinearLayout.VERTICAL);
+        conflictBannerHost.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbLp.topMargin = dp(8);
+        cbLp.bottomMargin = dp(4);
+        root.addView(conflictBannerHost, cbLp);
+
         RadioGroup group = new RadioGroup(this);
         RadioButton rbGiga = new RadioButton(this);
         rbGiga.setId(1);
@@ -225,6 +235,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 if (ukUseCheck != null && ukUseCheck.isChecked()) {
                     ukUseCheck.setChecked(false);
                 }
+                refreshStatus();
         });
         root.addView(group);
         root.addView(punctuation);
@@ -803,6 +814,17 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private void refreshStatus() {
+        if (conflictBannerHost != null) {
+            conflictBannerHost.removeAllViews();
+            java.util.List<String> warnings =
+                    app.morphe.extension.swiftkey.mods.settings.SwiftKeyConflictDetector.forGigaAmVoice(this);
+            if (warnings.isEmpty()) {
+                conflictBannerHost.setVisibility(View.GONE);
+            } else {
+                conflictBannerHost.addView(ModUiStyle.warningBanner(this, warnings));
+                conflictBannerHost.setVisibility(View.VISIBLE);
+            }
+        }
         String setLabel = I18n.tr("задан", "set", "configurada");
         String unsetLabel = I18n.tr("не задан", "not set", "sin configurar");
         boolean hasDg = !GigaAmVoiceConfig.getDeepgramApiKey(this).isEmpty();
