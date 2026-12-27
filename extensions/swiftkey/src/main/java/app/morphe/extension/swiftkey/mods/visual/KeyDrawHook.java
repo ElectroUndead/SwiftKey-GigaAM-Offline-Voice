@@ -1087,20 +1087,10 @@ public final class KeyDrawHook {
                 mainDy += h * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
             }
             if (!replaced) {
-                if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
+                if (mainScale != 1f) {
                     State mainState = state != null ? state : stateOf(drawable, true);
                     ensureMainBox(mainLayer, b, mainState);
                     mainScale = clampMainScale(mainScale, mainState, b);
-                    if (mainState != null && mainState.mainBoxValid && mainState.mainTextWidth > 0f && mainState.mainTextHeight > 0f) {
-                        mainDx = clampOffsetAxis(mainDx,
-                                cx + (mainState.mainDrawLeft - cx) * mainScale,
-                                cx + (mainState.mainDrawRight - cx) * mainScale,
-                                b.left + w * 0.02f, b.right - w * 0.02f);
-                        mainDy = clampOffsetAxis(mainDy,
-                                cy + (mainState.mainDrawTop - cy) * mainScale,
-                                cy + (mainState.mainDrawBottom - cy) * mainScale,
-                                b.top + h * 0.02f, b.bottom - h * 0.02f);
-                    }
                 }
                 if (keepLabelOverFill && fillContrastColor != null) {
                     drawContrastLayer(mainLayer, b, canvas, fillContrastColor, true,
