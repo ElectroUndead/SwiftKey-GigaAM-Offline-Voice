@@ -45,6 +45,32 @@ public class CloudAsrClientTest {
         assertThrows(IllegalStateException.class, () -> CloudAsrClient.transcribeElevenLabs(null, pcm, "ru"));
     }
 
+    @Test
+    public void pingEmptyKeyFailsImmediatelyWithoutNetwork() {
+        CloudAsrClient.PingResult res = CloudAsrClient.ping(GigaAmVoiceConfig.ENGINE_GROQ, "   ");
+        assertEquals(false, res.ok);
+        assertEquals(0, res.httpCode);
+    }
+
+    @Test
+    public void classifyPingStatusHandlesOkScoped403Invalid401AndRateLimit() {
+        CloudAsrClient.PingResult ok = CloudAsrClient.classifyPingStatus(200, 142L, false);
+        assertEquals(true, ok.ok);
+        assertEquals(200, ok.httpCode);
+
+        CloudAsrClient.PingResult scoped = CloudAsrClient.classifyPingStatus(403, 120L, true);
+        assertEquals(true, scoped.ok);
+
+        CloudAsrClient.PingResult forbidden = CloudAsrClient.classifyPingStatus(403, 120L, false);
+        assertEquals(false, forbidden.ok);
+
+        CloudAsrClient.PingResult unauth = CloudAsrClient.classifyPingStatus(401, 95L, true);
+        assertEquals(false, unauth.ok);
+
+        CloudAsrClient.PingResult rate = CloudAsrClient.classifyPingStatus(429, 210L, false);
+        assertEquals(false, rate.ok);
+    }
+
     private static int readIntLE(byte[] b, int off) {
         return (b[off] & 0xFF)
                 | ((b[off + 1] & 0xFF) << 8)

@@ -664,12 +664,9 @@ public final class GigaAmSettingsActivity extends Activity {
         EditText gqKey = makeKeyInput("Groq API Key", GigaAmVoiceConfig.getGroqApiKey(this));
         EditText elKey = makeKeyInput("ElevenLabs API Key", GigaAmVoiceConfig.getElevenLabsApiKey(this));
 
-        box.addView(makeFieldLabel("Deepgram (Nova-3)"));
-        box.addView(dgKey);
-        box.addView(makeFieldLabel("Groq (Whisper Large v3 Turbo)"));
-        box.addView(gqKey);
-        box.addView(makeFieldLabel("ElevenLabs (Scribe v2)"));
-        box.addView(elKey);
+        addCloudKeyRow(box, "Deepgram (Nova-3)", GigaAmVoiceConfig.ENGINE_DEEPGRAM, dgKey);
+        addCloudKeyRow(box, "Groq (Whisper Large v3 Turbo)", GigaAmVoiceConfig.ENGINE_GROQ, gqKey);
+        addCloudKeyRow(box, "ElevenLabs (Scribe v2)", GigaAmVoiceConfig.ENGINE_ELEVENLABS, elKey);
 
         CheckBox showKeys = new CheckBox(this);
         showKeys.setText(I18n.tr("Показать ключи", "Show keys", "Mostrar claves"));
@@ -716,6 +713,57 @@ public final class GigaAmSettingsActivity extends Activity {
                 })
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
+    }
+
+    private void addCloudKeyRow(LinearLayout parent, String label, String engine, EditText keyInput) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        headerLp.topMargin = dp(8);
+
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(13f);
+        header.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button pingBtn = new Button(this);
+        pingBtn.setText(I18n.tr("Пинг", "Ping", "Ping"));
+        pingBtn.setAllCaps(false);
+        pingBtn.setTextSize(12f);
+        pingBtn.setMinWidth(0);
+        pingBtn.setMinimumWidth(0);
+        pingBtn.setMinHeight(dp(30));
+        pingBtn.setMinimumHeight(dp(30));
+        pingBtn.setPadding(dp(12), dp(2), dp(12), dp(2));
+        ModUiStyle.styleSecondaryButton(pingBtn, this, 8);
+        header.addView(pingBtn);
+
+        TextView pingStatus = new TextView(this);
+        pingStatus.setTextSize(12f);
+        pingStatus.setPadding(dp(2), 0, dp(2), dp(4));
+        pingStatus.setVisibility(View.GONE);
+
+        pingBtn.setOnClickListener(v -> {
+            String key = keyInput.getText().toString().trim();
+            pingBtn.setEnabled(false);
+            pingStatus.setVisibility(View.VISIBLE);
+            pingStatus.setTextColor(0xFF9E9E9E);
+            pingStatus.setText(I18n.tr("Проверка...", "Pinging...", "Probando..."));
+            new Thread(() -> {
+                CloudAsrClient.PingResult res = CloudAsrClient.ping(engine, key);
+                mainHandler.post(() -> {
+                    pingBtn.setEnabled(true);
+                    pingStatus.setTextColor(res.ok ? 0xFF4CAF50 : 0xFFEF5350);
+                    pingStatus.setText((res.ok ? "✓ " : "✗ ") + res.message);
+                });
+            }, "cloud-ping-" + engine).start();
+        });
+
+        parent.addView(header, headerLp);
+        parent.addView(keyInput);
+        parent.addView(pingStatus);
     }
 
     private TextView makeFieldLabel(String text) {

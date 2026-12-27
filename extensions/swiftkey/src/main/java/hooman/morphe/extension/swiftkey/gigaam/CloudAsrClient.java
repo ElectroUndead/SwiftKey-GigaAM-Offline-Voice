@@ -45,6 +45,96 @@ public final class CloudAsrClient {
         return out;
     }
 
+    public static final class PingResult {
+        public final boolean ok;
+        public final int httpCode;
+        public final long latencyMs;
+        public final String message;
+
+        public PingResult(boolean ok, int httpCode, long latencyMs, String message) {
+            this.ok = ok;
+            this.httpCode = httpCode;
+            this.latencyMs = latencyMs;
+            this.message = message;
+        }
+    }
+
+    public static PingResult ping(String engine, String apiKey) {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            return new PingResult(false, 0, 0L, I18n.tr("Ключ не введён", "Key is empty", "Clave vacía"));
+        }
+        final String url;
+        final String headerName;
+        final String headerValue;
+        final boolean accept403Scoped;
+        if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(engine)) {
+            url = "https://api.deepgram.com/v1/projects";
+            headerName = "Authorization";
+            headerValue = "Token " + apiKey.trim();
+            accept403Scoped = true;
+        } else if (GigaAmVoiceConfig.ENGINE_GROQ.equals(engine)) {
+            url = "https://api.groq.com/openai/v1/models";
+            headerName = "Authorization";
+            headerValue = "Bearer " + apiKey.trim();
+            accept403Scoped = false;
+        } else if (GigaAmVoiceConfig.ENGINE_ELEVENLABS.equals(engine)) {
+            url = "https://api.elevenlabs.io/v1/user";
+            headerName = "xi-api-key";
+            headerValue = apiKey.trim();
+            accept403Scoped = true;
+        } else {
+            return new PingResult(false, 0, 0L, "Unsupported cloud engine: " + engine);
+        }
+
+        long t0 = System.currentTimeMillis();
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty(headerName, headerValue);
+            int code = conn.getResponseCode();
+            long elapsed = Math.max(1L, System.currentTimeMillis() - t0);
+            return classifyPingStatus(code, elapsed, accept403Scoped);
+        } catch (Throwable t) {
+            long elapsed = Math.max(1L, System.currentTimeMillis() - t0);
+            String err = t.getMessage();
+            if (err == null || err.trim().isEmpty()) err = t.getClass().getSimpleName();
+            if (err.length() > 80) err = err.substring(0, 80) + "…";
+            return new PingResult(false, 0, elapsed,
+                    I18n.tr("Ошибка сети: ", "Network error: ", "Error de red: ") + err);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    static PingResult classifyPingStatus(int code, long latencyMs, boolean accept403Scoped) {
+        if (code >= 200 && code < 300) {
+            return new PingResult(true, code, latencyMs,
+                    I18n.tr("OK · " + latencyMs + " мс", "OK · " + latencyMs + " ms", "OK · " + latencyMs + " ms"));
+        }
+        if (code == 403 && accept403Scoped) {
+            return new PingResult(true, code, latencyMs,
+                    I18n.tr("Ключ принят (огр. права) · " + latencyMs + " мс",
+                            "Key valid (scoped) · " + latencyMs + " ms",
+                            "Clave válida (limitada) · " + latencyMs + " ms"));
+        }
+        if (code == 401) {
+            return new PingResult(false, code, latencyMs,
+                    I18n.tr("Неверный ключ (HTTP 401) · " + latencyMs + " мс",
+                            "Invalid key (HTTP 401) · " + latencyMs + " ms",
+                            "Clave inválida (HTTP 401) · " + latencyMs + " ms"));
+        }
+        if (code == 429) {
+            return new PingResult(false, code, latencyMs,
+                    I18n.tr("Лимит запросов (HTTP 429) · " + latencyMs + " мс",
+                            "Rate limited (HTTP 429) · " + latencyMs + " ms",
+                            "Límite excedido (HTTP 429) · " + latencyMs + " ms"));
+        }
+        return new PingResult(false, code, latencyMs, "HTTP " + code + " · " + latencyMs + " ms");
+    }
+
     public static String transcribe(String engine, String apiKey, byte[] pcm16le, String lang) throws Exception {
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(engine)) {
             return transcribeDeepgram(apiKey, pcm16le, lang);
