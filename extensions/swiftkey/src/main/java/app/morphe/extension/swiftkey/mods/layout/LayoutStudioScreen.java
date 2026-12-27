@@ -2365,19 +2365,32 @@ public final class LayoutStudioScreen {
         rowView.setGravity(Gravity.CENTER_VERTICAL);
         boolean isSelectedRow = (rowIdx == selectedRowIndex);
 
+        boolean seamless = activeThemePalette != null && activeThemePalette.seamless;
+        boolean liquidGlass = activeThemePalette != null && activeThemePalette.liquidGlass;
+        float gapH = activeThemePalette != null ? activeThemePalette.keyGapH : 0f;
+        float gapV = activeThemePalette != null ? activeThemePalette.keyGapV : 0f;
+        int fontScale = activeThemePalette != null ? activeThemePalette.fontScalePercent : 100;
+        int hintScale = activeThemePalette != null ? activeThemePalette.secondaryFontScalePercent : 100;
+
         int heightPx = Math.max(dp(32), Math.min(dp(64), Math.round(dp(42) * (float) Math.max(0.5, row.height))));
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, heightPx);
-        rowLp.topMargin = dp(2);
-        rowLp.bottomMargin = dp(2);
+        int rowVertMargin = seamless ? 0 : Math.max(0, Math.round(dp(2) + dp(1) * gapV * 0.5f));
+        rowLp.topMargin = rowVertMargin;
+        rowLp.bottomMargin = rowVertMargin;
         rowView.setLayoutParams(rowLp);
 
         if (isSelectedRow) {
-            rowView.setBackground(roundedRect(previewSelectedRowBgColor(), accentSoftStrokeColor(), dp(8), dp(1)));
-            rowView.setPadding(dp(2), dp(2), dp(2), dp(2));
+            rowView.setBackground(roundedRect(previewSelectedRowBgColor(), accentSoftStrokeColor(),
+                    seamless ? 0 : dp(8), dp(1)));
+            rowView.setPadding(seamless ? 0 : dp(2), seamless ? 0 : dp(2), seamless ? 0 : dp(2), seamless ? 0 : dp(2));
         } else {
-            rowView.setPadding(dp(2), 0, dp(2), 0);
+            rowView.setPadding(seamless ? 0 : dp(2), 0, seamless ? 0 : dp(2), 0);
         }
+
+        int tileCorner = seamless ? 0 : (liquidGlass ? dp(9) : dp(6));
+        int tileMarginH = seamless ? 0 : Math.max(0, Math.round(dp(1) + dp(1) * gapH * 0.5f));
+        int tileMarginV = seamless ? 0 : dp(1);
 
         for (int k = 0; k < row.keys.size(); k++) {
             final int keyIdx = k;
@@ -2403,10 +2416,30 @@ public final class LayoutStudioScreen {
                 fillColor = isFunc
                         ? previewFuncKeyBgColor()
                         : (isSelectedRow ? previewKeyBgSelectedColor() : previewKeyBgColor());
-                borderColor = isSelectedRow ? accentSoftStrokeColor() : previewKeyStrokeColor();
-                borderWidth = dp(1);
+                if (seamless) {
+                    if (activeThemePalette != null && activeThemePalette.seamlessBorderColor != null
+                            && activeThemePalette.seamlessBorderWidthDp > 0f) {
+                        int raw = activeThemePalette.seamlessBorderColor;
+                        int alpha = Math.max(0, Math.min(255,
+                                Math.round(Color.alpha(raw) * (activeThemePalette.seamlessBorderOpacityPercent / 100f))));
+                        borderColor = (alpha << 24) | (raw & 0x00FFFFFF);
+                        borderWidth = Math.max(1, Math.round(dp(1) * activeThemePalette.seamlessBorderWidthDp));
+                    } else if (liquidGlass) {
+                        borderColor = previewIsDark() ? Color.argb(72, 255, 255, 255) : Color.argb(96, 0, 0, 0);
+                        borderWidth = dp(1);
+                    } else {
+                        borderColor = Color.TRANSPARENT;
+                        borderWidth = 0;
+                    }
+                } else if (liquidGlass) {
+                    borderColor = previewIsDark() ? Color.argb(90, 255, 255, 255) : Color.argb(110, 255, 255, 255);
+                    borderWidth = dp(1);
+                } else {
+                    borderColor = isSelectedRow ? accentSoftStrokeColor() : previewKeyStrokeColor();
+                    borderWidth = dp(1);
+                }
             }
-            tile.setBackground(roundedRect(fillColor, borderColor, dp(6), borderWidth));
+            tile.setBackground(roundedRect(fillColor, borderColor, tileCorner, borderWidth));
 
             // Secondary hint preview (aligned to active theme / Theme Studio setting)
             boolean hideHint = activeThemePalette != null && activeThemePalette.hideSecondary;
@@ -2415,10 +2448,11 @@ public final class LayoutStudioScreen {
             if (!hint.isEmpty()) {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
-                hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
+                float hintSp = Math.max(5f, Math.min(14f, 7.5f * (hintScale / 100f)));
+                hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
                 int hintInk = (isSelectedKey || isHighlightedKey)
                         ? ensureReadableInk(Color.parseColor("#E2E8F0"), fillColor, true)
-                        : ensureReadableInk(previewHintColor(), fillColor, true);
+                        : ensureReadableInk(previewHintColor(), liquidGlass ? previewBgColor() : fillColor, true);
                 hintTv.setTextColor(hintInk);
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -2446,10 +2480,12 @@ public final class LayoutStudioScreen {
             TextView mainTv = new TextView(activity);
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
             mainTv.setText(display);
-            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, display.length() > 2 ? 9 : 13);
+            float baseMainSp = display.length() > 2 ? 9f : 13f;
+            float mainSp = Math.max(7f, Math.min(22f, baseMainSp * (fontScale / 100f)));
+            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
             int mainInk = (isSelectedKey || isHighlightedKey)
                     ? ensureReadableInk(Color.WHITE, fillColor, false)
-                    : ensureReadableInk(previewTextColor(), fillColor, false);
+                    : ensureReadableInk(previewTextColor(), liquidGlass ? previewBgColor() : fillColor, false);
             mainTv.setTextColor(mainInk);
             mainTv.setSingleLine(true);
             mainTv.setGravity(Gravity.CENTER);
@@ -2491,10 +2527,10 @@ public final class LayoutStudioScreen {
 
             LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
-            tileLp.leftMargin = dp(1);
-            tileLp.rightMargin = dp(1);
-            tileLp.topMargin = dp(1);
-            tileLp.bottomMargin = dp(1);
+            tileLp.leftMargin = tileMarginH;
+            tileLp.rightMargin = tileMarginH;
+            tileLp.topMargin = tileMarginV;
+            tileLp.bottomMargin = tileMarginV;
             rowView.addView(tile, tileLp);
         }
         return rowView;

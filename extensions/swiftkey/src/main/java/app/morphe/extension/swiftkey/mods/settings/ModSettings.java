@@ -38,8 +38,11 @@ public final class ModSettings {
     /** Keys Cafe style touch/swipe effects overlay. */
     public static final String KEYS_CAFE_ENABLED = "revanced_keys_cafe_enabled";
     public static final String KEYS_CAFE_EFFECT = "revanced_keys_cafe_effect";
+    public static final String KEYS_CAFE_PALETTE = "revanced_keys_cafe_palette";
+    public static final String KEYS_CAFE_INTENSITY = "revanced_keys_cafe_intensity";
     /** Liquid Glass key surface. */
     public static final String LIQUID_GLASS_ENABLED = "revanced_liquid_glass_enabled";
+    public static final String GLASS_STRIP_PILLS = "revanced_liquid_glass_strip_pills";
     public static final String GLASS_LENS = "revanced_liquid_glass_lens";
     public static final String GLASS_JELLY = "revanced_liquid_glass_jelly";
     public static final String GLASS_TILT_LIGHT = "revanced_liquid_glass_tilt_light";
@@ -52,6 +55,11 @@ public final class ModSettings {
     public static final String GLASS_EDGE = "revanced_liquid_glass_edge";
     public static final String GLASS_TINT = "revanced_liquid_glass_tint";
     public static final String GLASS_DISPERSION = "revanced_liquid_glass_dispersion";
+    /** Top bar sizing (percent, 100 = stock). */
+    public static final String CANDIDATE_STRIP_HEIGHT = "revanced_candidate_strip_height";
+    public static final String CANDIDATE_FONT_SIZE = "revanced_candidate_font_size";
+    public static final String TOOLBAR_HEIGHT = "revanced_toolbar_height";
+    public static final String TOOLBAR_ICON_SIZE = "revanced_toolbar_icon_size";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
     /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
@@ -69,8 +77,11 @@ public final class ModSettings {
     public static final boolean TWO_THUMB_MODE_DEFAULT = false;
     public static final boolean TEXT_EDIT_PANEL_DEFAULT = true;
     public static final boolean KEYS_CAFE_ENABLED_DEFAULT = true;
-    public static final String KEYS_CAFE_EFFECT_DEFAULT = "SPARKS";
+    public static final String KEYS_CAFE_EFFECT_DEFAULT = "NEON_GLOW";
+    public static final String KEYS_CAFE_PALETTE_DEFAULT = "NEON";
+    public static final int KEYS_CAFE_INTENSITY_DEFAULT = 100;
     public static final boolean LIQUID_GLASS_ENABLED_DEFAULT = false;
+    public static final boolean GLASS_STRIP_PILLS_DEFAULT = true;
     public static final boolean GLASS_LENS_DEFAULT = true;
     public static final boolean GLASS_JELLY_DEFAULT = true;
     public static final boolean GLASS_TILT_LIGHT_DEFAULT = false;
@@ -83,6 +94,10 @@ public final class ModSettings {
     public static final int GLASS_EDGE_DEFAULT = 92;
     public static final int GLASS_TINT_DEFAULT = 78;
     public static final int GLASS_DISPERSION_DEFAULT = 64;
+    public static final int CANDIDATE_STRIP_HEIGHT_DEFAULT = 100;
+    public static final int CANDIDATE_FONT_SIZE_DEFAULT = 100;
+    public static final int TOOLBAR_HEIGHT_DEFAULT = 100;
+    public static final int TOOLBAR_ICON_SIZE_DEFAULT = 100;
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
@@ -106,7 +121,10 @@ public final class ModSettings {
     private static volatile boolean textEditPanel = TEXT_EDIT_PANEL_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
     private static volatile String keysCafeEffect = KEYS_CAFE_EFFECT_DEFAULT;
+    private static volatile String keysCafePalette = KEYS_CAFE_PALETTE_DEFAULT;
+    private static volatile int keysCafeIntensity = KEYS_CAFE_INTENSITY_DEFAULT;
     private static volatile boolean liquidGlassEnabled = LIQUID_GLASS_ENABLED_DEFAULT;
+    private static volatile boolean glassStripPills = GLASS_STRIP_PILLS_DEFAULT;
     private static volatile boolean glassLens = GLASS_LENS_DEFAULT;
     private static volatile boolean glassJelly = GLASS_JELLY_DEFAULT;
     private static volatile boolean glassTiltLight = GLASS_TILT_LIGHT_DEFAULT;
@@ -119,6 +137,10 @@ public final class ModSettings {
     private static volatile int glassEdge = GLASS_EDGE_DEFAULT;
     private static volatile int glassTint = GLASS_TINT_DEFAULT;
     private static volatile int glassDispersion = GLASS_DISPERSION_DEFAULT;
+    private static volatile int candidateStripHeight = CANDIDATE_STRIP_HEIGHT_DEFAULT;
+    private static volatile int candidateFontSize = CANDIDATE_FONT_SIZE_DEFAULT;
+    private static volatile int toolbarHeight = TOOLBAR_HEIGHT_DEFAULT;
+    private static volatile int toolbarIconSize = TOOLBAR_ICON_SIZE_DEFAULT;
     private static volatile boolean debugLogging = DEBUG_LOGGING_DEFAULT;
 
     private ModSettings() {
@@ -160,7 +182,10 @@ public final class ModSettings {
         textEditPanel = p.getBoolean(TEXT_EDIT_PANEL, TEXT_EDIT_PANEL_DEFAULT);
         keysCafeEnabled = p.getBoolean(KEYS_CAFE_ENABLED, KEYS_CAFE_ENABLED_DEFAULT);
         keysCafeEffect = p.getString(KEYS_CAFE_EFFECT, KEYS_CAFE_EFFECT_DEFAULT);
+        keysCafePalette = p.getString(KEYS_CAFE_PALETTE, KEYS_CAFE_PALETTE_DEFAULT);
+        keysCafeIntensity = p.getInt(KEYS_CAFE_INTENSITY, KEYS_CAFE_INTENSITY_DEFAULT);
         liquidGlassEnabled = p.getBoolean(LIQUID_GLASS_ENABLED, LIQUID_GLASS_ENABLED_DEFAULT);
+        glassStripPills = p.getBoolean(GLASS_STRIP_PILLS, GLASS_STRIP_PILLS_DEFAULT);
         glassLens = p.getBoolean(GLASS_LENS, GLASS_LENS_DEFAULT);
         glassJelly = p.getBoolean(GLASS_JELLY, GLASS_JELLY_DEFAULT);
         glassTiltLight = p.getBoolean(GLASS_TILT_LIGHT, GLASS_TILT_LIGHT_DEFAULT);
@@ -173,6 +198,21 @@ public final class ModSettings {
         glassEdge = p.getInt(GLASS_EDGE, GLASS_EDGE_DEFAULT);
         glassTint = p.getInt(GLASS_TINT, GLASS_TINT_DEFAULT);
         glassDispersion = p.getInt(GLASS_DISPERSION, GLASS_DISPERSION_DEFAULT);
+        int prevCandH = candidateStripHeight;
+        int prevCandF = candidateFontSize;
+        int prevTbH = toolbarHeight;
+        int prevTbI = toolbarIconSize;
+        candidateStripHeight = p.getInt(CANDIDATE_STRIP_HEIGHT, CANDIDATE_STRIP_HEIGHT_DEFAULT);
+        candidateFontSize = p.getInt(CANDIDATE_FONT_SIZE, CANDIDATE_FONT_SIZE_DEFAULT);
+        toolbarHeight = p.getInt(TOOLBAR_HEIGHT, TOOLBAR_HEIGHT_DEFAULT);
+        toolbarIconSize = p.getInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT);
+        if (prevCandH != candidateStripHeight || prevCandF != candidateFontSize
+                || prevTbH != toolbarHeight || prevTbI != toolbarIconSize) {
+            try {
+                app.morphe.extension.swiftkey.ToolbarHooks.refreshSizing();
+            } catch (Throwable ignored) {
+            }
+        }
         boolean wasDebugging = debugLogging;
         debugLogging = p.getBoolean(DEBUG_LOGGING, DEBUG_LOGGING_DEFAULT);
         if (wasDebugging != debugLogging) {
@@ -276,9 +316,21 @@ public final class ModSettings {
         return keysCafeEffect != null ? keysCafeEffect : KEYS_CAFE_EFFECT_DEFAULT;
     }
 
+    public static String keysCafePalette() {
+        return keysCafePalette != null ? keysCafePalette : KEYS_CAFE_PALETTE_DEFAULT;
+    }
+
+    public static float keysCafeIntensity() {
+        return Math.max(0.3f, Math.min(1.5f, keysCafeIntensity / 100f));
+    }
+
     /** Liquid Glass key surface. */
     public static boolean liquidGlassEnabled() {
         return liquidGlassEnabled;
+    }
+
+    public static boolean glassStripPills() {
+        return glassStripPills;
     }
 
     public static boolean glassLens() { return glassLens; }
@@ -293,6 +345,44 @@ public final class ModSettings {
     public static float glassEdge() { return glassEdge / 100f; }
     public static float glassTint() { return glassTint / 100f; }
     public static float glassDispersion() { return glassDispersion / 100f; }
+
+    /** Candidate strip height scale (0.6..1.6, 1.0 = stock). */
+    public static float candidateStripHeightScale() {
+        return Math.max(0.6f, Math.min(1.6f, candidateStripHeight / 100f));
+    }
+
+    /** Candidate font size scale (0.7..1.5, 1.0 = stock). */
+    public static float candidateFontSizeScale() {
+        return Math.max(0.7f, Math.min(1.5f, candidateFontSize / 100f));
+    }
+
+    /** Toolbar height scale (0.6..1.6, 1.0 = stock). */
+    public static float toolbarHeightScale() {
+        return Math.max(0.6f, Math.min(1.6f, toolbarHeight / 100f));
+    }
+
+    /** Toolbar icon size scale (0.6..1.5, 1.0 = stock). */
+    public static float toolbarIconSizeScale() {
+        return Math.max(0.6f, Math.min(1.5f, toolbarIconSize / 100f));
+    }
+
+    /** True when any top bar sizing slider differs from 100%. */
+    public static boolean hasTopBarScaling() {
+        return candidateStripHeight != CANDIDATE_STRIP_HEIGHT_DEFAULT
+                || candidateFontSize != CANDIDATE_FONT_SIZE_DEFAULT
+                || toolbarHeight != TOOLBAR_HEIGHT_DEFAULT
+                || toolbarIconSize != TOOLBAR_ICON_SIZE_DEFAULT;
+    }
+
+    /** Writes every top bar sizing value back to 100%. */
+    public static void resetTopBarSizing(SharedPreferences p) {
+        p.edit()
+                .putInt(CANDIDATE_STRIP_HEIGHT, CANDIDATE_STRIP_HEIGHT_DEFAULT)
+                .putInt(CANDIDATE_FONT_SIZE, CANDIDATE_FONT_SIZE_DEFAULT)
+                .putInt(TOOLBAR_HEIGHT, TOOLBAR_HEIGHT_DEFAULT)
+                .putInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT)
+                .apply();
+    }
 
     /** Writes every Liquid Glass tuning value back to its default. */
     public static float flowThreshold(float stockThreshold) {

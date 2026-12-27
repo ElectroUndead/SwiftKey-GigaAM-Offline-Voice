@@ -1981,7 +1981,7 @@ public final class ThemeStudioRuntime {
 
     private static void updateFastCaches(ThemeStudioEngine.ThemeConfig cfg) {
         if (cfg != null && cfg.enabled) {
-            cachedFontScale = Math.max(0.7f, Math.min(1.4f, cfg.fontScalePercent / 100f));
+            cachedFontScale = Math.max(0.7f, Math.min(1.8f, cfg.fontScalePercent / 100f));
             cachedMainOffsetX = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetX / 100f));
             cachedMainOffsetY = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetY / 100f));
             cachedKeyGapH = Math.max(-4f, Math.min(12f, cfg.keyGapH));
@@ -2122,7 +2122,7 @@ public final class ThemeStudioRuntime {
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
             }
         }
-        if (fontScalePercent >= 70 && fontScalePercent <= 140) {
+        if (fontScalePercent >= 70 && fontScalePercent <= 180) {
             cfg.fontScalePercent = fontScalePercent;
         }
         boolean saved = saveConfig(context, cfg);
@@ -2152,6 +2152,67 @@ public final class ThemeStudioRuntime {
         invalidateLiveKeyboardView();
         Log.i(TAG, "Reset selected theme profile (" + cachedSelectedThemeId + ") to default");
         return ok;
+    }
+
+    /**
+     * Imports a theme (style.json + optional assets) into {@link ThemeGallery} as a dedicated
+     * gallery slot and activates it, without overwriting legacy root {@code custom_style.json}.
+     *
+     * @return the unique gallery display name on success, or {@code null} on failure.
+     */
+    public static synchronized String importGalleryTheme(
+            Context context,
+            String label,
+            String styleJson,
+            Map<String, byte[]> assets
+    ) {
+        ensureInitialized(context);
+        if (studioDir == null || !ThemeStudioEngine.isValidStyleJson(styleJson)) return null;
+        try {
+            ThemeGallery gallery = new ThemeGallery(studioDir);
+            String baseLabel = (label != null && !label.trim().isEmpty())
+                    ? label.trim()
+                    : ThemeStudioEngine.extractThemeName(styleJson, "Custom");
+            String uniqueLabel = gallery.unique(baseLabel);
+            gallery.add(uniqueLabel, styleJson, assets != null ? assets : Collections.emptyMap(), null, null);
+            reloadFromDisk(context);
+            refreshActiveTheme();
+            return uniqueLabel;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to import theme into gallery", t);
+            return null;
+        }
+    }
+
+    /**
+     * Resets all Theme Studio override configs (global, per-theme, and gallery-config.json)
+     * without deleting imported gallery themes or their assets.
+     */
+    public static synchronized boolean resetAllOverrides(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        File globalFile = new File(studioDir, CONFIG_FILE);
+        if (globalFile.exists()) globalFile.delete();
+        File byThemeDir = new File(studioDir, BY_THEME_DIR);
+        if (byThemeDir.exists()) deleteRecursive(byThemeDir);
+        try {
+            ThemeGallery gallery = new ThemeGallery(studioDir);
+            for (String id : gallery.ids()) {
+                File dir = gallery.dir(id);
+                if (dir != null) {
+                    File gcfg = new File(dir, "gallery-config.json");
+                    if (gcfg.exists()) gcfg.delete();
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to reset gallery override configs", t);
+        }
+        livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
+        selectedConfig = new ThemeStudioEngine.ThemeConfig();
+        updateEffectiveCacheLocked();
+        refreshActiveTheme();
+        return true;
     }
 
     private static void setPendingNativeThemeLocked(String assetDir) {
@@ -2438,6 +2499,15 @@ public final class ThemeStudioRuntime {
         public final String secondaryAlign;
         /** True when Theme Studio hides secondary corner hints. */
         public final boolean hideSecondary;
+        public final boolean seamless;
+        public final Integer seamlessBorderColor;
+        public final float seamlessBorderWidthDp;
+        public final int seamlessBorderOpacityPercent;
+        public final float keyGapH;
+        public final float keyGapV;
+        public final int fontScalePercent;
+        public final int secondaryFontScalePercent;
+        public final boolean liquidGlass;
 
         public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
                               Integer textColor, Integer hintColor, Integer accentColor) {
@@ -2447,6 +2517,18 @@ public final class ThemeStudioRuntime {
         public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
                               Integer textColor, Integer hintColor, Integer accentColor,
                               String secondaryAlign, boolean hideSecondary) {
+            this(backgroundColor, keyBgColor, funcKeyBgColor, textColor, hintColor, accentColor,
+                    secondaryAlign, hideSecondary, false, null, 1.0f, 100, 0f, 0f, 100, 100, false);
+        }
+
+        public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
+                              Integer textColor, Integer hintColor, Integer accentColor,
+                              String secondaryAlign, boolean hideSecondary,
+                              boolean seamless, Integer seamlessBorderColor,
+                              float seamlessBorderWidthDp, int seamlessBorderOpacityPercent,
+                              float keyGapH, float keyGapV,
+                              int fontScalePercent, int secondaryFontScalePercent,
+                              boolean liquidGlass) {
             this.backgroundColor = backgroundColor;
             this.keyBgColor = keyBgColor;
             this.funcKeyBgColor = funcKeyBgColor;
@@ -2455,6 +2537,15 @@ public final class ThemeStudioRuntime {
             this.accentColor = accentColor;
             this.secondaryAlign = secondaryAlign != null ? secondaryAlign : "";
             this.hideSecondary = hideSecondary;
+            this.seamless = seamless;
+            this.seamlessBorderColor = seamlessBorderColor;
+            this.seamlessBorderWidthDp = seamlessBorderWidthDp;
+            this.seamlessBorderOpacityPercent = seamlessBorderOpacityPercent;
+            this.keyGapH = keyGapH;
+            this.keyGapV = keyGapV;
+            this.fontScalePercent = fontScalePercent > 0 ? fontScalePercent : 100;
+            this.secondaryFontScalePercent = secondaryFontScalePercent > 0 ? secondaryFontScalePercent : 100;
+            this.liquidGlass = liquidGlass;
         }
     }
 
@@ -2542,6 +2633,16 @@ public final class ThemeStudioRuntime {
                 }
             }
 
+            boolean seamless = false;
+            Integer seamlessBorderColor = null;
+            float seamlessBorderWidthDp = 1.0f;
+            int seamlessBorderOpacityPercent = 100;
+            float keyGapH = 0f;
+            float keyGapV = 0f;
+            int fontScalePercent = 100;
+            int secondaryFontScalePercent = 100;
+            boolean liquidGlass = app.morphe.extension.swiftkey.mods.settings.ModSettings.liquidGlassEnabled();
+
             if (cfg != null && cfg.enabled) {
                 if (cfg.backgroundColor != null) bg = cfg.backgroundColor;
                 if (cfg.keyBgColor != null) keyBg = cfg.keyBgColor;
@@ -2553,8 +2654,19 @@ public final class ThemeStudioRuntime {
                     secondaryAlign = cfg.secondaryAlign.toUpperCase(Locale.US);
                 }
                 hideSecondary = false;
+                seamless = (cfg.seamless == 1);
+                seamlessBorderColor = cfg.seamlessBorderColor;
+                seamlessBorderWidthDp = cfg.seamlessBorderWidthDp;
+                seamlessBorderOpacityPercent = cfg.seamlessBorderOpacityPercent;
+                keyGapH = cfg.keyGapH;
+                keyGapV = cfg.keyGapV;
+                fontScalePercent = cfg.fontScalePercent;
+                secondaryFontScalePercent = cfg.secondaryFontScalePercent;
             }
-            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent, secondaryAlign, hideSecondary);
+            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent,
+                    secondaryAlign, hideSecondary, seamless, seamlessBorderColor,
+                    seamlessBorderWidthDp, seamlessBorderOpacityPercent,
+                    keyGapH, keyGapV, fontScalePercent, secondaryFontScalePercent, liquidGlass);
         } catch (Throwable t) {
             Log.w(TAG, "Failed to resolve theme preview palette", t);
             return new PreviewPalette(null, null, null, null, null, null, "", false);

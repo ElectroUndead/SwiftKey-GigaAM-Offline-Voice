@@ -43,6 +43,11 @@ import java.util.Locale;
 public final class KeyDrawHook {
     private static final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint glassEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final java.util.WeakHashMap<android.view.View, Integer> baseCandidateHeights =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
+            new java.util.WeakHashMap<>();
+    private static boolean candidateSizingApplied;
     /** Added to the key drawable class by the patch. */
     public interface KeyDrawable {
         Object patch_getKeyDrawState();
@@ -94,7 +99,10 @@ public final class KeyDrawHook {
         Drawable hint;
         Object watermark;
 
-        // Cached language/custom PNG icon rule matching for Theme Studio.
+        // Cached per-draw pressed state for Liquid Glass v2 colored press tint.
+        boolean pressed;
+
+        // Cached per key drawable.
         boolean langChecked;
         int langCheckVersion;
         Drawable langCheckedDrawable;
@@ -485,6 +493,7 @@ public final class KeyDrawHook {
                     state.bounds.set(drawable.getBounds());
                     Drawable background = drawable.getDrawable(0);
                     state.backgroundDrawable = background;
+                    state.pressed = isDrawablePressed(drawable) || isDrawablePressed(background);
                     if (background != null) state.background.set(background.getBounds());
                     if (mirrorCaptureList != null && !isCandidateOrToolbarDrawable(drawable, state)) {
                         recordCapturedKey(drawable, state, canvas);
@@ -576,6 +585,45 @@ public final class KeyDrawHook {
                         }
                         return;
                     }
+                    if (isCandidateOrToolbarDrawable(drawable, state)) {
+                        boolean isCandidate = applyTopBarSizingForDrawable(drawable);
+                        if (glassEnabled && ModSettings.glassStripPills()) {
+                            Rect sb = drawable.getBounds();
+                            if (sb.width() > 16 && sb.height() > 12) {
+                                RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
+                                        sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
+                                float pr = pill.height() * 0.48f;
+                                if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
+                                        GlassTilt.x(), GlassTilt.y(),
+                                        ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
+                                        ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
+                                        ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
+                                    glassPaint.setShader(null);
+                                    glassPaint.setColor(alpha(0x141C2E, 72f));
+                                    canvas.drawRoundRect(pill, pr, pr, glassPaint);
+                                    glassEdgePaint.setStyle(Paint.Style.STROKE);
+                                    glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
+                                    glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
+                                    canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
+                                }
+                            }
+                        }
+                        float candFontScale = ModSettings.candidateFontSizeScale();
+                        if (isCandidate && Math.abs(candFontScale - 1f) > 0.005f
+                                && drawable.getNumberOfLayers() > 1) {
+                            Drawable bgLayer = drawable.getDrawable(0);
+                            if (bgLayer != null) bgLayer.draw(canvas);
+                            Rect cb = drawable.getBounds();
+                            int save = canvas.save();
+                            canvas.scale(candFontScale, candFontScale, cb.exactCenterX(), cb.exactCenterY());
+                            for (int li = 1; li < drawable.getNumberOfLayers(); li++) {
+                                Drawable layer = drawable.getDrawable(li);
+                                if (layer != null) layer.draw(canvas);
+                            }
+                            canvas.restoreToCount(save);
+                            return;
+                        }
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -597,11 +645,12 @@ public final class KeyDrawHook {
         float gapH = ThemeStudioRuntime.keyGapH();
         float gapV = ThemeStudioRuntime.keyGapV();
         boolean seamless = ThemeStudioRuntime.isSeamlessForced();
+        boolean glass = liquidGlassActive();
         Integer tintColor = ThemeStudioRuntime.liveKeyTintColor(state != null && state.functional);
 
         boolean needBounds = (gapH != 0f || gapV != 0f || seamless);
         boolean needTint = tintColor != null;
-        if (!needBounds && !needTint) {
+        if (!glass && !needBounds && !needTint) {
             background.draw(canvas);
             return;
         }
@@ -668,6 +717,23 @@ public final class KeyDrawHook {
             int softTint = (0xB8 << 24) | (tintColor & 0x00FFFFFF);
             background.setColorFilter(new PorterDuffColorFilter(softTint, PorterDuff.Mode.SRC_ATOP));
         }
+        if (glass) {
+            // Skip opaque theme keycap fill so under-key Keys Cafe glow shines through
+            // the translucent Liquid Glass capsule drawn right after this.
+            if (boundsChanged && state != null) state.background.set(l, t, r, b);
+            if (seamless && cell.width() > 4 && cell.height() > 4) {
+                Integer borderColor = ThemeStudioRuntime.seamlessBorderColor();
+                if (borderColor != null && (borderColor >>> 24) > 0) {
+                    seamlessBorderPaint.setStyle(Paint.Style.STROKE);
+                    seamlessBorderPaint.setStrokeWidth(Math.max(1f, GLASS_DP * ThemeStudioRuntime.seamlessBorderWidthDp()));
+                    seamlessBorderPaint.setColor(borderColor);
+                    float half = seamlessBorderPaint.getStrokeWidth() * 0.5f;
+                    canvas.drawRect(cell.left + half, cell.top + half, cell.right - half, cell.bottom - half, seamlessBorderPaint);
+                }
+            }
+            if (save >= 0) canvas.restoreToCount(save);
+            return;
+        }
         try {
             background.draw(canvas);
             if (seamless && cell.width() > 4 && cell.height() > 4) {
@@ -687,19 +753,31 @@ public final class KeyDrawHook {
         }
     }
 
-    /** Liquid glass only decorates stock themes, never a Theme Studio custom style. */
+    private static boolean isDrawablePressed(Drawable d) {
+        if (d == null) return false;
+        int[] st = d.getState();
+        if (st == null) return false;
+        for (int s : st) {
+            if (s == android.R.attr.state_pressed) return true;
+        }
+        return false;
+    }
+
+    /** Liquid glass v2 decorates all themes with translucent AGSL capsules and under-key glow. */
     static boolean liquidGlassActive() {
-        return ModSettings.liquidGlassEnabled() && !ThemeStudioRuntime.hasActiveCustomStyle();
+        return ModSettings.liquidGlassEnabled();
     }
 
     static void drawLiquidGlass(State state, Canvas canvas) {
         if (state == null || !liquidGlassActive()) return;
         RectF key = new RectF();
         float[] radii = new float[8];
-        if (!drawnBackground(state, key, radii, 5f)) return;
-        if (key.width() < 2f || key.height() < 2f) return;
+        if (!drawnBackground(state, key, radii, 8f * GLASS_DP)) return;
+        if (key.width() < 12f * GLASS_DP || key.height() < 12f * GLASS_DP) return;
         float tint = ModSettings.glassTint();
-        float edge = ModSettings.glassEdge();
+        boolean seamless = ThemeStudioRuntime.isSeamlessForced();
+        boolean hasCustomSeamlessBorder = seamless && ThemeStudioRuntime.seamlessBorderColor() != null;
+        float edge = hasCustomSeamlessBorder ? 0f : ModSettings.glassEdge();
         float disp = ModSettings.glassDispersion();
         float thick = ModSettings.glassThickness();
         float depth = ModSettings.glassDepth();
@@ -708,65 +786,80 @@ public final class KeyDrawHook {
         float h = key.height();
         float tiltX = GlassTilt.x();
         float tiltY = GlassTilt.y();
+        float capsuleR = seamless ? 0f : Math.max(radii[0], 8f * GLASS_DP);
+        boolean cafeOn = KeysCafeEffects.isPatchEnabled() && ModSettings.keysCafeEnabled();
+        float pressStrength = state.pressed ? 1f : 0f;
+        int pressColor = cafeOn ? KeysCafeEffects.lastTapColor() : 0xFF38BDF8;
 
+        // Android 13+ hardware canvas: AGSL SDF glass capsule with crisp rim-light.
+        if (LiquidGlassShader.drawCapsule(canvas, key, capsuleR, GLASS_DP,
+                tiltX, tiltY, tint, edge, disp, thick, depth, backdrop, pressStrength, pressColor)) {
+            return;
+        }
+
+        // Fallback for Android 8-12 or software/preview canvases: translucent frosted capsule.
         int save = canvas.save();
         android.graphics.Path clip = new android.graphics.Path();
-        clip.addRoundRect(key, radii, android.graphics.Path.Direction.CW);
+        if (seamless) {
+            clip.addRect(key, android.graphics.Path.Direction.CW);
+        } else {
+            clip.addRoundRect(key, capsuleR, capsuleR, android.graphics.Path.Direction.CW);
+        }
         canvas.clipPath(clip);
 
-        // Backdrop: darkens the theme key under the glass.
-        if (backdrop > 0f) {
+        // Translucent dark glass body (~24-34% alpha) so under-key glow shines through.
+        float bodyAlpha = Math.max(48f, Math.min(115f, (66f * Math.max(0.6f, tint) + 28f * backdrop)));
+        glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
+                new int[] { alpha(0x182236, bodyAlpha * 1.15f), alpha(0x0D1322, bodyAlpha * 0.85f) },
+                new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+        canvas.drawRect(key, glassPaint);
+
+        if (pressStrength > 0f) {
             glassPaint.setShader(null);
-            glassPaint.setColor(alpha(0x0A1020, 110 * backdrop));
+            glassPaint.setColor(alpha(pressColor, 130f * pressStrength));
             canvas.drawRect(key, glassPaint);
         }
-        // Glass body, a cool tint that thins toward the bottom.
-        glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
-                new int[] { alpha(0xE6F7FF, 95 * tint), alpha(0x9FD8FF, 40 * tint), alpha(0xB9C6FF, 62 * tint) },
-                new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
-        canvas.drawRect(key, glassPaint);
-        // Specular highlight, nudged by the phone's tilt.
+
+        // Tilt-driven specular highlight.
         float sx = key.left + w * (0.28f + 0.35f * tiltX);
         float sy = key.top + h * (0.05f + 0.35f * tiltY);
         glassPaint.setShader(new android.graphics.RadialGradient(sx, sy, Math.max(w, h) * 0.75f,
-                alpha(0xFFFFFF, 125 * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
+                alpha(0xFFFFFF, 95f * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
         canvas.drawRect(key, glassPaint);
-        // Depth: inner shadow toward the bottom edge.
+
+        // Depth: subtle inner shadow toward bottom edge.
         if (depth > 0f) {
-            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - h * (0.25f + 0.35f * depth),
-                    alpha(0x000814, 120 * depth), 0x00000814, Shader.TileMode.CLAMP));
-            canvas.drawRect(key, glassPaint);
-        }
-        // Thickness: a light lip along the inside of the lower and upper edges.
-        if (thick > 0f) {
-            float lip = h * (0.06f + 0.22f * thick);
-            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - lip,
-                    alpha(0xFFFFFF, 150 * edge * thick), 0x00FFFFFF, Shader.TileMode.CLAMP));
-            canvas.drawRect(key, glassPaint);
-            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.top + lip * 0.6f,
-                    alpha(0xFFFFFF, 90 * edge * thick), 0x00FFFFFF, Shader.TileMode.CLAMP));
+            glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - h * (0.22f + 0.28f * depth),
+                    alpha(0x000814, 90f * depth), 0x00000814, Shader.TileMode.CLAMP));
             canvas.drawRect(key, glassPaint);
         }
         glassPaint.setShader(null);
         canvas.restoreToCount(save);
 
-        // Rim.
-        float stroke = Math.max(1f, GLASS_DP * (0.6f + 1.6f * thick));
+        // Crisp rim-light stroke.
+        float stroke = Math.max(1f, GLASS_DP * (0.7f + 0.9f * thick));
         RectF rim = new RectF(key);
-        rim.inset(stroke / 2f, stroke / 2f);
+        rim.inset(stroke * 0.5f, stroke * 0.5f);
         glassEdgePaint.setStyle(Paint.Style.STROKE);
         glassEdgePaint.setStrokeWidth(stroke);
         glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
-                new int[] { alpha(0xFFFFFF, 200 * edge), alpha(0xFFFFFF, 50 * edge), alpha(0xFFFFFF, 120 * edge) },
+                new int[] { alpha(0xFFFFFF, 195f * edge), alpha(0xFFFFFF, 55f * edge), alpha(0xFFFFFF, 125f * edge) },
                 new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
-        canvas.drawRoundRect(rim, radii[0], radii[1], glassEdgePaint);
-        // Chromatic fringe on the edges.
+        if (seamless) {
+            canvas.drawRect(rim, glassEdgePaint);
+        } else {
+            canvas.drawRoundRect(rim, capsuleR, capsuleR, glassEdgePaint);
+        }
         if (disp > 0f) {
-            glassEdgePaint.setStrokeWidth(stroke * 1.6f);
+            glassEdgePaint.setStrokeWidth(stroke * 1.4f);
             glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
-                    new int[] { alpha(0x4ECBFF, 150 * disp), 0x00FFFFFF, alpha(0xFF78B5, 150 * disp) },
+                    new int[] { alpha(0x4ECBFF, 130f * disp), 0x00FFFFFF, alpha(0xFF78B5, 130f * disp) },
                     null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rim, radii[0], radii[1], glassEdgePaint);
+            if (seamless) {
+                canvas.drawRect(rim, glassEdgePaint);
+            } else {
+                canvas.drawRoundRect(rim, capsuleR, capsuleR, glassEdgePaint);
+            }
         }
         glassEdgePaint.setShader(null);
     }
@@ -917,8 +1010,10 @@ public final class KeyDrawHook {
                     ensureMainBox(mainLayer, b, mainState);
                     if (mainState != null && mainState.mainBoxValid && mainState.mainTextWidth > 0f && mainState.mainTextHeight > 0f) {
                         if (mainScale > 1f) {
-                            float maxW = w * 0.90f;
-                            float maxH = h * 0.86f;
+                            float maxW = w * 0.96f;
+                            // ascent..descent includes ~25% vertical font headroom, so 1.16x lets
+                            // the visible glyph scale freely up to ~90% of the key height.
+                            float maxH = h * 1.16f;
                             float capW = mainState.mainTextWidth * mainScale > maxW
                                     ? Math.max(1f, maxW / mainState.mainTextWidth) : mainScale;
                             float capH = mainState.mainTextHeight * mainScale > maxH
@@ -1181,6 +1276,101 @@ public final class KeyDrawHook {
             state.isStripItem = strip;
         }
         return strip;
+    }
+
+    /**
+     * Applies candidate strip height/font scaling or toolbar sizing to the host view of a strip
+     * drawable. Returns true if the drawable belongs to the candidate/prediction strip.
+     */
+    private static boolean applyTopBarSizingForDrawable(LayerDrawable drawable) {
+        Drawable.Callback cb = drawable.getCallback();
+        if (!(cb instanceof android.view.View)) return false;
+        android.view.View host = (android.view.View) cb;
+        android.view.View candidateBar = null;
+        android.view.View toolbarView = null;
+        android.view.View cur = host;
+        for (int depth = 0; depth < 8 && cur != null; depth++) {
+            String cls = cur.getClass().getName().toLowerCase(Locale.US);
+            String entry = "";
+            int id = cur.getId();
+            if (id != android.view.View.NO_ID) {
+                try {
+                    entry = cur.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (toolbarView == null && (cls.contains("toolbar") || cls.contains("ribbon")
+                    || entry.contains("toolbar") || entry.contains("ribbon"))) {
+                toolbarView = cur;
+            }
+            if (cls.contains("candidate") || cls.contains("prediction")
+                    || cls.contains("suggestion") || cls.contains("completion")
+                    || entry.contains("candidate") || entry.contains("prediction")
+                    || entry.contains("suggestion") || entry.contains("completion")) {
+                candidateBar = cur;
+            }
+            android.view.ViewParent p = cur.getParent();
+            cur = p instanceof android.view.View ? (android.view.View) p : null;
+        }
+
+        if (toolbarView != null && (ModSettings.toolbarHeightScale() != 1f
+                || ModSettings.toolbarIconSizeScale() != 1f)) {
+            app.morphe.extension.swiftkey.ToolbarHooks.applySizing(toolbarView);
+            return false;
+        }
+        if (candidateBar == null) return false;
+
+        float heightScale = ModSettings.candidateStripHeightScale();
+        float fontScale = ModSettings.candidateFontSizeScale();
+        if (!candidateSizingApplied && heightScale == 1f && fontScale == 1f) {
+            return true;
+        }
+
+        try {
+            if (heightScale != 1f || baseCandidateHeights.containsKey(candidateBar)) {
+                android.view.ViewGroup.LayoutParams lp = candidateBar.getLayoutParams();
+                if (lp != null) {
+                    Integer base = baseCandidateHeights.get(candidateBar);
+                    if (base == null) {
+                        int measured = lp.height > 0 ? lp.height : candidateBar.getHeight();
+                        if (measured > 0) {
+                            base = measured;
+                            baseCandidateHeights.put(candidateBar, base);
+                        }
+                    }
+                    if (base != null && base > 0) {
+                        int target = Math.max(1, Math.round(base * heightScale));
+                        if (lp.height != target) {
+                            lp.height = target;
+                            candidateBar.setMinimumHeight(target);
+                            candidateBar.setLayoutParams(lp);
+                            candidateBar.requestLayout();
+                        }
+                    }
+                }
+            }
+            if (host instanceof android.widget.TextView
+                    && (fontScale != 1f || baseCandidateTextSizes.containsKey(host))) {
+                android.widget.TextView tv = (android.widget.TextView) host;
+                Float basePx = baseCandidateTextSizes.get(tv);
+                if (basePx == null) {
+                    float curPx = tv.getTextSize();
+                    if (curPx > 0f) {
+                        basePx = curPx;
+                        baseCandidateTextSizes.put(tv, basePx);
+                    }
+                }
+                if (basePx != null && basePx > 0f) {
+                    float targetPx = basePx * fontScale;
+                    if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
+                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+                    }
+                }
+            }
+            candidateSizingApplied = heightScale != 1f || fontScale != 1f;
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 
     private static PorterDuffColorFilter cachedColorFilter(int color) {

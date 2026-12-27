@@ -172,7 +172,9 @@ final class StudioStyle {
             case "textColor": return text("base","text_style").length()>0;
             case "secondaryTextColor": return text("base","top_text_style").length()>0 || text("base_with_top_text","top_text_style").length()>0;
             case "spacebarBrandColor": return palette.has("light_spacebar_branding") || palette.has("dark_spacebar_branding") || palette.has("Spacebar Branding");
-            case "accentColor": return palette.has("accent_color") || palette.has("dark_accent_color");
+            case "accentColor": return palette.has("accent_color") || palette.has("dark_accent_color")
+                    || root.has("emoji_panel") || child(root, "toolbar").has("button_color")
+                    || child(keys, "go").has("icon_color");
             default: return true;
         }
     }
@@ -355,6 +357,48 @@ final class StudioStyle {
         }
     }
 
+    private void applyAccentColor(int colorValue, boolean overrideCandidateAndToolbar) throws Exception {
+        JSONObject colorRef = literal(colorValue);
+        JSONObject emojiPanel = root.optJSONObject("emoji_panel");
+        if (emojiPanel != null) {
+            emojiPanel.put("accent_color", new JSONObject(colorRef.toString()));
+        }
+        if (overrideCandidateAndToolbar) {
+            JSONObject toolbar = root.optJSONObject("toolbar");
+            if (toolbar != null && toolbar.has("button_color")) {
+                toolbar.put("button_color", new JSONObject(colorRef.toString()));
+            }
+            JSONObject candidates = layout.optJSONObject("candidates");
+            JSONObject topCand = candidates != null ? candidates.optJSONObject("top") : null;
+            if (topCand != null && topCand.optJSONObject("text_style") != null) {
+                overrideTextStyleColor(topCand.optJSONObject("text_style"), "accent_cand_top", colorValue);
+            }
+        }
+        for (String keyName : new String[]{"go", "arrow"}) {
+            JSONObject keyObj = keys.optJSONObject(keyName);
+            JSONObject ic = keyObj != null ? keyObj.optJSONObject("icon_color") : null;
+            if (ic != null) {
+                if (ic.has("unpressed")) ic.put("unpressed", new JSONObject(colorRef.toString()));
+                if (ic.has("pressed")) ic.put("pressed", new JSONObject(colorRef.toString()));
+            }
+        }
+        JSONObject flow = layout.optJSONObject("flow");
+        org.json.JSONArray flowColors = flow != null ? flow.optJSONArray("colors") : null;
+        if (flowColors != null) {
+            for (int i = 0; i < flowColors.length(); i++) {
+                flowColors.put(i, new JSONObject(colorRef.toString()));
+            }
+        }
+        JSONObject floating = layout.optJSONObject("floating_and_compact");
+        if (floating != null && floating.has("paddle_background_color")) {
+            floating.put("paddle_background_color", new JSONObject(colorRef.toString()));
+        }
+        JSONObject composing = layout.optJSONObject("composing_buffer");
+        if (composing != null && composing.has("background")) {
+            composing.put("background", new JSONObject(colorRef.toString()));
+        }
+    }
+
     void apply(ThemeStudioEngine.ThemeConfig c) throws Exception {
         boolean dark = "DARK".equalsIgnoreCase(root.optString("shade"));
         if (c.backgroundColor != null) dark = isDarkColor(c.backgroundColor);
@@ -404,6 +448,9 @@ final class StudioStyle {
             if (curCandText == null || contrastRatio(curCandText, candBg) < 4.5) {
                 applyCandidateTextColor(isDarkColor(candBg) ? 0xFFF8FAFC : 0xFF111827);
             }
+        }
+        if (c.accentColor != null) {
+            applyAccentColor(c.accentColor, c.candidateTextColor == null);
         }
         for (Iterator<String> it=keys.keys();it.hasNext();) {
             String type=it.next();
