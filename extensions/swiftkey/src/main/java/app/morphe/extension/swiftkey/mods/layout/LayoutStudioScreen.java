@@ -2416,12 +2416,7 @@ public final class LayoutStudioScreen {
                 fillColor = isFunc
                         ? previewFuncKeyBgColor()
                         : (isSelectedRow ? previewKeyBgSelectedColor() : previewKeyBgColor());
-                if (liquidGlass) {
-                    boolean dark = previewIsDark();
-                    fillColor = dark ? Color.argb(66, 255, 255, 255) : Color.argb(150, 255, 255, 255);
-                    borderColor = dark ? Color.argb(115, 255, 255, 255) : Color.argb(140, 255, 255, 255);
-                    borderWidth = dp(1);
-                } else if (seamless) {
+                if (seamless) {
                     if (activeThemePalette != null && activeThemePalette.seamlessBorderColor != null
                             && activeThemePalette.seamlessBorderWidthDp > 0f) {
                         int raw = activeThemePalette.seamlessBorderColor;
@@ -2429,10 +2424,16 @@ public final class LayoutStudioScreen {
                                 Math.round(Color.alpha(raw) * (activeThemePalette.seamlessBorderOpacityPercent / 100f))));
                         borderColor = (alpha << 24) | (raw & 0x00FFFFFF);
                         borderWidth = Math.max(1, Math.round(dp(1) * activeThemePalette.seamlessBorderWidthDp));
+                    } else if (liquidGlass) {
+                        borderColor = previewIsDark() ? Color.argb(72, 255, 255, 255) : Color.argb(96, 0, 0, 0);
+                        borderWidth = dp(1);
                     } else {
                         borderColor = Color.TRANSPARENT;
                         borderWidth = 0;
                     }
+                } else if (liquidGlass) {
+                    borderColor = previewIsDark() ? Color.argb(90, 255, 255, 255) : Color.argb(110, 255, 255, 255);
+                    borderWidth = dp(1);
                 } else {
                     borderColor = isSelectedRow ? accentSoftStrokeColor() : previewKeyStrokeColor();
                     borderWidth = dp(1);
