@@ -184,10 +184,30 @@ public final class ThemeCatalogScreen {
                 == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    private int themeColor(int attr) {
+    static int resolveThemeColor(Context context, int attr) {
         TypedValue tv = new TypedValue();
-        activity.getTheme().resolveAttribute(attr, tv, true);
-        return tv.data;
+        if (context.getTheme().resolveAttribute(attr, tv, true)) {
+            int color;
+            if (tv.resourceId != 0) {
+                color = context.getResources().getColor(tv.resourceId, context.getTheme());
+            } else if (tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                color = tv.data;
+            } else {
+                color = 0;
+            }
+            if (((color >>> 24) & 0xFF) >= 0x20) return color;
+        }
+        if (attr == android.R.attr.colorAccent) {
+            return app.morphe.extension.swiftkey.ModUiStyle.accentColor(context);
+        }
+        if (attr == android.R.attr.textColorSecondary) {
+            return app.morphe.extension.swiftkey.ModUiStyle.secondaryTextColor(context);
+        }
+        return app.morphe.extension.swiftkey.ModUiStyle.primaryTextColor(context);
+    }
+
+    private int themeColor(int attr) {
+        return resolveThemeColor(activity, attr);
     }
 
     private Drawable roundRect(int fill, int radius, int strokeWidth, int stroke) {
@@ -281,8 +301,11 @@ public final class ThemeCatalogScreen {
         controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setPadding(dp(10), dp(2), dp(10), dp(2));
         modeBtn = new Button(activity);
-        modeBtn.setAllCaps(false);
         modeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        modeBtn.setMinimumHeight(dp(38));
+        modeBtn.setMinHeight(dp(38));
+        modeBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
+        app.morphe.extension.swiftkey.ModUiStyle.styleSecondaryButton(modeBtn, activity, 10);
         modeBtn.setOnClickListener(v -> {
             viewMode = (viewMode + 1) % 3;
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(PREF_MODE, viewMode).apply();
@@ -290,16 +313,19 @@ public final class ThemeCatalogScreen {
             if (currentTab == TAB_LAYOUTS) renderLayouts();
             else render();
         });
-        controls.addView(modeBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        controls.addView(modeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         countTv = label("", 12, android.R.attr.textColorSecondary);
         countTv.setGravity(Gravity.CENTER);
         controls.addView(countTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         resetBtn = new Button(activity);
-        resetBtn.setAllCaps(false);
         resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        resetBtn.setMinimumHeight(dp(38));
+        resetBtn.setMinHeight(dp(38));
+        resetBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
+        app.morphe.extension.swiftkey.ModUiStyle.styleSecondaryButton(resetBtn, activity, 10);
         resetBtn.setText(I18n.tr("Встроенная тема", "Built-in theme", "Tema integrado"));
         resetBtn.setOnClickListener(v -> resetOverlay());
-        controls.addView(resetBtn, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        controls.addView(resetBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(controls, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -484,11 +510,11 @@ public final class ThemeCatalogScreen {
 
     private void updateModeLabel() {
         String mode = viewMode == MODE_LIST
-                ? I18n.tr("Вид: список", "View: list", "Vista: lista")
+                ? I18n.tr("Список", "List", "Lista")
                 : viewMode == MODE_GRID3
-                ? I18n.tr("Вид: сетка 3×", "View: grid 3×", "Vista: cuadrícula 3×")
-                : I18n.tr("Вид: сетка 2×", "View: grid 2×", "Vista: cuadrícula 2×");
-        modeBtn.setText(I18n.tr("Режим отображения · ", "Display mode · ", "Modo de vista · ") + mode);
+                ? I18n.tr("Сетка 3×", "Grid 3×", "Cuadrícula 3×")
+                : I18n.tr("Сетка 2×", "Grid 2×", "Cuadrícula 2×");
+        modeBtn.setText(mode);
     }
 
     private void renderFilters() {
