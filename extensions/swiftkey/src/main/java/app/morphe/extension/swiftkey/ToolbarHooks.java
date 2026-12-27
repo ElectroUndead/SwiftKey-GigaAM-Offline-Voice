@@ -133,11 +133,15 @@ public final class ToolbarHooks {
         }
     }
 
-    /** Re-applies toolbar height and icon size scaling on the live toolbar view. */
+    /** Re-applies toolbar height, icon size, and candidate strip visibility/sizing on live views. */
     public static void refreshSizing() {
         View toolbar = currentToolbar.get();
         if (toolbar != null && toolbar.isAttachedToWindow()) {
             toolbar.post(() -> applySizing(toolbar));
+        }
+        try {
+            app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.refreshCandidateSizing();
+        } catch (Throwable ignored) {
         }
     }
 

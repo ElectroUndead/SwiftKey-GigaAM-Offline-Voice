@@ -47,6 +47,8 @@ public final class KeyDrawHook {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
             new java.util.WeakHashMap<>();
+    private static java.lang.ref.WeakReference<android.view.View> currentCandidateBar =
+            new java.lang.ref.WeakReference<>(null);
     private static boolean candidateSizingApplied;
     /** Added to the key drawable class by the patch. */
     public interface KeyDrawable {
@@ -1325,33 +1327,61 @@ public final class KeyDrawHook {
             return false;
         }
         if (candidateBar == null) return false;
+        currentCandidateBar = new java.lang.ref.WeakReference<>(candidateBar);
+        applyCandidateBarState(candidateBar, host);
+        return true;
+    }
 
+    /** Re-applies candidate strip visibility and height scaling on the live candidate bar. */
+    public static void refreshCandidateSizing() {
+        android.view.View bar = currentCandidateBar.get();
+        if (bar != null && bar.isAttachedToWindow()) {
+            bar.post(() -> applyCandidateBarState(bar, null));
+        }
+    }
+
+    private static void applyCandidateBarState(android.view.View candidateBar, android.view.View host) {
+        if (candidateBar == null) return;
+        boolean show = ModSettings.showCandidateStrip();
         float heightScale = ModSettings.candidateStripHeightScale();
         float fontScale = ModSettings.candidateFontSizeScale();
-        if (!candidateSizingApplied && heightScale == 1f && fontScale == 1f) {
-            return true;
+        if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f) {
+            return;
         }
 
         try {
-            if (heightScale != 1f || baseCandidateHeights.containsKey(candidateBar)) {
-                android.view.ViewGroup.LayoutParams lp = candidateBar.getLayoutParams();
-                if (lp != null) {
-                    Integer base = baseCandidateHeights.get(candidateBar);
-                    if (base == null) {
-                        int measured = lp.height > 0 ? lp.height : candidateBar.getHeight();
-                        if (measured > 0) {
-                            base = measured;
-                            baseCandidateHeights.put(candidateBar, base);
-                        }
+            android.view.ViewGroup.LayoutParams lp = candidateBar.getLayoutParams();
+            if (lp != null) {
+                Integer base = baseCandidateHeights.get(candidateBar);
+                if (base == null) {
+                    int measured = lp.height > 0 ? lp.height : candidateBar.getHeight();
+                    if (measured > 0) {
+                        base = measured;
+                        baseCandidateHeights.put(candidateBar, base);
                     }
-                    if (base != null && base > 0) {
-                        int target = Math.max(1, Math.round(base * heightScale));
-                        if (lp.height != target) {
-                            lp.height = target;
-                            candidateBar.setMinimumHeight(target);
-                            candidateBar.setLayoutParams(lp);
-                            candidateBar.requestLayout();
-                        }
+                }
+                if (!show) {
+                    if (lp.height != 0 || candidateBar.getVisibility() != android.view.View.GONE) {
+                        lp.height = 0;
+                        candidateBar.setMinimumHeight(0);
+                        candidateBar.setVisibility(android.view.View.GONE);
+                        candidateBar.setLayoutParams(lp);
+                        candidateBar.requestLayout();
+                    }
+                    candidateSizingApplied = true;
+                    return;
+                }
+                if (candidateBar.getVisibility() != android.view.View.VISIBLE) {
+                    candidateBar.setVisibility(android.view.View.VISIBLE);
+                }
+                if ((heightScale != 1f || baseCandidateHeights.containsKey(candidateBar))
+                        && base != null && base > 0) {
+                    int target = Math.max(1, Math.round(base * heightScale));
+                    if (lp.height != target) {
+                        lp.height = target;
+                        candidateBar.setMinimumHeight(target);
+                        candidateBar.setLayoutParams(lp);
+                        candidateBar.requestLayout();
                     }
                 }
             }
@@ -1373,10 +1403,9 @@ public final class KeyDrawHook {
                     }
                 }
             }
-            candidateSizingApplied = heightScale != 1f || fontScale != 1f;
+            candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
         } catch (Throwable ignored) {
         }
-        return true;
     }
 
     private static PorterDuffColorFilter cachedColorFilter(int color) {
