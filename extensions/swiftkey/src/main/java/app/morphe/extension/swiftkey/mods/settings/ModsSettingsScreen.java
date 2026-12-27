@@ -1588,9 +1588,9 @@ public final class ModsSettingsScreen {
                 .show());
         cafeGroup.addView(palettePicker, ModUiStyle.fullWidthButtonParams(activity, 2, 6));
 
-        cafeGroup.addView(sliderRow(
+        cafeGroup.addView(slider(
                 I18n.tr("Интенсивность свечения", "Glow intensity", "Intensidad del brillo"),
-                ModSettings.KEYS_CAFE_INTENSITY, ModSettings.KEYS_CAFE_INTENSITY_DEFAULT, 30, 150, "%"));
+                ModSettings.KEYS_CAFE_INTENSITY, 30, 150, 5, ModSettings.KEYS_CAFE_INTENSITY_DEFAULT, "%d%%", 1f));
 
         toggleCollapsible("Keys Cafe",
                 I18n.tr("Анимация касаний и свечение под клавишами", "Under-key glow and touch effects", "Brillo bajo teclas y efectos"),
