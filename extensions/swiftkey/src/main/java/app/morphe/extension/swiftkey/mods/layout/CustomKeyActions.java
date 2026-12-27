@@ -7,6 +7,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiIcons;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 import app.morphe.extension.swiftkey.mods.gestures.GestureZone;
 import app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager;
@@ -492,6 +493,49 @@ public final class CustomKeyActions {
         return I18n.tr("Особый тип 0x" + Integer.toHexString(key.keyType()),
                 "Special type 0x" + Integer.toHexString(key.keyType()),
                 "Tipo especial 0x" + Integer.toHexString(key.keyType()));
+    }
+
+    public static ModUiIcons.Icon iconForKey(SwiftKeyLayoutCodec.Key key) {
+        if (key == null) return ModUiIcons.Icon.TEXT;
+        if (key.isSpacebar()) return ModUiIcons.Icon.KEYBOARD;
+        return iconForSpec(detectSpec(key));
+    }
+
+    public static ModUiIcons.Icon iconForSpec(ActionSpec spec) {
+        if (spec == null) return ModUiIcons.Icon.TEXT;
+        switch (spec.id) {
+            case TOKEN_LANG_SWITCH: return ModUiIcons.Icon.GLOBE;
+            case "ime_globe": return ModUiIcons.Icon.GLOBE;
+            case "arrow_left": return ModUiIcons.Icon.ARROW_LEFT;
+            case "arrow_right": return ModUiIcons.Icon.ARROW_RIGHT;
+            case "arrow_up": return ModUiIcons.Icon.ARROW_UP;
+            case "arrow_down": return ModUiIcons.Icon.ARROW_DOWN;
+            case "tab": return ModUiIcons.Icon.TAB;
+            case TOKEN_COPY: return ModUiIcons.Icon.COPY;
+            case TOKEN_PASTE: return ModUiIcons.Icon.PASTE;
+            case TOKEN_CUT: return ModUiIcons.Icon.CUT;
+            case TOKEN_SELECT_ALL: return ModUiIcons.Icon.SELECT_ALL;
+            case TOKEN_UNDO: return ModUiIcons.Icon.UNDO;
+            case TOKEN_REDO: return ModUiIcons.Icon.REDO;
+            case TOKEN_HOME: return ModUiIcons.Icon.HOME;
+            case TOKEN_END: return ModUiIcons.Icon.END;
+            case TOKEN_DEL_WORD: return ModUiIcons.Icon.DELETE;
+            case TOKEN_VOICE: return ModUiIcons.Icon.MIC;
+            case TOKEN_CLIPBOARD: return ModUiIcons.Icon.PASTE;
+            case TOKEN_EDITOR: return ModUiIcons.Icon.EDIT;
+            case TOKEN_HIDE: return ModUiIcons.Icon.HIDE_KEYBOARD;
+            case "emoji": return ModUiIcons.Icon.EMOJI;
+            case "settings": return ModUiIcons.Icon.SETTINGS;
+            case "delete": return ModUiIcons.Icon.DELETE;
+            case "enter": return ModUiIcons.Icon.ENTER;
+            case "shift": return ModUiIcons.Icon.SHIFT;
+            case "symbols_123": return ModUiIcons.Icon.NUMBERS;
+            case "comma_mic": return ModUiIcons.Icon.MIC;
+            case "period_q": return ModUiIcons.Icon.TEXT;
+            case "text":
+            default:
+                return ModUiIcons.Icon.TEXT;
+        }
     }
 
     private static byte[] decodePrefix34(String hex16) {

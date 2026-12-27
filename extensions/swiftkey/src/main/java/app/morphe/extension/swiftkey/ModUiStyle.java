@@ -76,6 +76,11 @@ public final class ModUiStyle {
         button.setStateListAnimator(null);
     }
 
+    public static void styleSecondaryButton(Button button, Context context, int radiusDp, ModUiIcons.Icon icon) {
+        styleSecondaryButton(button, context, radiusDp);
+        ModUiIcons.attachButtonIcon(button, context, icon, 18, primaryTextColor(context));
+    }
+
     public static void styleSecondaryButton(Button button, Context context, int radiusDp) {
         stylePillButton(
                 button,
@@ -95,6 +100,12 @@ public final class ModUiStyle {
         return luma > 0.62 ? Color.parseColor("#0F172A") : Color.WHITE;
     }
 
+    public static void stylePrimaryButton(Button button, Context context, int radiusDp, ModUiIcons.Icon icon) {
+        int fg = onColor(accentColor(context));
+        stylePrimaryButton(button, context, radiusDp);
+        ModUiIcons.attachButtonIcon(button, context, icon, 18, fg);
+    }
+
     public static void stylePrimaryButton(Button button, Context context, int radiusDp) {
         int accent = accentColor(context);
         stylePillButton(
@@ -105,6 +116,13 @@ public final class ModUiStyle {
                 dp(context, radiusDp),
                 0
         );
+    }
+
+    public static void styleDangerButton(Button button, Context context, int radiusDp, ModUiIcons.Icon icon) {
+        boolean dark = isDark(context);
+        styleDangerButton(button, context, radiusDp);
+        ModUiIcons.attachButtonIcon(button, context, icon, 18,
+                dark ? Color.parseColor("#FCA5A5") : Color.parseColor("#B91C1C"));
     }
 
     public static void styleDangerButton(Button button, Context context, int radiusDp) {
@@ -158,7 +176,11 @@ public final class ModUiStyle {
 
     /** Consistent clickable navigation card (title + subtitle + right chevron) for Mod Settings. */
     public static LinearLayout navCard(Context context, String title, String summary, Runnable onClick) {
-        return navCard(context, title, summary, null, BADGE_NEUTRAL, null, onClick);
+        return navCard(context, null, title, summary, null, BADGE_NEUTRAL, null, onClick);
+    }
+
+    public static LinearLayout navCard(Context context, ModUiIcons.Icon icon, String title, String summary, Runnable onClick) {
+        return navCard(context, icon, title, summary, null, BADGE_NEUTRAL, null, onClick);
     }
 
     /** Navigation card with an optional right-side status pill badge (and optional ref to update it live). */
@@ -171,14 +193,36 @@ public final class ModUiStyle {
             TextView[] badgeOut,
             Runnable onClick
     ) {
+        return navCard(context, null, title, summary, badgeText, badgeTone, badgeOut, onClick);
+    }
+
+    /** Navigation card with a leading tinted icon badge and an optional right-side status pill badge. */
+    public static LinearLayout navCard(
+            Context context,
+            ModUiIcons.Icon icon,
+            String title,
+            String summary,
+            String badgeText,
+            int badgeTone,
+            TextView[] badgeOut,
+            Runnable onClick
+    ) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(context, 16), dp(context, 14), dp(context, 14), dp(context, 14));
+        card.setPadding(dp(context, 14), dp(context, 13), dp(context, 14), dp(context, 13));
         card.setBackground(roundedRect(cardBgColor(context), dp(context, 12), dp(context, 1), strokeColor(context)));
         card.setClickable(true);
         card.setFocusable(true);
         card.setOnClickListener(v -> onClick.run());
+
+        if (icon != null) {
+            android.view.View iconBadge = ModUiIcons.badge(context, icon, accentColor(context));
+            int size = dp(context, 36);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(size, size);
+            ilp.setMarginEnd(dp(context, 12));
+            card.addView(iconBadge, ilp);
+        }
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);

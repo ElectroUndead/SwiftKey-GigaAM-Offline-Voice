@@ -30,6 +30,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -44,6 +45,7 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiIcons;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 
@@ -148,6 +150,7 @@ public final class LayoutStudioScreen {
 
     // Inline editor widgets (kept alive so typing never steals focus)
     private TextView editorTitleView;
+    private ImageView keyActionIconView;
     private TextView keyActionValueView;
     private EditText labelEt;
     private EditText longPressEt;
@@ -470,6 +473,7 @@ public final class LayoutStudioScreen {
         addKeyBtn.setMinimumHeight(dp(42));
         addKeyBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
         ModUiStyle.styleSecondaryButton(addKeyBtn, activity, 12);
+        ModUiIcons.attachCompactButtonIcon(addKeyBtn, activity, ModUiIcons.Icon.ADD, 15, primaryTextColor());
         addKeyBtn.setMaxLines(2);
         addKeyBtn.setOnClickListener(v -> addKeyToSelectedRow());
         LinearLayout.LayoutParams addKeyLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
@@ -591,6 +595,7 @@ public final class LayoutStudioScreen {
         resetKeyBtn.setMinHeight(0);
         resetKeyBtn.setMinimumHeight(0);
         stylePillButton(resetKeyBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
+        ModUiIcons.attachCompactButtonIcon(resetKeyBtn, activity, ModUiIcons.Icon.RESET, 14, primaryTextColor());
         resetKeyBtn.setVisibility(View.GONE);
         resetKeyBtn.setOnClickListener(v -> resetSelectedKey());
         LinearLayout.LayoutParams rkLp = new LinearLayout.LayoutParams(
@@ -667,6 +672,7 @@ public final class LayoutStudioScreen {
         dupBtn.setMinHeight(0);
         dupBtn.setMinimumHeight(0);
         stylePillButton(dupBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
+        ModUiIcons.attachCompactButtonIcon(dupBtn, activity, ModUiIcons.Icon.COPY, 14, primaryTextColor());
         dupBtn.setOnClickListener(v -> cloneSelectedKey());
         LinearLayout.LayoutParams t5 = new LinearLayout.LayoutParams(0, dp(36), 1.4f);
         t5.rightMargin = dp(4);
@@ -689,6 +695,8 @@ public final class LayoutStudioScreen {
                 darkMode ? Color.parseColor("#991B1B") : Color.parseColor("#FCA5A5"),
                 darkMode ? Color.parseColor("#FCA5A5") : Color.parseColor("#B91C1C"),
                 8);
+        ModUiIcons.attachCompactButtonIcon(deleteKeyBtn, activity, ModUiIcons.Icon.DELETE, 14,
+                darkMode ? Color.parseColor("#FCA5A5") : Color.parseColor("#B91C1C"));
         deleteKeyBtn.setOnClickListener(v -> deleteSelectedKey());
         tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(36), 1.4f));
 
@@ -705,6 +713,12 @@ public final class LayoutStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionRowLp.topMargin = dp(8);
         actionRowLp.bottomMargin = dp(4);
+
+        keyActionIconView = new ImageView(activity);
+        keyActionIconView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams kaiLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        kaiLp.setMarginEnd(dp(10));
+        actionRow.addView(keyActionIconView, kaiLp);
 
         LinearLayout actionTextCol = new LinearLayout(activity);
         actionTextCol.setOrientation(LinearLayout.VERTICAL);
@@ -1674,6 +1688,10 @@ public final class LayoutStudioScreen {
                 + " (" + (selectedRowIndex + 1) + ":" + (selectedKeyIndex + 1) + ")");
         if (keyActionValueView != null) {
             keyActionValueView.setText(CustomKeyActions.describeKey(key));
+        }
+        if (keyActionIconView != null) {
+            keyActionIconView.setImageDrawable(ModUiIcons.drawable(
+                    activity, CustomKeyActions.iconForKey(key), 20, accentColor()));
         }
 
         boolean hasPopup = key.longPress != null && !key.longPress.trim().isEmpty();
@@ -2707,18 +2725,38 @@ public final class LayoutStudioScreen {
         if (!addNew && (selectedKeyIndex < 0 || selectedKeyIndex >= row.keys.size())) return;
 
         final List<CustomKeyActions.ActionSpec> specs = CustomKeyActions.allSpecs();
-        final String[] items = new String[specs.size()];
-        for (int i = 0; i < specs.size(); i++) {
-            CustomKeyActions.ActionSpec s = specs.get(i);
-            items[i] = s.categoryLabel() + " · " + s.title();
-        }
         String title = addNew
                 ? I18n.tr("Новая клавиша — выберите действие", "New key — choose action", "Nueva tecla — elige acción")
                 : I18n.tr("Действие клавиши", "Key action", "Acción de tecla");
 
+        ArrayAdapter<CustomKeyActions.ActionSpec> adapter = new ArrayAdapter<>(activity, 0, specs) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                CustomKeyActions.ActionSpec s = specs.get(position);
+                LinearLayout rowView = new LinearLayout(activity);
+                rowView.setOrientation(LinearLayout.HORIZONTAL);
+                rowView.setGravity(Gravity.CENTER_VERTICAL);
+                rowView.setPadding(dp(18), dp(10), dp(18), dp(10));
+
+                View badge = ModUiIcons.badge(activity, CustomKeyActions.iconForSpec(s), accentColor());
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(36), dp(36));
+                blp.setMarginEnd(dp(12));
+                rowView.addView(badge, blp);
+
+                LinearLayout col = new LinearLayout(activity);
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView titleTv = makeText(s.title(), 14, primaryTextColor(), true);
+                col.addView(titleTv);
+                TextView catTv = makeText(s.categoryLabel(), 12, secondaryTextColor(), false);
+                col.addView(catTv);
+                rowView.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                return rowView;
+            }
+        };
+
         new AlertDialog.Builder(activity)
                 .setTitle(title)
-                .setItems(items, (d, which) -> {
+                .setAdapter(adapter, (d, which) -> {
                     CustomKeyActions.ActionSpec spec = specs.get(which);
                     boolean isRu = isCurrentLayoutRussian();
                     pushUndoSnapshot();

@@ -32,6 +32,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -43,6 +44,7 @@ import android.widget.Toolbar;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiIcons;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 import app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects;
@@ -301,6 +303,14 @@ public final class ModsSettingsScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         srLp.setMargins(dp(12), dp(4), dp(12), dp(8));
 
+        ImageView searchIcon = new ImageView(activity);
+        searchIcon.setImageDrawable(ModUiIcons.drawable(
+                activity, ModUiIcons.Icon.SEARCH, 18, ModUiStyle.secondaryTextColor(activity)));
+        searchIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        siLp.setMarginEnd(dp(8));
+        searchRow.addView(searchIcon, siLp);
+
         EditText searchInput = new EditText(activity);
         searchInput.setSingleLine(true);
         searchInput.setBackground(null);
@@ -369,6 +379,7 @@ public final class ModsSettingsScreen {
                     if (openAction == null) continue;
                     searchResultsContainer.addView(ModUiStyle.navCard(
                             activity,
+                            searchSectionIcon(entry),
                             I18n.tr(entry.titleRu, entry.titleEn, entry.titleEs),
                             I18n.tr(entry.subtitleRu, entry.subtitleEn, entry.subtitleEs),
                             searchSectionBadge(entry.section), ModUiStyle.BADGE_NEUTRAL, null,
@@ -388,6 +399,7 @@ public final class ModsSettingsScreen {
         if (canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)) {
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.MIC,
                     I18n.tr("Голосовой ввод GigaAM (ONNX / GGUF)", "GigaAM voice input (ONNX / GGUF)", "Dictado por voz GigaAM (ONNX / GGUF)"),
                     I18n.tr("Офлайн-диктовка, модели и режим работы.", "Offline dictation, models and engine mode.", "Dictado sin conexión, modelos y modo."),
                     "", ModUiStyle.BADGE_NEUTRAL, ref,
@@ -398,6 +410,7 @@ public final class ModsSettingsScreen {
         {
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.KEYBOARD,
                     I18n.tr("Ввод", "Typing", "Escritura"),
                     I18n.tr("Чувствительность Flow, заглавная I, ввод двумя пальцами и панель редактирования.",
                             "Flow sensitivity, capital I, two-thumb mode, and text editing panel.",
@@ -412,6 +425,7 @@ public final class ModsSettingsScreen {
         {
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.SPARKLES,
                     I18n.tr("Внешний вид", "Appearance", "Apariencia"),
                     I18n.tr("Эффекты клавиш: Liquid Glass, Keys Cafe, рябь, водяные знаки и радужный след.",
                             "Key effects: Liquid Glass, Keys Cafe, ripple, hint watermarks, and rainbow trail.",
@@ -423,6 +437,7 @@ public final class ModsSettingsScreen {
 
         if (ThemeStudioRuntime.isPatchEnabled()) {
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.GRID,
                     I18n.tr("Галерея тем и раскладок", "Theme & layout catalog", "Catálogo de temas y teclados"),
                     I18n.tr("Поиск, сетка/список, живые превью, «Мои темы» и импорт My Keyboard.",
                             "Search, grid/list view, live previews, My themes, and My Keyboard import.",
@@ -432,6 +447,7 @@ public final class ModsSettingsScreen {
 
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.PALETTE,
                     I18n.tr("Студия тем (Theme Studio)", "Theme Studio", "Estudio de temas"),
                     I18n.tr("Шрифт, отступы, цвета, иконки клавиш и импорт/экспорт тем.",
                             "Font, spacing, colors, key icons, and theme import/export.",
@@ -444,6 +460,7 @@ public final class ModsSettingsScreen {
         if (CustomLayoutsRuntime.isPatchEnabled() && LayoutStudioScreen.isPatchEnabled()) {
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.LAYOUT,
                     I18n.tr("Редактор раскладок (Layout Studio)", "Layout Studio", "Layout Studio"),
                     I18n.tr("Визуальный редактор клавиш, рядов и импорт раскладок.",
                             "Visual key and row editor, plus layout import/export.",
@@ -457,6 +474,7 @@ public final class ModsSettingsScreen {
 
         if (canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)) {
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.SLIDERS,
                     I18n.tr("Панель инструментов", "Toolbar settings", "Barra de herramientas"),
                     I18n.tr("Элементы и порядок тулбара, высота, размер иконок и полоса подсказок.",
                             "Toolbar items and order, bar height, icon size, and candidate strip.",
@@ -466,6 +484,7 @@ public final class ModsSettingsScreen {
 
         if (canOpenActivity(MAC_CLIPBOARD_ACTIVITY)) {
             list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.LAPTOP,
                     I18n.tr("Буфер обмена с Mac", "Mac clipboard sync", "Portapapeles con el Mac"),
                     I18n.tr("Синхронизация буфера обмена между телефоном и Mac.",
                             "Sync clipboard text between phone and Mac.",
@@ -474,6 +493,7 @@ public final class ModsSettingsScreen {
         }
 
         list.addView(ModUiStyle.navCard(activity,
+                ModUiIcons.Icon.ARCHIVE,
                 I18n.tr("Бэкап и сброс", "Backup & reset", "Copia y restablecer"),
                 I18n.tr("Сохранение и восстановление настроек, тем и раскладок в ZIP, полный сброс мода.",
                         "Export or restore settings, themes, and layouts as ZIP, or reset all mod settings.",
@@ -519,13 +539,14 @@ public final class ModsSettingsScreen {
 
         Button exportLogsButton = new Button(activity);
         exportLogsButton.setText(I18n.tr("Посмотреть журнал", "View debug log", "Ver registro"));
-        ModUiStyle.styleSecondaryButton(exportLogsButton, activity, 12);
+        ModUiStyle.styleSecondaryButton(exportLogsButton, activity, 12, ModUiIcons.Icon.LOG);
         exportLogsButton.setOnClickListener(v -> showLogPreview());
         list.addView(exportLogsButton, ModUiStyle.fullWidthButtonParams(activity, 8, 12));
 
         header(I18n.tr("О моде и поддержка", "About & support", "Acerca de y apoyo"));
 
         list.addView(ModUiStyle.navCard(activity,
+                ModUiIcons.Icon.INFO,
                 I18n.tr("О SwiftKey Reborn", "About SwiftKey Reborn", "Acerca de SwiftKey Reborn"),
                 I18n.tr("Автор, проверка обновлений, GitHub, Telegram и источник Morphe.",
                         "Author, updates, GitHub, Telegram and Morphe patches source.",
@@ -548,6 +569,34 @@ public final class ModsSettingsScreen {
 
         list = outerList;
         attachScrollRoot(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
+    }
+
+    private ModUiIcons.Icon searchSectionIcon(ModSearchIndex.Entry entry) {
+        if (entry == null) return ModUiIcons.Icon.INFO;
+        switch (entry.section) {
+            case ModSearchIndex.SECTION_GESTURE_ZONES:
+                return ModUiIcons.Icon.GESTURE;
+            case ModSearchIndex.SECTION_TYPING:
+                return ModUiIcons.Icon.KEYBOARD;
+            case ModSearchIndex.SECTION_APPEARANCE:
+                return ModUiIcons.Icon.SPARKLES;
+            case ModSearchIndex.SECTION_THEME_STUDIO:
+                return ModUiIcons.Icon.PALETTE;
+            case ModSearchIndex.SECTION_THEME_CATALOG:
+                return ModUiIcons.Icon.GRID;
+            case ModSearchIndex.SECTION_LAYOUT_STUDIO:
+                return ModUiIcons.Icon.LAYOUT;
+            case ModSearchIndex.SECTION_TOOLBAR:
+                return ModUiIcons.Icon.SLIDERS;
+            case ModSearchIndex.SECTION_GIGAAM:
+                return ModUiIcons.Icon.MIC;
+            case ModSearchIndex.SECTION_MAC_CLIPBOARD:
+                return ModUiIcons.Icon.LAPTOP;
+            case ModSearchIndex.SECTION_BACKUP:
+                return ModUiIcons.Icon.ARCHIVE;
+            default:
+                return ModUiIcons.Icon.INFO;
+        }
     }
 
     private String searchSectionBadge(String section) {
@@ -1586,7 +1635,7 @@ public final class ModsSettingsScreen {
         registerAnchor("gesture_zones", gzIdx);
         Button gestureZonesBtn = new Button(activity);
         gestureZonesBtn.setText(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"));
-        ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12);
+        ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12, ModUiIcons.Icon.GESTURE);
         gestureZonesBtn.setOnClickListener(v ->
                 app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
         LinearLayout.LayoutParams gzLp = new LinearLayout.LayoutParams(
@@ -1624,20 +1673,20 @@ public final class ModsSettingsScreen {
 
         Button exportBackupButton = new Button(activity);
         exportBackupButton.setText(I18n.tr("Сохранить бэкап (.zip)", "Export backup (.zip)", "Exportar copia (.zip)"));
-        ModUiStyle.stylePrimaryButton(exportBackupButton, activity, 12);
+        ModUiStyle.stylePrimaryButton(exportBackupButton, activity, 12, ModUiIcons.Icon.EXPORT);
         exportBackupButton.setOnClickListener(v -> startBackupExport());
         list.addView(exportBackupButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
 
         Button importBackupButton = new Button(activity);
         importBackupButton.setText(I18n.tr("Восстановить из бэкапа (.zip)", "Restore backup (.zip)", "Restaurar copia (.zip)"));
-        ModUiStyle.styleSecondaryButton(importBackupButton, activity, 12);
+        ModUiStyle.styleSecondaryButton(importBackupButton, activity, 12, ModUiIcons.Icon.IMPORT);
         importBackupButton.setOnClickListener(v -> startBackupImport());
         list.addView(importBackupButton, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
 
         header(I18n.tr("Сброс", "Reset", "Restablecer"));
         Button resetAllModsButton = new Button(activity);
         resetAllModsButton.setText(I18n.tr("Сбросить все настройки мода", "Reset all mod settings", "Restablecer todo el mod"));
-        ModUiStyle.styleDangerButton(resetAllModsButton, activity, 12);
+        ModUiStyle.styleDangerButton(resetAllModsButton, activity, 12, ModUiIcons.Icon.RESET);
         resetAllModsButton.setOnClickListener(v -> confirmResetAllModSettings());
         list.addView(resetAllModsButton, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
 

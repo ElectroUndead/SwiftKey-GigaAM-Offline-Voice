@@ -151,7 +151,7 @@ public final class ToolbarSettingsActivity extends Activity {
         LinearLayout footer = column();
         footer.setPadding(0, dp(6), 0, dp(10));
         Button saveBtn = button(I18n.tr("Сохранить изменения", "Save changes", "Guardar cambios"), view -> save());
-        ModUiStyle.stylePrimaryButton(saveBtn, this, 12);
+        ModUiStyle.stylePrimaryButton(saveBtn, this, 12, ModUiIcons.Icon.SAVE);
         saveBtn.setMinHeight(0); saveBtn.setMinimumHeight(0);
         footer.addView(saveBtn, ModUiStyle.fullWidthButtonParams(this, 4, 4));
 
@@ -166,7 +166,7 @@ public final class ToolbarSettingsActivity extends Activity {
                 preferences.edit().remove("order").putBoolean("enabled", false).apply();
                 ToolbarHooks.refresh(); finish();
             }).show());
-        ModUiStyle.styleSecondaryButton(resetBtn, this, 12);
+        ModUiStyle.styleSecondaryButton(resetBtn, this, 12, ModUiIcons.Icon.RESET);
         resetBtn.setMinHeight(0); resetBtn.setMinimumHeight(0);
         footer.addView(resetBtn, ModUiStyle.fullWidthButtonParams(this, 4, 4));
         root.addView(footer);
@@ -200,13 +200,22 @@ public final class ToolbarSettingsActivity extends Activity {
     private void renderTopBarsSection() {
         topBarsSection.removeAllViews();
 
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(0, dp(2), 0, dp(8));
+        ImageView headerIcon = new ImageView(this);
+        headerIcon.setImageDrawable(ModUiIcons.drawable(this, ModUiIcons.Icon.SLIDERS, 18, accentColor));
+        headerIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams hIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        hIconLp.setMarginEnd(dp(8));
+        headerRow.addView(headerIcon, hIconLp);
         TextView header = new TextView(this);
         header.setText(I18n.tr("Верхние панели (подсказки и тулбар)", "Top bars (candidates & toolbar)", "Barras superiores (sugerencias y barra)"));
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         header.setTextColor(accentColor);
         header.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        header.setPadding(0, dp(2), 0, dp(8));
-        topBarsSection.addView(header);
+        headerRow.addView(header, new LinearLayout.LayoutParams(0, -2, 1f));
+        topBarsSection.addView(headerRow);
 
         LinearLayout toggleRow = new LinearLayout(this);
         toggleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -257,7 +266,7 @@ public final class ToolbarSettingsActivity extends Activity {
                 ModSettings.resetTopBarSizing(modPreferences);
                 renderTopBarsSection();
             });
-        ModUiStyle.styleSecondaryButton(resetTopBars, this, 12);
+        ModUiStyle.styleSecondaryButton(resetTopBars, this, 12, ModUiIcons.Icon.RESET);
         resetTopBars.setSingleLine(false);
         resetTopBars.setMinHeight(dp(48));
         resetTopBars.setMinimumHeight(dp(48));
