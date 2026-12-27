@@ -1,6 +1,7 @@
 package hooman.morphe.patches.swiftkey.voice
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.smali.ExternalLabel
@@ -16,6 +17,14 @@ import java.io.File
 private const val HOOK_CLASS = "Lhooman/morphe/extension/swiftkey/gigaam/GigaAmVoiceHook;"
 private const val SERVICE_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmRecognitionService"
 private const val SETTINGS_CLASS = "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity"
+
+private val removeStockWhisperModelOption = booleanOption(
+    key = "removeStockWhisperModel",
+    default = true,
+    title = "Remove stock Microsoft AI voice model",
+    description = "Deletes the bundled 153 MB Whisper model (ggml-small-q4_1.bin) to keep the APK compact. Turn off if you want to keep SwiftKey's built-in offline AI voice input alongside GigaAM.",
+    required = true,
+)
 
 private val gigaAmVoiceResourcesPatch = resourcePatch(
     description = "Registers the GigaAM recognition service, the GigaAM settings screen and adds sherpa-onnx libraries for arm64-v8a.",
@@ -43,6 +52,23 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         ))
 
         document("AndroidManifest.xml").use { doc ->
+            val manifest = doc.documentElement
+            val permName = "android.permission.MANAGE_EXTERNAL_STORAGE"
+            val existingPerms = doc.getElementsByTagName("uses-permission")
+            var hasManageStorage = false
+            for (i in 0 until existingPerms.length) {
+                val el = existingPerms.item(i) as? org.w3c.dom.Element
+                if (el?.getAttribute("android:name") == permName) {
+                    hasManageStorage = true
+                    break
+                }
+            }
+            if (!hasManageStorage) {
+                val perm = doc.createElement("uses-permission")
+                perm.setAttribute("android:name", permName)
+                manifest.appendChild(perm)
+            }
+
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
             // Set extractNativeLibs="true" so compressed .so files produced by Morphe Manager
@@ -87,8 +113,10 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         }
 
         // Remove Microsoft's stock 153 MB Whisper small model from 9.13.21.4+
-        // so the patched APK stays compact when using GigaAM offline voice.
-        if (listApkEntries("assets/").any { it == "assets/ggml-small-q4_1.bin" }) {
+        // when enabled (default) so the patched APK stays compact when using GigaAM.
+        if (removeStockWhisperModelOption.value != false
+            && listApkEntries("assets/").any { it == "assets/ggml-small-q4_1.bin" }
+        ) {
             delete("assets/ggml-small-q4_1.bin")
         }
     }
@@ -101,6 +129,7 @@ val gigaAmVoiceInputPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(swiftKeyCompatibility)
+    removeStockWhisperModelOption()
     dependsOn(
         gigaAmVoiceResourcesPatch,
         modsSettingsScreenPatch,

@@ -2,6 +2,7 @@ package hooman.morphe.extension.swiftkey.gigaam;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Environment;
 
 import java.io.File;
@@ -30,6 +31,7 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_GROQ_API_KEY = "groq_api_key";
     public static final String KEY_ELEVENLABS_API_KEY = "elevenlabs_api_key";
     public static final String KEY_CLOUD_LANGUAGE = "cloud_language";
+    public static final String KEY_USE_SHARED_FOLDER = "use_shared_model_folder";
 
     private static volatile Context appContext;
 
@@ -325,18 +327,93 @@ public final class GigaAmVoiceConfig {
                 .apply();
     }
 
+    public static boolean isUseSharedFolder(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return false;
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_USE_SHARED_FOLDER, false);
+    }
+
+    public static void setUseSharedFolder(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_USE_SHARED_FOLDER, enabled)
+                .apply();
+    }
+
+    public static boolean hasAllFilesAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                return Environment.isExternalStorageManager();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static File getSharedRootDir() {
+        return new File(Environment.getExternalStorageDirectory(), "Download/GigaAM");
+    }
+
+    public static File getTargetOnnxDir(Context context) {
+        if (isUseSharedFolder(context) && hasAllFilesAccess()) {
+            return getSharedRootDir();
+        }
+        return new File(context.getExternalFilesDir(null), "gigaam_v4");
+    }
+
+    public static File getTargetGgufDir(Context context) {
+        if (isUseSharedFolder(context) && hasAllFilesAccess()) {
+            return getSharedRootDir();
+        }
+        return new File(context.getExternalFilesDir(null), "gguf");
+    }
+
+    public static File getTargetUkrainianDir(Context context) {
+        if (isUseSharedFolder(context) && hasAllFilesAccess()) {
+            return new File(getSharedRootDir(), "uk");
+        }
+        return new File(context.getExternalFilesDir(null), "gigaam_uk");
+    }
+
+    public static boolean isInPrivateAppDir(Context context, File file) {
+        if (context == null || file == null) return false;
+        File priv = context.getExternalFilesDir(null);
+        if (priv == null) return false;
+        String p = file.getAbsolutePath();
+        String base = priv.getAbsolutePath();
+        return p.equals(base) || p.startsWith(base + File.separator);
+    }
+
     public static File findModelDirectory(Context context) {
         File ext = Environment.getExternalStorageDirectory();
-        File[] candidates = new File[] {
-                context != null ? new File(context.getExternalFilesDir(null), "gigaam_v4") : null,
-                context != null ? new File(context.getExternalFilesDir(null), "gigaam") : null,
-                new File(ext, "Download/GigaAM"),
-                new File(ext, "Download/GigaAM_v4"),
-                new File(ext, "GigaAM"),
-                new File(ext, "GigaAM/v4"),
-                new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gigaam_v4"),
-                new File(ext, "Android/media/app.whisperian.client.gigaam/gigaam_v4")
-        };
+        File shared = new File(ext, "Download/GigaAM");
+        File priv1 = context != null ? new File(context.getExternalFilesDir(null), "gigaam_v4") : null;
+        File priv2 = context != null ? new File(context.getExternalFilesDir(null), "gigaam") : null;
+        File[] candidates = isUseSharedFolder(context)
+                ? new File[] {
+                        shared,
+                        new File(ext, "Download/GigaAM_v4"),
+                        new File(ext, "GigaAM"),
+                        new File(ext, "GigaAM/v4"),
+                        priv1,
+                        priv2,
+                        new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gigaam_v4"),
+                        new File(ext, "Android/media/app.whisperian.client.gigaam/gigaam_v4")
+                }
+                : new File[] {
+                        priv1,
+                        priv2,
+                        shared,
+                        new File(ext, "Download/GigaAM_v4"),
+                        new File(ext, "GigaAM"),
+                        new File(ext, "GigaAM/v4"),
+                        new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gigaam_v4"),
+                        new File(ext, "Android/media/app.whisperian.client.gigaam/gigaam_v4")
+                };
         for (File dir : candidates) {
             if (isValidModelDir(dir)) return dir;
         }
@@ -345,14 +422,26 @@ public final class GigaAmVoiceConfig {
 
     public static File findGgufModelFile(Context context) {
         File ext = Environment.getExternalStorageDirectory();
-        File[] dirs = new File[] {
-                context != null ? new File(context.getExternalFilesDir(null), "gguf") : null,
-                context != null ? context.getExternalFilesDir(null) : null,
-                new File(ext, "Download/GigaAM"),
-                new File(ext, "Download"),
-                new File(ext, "GigaAM"),
-                new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gguf")
-        };
+        File shared = new File(ext, "Download/GigaAM");
+        File priv1 = context != null ? new File(context.getExternalFilesDir(null), "gguf") : null;
+        File priv2 = context != null ? context.getExternalFilesDir(null) : null;
+        File[] dirs = isUseSharedFolder(context)
+                ? new File[] {
+                        shared,
+                        new File(ext, "Download"),
+                        new File(ext, "GigaAM"),
+                        priv1,
+                        priv2,
+                        new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gguf")
+                }
+                : new File[] {
+                        priv1,
+                        priv2,
+                        shared,
+                        new File(ext, "Download"),
+                        new File(ext, "GigaAM"),
+                        new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gguf")
+                };
         File fallback = null;
         for (File dir : dirs) {
             if (dir == null || !dir.isDirectory()) continue;
@@ -373,16 +462,94 @@ public final class GigaAmVoiceConfig {
     public static File findUkrainianModelDirectory(Context context) {
         if (!hasUkrainian()) return null;
         File ext = Environment.getExternalStorageDirectory();
-        File[] candidates = new File[] {
-                context != null ? new File(context.getExternalFilesDir(null), "gigaam_uk") : null,
-                new File(ext, "Download/GigaAM_uk"),
-                new File(ext, "GigaAM_uk"),
-                context != null ? new File(ext, "Android/media/" + context.getPackageName() + "/files/gigaam_uk") : null
-        };
+        File shared = new File(ext, "Download/GigaAM/uk");
+        File priv = context != null ? new File(context.getExternalFilesDir(null), "gigaam_uk") : null;
+        File[] candidates = isUseSharedFolder(context)
+                ? new File[] {
+                        shared,
+                        new File(ext, "Download/GigaAM_uk"),
+                        new File(ext, "GigaAM_uk"),
+                        priv,
+                        context != null ? new File(ext, "Android/media/" + context.getPackageName() + "/files/gigaam_uk") : null
+                }
+                : new File[] {
+                        priv,
+                        shared,
+                        new File(ext, "Download/GigaAM_uk"),
+                        new File(ext, "GigaAM_uk"),
+                        context != null ? new File(ext, "Android/media/" + context.getPackageName() + "/files/gigaam_uk") : null
+                };
         for (File dir : candidates) {
             if (isValidUkrainianModelDir(dir)) return dir;
         }
         return null;
+    }
+
+    public static boolean deleteOnnxModel(Context context) {
+        File dir = findModelDirectory(context);
+        return deleteOnnxModelFiles(dir, isInPrivateAppDir(context, dir));
+    }
+
+    public static boolean deleteOnnxModelFiles(File dir, boolean removeDirIfEmpty) {
+        if (dir == null || !dir.isDirectory()) return false;
+        boolean deletedAny = false;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                String n = f.getName().toLowerCase();
+                boolean isOnnxPart = (n.endsWith(".onnx") || n.endsWith(".onnx.tmp"))
+                        && (n.startsWith("encoder") || n.startsWith("decoder") || n.startsWith("joiner"));
+                boolean isTokens = "tokens.txt".equals(n) || "tokens.txt.tmp".equals(n);
+                if (isOnnxPart || isTokens) {
+                    if (f.delete()) deletedAny = true;
+                }
+            }
+        }
+        if (removeDirIfEmpty) {
+            String[] rem = dir.list();
+            if (rem != null && rem.length == 0) dir.delete();
+        }
+        return deletedAny;
+    }
+
+    public static boolean deleteGgufModel(Context context) {
+        File file = findGgufModelFile(context);
+        return deleteGgufModelFile(file);
+    }
+
+    public static boolean deleteGgufModelFile(File file) {
+        if (file == null || !file.isFile()) return false;
+        File tmp = new File(file.getAbsolutePath() + ".tmp");
+        if (tmp.isFile()) tmp.delete();
+        return file.delete();
+    }
+
+    public static boolean deleteUkrainianModel(Context context) {
+        File dir = findUkrainianModelDirectory(context);
+        return deleteUkrainianModelFiles(dir, true);
+    }
+
+    public static boolean deleteUkrainianModelFiles(File dir, boolean removeDirIfEmpty) {
+        if (dir == null || !dir.isDirectory()) return false;
+        boolean deletedAny = false;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                String n = f.getName().toLowerCase();
+                boolean isModel = (n.endsWith(".onnx") || n.endsWith(".onnx.tmp")) && n.startsWith("model");
+                boolean isTokens = "tokens.txt".equals(n) || "tokens.txt.tmp".equals(n);
+                if (isModel || isTokens) {
+                    if (f.delete()) deletedAny = true;
+                }
+            }
+        }
+        if (removeDirIfEmpty) {
+            String[] rem = dir.list();
+            if (rem != null && rem.length == 0) dir.delete();
+        }
+        return deletedAny;
     }
 
     public static boolean isValidUkrainianModelDir(File dir) {
