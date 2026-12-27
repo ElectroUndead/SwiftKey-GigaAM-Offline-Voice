@@ -232,13 +232,14 @@ public class ThemeStudioPersistenceTest {
                 skinXml, Collections.emptyMap(), MyKeyboardSkinConverter.ImageProcessor.PASSTHROUGH);
         assertTrue(conv != null && ThemeStudioEngine.isValidStyleJson(conv.styleJson));
 
+        int beforeCount = new ThemeGallery(root).ids().size();
         String imported = ThemeStudioRuntime.importGalleryTheme(context, null, conv.styleJson, conv.assets);
         assertEquals("Neon Skin", imported);
         assertFalse("Legacy root custom_style.json must not be created by gallery import",
                 new File(root, "custom_style.json").exists());
 
         ThemeGallery gallery = new ThemeGallery(root);
-        assertEquals(1, gallery.ids().size());
+        assertEquals(beforeCount + 1, gallery.ids().size());
         assertEquals("Neon Skin", gallery.name(gallery.active()));
         assertTrue(ThemeStudioRuntime.hasCustomStyle(context));
     }
@@ -252,6 +253,7 @@ public class ThemeStudioPersistenceTest {
         String styleJson = "{\"palette\":{\"main_text\":-1},\"name\":\"Kept Theme\"}";
         String imported = ThemeStudioRuntime.importGalleryTheme(context, null, styleJson, Collections.emptyMap());
         assertEquals("Kept Theme", imported);
+        int countAfterImport = new ThemeGallery(root).ids().size();
 
         ThemeStudioEngine.ThemeConfig cfg = ThemeStudioRuntime.loadConfig(context);
         cfg.enabled = true;
@@ -262,7 +264,7 @@ public class ThemeStudioPersistenceTest {
         assertTrue(ThemeStudioRuntime.resetAllOverrides(context));
         assertEquals(100, ThemeStudioRuntime.loadConfig(context).fontScalePercent);
         ThemeGallery gallery = new ThemeGallery(root);
-        assertEquals("Gallery theme must survive resetAllOverrides", 1, gallery.ids().size());
+        assertEquals("Gallery theme must survive resetAllOverrides", countAfterImport, gallery.ids().size());
         assertTrue(ThemeStudioRuntime.hasCustomStyle(context));
     }
 
