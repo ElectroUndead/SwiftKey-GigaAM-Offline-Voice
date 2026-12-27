@@ -458,9 +458,9 @@ public final class ModsSettingsScreen {
         if (canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)) {
             list.addView(ModUiStyle.navCard(activity,
                     I18n.tr("Панель инструментов", "Toolbar settings", "Barra de herramientas"),
-                    I18n.tr("Выбор элементов, их количество и порядок на панели.",
-                            "Choose items, count and order on the toolbar.",
-                            "Elige los elementos de la barra, cuántos y en qué orden."),
+                    I18n.tr("Элементы и порядок тулбара, высота, размер иконок и полоса подсказок.",
+                            "Toolbar items and order, bar height, icon size, and candidate strip.",
+                            "Elementos y orden de la barra, altura, tamaño de iconos y sugerencias."),
                     () -> activity.startActivity(activityIntent(TOOLBAR_SETTINGS_ACTIVITY))));
         }
 
@@ -563,6 +563,8 @@ public final class ModsSettingsScreen {
                 return I18n.tr("Каталог", "Catalog", "Catálogo");
             case ModSearchIndex.SECTION_LAYOUT_STUDIO:
                 return I18n.tr("Раскладки", "Layouts", "Teclados");
+            case ModSearchIndex.SECTION_TOOLBAR:
+                return I18n.tr("Панель", "Toolbar", "Barra");
             case ModSearchIndex.SECTION_GIGAAM:
                 return "GigaAM";
             case ModSearchIndex.SECTION_BACKUP:
@@ -622,7 +624,7 @@ public final class ModsSettingsScreen {
                         ? () -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY)) : null;
             case ModSearchIndex.SECTION_TOOLBAR:
                 return canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)
-                        ? () -> activity.startActivity(activityIntent(TOOLBAR_SETTINGS_ACTIVITY)) : null;
+                        ? () -> activity.startActivity(withHighlight(activityIntent(TOOLBAR_SETTINGS_ACTIVITY), entry.id)) : null;
             case ModSearchIndex.SECTION_MAC_CLIPBOARD:
                 return canOpenActivity(MAC_CLIPBOARD_ACTIVITY)
                         ? () -> activity.startActivity(activityIntent(MAC_CLIPBOARD_ACTIVITY)) : null;
@@ -1717,10 +1719,6 @@ public final class ModsSettingsScreen {
         addKeysCafeSettings();
         registerAnchor("keys_cafe", cafeIdx);
 
-        int topBarsIdx = list.getChildCount();
-        addTopBarSizingSettings();
-        registerAnchor("top_bars", topBarsIdx);
-
         boolean hasRainbowTrail = RainbowTrailPatch.isPatchEnabled();
         boolean hasKeyRipple = KeyPressRipple.isPatchEnabled();
         boolean hasWatermarks = KeyHintWatermark.isPatchEnabled();
@@ -1888,49 +1886,6 @@ public final class ModsSettingsScreen {
                 I18n.tr("Анимация касаний и свечение под клавишами", "Under-key glow and touch effects", "Brillo bajo teclas y efectos"),
                 ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT, cafeGroup);
         list.addView(cafeGroup);
-    }
-
-    private void addTopBarSizingSettings() {
-        header(I18n.tr("Верхние панели (подсказки и тулбар)", "Top bars (candidates & toolbar)", "Barras superiores (sugerencias y barra)"));
-
-        toggle(I18n.tr("Показывать панель подсказок", "Show candidate bar", "Mostrar barra de sugerencias"),
-                I18n.tr("Скрывает полосу подсказок над клавиатурой, освобождая место на экране.",
-                        "Hide the suggestion strip above the keyboard to save screen space.",
-                        "Oculta la barra de sugerencias sobre el teclado para ahorrar espacio."),
-                ModSettings.SHOW_CANDIDATE_STRIP, ModSettings.SHOW_CANDIDATE_STRIP_DEFAULT);
-
-        list.addView(slider(
-                I18n.tr("Высота полосы подсказок", "Candidate strip height", "Altura de sugerencias"),
-                ModSettings.CANDIDATE_STRIP_HEIGHT, 60, 160, 5,
-                ModSettings.CANDIDATE_STRIP_HEIGHT_DEFAULT, "%d%%", 1f));
-        list.addView(slider(
-                I18n.tr("Размер шрифта подсказок", "Candidate font size", "Tamaño de fuente de sugerencias"),
-                ModSettings.CANDIDATE_FONT_SIZE, 70, 150, 5,
-                ModSettings.CANDIDATE_FONT_SIZE_DEFAULT, "%d%%", 1f));
-        list.addView(slider(
-                I18n.tr("Высота панели инструментов", "Toolbar height", "Altura de barra de herramientas"),
-                ModSettings.TOOLBAR_HEIGHT, 60, 160, 5,
-                ModSettings.TOOLBAR_HEIGHT_DEFAULT, "%d%%", 1f));
-        list.addView(slider(
-                I18n.tr("Размер иконок тулбара", "Toolbar icon size", "Tamaño de iconos de la barra"),
-                ModSettings.TOOLBAR_ICON_SIZE, 60, 150, 5,
-                ModSettings.TOOLBAR_ICON_SIZE_DEFAULT, "%d%%", 1f));
-
-        Button resetTopBars = new Button(activity);
-        resetTopBars.setText(I18n.tr("Сбросить размеры верхних панелей", "Reset top bar sizes", "Restablecer tamaños"));
-        ModUiStyle.styleSecondaryButton(resetTopBars, activity, 12);
-        resetTopBars.setSingleLine(false);
-        resetTopBars.setMinHeight(dp(48));
-        resetTopBars.setMinimumHeight(dp(48));
-        resetTopBars.setPadding(dp(14), dp(10), dp(14), dp(10));
-        resetTopBars.setOnClickListener(v -> {
-            ModSettings.resetTopBarSizing(preferences);
-            rebuildAppearanceContent();
-        });
-        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        resetLp.setMargins(dp(16), dp(4), dp(16), dp(8));
-        list.addView(resetTopBars, resetLp);
     }
 
     private void attachScrollRoot(String title) {

@@ -1,6 +1,7 @@
 package app.morphe.extension.swiftkey;
 
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 import app.morphe.extension.swiftkey.mods.toolbar.ToolbarIcons;
 import app.morphe.extension.swiftkey.mods.toolbar.ToolbarItems;
 
@@ -9,19 +10,21 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -41,10 +44,13 @@ public final class ToolbarSettingsActivity extends Activity {
     private int textColor;
     private int mutedColor;
     private int cardColor;
+    private int accentColor;
+    private LinearLayout topBarsSection;
     private LinearLayout rows;
     private TextView count;
     private Switch toggle;
     private SharedPreferences preferences;
+    private SharedPreferences modPreferences;
 
     static final class Item {
         final int id;
@@ -62,6 +68,7 @@ public final class ToolbarSettingsActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
         preferences = ToolbarHooks.prefs(this);
+        modPreferences = ModSettings.preferences(this);
         selected = ToolbarSelection.parse(state == null ? preferences.getString("order", "2,4,0")
             : state.getString("order", "2,4,0"));
         if (selected.isEmpty()) selected.add(0);
@@ -70,6 +77,7 @@ public final class ToolbarSettingsActivity extends Activity {
         textColor = ModUiStyle.primaryTextColor(this);
         mutedColor = ModUiStyle.secondaryTextColor(this);
         cardColor = ModUiStyle.cardBgColor(this);
+        accentColor = ModUiStyle.accentColor(this);
         buildScreen();
     }
 
@@ -99,7 +107,7 @@ public final class ToolbarSettingsActivity extends Activity {
     }
 
     private void buildScreen() {
-        String title = I18n.tr("Элементы панели", "Toolbar items", "Elementos de la barra");
+        String title = I18n.tr("Панель инструментов", "Toolbar settings", "Barra de herramientas");
         LinearLayout root = column();
 
         Toolbar toolbar = new Toolbar(this);
@@ -108,6 +116,15 @@ public final class ToolbarSettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
         LinearLayout body = column();
         body.setPadding(dp(16), dp(4), dp(16), dp(8));
+
+        topBarsSection = column();
+        topBarsSection.setBackground(ModUiStyle.roundedRect(cardColor, dp(12), dp(1), ModUiStyle.strokeColor(this)));
+        topBarsSection.setPadding(dp(14), dp(10), dp(14), dp(14));
+        LinearLayout.LayoutParams topBarsLp = new LinearLayout.LayoutParams(-1, -2);
+        topBarsLp.bottomMargin = dp(12);
+        body.addView(topBarsSection, topBarsLp);
+        renderTopBarsSection();
+
         TextView intro = text(I18n.tr(
             "Выберите нужные элементы панели — можно оставить меньше или больше шести (обычно помещается до 8–9 + «Ещё»).",
             "Choose the toolbar items you want — fewer or more than six (typically up to 8–9 + “More”).",
@@ -178,6 +195,113 @@ public final class ToolbarSettingsActivity extends Activity {
         toolbar.setNavigationOnClickListener(v -> finish());
         root.requestApplyInsets();
         renderRows();
+    }
+
+    private void renderTopBarsSection() {
+        topBarsSection.removeAllViews();
+
+        TextView header = new TextView(this);
+        header.setText(I18n.tr("Верхние панели (подсказки и тулбар)", "Top bars (candidates & toolbar)", "Barras superiores (sugerencias y barra)"));
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        header.setTextColor(accentColor);
+        header.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        header.setPadding(0, dp(2), 0, dp(8));
+        topBarsSection.addView(header);
+
+        LinearLayout toggleRow = new LinearLayout(this);
+        toggleRow.setGravity(Gravity.CENTER_VERTICAL);
+        toggleRow.setPadding(0, dp(2), 0, dp(6));
+
+        LinearLayout toggleText = column();
+        TextView toggleTitle = new TextView(this);
+        toggleTitle.setText(I18n.tr("Показывать панель подсказок", "Show candidate bar", "Mostrar barra de sugerencias"));
+        toggleTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        toggleTitle.setTextColor(textColor);
+        toggleText.addView(toggleTitle);
+
+        TextView toggleSummary = new TextView(this);
+        toggleSummary.setText(I18n.tr(
+            "Скрывает полосу подсказок над клавиатурой, освобождая место на экране.",
+            "Hide the suggestion strip above the keyboard to save screen space.",
+            "Oculta la barra de sugerencias sobre el teclado para ahorrar espacio."));
+        toggleSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        toggleSummary.setTextColor(mutedColor);
+        toggleText.addView(toggleSummary);
+
+        toggleRow.addView(toggleText, new LinearLayout.LayoutParams(0, -2, 1f));
+        Switch showCandSwitch = new Switch(this);
+        showCandSwitch.setChecked(modPreferences.getBoolean(
+            ModSettings.SHOW_CANDIDATE_STRIP, ModSettings.SHOW_CANDIDATE_STRIP_DEFAULT));
+        showCandSwitch.setOnCheckedChangeListener((btn, checked) ->
+            modPreferences.edit().putBoolean(ModSettings.SHOW_CANDIDATE_STRIP, checked).apply());
+        toggleRow.addView(showCandSwitch, new LinearLayout.LayoutParams(-2, -2));
+        toggleText.setOnClickListener(v -> showCandSwitch.performClick());
+        topBarsSection.addView(toggleRow);
+
+        topBarsSection.addView(sizingSlider(
+            I18n.tr("Высота полосы подсказок", "Candidate strip height", "Altura de sugerencias"),
+            ModSettings.CANDIDATE_STRIP_HEIGHT, 60, 160, 5, ModSettings.CANDIDATE_STRIP_HEIGHT_DEFAULT));
+        topBarsSection.addView(sizingSlider(
+            I18n.tr("Размер шрифта подсказок", "Candidate font size", "Tamaño de fuente de sugerencias"),
+            ModSettings.CANDIDATE_FONT_SIZE, 70, 150, 5, ModSettings.CANDIDATE_FONT_SIZE_DEFAULT));
+        topBarsSection.addView(sizingSlider(
+            I18n.tr("Высота панели инструментов", "Toolbar height", "Altura de barra de herramientas"),
+            ModSettings.TOOLBAR_HEIGHT, 60, 160, 5, ModSettings.TOOLBAR_HEIGHT_DEFAULT));
+        topBarsSection.addView(sizingSlider(
+            I18n.tr("Размер иконок тулбара", "Toolbar icon size", "Tamaño de iconos de la barra"),
+            ModSettings.TOOLBAR_ICON_SIZE, 60, 150, 5, ModSettings.TOOLBAR_ICON_SIZE_DEFAULT));
+
+        Button resetTopBars = button(
+            I18n.tr("Сбросить размеры верхних панелей", "Reset top bar sizes", "Restablecer tamaños"),
+            v -> {
+                ModSettings.resetTopBarSizing(modPreferences);
+                renderTopBarsSection();
+            });
+        ModUiStyle.styleSecondaryButton(resetTopBars, this, 12);
+        resetTopBars.setSingleLine(false);
+        resetTopBars.setMinHeight(dp(48));
+        resetTopBars.setMinimumHeight(dp(48));
+        resetTopBars.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resetLp.topMargin = dp(8);
+        topBarsSection.addView(resetTopBars, resetLp);
+    }
+
+    private View sizingSlider(String title, String key, int min, int max, int step, int def) {
+        LinearLayout box = column();
+        box.setPadding(0, dp(6), 0, dp(4));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        titleView.setTextColor(textColor);
+        header.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        int current = Math.max(min, Math.min(max, modPreferences.getInt(key, def)));
+        TextView valueView = new TextView(this);
+        valueView.setText(current + "%");
+        valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        valueView.setTextColor(mutedColor);
+        header.addView(valueView, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(header);
+
+        SeekBar seekBar = new SeekBar(this);
+        seekBar.setMax((max - min) / step);
+        seekBar.setProgress((current - min) / step);
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                int val = min + progress * step;
+                valueView.setText(val + "%");
+                if (fromUser) modPreferences.edit().putInt(key, val).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        box.addView(seekBar, new LinearLayout.LayoutParams(-1, -2));
+        return box;
     }
 
     private void renderRows() {

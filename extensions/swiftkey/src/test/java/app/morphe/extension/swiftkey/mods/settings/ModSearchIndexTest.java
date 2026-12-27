@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -22,6 +23,9 @@ public class ModSearchIndexTest {
         assertTrue(containsId(ModSearchIndex.search("зоны жестов"), "gesture_zones"));
         assertTrue(containsId(ModSearchIndex.search("бесшовные"), "seamless_borders"));
         assertTrue(containsId(ModSearchIndex.search("подсказки"), "top_bars"));
+        ModSearchIndex.Entry topBars = ModSearchIndex.all().stream()
+                .filter(e -> "top_bars".equals(e.id)).findFirst().orElseThrow();
+        assertEquals(ModSearchIndex.SECTION_TOOLBAR, topBars.section);
         assertTrue(containsId(ModSearchIndex.search("пробел"), "spacebar_swipe"));
         assertTrue(containsId(ModSearchIndex.search("микрофон"), "gigaam_voice"));
     }

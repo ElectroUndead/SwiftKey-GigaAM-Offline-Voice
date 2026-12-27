@@ -86,7 +86,7 @@ public final class ModSearchIndex {
                 "Show/hide candidate bar, strip height, font size, and toolbar icon size.",
                 "Mostrar/ocultar barra de sugerencias, altura, fuente e iconos.",
                 "верхние панели полоса подсказок подсказки панель тулбар высота шрифт иконки скрыть candidate strip candidate bar toolbar height icon size show hide",
-                SECTION_APPEARANCE));
+                SECTION_TOOLBAR));
 
         list.add(new Entry(
                 "spacebar_swipe",
