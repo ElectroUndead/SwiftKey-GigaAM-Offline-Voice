@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -33,6 +34,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -2393,7 +2395,7 @@ public final class LayoutStudioScreen {
         int fontScale = activeThemePalette != null ? activeThemePalette.fontScalePercent : 100;
         int hintScale = activeThemePalette != null ? activeThemePalette.secondaryFontScalePercent : 100;
 
-        int heightPx = Math.max(dp(32), Math.min(dp(64), Math.round(dp(42) * (float) Math.max(0.5, row.height))));
+        int heightPx = Math.max(dp(36), Math.min(dp(68), Math.round(dp(48) * (float) Math.max(0.5, row.height))));
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, heightPx);
         int rowVertMargin = seamless ? 0 : Math.max(0, Math.round(dp(2) + dp(1) * gapV * 0.5f));
@@ -2487,8 +2489,11 @@ public final class LayoutStudioScreen {
             if (!hint.isEmpty()) {
                 TextView hintTv = new TextView(activity);
                 hintTv.setText(hint);
-                float hintSp = Math.max(4f, Math.min(9.5f, 6.5f * (hintScale / 100f)));
+                hintTv.setIncludeFontPadding(false);
+                float hintSp = Math.max(5f, Math.min(12.5f, 9.5f * (hintScale / 100f)));
                 hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
+                Typeface hintTf = ThemeStudioRuntime.liveHintTypeface();
+                if (hintTf != null) hintTv.setTypeface(hintTf);
                 Integer themeHintInk = (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null)
                         ? activeThemeAssets.keyHintColor(keyType) : null;
                 int baseHintInk = themeHintInk != null ? themeHintInk : previewHintColor();
@@ -2509,7 +2514,7 @@ public final class LayoutStudioScreen {
                 FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                         hintGravity);
-                hlp.topMargin = dp(1);
+                hlp.topMargin = dp(2);
                 if ("LEFT".equals(hintAlign)) {
                     hlp.leftMargin = dp(3);
                 } else if ("RIGHT".equals(hintAlign) || hintAlign.isEmpty()) {
@@ -2518,36 +2523,53 @@ public final class LayoutStudioScreen {
                 tile.addView(hintTv, hlp);
             }
 
-            // Main label (center, or lower portion when a top hint is present so they never overlap)
-            TextView mainTv = new TextView(activity);
+            // Main label (real theme icon if available, otherwise scaled text label)
             String display = SwiftKeyLayoutCodec.keyDisplayText(key);
-            mainTv.setText(display);
-            float baseMainSp = display.length() > 2 ? 9f : 13f;
-            float mainSp = Math.max(6f, Math.min(20f, baseMainSp * (fontScale / 100f)));
-            mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
-            Integer themeMainInk = (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null)
-                    ? activeThemeAssets.keyTextColor(keyType) : null;
-            int baseMainInk = themeMainInk != null
-                    ? themeMainInk
-                    : ((isFunc && activeThemePalette != null && activeThemePalette.accentColor != null)
-                    ? activeThemePalette.accentColor
-                    : previewTextColor());
-            int mainInk = (isSelectedKey || isHighlightedKey)
-                    ? ensureReadableInk(Color.WHITE, fillColor, false)
-                    : ensureReadableInk(baseMainInk, liquidGlass ? previewBgColor() : fillColor, false);
-            mainTv.setTextColor(mainInk);
-            mainTv.setSingleLine(true);
-            mainTv.setTypeface(null, (isSelectedKey || isHighlightedKey) ? Typeface.BOLD : Typeface.NORMAL);
-            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-                    Gravity.CENTER);
-            if (!hint.isEmpty()) {
-                mainTv.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-                mlp.bottomMargin = dp(5);
+            Drawable themeIcon = activeThemeAssets != null ? activeThemeAssets.iconDrawable(display) : null;
+            if (themeIcon != null) {
+                Drawable iconCopy = themeIcon.getConstantState() != null
+                        ? themeIcon.getConstantState().newDrawable(activity.getResources()).mutate()
+                        : themeIcon.mutate();
+                ImageView iv = new ImageView(activity);
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if (isSelectedKey || isHighlightedKey) {
+                    iv.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+                }
+                iv.setImageDrawable(iconCopy);
+                int iconPx = Math.max(dp(14), Math.min(dp(26), Math.round(dp(20) * (fontScale / 100f))));
+                tile.addView(iv, new FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER));
             } else {
-                mainTv.setGravity(Gravity.CENTER);
+                TextView mainTv = new TextView(activity);
+                mainTv.setText(display);
+                mainTv.setIncludeFontPadding(false);
+                float baseMainSp = display.length() > 2 ? 12f : 18f;
+                float mainSp = Math.max(8f, Math.min(26f, baseMainSp * (fontScale / 100f)));
+                mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+                Integer themeMainInk = (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null)
+                        ? activeThemeAssets.keyTextColor(keyType) : null;
+                int baseMainInk = themeMainInk != null
+                        ? themeMainInk
+                        : ((isFunc && activeThemePalette != null && activeThemePalette.accentColor != null)
+                        ? activeThemePalette.accentColor
+                        : previewTextColor());
+                int mainInk = (isSelectedKey || isHighlightedKey)
+                        ? ensureReadableInk(Color.WHITE, fillColor, false)
+                        : ensureReadableInk(baseMainInk, liquidGlass ? previewBgColor() : fillColor, false);
+                mainTv.setTextColor(mainInk);
+                mainTv.setSingleLine(true);
+                Typeface mainTf = ThemeStudioRuntime.liveMainTypeface();
+                mainTv.setTypeface(mainTf, (isSelectedKey || isHighlightedKey) ? Typeface.BOLD : Typeface.NORMAL);
+                FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER);
+                if (!hint.isEmpty()) {
+                    mainTv.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                    mlp.bottomMargin = dp(3);
+                } else {
+                    mainTv.setGravity(Gravity.CENTER);
+                }
+                tile.addView(mainTv, mlp);
             }
-            tile.addView(mainTv, mlp);
 
             // Subtle dot indicator if long-press popups exist
             if (key.longPress != null && !key.longPress.isEmpty()) {

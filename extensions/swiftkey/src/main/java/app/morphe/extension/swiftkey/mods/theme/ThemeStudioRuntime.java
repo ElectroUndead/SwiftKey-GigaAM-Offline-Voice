@@ -2753,6 +2753,36 @@ public final class ThemeStudioRuntime {
                 return null;
             }
         }
+
+        public android.graphics.drawable.Drawable iconDrawable(String displayLabel) {
+            if (displayLabel == null) return null;
+            String iconKey;
+            switch (displayLabel) {
+                case "⇧": iconKey = "lowercase"; break;
+                case "⌫": iconKey = "backspace"; break;
+                case "↵":
+                case "⏎": iconKey = "enter"; break;
+                case "☺": iconKey = "smiley"; break;
+                case "🎤": iconKey = "microphone"; break;
+                case "‹":
+                case "<": iconKey = "arrow_left"; break;
+                case "›":
+                case ">": iconKey = "arrow_right"; break;
+                case "↑": iconKey = "arrow_up"; break;
+                case "↓": iconKey = "arrow_down"; break;
+                case "⇥": iconKey = "tab"; break;
+                case "⚙": iconKey = "settings"; break;
+                default: return null;
+            }
+            try {
+                JSONObject ref = style.icon(iconKey);
+                if (ref == null && "enter".equals(iconKey)) ref = style.icon("go");
+                if (ref == null) return null;
+                return drawables.render(style, ref, paletteDark, null);
+            } catch (Throwable t) {
+                return null;
+            }
+        }
     }
 
     public static synchronized ThemePreviewAssets resolvePreviewAssets(Context context, boolean darkMode) {
