@@ -1,3 +1,18 @@
+# 0.7.31-beta.14 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Custom actions on any key in Layout Studio**:
+  - Added ability to assign native SwiftKey actions and custom mod actions to any key right inside Layout Studio.
+- **Crisp vector icons across Mod UI**:
+  - Replaced emoji placeholders with clean vector icons across Mod Settings, Toolbar Settings, and Layout Studio.
+- **Toolbar icon limit, overflow summary & divider**:
+  - Added a control for the maximum number of visible toolbar icons with an overflow summary and visual divider, while keeping overflow items accessible in the More (`...`) menu.
+- **Separate Spacebar & En/Ru icons + per-icon color tint**:
+  - Decoupled custom icons for Spacebar and the En/Ru language switch key and added a per-icon color tint picker in Theme Studio.
+- **Unified Toolbar settings**:
+  - Moved top-bar sizing controls into Toolbar settings so all toolbar options live in one screen.
+- **Kirhe Custom Tufi En/Ru key**:
+  - Added a dedicated En/Ru language switch key to Kirhe Custom Tufi layouts.
+
 # 0.7.31-beta.13 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Consistent hint sizes across RU/EN switches**:

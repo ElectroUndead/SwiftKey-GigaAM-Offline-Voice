@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-27T19:26:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.13",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): normalizes top-row and letter-row hint sizes across RU/EN switches, preserves manual layout selection across bound-layout theme switches, and fixes Theme Catalog colors on OxygenOS and button clipping, plus all beta.10-12 features (Liquid Glass v2, Keys Cafe, Gesture Zones, bilingual Mod Settings search, Theme/Layout Studio 1:1, GigaAM ONNX/GGUF & 80 themes).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.13/swiftkey-clipboard-patches-0.7.31-beta.13.mpp",
+  "created_at": "2026-12-27T21:15:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.14",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds native & custom mod key actions in Layout Studio, crisp vector icons across Mod Settings/Toolbar/Layout Studio, configurable max visible toolbar icons with overflow summary & divider, decoupled Spacebar/En-Ru custom icons with per-icon tint picker, unified Toolbar settings, and En/Ru key in Kirhe Custom Tufi layouts, plus all beta.10-13 features.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.14/swiftkey-clipboard-patches-0.7.31-beta.14.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.13"
+  "version": "0.7.31-beta.14"
 }
