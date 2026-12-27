@@ -103,7 +103,7 @@ public final class SwiftKeyConflictDetector {
         return detectLayoutStudioConflicts(readNativeState(context), rowCount, hasBuiltInArrows);
     }
 
-    static List<String> detectLayoutStudioConflicts(NativeState s, int rowCount, boolean hasBuiltInArrows) {
+    public static List<String> detectLayoutStudioConflicts(NativeState s, int rowCount, boolean hasBuiltInArrows) {
         List<String> out = new ArrayList<>();
         if (rowCount >= 5 && s.numberRowEnabled) {
             out.add(I18n.tr(

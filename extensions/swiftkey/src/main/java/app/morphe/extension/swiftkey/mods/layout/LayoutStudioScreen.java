@@ -170,6 +170,8 @@ public final class LayoutStudioScreen {
     private Button moveDownBtn;
     private Button resetKeyBtn;
     private Button deleteKeyBtn;
+    private boolean themeAssetsLoaded = false;
+    private app.morphe.extension.swiftkey.mods.settings.SwiftKeyConflictDetector.NativeState cachedNativeState;
 
     private LayoutStudioScreen(Activity activity, String entryName) {
         this.activity = activity;
@@ -1575,9 +1577,12 @@ public final class LayoutStudioScreen {
         conflictBannerHost.removeAllViews();
         int rows = currentLayout != null ? currentLayout.rows.size() : 0;
         boolean hasArrows = currentEntryName != null && currentEntryName.contains("_arr");
+        if (cachedNativeState == null) {
+            cachedNativeState = app.morphe.extension.swiftkey.mods.settings.SwiftKeyConflictDetector.readNativeState(activity);
+        }
         java.util.List<String> warnings =
-                app.morphe.extension.swiftkey.mods.settings.SwiftKeyConflictDetector.forLayoutStudio(
-                        activity, rows, hasArrows);
+                app.morphe.extension.swiftkey.mods.settings.SwiftKeyConflictDetector.detectLayoutStudioConflicts(
+                        cachedNativeState, rows, hasArrows);
         if (warnings.isEmpty()) {
             conflictBannerHost.setVisibility(View.GONE);
             return;
@@ -2462,8 +2467,11 @@ public final class LayoutStudioScreen {
             previewContainer.setAlpha(0.4f);
             previewContainer.animate().alpha(1f).setDuration(100L).start();
         }
-        activeThemePalette = ThemeStudioRuntime.resolvePreviewPalette(activity, darkMode);
-        activeThemeAssets = ThemeStudioRuntime.resolvePreviewAssets(activity, darkMode);
+        if (!themeAssetsLoaded) {
+            activeThemePalette = ThemeStudioRuntime.resolvePreviewPalette(activity, darkMode);
+            activeThemeAssets = ThemeStudioRuntime.resolvePreviewAssets(activity, darkMode);
+            themeAssetsLoaded = true;
+        }
         Drawable fallbackBg = roundedRect(previewBgColor(), strokeColor(), dp(12), dp(1));
         Drawable themedBg = activeThemeAssets != null ? activeThemeAssets.backgroundDrawable(null) : null;
         if (themedBg != null) {
@@ -2706,10 +2714,15 @@ public final class LayoutStudioScreen {
             }
 
             tile.setOnClickListener(v -> {
+                if (selectedRowIndex == rowIdx && selectedKeyIndex == keyIdx) return;
+                boolean rowChanged = (selectedRowIndex != rowIdx);
                 selectedRowIndex = rowIdx;
                 selectedKeyIndex = keyIdx;
                 typingBatchActive = false;
-                renderAll();
+                if (rowChanged) renderRowTabs();
+                renderKeyboardPreview();
+                renderRowInfo();
+                renderInlineEditor();
             });
 
             LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(
