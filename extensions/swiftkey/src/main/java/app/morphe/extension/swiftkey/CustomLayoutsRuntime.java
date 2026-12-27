@@ -697,7 +697,7 @@ public final class CustomLayoutsRuntime {
         boolean isRu = lower.contains("russian") || lower.contains("_ru_");
         boolean isEn = !isRu && (lower.contains("qwerty") || lower.contains("_en_") || lower.contains("english"));
         if (!isRu && !isEn) return 0;
-        if (preset.equals(isRu ? getManualOverride(true) : getManualOverride(false))) return 0;
+        if (isManualYielded(isRu, preset)) return 0;
         if (hasSwitchedAwayFromBoundBase(isRu, lower, preset)) return 0;
 
         String rawBase;
@@ -722,6 +722,7 @@ public final class CustomLayoutsRuntime {
     }
 
     private static final java.util.WeakHashMap<android.view.View, Integer> cards = new java.util.WeakHashMap<>();
+    static final String MANUAL_OVERRIDE_ANY = "*";
     private static volatile String manualRu, manualEn;
     private static volatile String boundBaseRu, boundBaseEn;
     private static volatile boolean manualLoaded;
@@ -755,6 +756,24 @@ public final class CustomLayoutsRuntime {
         return isRu ? manualRu : manualEn;
     }
 
+    public static boolean isManualYielded(boolean isRu, String preset) {
+        if (preset == null || preset.isEmpty()) return false;
+        String manual = getManualOverride(isRu);
+        return MANUAL_OVERRIDE_ANY.equals(manual) || preset.equals(manual);
+    }
+
+    public static void markManualLayoutSelection(String entryName) {
+        if (entryName == null || entryName.isEmpty()) return;
+        String lower = entryName.toLowerCase(Locale.ROOT);
+        if (lower.contains("_ru_") || lower.contains("russian")) {
+            setManualOverride(true, MANUAL_OVERRIDE_ANY);
+            invalidateBoundLayoutCache();
+        } else if (lower.contains("_en_") || lower.contains("qwerty") || lower.contains("english")) {
+            setManualOverride(false, MANUAL_OVERRIDE_ANY);
+            invalidateBoundLayoutCache();
+        }
+    }
+
     private static boolean hasSwitchedAwayFromBoundBase(boolean isRu, String normalizedEntry, String preset) {
         ensureManualLoaded();
         String base = isRu ? boundBaseRu : boundBaseEn;
@@ -769,7 +788,7 @@ public final class CustomLayoutsRuntime {
         }
         if (!base.equals(normalizedEntry)) {
             Log.i(TAG, "Manual layout switch detected (" + base + " -> " + normalizedEntry + "), yielding theme-bound preset=" + preset);
-            setManualOverride(isRu, preset);
+            setManualOverride(isRu, MANUAL_OVERRIDE_ANY);
             return true;
         }
         return false;
@@ -812,12 +831,7 @@ public final class CustomLayoutsRuntime {
             return;
         }
         tile.setOnClickListener(v -> {
-            String preset = app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset();
-            if (!preset.isEmpty()) {
-                if (name.contains("_ru_") || name.contains("russian")) setManualOverride(true, preset);
-                else if (name.contains("_en_") || name.contains("qwerty") || name.contains("english")) setManualOverride(false, preset);
-                invalidateBoundLayoutCache();
-            }
+            markManualLayoutSelection(name);
             original.onClick(v);
             Log.i(TAG, "Selected layout tile: " + name);
         });

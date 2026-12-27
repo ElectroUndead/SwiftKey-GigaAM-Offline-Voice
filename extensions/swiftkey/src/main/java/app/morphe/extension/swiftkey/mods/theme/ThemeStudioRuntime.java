@@ -1006,7 +1006,6 @@ public final class ThemeStudioRuntime {
         updateFastCaches(cachedConfig);
         String newBound = getActiveBoundLayoutPreset();
         if (!newBound.equals(lastEffectiveBoundLayout)) {
-            app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
             lastEffectiveBoundLayout = newBound;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
