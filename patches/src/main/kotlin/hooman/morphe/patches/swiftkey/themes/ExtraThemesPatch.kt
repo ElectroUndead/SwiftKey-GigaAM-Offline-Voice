@@ -1,7 +1,16 @@
 package hooman.morphe.patches.swiftkey.themes
 
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -150,6 +159,13 @@ private val extraThemesResourcesPatch = resourcePatch(
     }
 }
 
+private const val THEMES_GALLERY_TIMEOUT_HOOK =
+    "Lapp/morphe/extension/swiftkey/mods/theme/ThemesGalleryTimeoutHook;"
+
+private object ThemeGalleryIndexFingerprint : Fingerprint(
+    strings = listOf("https://assets.swiftkey.com/themes/", "Empty response body", "ui_category"),
+)
+
 @Suppress("unused")
 val extraThemesPatch = bytecodePatch(
     name = "Extra keyboard themes",
@@ -158,5 +174,53 @@ val extraThemesPatch = bytecodePatch(
 ) {
     compatibleWith(swiftKeyCompatibility)
     dependsOn(extraThemesResourcesPatch)
-    execute {}
+    extendWith("extensions/swiftkey.mpe")
+    execute {
+        val indexMethod = runCatching { ThemeGalleryIndexFingerprint.method }.getOrNull() ?: return@execute
+        val targetClass = runCatching { mutableClassDefBy(indexMethod.definingClass) }.getOrNull() ?: return@execute
+        val method = targetClass.methods.singleOrNull { it.toString() == indexMethod.toString() } ?: return@execute
+        val insns = method.instructions.toList()
+
+        val urlIdx = insns.indexOfFirst { insn ->
+            insn.opcode == Opcode.CONST_STRING &&
+                (((insn as? ReferenceInstruction)?.reference as? StringReference)?.string
+                    ?.startsWith("https://assets.swiftkey.com/themes/") == true)
+        }
+        if (urlIdx < 0) return@execute
+
+        val executeIdx = (urlIdx + 1 until insns.size).firstOrNull { idx ->
+            val insn = insns[idx]
+            if (insn.opcode != Opcode.INVOKE_VIRTUAL) return@firstOrNull false
+            val mr = (insn as? ReferenceInstruction)?.reference as? MethodReference ?: return@firstOrNull false
+            if (mr.parameterTypes.isNotEmpty() || !mr.returnType.startsWith("L")) return@firstOrNull false
+            val prevMove = insns.getOrNull(idx - 1) ?: return@firstOrNull false
+            if (prevMove.opcode != Opcode.MOVE_RESULT_OBJECT) return@firstOrNull false
+            val callReg = (prevMove as? OneRegisterInstruction)?.registerA ?: return@firstOrNull false
+            val invokeReg = (insn as? FiveRegisterInstruction)?.registerC ?: return@firstOrNull false
+            if (callReg != invokeReg) return@firstOrNull false
+            val callClass = runCatching { mutableClassDefBy(mr.definingClass) }.getOrNull()
+            callClass?.methods?.any { it.name == "cancel" && it.parameterTypes.isEmpty() && it.returnType == "V" } == true
+        } ?: return@execute
+
+        val callReg = (insns[executeIdx] as FiveRegisterInstruction).registerC
+        val armInvoke = if (callReg < 16) {
+            "invoke-static { v$callReg }, $THEMES_GALLERY_TIMEOUT_HOOK->arm(Ljava/lang/Object;)V"
+        } else {
+            "invoke-static/range { v$callReg .. v$callReg }, $THEMES_GALLERY_TIMEOUT_HOOK->arm(Ljava/lang/Object;)V"
+        }
+        val disarmInvoke = if (callReg < 16) {
+            "invoke-static { v$callReg }, $THEMES_GALLERY_TIMEOUT_HOOK->disarm(Ljava/lang/Object;)V"
+        } else {
+            "invoke-static/range { v$callReg .. v$callReg }, $THEMES_GALLERY_TIMEOUT_HOOK->disarm(Ljava/lang/Object;)V"
+        }
+
+        val afterExecuteIdx = if (insns.getOrNull(executeIdx + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT) {
+            executeIdx + 2
+        } else {
+            executeIdx + 1
+        }
+        // Insert after execute() first so executeIdx remains valid for inserting arm() before it.
+        method.addInstructions(afterExecuteIdx, disarmInvoke)
+        method.addInstructions(executeIdx, armInvoke)
+    }
 }
