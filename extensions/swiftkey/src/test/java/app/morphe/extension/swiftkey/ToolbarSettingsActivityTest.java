@@ -191,4 +191,12 @@ public class ToolbarSettingsActivityTest {
             assertEquals(5, prefs.getInt(ToolbarHooks.PREF_MAX_ICONS, 0));
         }
     }
+    @Test public void overflowOnlySelectedTogglePersistsOnSave() {
+        try (var controller = Robolectric.buildActivity(ToolbarSettingsActivity.class).setup()) {
+            ToolbarSettingsActivity activity = controller.get();
+            find(activity, "Show only selected in “More”").performClick();
+            find(activity, "Save changes").performClick();
+            assertTrue(prefs.getBoolean(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED, false));
+        }
+    }
 }

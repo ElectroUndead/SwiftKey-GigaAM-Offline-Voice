@@ -68,6 +68,20 @@ public final class ToolbarSelection {
      * appear first in the overflow ("More") menu, followed by every other available item.
      */
     public static <T> Split<T> split(Map<Integer, T> available, List<Integer> requested, int capacity) {
+        return split(available, requested, capacity, false);
+    }
+
+    /**
+     * Builds (dynamic, fixed, overflow). When {@code overflowOnlySelected} is true, unchecked
+     * items are omitted from "More", keeping only overflowed selected items plus Settings (id 0)
+     * as a safety fallback if it is not already on the visible bar.
+     */
+    public static <T> Split<T> split(
+            Map<Integer, T> available,
+            List<Integer> requested,
+            int capacity,
+            boolean overflowOnlySelected
+    ) {
         ArrayList<T> dynamic = new ArrayList<>();
         ArrayList<T> fixed = new ArrayList<>();
         ArrayList<T> overflow = new ArrayList<>();
@@ -109,11 +123,18 @@ public final class ToolbarSelection {
                 overflow.add(available.get(id));
             }
         }
-        // Keep all remaining stock/mod items reachable in "More" without duplicates.
-        for (Map.Entry<Integer, T> entry : available.entrySet()) {
-            int id = entry.getKey();
-            if (id != MORE && !visibleIds.contains(id) && overflowIds.add(id)) {
-                overflow.add(entry.getValue());
+        if (overflowOnlySelected) {
+            // Keep Settings (id 0) reachable in "More" if it isn't already on the visible bar.
+            if (available.containsKey(0) && !visibleIds.contains(0) && overflowIds.add(0)) {
+                overflow.add(available.get(0));
+            }
+        } else {
+            // Keep all remaining stock/mod items reachable in "More" without duplicates.
+            for (Map.Entry<Integer, T> entry : available.entrySet()) {
+                int id = entry.getKey();
+                if (id != MORE && !visibleIds.contains(id) && overflowIds.add(id)) {
+                    overflow.add(entry.getValue());
+                }
             }
         }
         return new Split<>(dynamic, fixed, overflow);

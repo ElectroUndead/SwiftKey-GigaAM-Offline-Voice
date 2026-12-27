@@ -21,6 +21,7 @@ import org.json.JSONObject;
 public final class ToolbarHooks {
     static final String PREFS = "swiftkey_clean_toolbar";
     static final String PREF_MAX_ICONS = "max_icons";
+    static final String PREF_OVERFLOW_ONLY_SELECTED = "overflow_only_selected";
     static final int MIN_MANUAL_ICONS = 2;
     static final int MAX_MANUAL_ICONS = 12;
     static final float SLOT_MIN_DP = 38f;
@@ -99,7 +100,12 @@ public final class ToolbarHooks {
     }
 
     public static void resetToStock(Context context) {
-        prefs(context).edit().remove("order").remove(PREF_MAX_ICONS).putBoolean("enabled", false).apply();
+        prefs(context).edit()
+            .remove("order")
+            .remove(PREF_MAX_ICONS)
+            .remove(PREF_OVERFLOW_ONLY_SELECTED)
+            .putBoolean("enabled", false)
+            .apply();
         refresh();
     }
 
@@ -142,10 +148,12 @@ public final class ToolbarHooks {
         float density = ctx.getResources().getDisplayMetrics().density;
         int maxIcons = preferences.getInt(PREF_MAX_ICONS, 0);
         int capacity = effectiveCapacity(width, density, maxIcons);
+        boolean overflowOnlySelected = preferences.getBoolean(PREF_OVERFLOW_ONLY_SELECTED, false);
         ToolbarSelection.Split<Object> split = ToolbarSelection.split(
             available,
             ToolbarSelection.parse(preferences.getString("order", "")),
-            capacity);
+            capacity,
+            overflowOnlySelected);
         // The host's ConstraintSet chain rejects fewer than two views.
         if (split.dynamic.size() + split.fixed.size() < 2) return null;
         return new ArrayList<?>[]{ split.dynamic, split.fixed, split.overflow };

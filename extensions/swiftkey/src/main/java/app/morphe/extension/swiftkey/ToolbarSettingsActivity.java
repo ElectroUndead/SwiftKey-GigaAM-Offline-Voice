@@ -41,6 +41,7 @@ public final class ToolbarSettingsActivity extends Activity {
     private List<Integer> selected;
     private boolean enabled;
     private int maxIcons;
+    private boolean overflowOnlySelected;
     private boolean dark;
     private int textColor;
     private int mutedColor;
@@ -82,6 +83,9 @@ public final class ToolbarSettingsActivity extends Activity {
         maxIcons = state == null
             ? preferences.getInt(ToolbarHooks.PREF_MAX_ICONS, 0)
             : state.getInt(ToolbarHooks.PREF_MAX_ICONS, 0);
+        overflowOnlySelected = state == null
+            ? preferences.getBoolean(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED, false)
+            : state.getBoolean(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED, false);
         loadCatalog();
         textColor = ModUiStyle.primaryTextColor(this);
         mutedColor = ModUiStyle.secondaryTextColor(this);
@@ -94,6 +98,7 @@ public final class ToolbarSettingsActivity extends Activity {
         state.putString("order", ToolbarSelection.encode(selected));
         state.putBoolean("enabled", enabled);
         state.putInt(ToolbarHooks.PREF_MAX_ICONS, maxIcons);
+        state.putBoolean(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED, overflowOnlySelected);
         super.onSaveInstanceState(state);
     }
 
@@ -213,6 +218,45 @@ public final class ToolbarSettingsActivity extends Activity {
 
         body.addView(maxIconsCard, micLp);
 
+        LinearLayout overflowOnlyCard = new LinearLayout(this);
+        overflowOnlyCard.setOrientation(LinearLayout.HORIZONTAL);
+        overflowOnlyCard.setGravity(Gravity.CENTER_VERTICAL);
+        overflowOnlyCard.setBackground(ModUiStyle.roundedRect(cardColor, dp(10), dp(1), ModUiStyle.strokeColor(this)));
+        overflowOnlyCard.setPadding(dp(12), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams oocLp = new LinearLayout.LayoutParams(-1, -2);
+        oocLp.bottomMargin = dp(8);
+
+        LinearLayout overflowOnlyTextCol = column();
+        TextView overflowOnlyTitle = new TextView(this);
+        overflowOnlyTitle.setText(I18n.tr(
+            "В «Ещё» только выбранные",
+            "Show only selected in “More”",
+            "Solo elegidos en «Más»"));
+        overflowOnlyTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        overflowOnlyTitle.setTextColor(textColor);
+        overflowOnlyTextCol.addView(overflowOnlyTitle);
+        TextView overflowOnlySummary = new TextView(this);
+        overflowOnlySummary.setText(I18n.tr(
+            "Скрывает неотмеченные элементы (включая «Помогите улучшить SwiftKey») из меню «Ещё». «Настройки» всегда остаются доступны.",
+            "Hides unchecked items from the “More” menu. Settings always stays reachable.",
+            "Oculta los no marcados del menú «Más». Ajustes siempre queda disponible."));
+        overflowOnlySummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        overflowOnlySummary.setTextColor(mutedColor);
+        overflowOnlyTextCol.addView(overflowOnlySummary);
+        overflowOnlyCard.addView(overflowOnlyTextCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        Switch overflowOnlySwitch = new Switch(this);
+        overflowOnlySwitch.setChecked(overflowOnlySelected);
+        overflowOnlySwitch.setOnCheckedChangeListener((btn, checked) -> {
+            overflowOnlySelected = checked;
+            if (checked) toggle.setChecked(true);
+        });
+        overflowOnlyCard.addView(overflowOnlySwitch, new LinearLayout.LayoutParams(-2, -2));
+        View.OnClickListener toggleOverflowOnly = v -> overflowOnlySwitch.performClick();
+        overflowOnlyTitle.setOnClickListener(toggleOverflowOnly);
+        overflowOnlyTextCol.setOnClickListener(toggleOverflowOnly);
+        body.addView(overflowOnlyCard, oocLp);
+
         TextView help = text(I18n.tr(
             "Порядок меняется стрелками. Скрытые элементы и те, на которые не хватило места, остаются в разделе «Ещё».",
             "Change the order with the arrows. Hidden items, and those that do not fit, stay under “More”.",
@@ -241,7 +285,12 @@ public final class ToolbarSettingsActivity extends Activity {
                 "SwiftKey volverá a decidir los elementos de la barra y su orden."))
             .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
             .setPositiveButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (dialog, which) -> {
-                preferences.edit().remove("order").remove(ToolbarHooks.PREF_MAX_ICONS).putBoolean("enabled", false).apply();
+                preferences.edit()
+                    .remove("order")
+                    .remove(ToolbarHooks.PREF_MAX_ICONS)
+                    .remove(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED)
+                    .putBoolean("enabled", false)
+                    .apply();
                 ToolbarHooks.refresh(); finish();
             }).show());
         ModUiStyle.styleSecondaryButton(resetBtn, this, 12, ModUiIcons.Icon.RESET);
@@ -514,6 +563,7 @@ public final class ToolbarSettingsActivity extends Activity {
         preferences.edit()
             .putString("order", ToolbarSelection.encode(selected))
             .putInt(ToolbarHooks.PREF_MAX_ICONS, maxIcons)
+            .putBoolean(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED, overflowOnlySelected)
             .putBoolean("enabled", enabled)
             .apply();
         ToolbarHooks.refresh(); Toast.makeText(this, I18n.tr("Панель сохранена", "Toolbar saved", "Barra guardada"), Toast.LENGTH_SHORT).show(); finish();

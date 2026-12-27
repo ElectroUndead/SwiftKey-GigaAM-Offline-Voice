@@ -70,4 +70,24 @@ public class ToolbarSelectionTest {
         assertEquals(3, ToolbarHooks.effectiveCapacity(1080, 3.0f, 1));
         assertEquals(13, ToolbarHooks.effectiveCapacity(1080, 3.0f, 99));
     }
+    @Test public void splitOverflowOnlySelectedHidesUncheckedAndKeepsSettingsFallback() {
+        LinkedHashMap<Integer, String> items = new LinkedHashMap<>();
+        items.put(1, "Themes");
+        items.put(2, "Clipboard");
+        items.put(3, "Emoji");
+        items.put(0, "Settings");
+        items.put(47, "Feedback");
+        items.put(16, "More");
+
+        ToolbarSelection.Split<String> split = ToolbarSelection.split(
+            items, Arrays.asList(1, 2, 3), 3, true);
+        assertEquals(Arrays.asList("Themes", "Clipboard"), split.dynamic);
+        assertEquals(List.of("More"), split.fixed);
+        assertEquals(Arrays.asList("Emoji", "Settings"), split.overflow);
+
+        ToolbarSelection.Split<String> withSettingsOnBar = ToolbarSelection.split(
+            items, Arrays.asList(0, 2, 3), 3, true);
+        assertEquals(Arrays.asList("Settings", "Clipboard"), withSettingsOnBar.dynamic);
+        assertEquals(List.of("Emoji"), withSettingsOnBar.overflow);
+    }
 }
