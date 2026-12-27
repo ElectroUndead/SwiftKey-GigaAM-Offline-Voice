@@ -271,8 +271,11 @@ public final class ModsSettingsScreen {
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(12), dp(2), dp(6), dp(2));
+        boolean darkSearch = (activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         searchRow.setBackground(ModUiStyle.roundedRect(
-                isSystemDark() ? 0xFF1C1F26 : 0xFFFFFFFF,
+                darkSearch ? 0xFF1C1F26 : 0xFFFFFFFF,
                 dp(12), dp(1), ModUiStyle.strokeColor(activity)));
         LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
