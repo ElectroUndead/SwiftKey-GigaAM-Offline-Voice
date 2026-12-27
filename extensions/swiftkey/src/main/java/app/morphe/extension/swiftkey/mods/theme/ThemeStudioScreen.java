@@ -183,14 +183,17 @@ public final class ThemeStudioScreen {
 
         int nightMask = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         darkPreview = (nightMask == Configuration.UI_MODE_NIGHT_YES);
+        boolean isLandscape = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        // Top toolbar
+        // Top toolbar (compact in landscape so preview + controls have full height)
         Toolbar toolbar = new Toolbar(activity);
-        root.addView(toolbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!isLandscape) {
+            root.addView(toolbar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         // Status + master toggle strip
         LinearLayout topStrip = new LinearLayout(activity);
@@ -300,7 +303,6 @@ public final class ThemeStudioScreen {
         modeRow.addView(modePreviewBtn, mpLp);
         modeRow.addView(modeLiveBtn, mlLp);
         modeRow.addView(collapsePreviewBtn, cpLp);
-        root.addView(modeRow);
         updateModeToggleUi();
 
         // Pinned live keyboard preview
@@ -309,7 +311,6 @@ public final class ThemeStudioScreen {
         LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         previewLp.setMargins(dp(10), dp(2), dp(10), dp(4));
-        root.addView(previewHost, previewLp);
 
         // Live test input bar (visible only in Live keyboard mode so Preview leaves more room for controls)
         testRow = new LinearLayout(activity);
@@ -361,7 +362,6 @@ public final class ThemeStudioScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         testRowLp.setMargins(dp(10), 0, dp(10), dp(6));
         testRow.setVisibility(liveKeyboardMode ? View.VISIBLE : View.GONE);
-        root.addView(testRow, testRowLp);
 
         // Category tabs (sized so all 5 tabs fit cleanly on a 1080p screen without scrolling)
         HorizontalScrollView tabsScroll = new HorizontalScrollView(activity);
@@ -372,8 +372,6 @@ public final class ThemeStudioScreen {
         tabsRow.setGravity(Gravity.CENTER_VERTICAL);
         tabsRow.setPadding(dp(10), dp(0), dp(10), dp(6));
         tabsScroll.addView(tabsRow);
-        root.addView(tabsScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Scrollable controls container
         ScrollView scroll = new ScrollView(activity);
@@ -382,8 +380,40 @@ public final class ThemeStudioScreen {
         controlsHost.setOrientation(LinearLayout.VERTICAL);
         controlsHost.setPadding(dp(12), dp(4), dp(12), dp(16));
         scroll.addView(controlsHost);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        if (isLandscape) {
+            LinearLayout split = new LinearLayout(activity);
+            split.setOrientation(LinearLayout.HORIZONTAL);
+
+            ScrollView leftScroll = new ScrollView(activity);
+            leftScroll.setFillViewport(true);
+            LinearLayout leftCol = new LinearLayout(activity);
+            leftCol.setOrientation(LinearLayout.VERTICAL);
+            leftCol.addView(modeRow);
+            leftCol.addView(previewHost, previewLp);
+            leftCol.addView(testRow, testRowLp);
+            leftScroll.addView(leftCol);
+            split.addView(leftScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.48f));
+
+            LinearLayout rightCol = new LinearLayout(activity);
+            rightCol.setOrientation(LinearLayout.VERTICAL);
+            rightCol.addView(tabsScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            rightCol.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            split.addView(rightCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.52f));
+
+            root.addView(split, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        } else {
+            root.addView(modeRow);
+            root.addView(previewHost, previewLp);
+            root.addView(testRow, testRowLp);
+            root.addView(tabsScroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        }
 
         // Sticky bottom action bar
         LinearLayout bottomBar = new LinearLayout(activity);
@@ -1016,6 +1046,60 @@ public final class ThemeStudioScreen {
                     renderCurrentTab();
                 });
             }
+        }
+        if (!group) {
+            LinearLayout syncRow = new LinearLayout(activity);
+            syncRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            srLp.topMargin = dp(8);
+
+            Button matchMainBtn = new Button(activity);
+            matchMainBtn.setText(I18n.tr("Как у основных", "Match main", "Igual al principal"));
+            matchMainBtn.setAllCaps(false);
+            ModUiStyle.styleSecondaryButton(matchMainBtn, activity, 10);
+            matchMainBtn.setOnClickListener(v -> {
+                applyLabelAndHint(key, 100, 0, 0, hSize[0], hOffsetX[0], hOffsetY[0]);
+                dialog.dismiss();
+            });
+            LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            mLp.rightMargin = dp(4);
+            syncRow.addView(matchMainBtn, mLp);
+
+            Button copyFromBtn = new Button(activity);
+            copyFromBtn.setText(I18n.tr("Копировать с…", "Copy from…", "Copiar de…"));
+            copyFromBtn.setAllCaps(false);
+            ModUiStyle.styleSecondaryButton(copyFromBtn, activity, 10);
+            copyFromBtn.setOnClickListener(v -> {
+                java.util.LinkedHashSet<String> sources = new java.util.LinkedHashSet<>();
+                sources.addAll(config.labelSizes.keySet());
+                sources.addAll(config.labelOffsetsX.keySet());
+                sources.addAll(config.labelOffsetsY.keySet());
+                sources.remove(key);
+                if (sources.isEmpty()) {
+                    Toast.makeText(activity,
+                            I18n.tr("Нет других настроенных клавиш", "No other customized keys", "No hay otras teclas"),
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final String[] items = sources.toArray(new String[0]);
+                new AlertDialog.Builder(activity)
+                        .setTitle(I18n.tr("Скопировать размер и сдвиг с клавиши", "Copy size & offset from key", "Copiar de tecla"))
+                        .setItems(items, (d2, which) -> {
+                            String src = items[which];
+                            int srcSize = Math.round(100 * config.labelScale(src));
+                            int srcOx = config.labelOffsetX(src);
+                            int srcOy = config.labelOffsetY(src);
+                            applyLabelAndHint(key, srcSize, srcOx, srcOy, hSize[0], hOffsetX[0], hOffsetY[0]);
+                            dialog.dismiss();
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            cLp.leftMargin = dp(4);
+            syncRow.addView(copyFromBtn, cLp);
+            mainGroup.addView(syncRow, srLp);
         }
         dialog.show();
     }
@@ -2591,6 +2675,25 @@ public final class ThemeStudioScreen {
                                 markDirty();
                                 renderPreview();
                             }));
+                    Button alignAllBtn = fullWidthButton(I18n.tr(
+                            "Выровнять все клавиши по основному шрифту",
+                            "Match all keys to main font",
+                            "Igualar todas las teclas al tamaño principal"));
+                    alignAllBtn.setOnClickListener(v -> {
+                        config.labelSizes.clear();
+                        config.labelOffsetsX.clear();
+                        config.labelOffsetsY.clear();
+                        markDirty();
+                        ThemeStudioRuntime.applyLivePreview(config, true);
+                        renderPreview();
+                        renderCurrentTab();
+                        Toast.makeText(activity,
+                                I18n.tr("Все клавиши выровнены по основному шрифту",
+                                        "All keys matched to main font",
+                                        "Todas las teclas igualadas"),
+                                Toast.LENGTH_SHORT).show();
+                    });
+                    card.addView(alignAllBtn);
                     card.addView(triStateSelector(
                             I18n.tr("Жирный (bold)", "Bold", "Negrita"),
                             config.bold,

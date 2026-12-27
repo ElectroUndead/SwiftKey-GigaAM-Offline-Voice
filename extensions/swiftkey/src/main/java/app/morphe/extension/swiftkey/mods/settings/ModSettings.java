@@ -56,10 +56,14 @@ public final class ModSettings {
     public static final String GLASS_TINT = "revanced_liquid_glass_tint";
     public static final String GLASS_DISPERSION = "revanced_liquid_glass_dispersion";
     /** Top bar sizing (percent, 100 = stock). */
+    public static final String SHOW_CANDIDATE_STRIP = "revanced_show_candidate_strip";
     public static final String CANDIDATE_STRIP_HEIGHT = "revanced_candidate_strip_height";
     public static final String CANDIDATE_FONT_SIZE = "revanced_candidate_font_size";
     public static final String TOOLBAR_HEIGHT = "revanced_toolbar_height";
     public static final String TOOLBAR_ICON_SIZE = "revanced_toolbar_icon_size";
+    /** Spacebar swipe controls. */
+    public static final String SPACE_SWIPE_THRESHOLD = "revanced_space_swipe_threshold";
+    public static final String SPACE_SWIPE_ANGLE_LOCK = "revanced_space_swipe_angle_lock";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
     /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
@@ -94,10 +98,13 @@ public final class ModSettings {
     public static final int GLASS_EDGE_DEFAULT = 92;
     public static final int GLASS_TINT_DEFAULT = 78;
     public static final int GLASS_DISPERSION_DEFAULT = 64;
+    public static final boolean SHOW_CANDIDATE_STRIP_DEFAULT = true;
     public static final int CANDIDATE_STRIP_HEIGHT_DEFAULT = 100;
     public static final int CANDIDATE_FONT_SIZE_DEFAULT = 100;
     public static final int TOOLBAR_HEIGHT_DEFAULT = 100;
     public static final int TOOLBAR_ICON_SIZE_DEFAULT = 100;
+    public static final int SPACE_SWIPE_THRESHOLD_DEFAULT = 25;
+    public static final boolean SPACE_SWIPE_ANGLE_LOCK_DEFAULT = false;
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
@@ -137,10 +144,13 @@ public final class ModSettings {
     private static volatile int glassEdge = GLASS_EDGE_DEFAULT;
     private static volatile int glassTint = GLASS_TINT_DEFAULT;
     private static volatile int glassDispersion = GLASS_DISPERSION_DEFAULT;
+    private static volatile boolean showCandidateStrip = SHOW_CANDIDATE_STRIP_DEFAULT;
     private static volatile int candidateStripHeight = CANDIDATE_STRIP_HEIGHT_DEFAULT;
     private static volatile int candidateFontSize = CANDIDATE_FONT_SIZE_DEFAULT;
     private static volatile int toolbarHeight = TOOLBAR_HEIGHT_DEFAULT;
     private static volatile int toolbarIconSize = TOOLBAR_ICON_SIZE_DEFAULT;
+    private static volatile int spaceSwipeThreshold = SPACE_SWIPE_THRESHOLD_DEFAULT;
+    private static volatile boolean spaceSwipeAngleLock = SPACE_SWIPE_ANGLE_LOCK_DEFAULT;
     private static volatile boolean debugLogging = DEBUG_LOGGING_DEFAULT;
 
     private ModSettings() {
@@ -198,15 +208,20 @@ public final class ModSettings {
         glassEdge = p.getInt(GLASS_EDGE, GLASS_EDGE_DEFAULT);
         glassTint = p.getInt(GLASS_TINT, GLASS_TINT_DEFAULT);
         glassDispersion = p.getInt(GLASS_DISPERSION, GLASS_DISPERSION_DEFAULT);
+        boolean prevShowCand = showCandidateStrip;
         int prevCandH = candidateStripHeight;
         int prevCandF = candidateFontSize;
         int prevTbH = toolbarHeight;
         int prevTbI = toolbarIconSize;
+        showCandidateStrip = p.getBoolean(SHOW_CANDIDATE_STRIP, SHOW_CANDIDATE_STRIP_DEFAULT);
         candidateStripHeight = p.getInt(CANDIDATE_STRIP_HEIGHT, CANDIDATE_STRIP_HEIGHT_DEFAULT);
         candidateFontSize = p.getInt(CANDIDATE_FONT_SIZE, CANDIDATE_FONT_SIZE_DEFAULT);
         toolbarHeight = p.getInt(TOOLBAR_HEIGHT, TOOLBAR_HEIGHT_DEFAULT);
         toolbarIconSize = p.getInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT);
-        if (prevCandH != candidateStripHeight || prevCandF != candidateFontSize
+        spaceSwipeThreshold = p.getInt(SPACE_SWIPE_THRESHOLD, SPACE_SWIPE_THRESHOLD_DEFAULT);
+        spaceSwipeAngleLock = p.getBoolean(SPACE_SWIPE_ANGLE_LOCK, SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
+        if (prevShowCand != showCandidateStrip || prevCandH != candidateStripHeight
+                || prevCandF != candidateFontSize
                 || prevTbH != toolbarHeight || prevTbI != toolbarIconSize) {
             try {
                 app.morphe.extension.swiftkey.ToolbarHooks.refreshSizing();
@@ -346,6 +361,21 @@ public final class ModSettings {
     public static float glassTint() { return glassTint / 100f; }
     public static float glassDispersion() { return glassDispersion / 100f; }
 
+    /** Whether the candidate strip above the keyboard is shown. */
+    public static boolean showCandidateStrip() {
+        return showCandidateStrip;
+    }
+
+    /** Horizontal spacebar swipe threshold in percent of spacebar width (10..60, default 25). */
+    public static int spaceSwipeThresholdPercent() {
+        return Math.max(10, Math.min(60, spaceSwipeThreshold));
+    }
+
+    /** Restricts spacebar swipe angle to ±45° to avoid accidental language switches. */
+    public static boolean spaceSwipeAngleLock() {
+        return spaceSwipeAngleLock;
+    }
+
     /** Candidate strip height scale (0.6..1.6, 1.0 = stock). */
     public static float candidateStripHeightScale() {
         return Math.max(0.6f, Math.min(1.6f, candidateStripHeight / 100f));
@@ -377,6 +407,7 @@ public final class ModSettings {
     /** Writes every top bar sizing value back to 100%. */
     public static void resetTopBarSizing(SharedPreferences p) {
         p.edit()
+                .putBoolean(SHOW_CANDIDATE_STRIP, SHOW_CANDIDATE_STRIP_DEFAULT)
                 .putInt(CANDIDATE_STRIP_HEIGHT, CANDIDATE_STRIP_HEIGHT_DEFAULT)
                 .putInt(CANDIDATE_FONT_SIZE, CANDIDATE_FONT_SIZE_DEFAULT)
                 .putInt(TOOLBAR_HEIGHT, TOOLBAR_HEIGHT_DEFAULT)

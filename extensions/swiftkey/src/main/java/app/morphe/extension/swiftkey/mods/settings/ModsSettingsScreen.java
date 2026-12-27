@@ -1352,6 +1352,30 @@ public final class ModsSettingsScreen {
                     ModSettings.TEXT_EDIT_PANEL, ModSettings.TEXT_EDIT_PANEL_DEFAULT);
         }
 
+        header(I18n.tr("Свайп по пробелу", "Spacebar swipe", "Deslizar en la barra espaciadora"));
+        list.addView(slider(
+                I18n.tr("Порог горизонтального свайпа", "Horizontal swipe threshold", "Umbral de deslizamiento horizontal"),
+                ModSettings.SPACE_SWIPE_THRESHOLD, 10, 60, 5,
+                ModSettings.SPACE_SWIPE_THRESHOLD_DEFAULT, "%d%%", 1f));
+        toggle(I18n.tr("Ограничить угол свайпа по пробелу до ±45°",
+                        "Lock spacebar swipe angle to ±45°",
+                        "Limitar ángulo de deslizamiento a ±45°"),
+                I18n.tr("Игнорирует диагональные свайпы вверх, чтобы случайно не переключать язык.",
+                        "Suppresses diagonal upward swipes to avoid accidental language switches.",
+                        "Ignora deslizamientos diagonales hacia arriba para evitar cambios accidentales de idioma."),
+                ModSettings.SPACE_SWIPE_ANGLE_LOCK, ModSettings.SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
+
+        header(I18n.tr("Зоны жестов", "Gesture zones", "Zonas de gestos"));
+        Button gestureZonesBtn = new Button(activity);
+        gestureZonesBtn.setText(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"));
+        ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12);
+        gestureZonesBtn.setOnClickListener(v ->
+                app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
+        LinearLayout.LayoutParams gzLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gzLp.topMargin = dp(8);
+        list.addView(gestureZonesBtn, gzLp);
+
         attachScrollRoot(title);
     }
 
@@ -1620,6 +1644,12 @@ public final class ModsSettingsScreen {
     private void addTopBarSizingSettings() {
         header(I18n.tr("Верхние панели (подсказки и тулбар)", "Top bars (candidates & toolbar)", "Barras superiores (sugerencias y barra)"));
 
+        toggle(I18n.tr("Показывать панель подсказок", "Show candidate bar", "Mostrar barra de sugerencias"),
+                I18n.tr("Скрывает полосу подсказок над клавиатурой, освобождая место на экране.",
+                        "Hide the suggestion strip above the keyboard to save screen space.",
+                        "Oculta la barra de sugerencias sobre el teclado para ahorrar espacio."),
+                ModSettings.SHOW_CANDIDATE_STRIP, ModSettings.SHOW_CANDIDATE_STRIP_DEFAULT);
+
         list.addView(slider(
                 I18n.tr("Высота полосы подсказок", "Candidate strip height", "Altura de sugerencias"),
                 ModSettings.CANDIDATE_STRIP_HEIGHT, 60, 160, 5,
@@ -1764,8 +1794,6 @@ public final class ModsSettingsScreen {
                         "El brillo sigue la inclinación del teléfono"),
                 ModSettings.GLASS_TILT_LIGHT, ModSettings.GLASS_TILT_LIGHT_DEFAULT));
 
-        group.addView(slider(I18n.tr("Размытие под клавиатурой", "Blur under keyboard", "Desenfoque bajo el teclado"),
-                ModSettings.GLASS_FROST, 0, 100, 5, ModSettings.GLASS_FROST_DEFAULT, "%d%%", 1f));
         group.addView(slider(I18n.tr("Плотность подложки", "Backdrop density", "Densidad del fondo"),
                 ModSettings.GLASS_BACKDROP, 0, 100, 5, ModSettings.GLASS_BACKDROP_DEFAULT, "%d%%", 1f));
         group.addView(slider(I18n.tr("Толщина стекла", "Glass thickness", "Grosor del cristal"),
