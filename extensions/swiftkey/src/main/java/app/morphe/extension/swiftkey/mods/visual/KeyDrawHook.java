@@ -670,9 +670,9 @@ public final class KeyDrawHook {
                 // and clip strictly to the full cell so adjacent keys fuse seamlessly with zero seams.
                 seamlessPadRect.setEmpty();
                 background.getPadding(seamlessPadRect);
-                int padExtra = Math.max(2, Math.round(2f * GLASS_DP));
-                int extraX = Math.max(Math.round(4f * GLASS_DP), Math.round(cell.width() * 0.14f));
-                int extraY = Math.max(Math.round(4f * GLASS_DP), Math.round(cell.height() * 0.16f));
+                int padExtra = Math.max(4, Math.round(4f * GLASS_DP));
+                int extraX = Math.max(Math.round(8f * GLASS_DP), Math.round(cell.width() * 0.24f));
+                int extraY = Math.max(Math.round(8f * GLASS_DP), Math.round(cell.height() * 0.26f));
                 int expandL = Math.max(extraX, seamlessPadRect.left + padExtra);
                 int expandT = Math.max(extraY, seamlessPadRect.top + padExtra);
                 int expandR = Math.max(extraX, seamlessPadRect.right + padExtra);

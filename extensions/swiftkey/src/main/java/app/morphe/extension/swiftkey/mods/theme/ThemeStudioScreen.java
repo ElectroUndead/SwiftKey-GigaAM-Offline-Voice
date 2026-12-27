@@ -2333,6 +2333,32 @@ public final class ThemeStudioScreen {
             if (ink!=null && !type.equals("spacebar")) textColor=ink;
             if (hintInk!=null && eff.secondaryTextColor==null) secColor=applyOpacity(hintInk,eff.hideSecondary ? 0 : eff.secondaryOpacityPercent);
         }
+        if (eff.seamless == ThemeStudioEngine.ON && surface != null
+                && !(surface instanceof android.graphics.drawable.GradientDrawable)
+                && !(surface instanceof android.graphics.drawable.ColorDrawable)) {
+            final android.graphics.drawable.Drawable inner = surface;
+            final int minOverscan = dp(8);
+            surface = new android.graphics.drawable.DrawableWrapper(inner) {
+                @Override
+                public void draw(android.graphics.Canvas canvas) {
+                    android.graphics.Rect orig = getBounds();
+                    if (orig == null || orig.isEmpty()) return;
+                    android.graphics.Rect pad = new android.graphics.Rect();
+                    inner.getPadding(pad);
+                    int ex = Math.max(minOverscan, Math.max(Math.round(orig.width() * 0.24f), Math.max(pad.left, pad.right) + dp(4)));
+                    int ey = Math.max(minOverscan, Math.max(Math.round(orig.height() * 0.26f), Math.max(pad.top, pad.bottom) + dp(4)));
+                    int save = canvas.save();
+                    canvas.clipRect(orig);
+                    inner.setBounds(orig.left - ex, orig.top - ey, orig.right + ex, orig.bottom + ey);
+                    try {
+                        inner.draw(canvas);
+                    } finally {
+                        inner.setBounds(orig);
+                        canvas.restoreToCount(save);
+                    }
+                }
+            };
+        }
         cell.setBackground(surface);
         android.graphics.Rect bgPad = new android.graphics.Rect();
         if (surface != null) surface.getPadding(bgPad);
