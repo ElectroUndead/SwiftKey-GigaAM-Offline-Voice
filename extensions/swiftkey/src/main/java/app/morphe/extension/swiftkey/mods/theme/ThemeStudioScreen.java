@@ -876,9 +876,14 @@ public final class ThemeStudioScreen {
     }
 
     private void editKey(String text, String target) {
+        editKey(text, target, null);
+    }
+
+    private void editKey(String text, String target, String hintText) {
         String key = ThemeStudioEngine.ThemeConfig.labelKey(target);
         boolean group = ThemeStudioEngine.NUMBER_PAD_GROUP.equals(target);
         boolean canEditHint = !group && !"SwiftKey".equals(text);
+        String displayHint = (hintText != null && !hintText.isEmpty()) ? hintText : "!";
         int[] size = {Math.round(100 * config.labelScale(target))};
         int[] offsetX = {config.labelOffsetX(target)};
         int[] offsetY = {config.labelOffsetY(target)};
@@ -898,7 +903,7 @@ public final class ThemeStudioScreen {
         sample.setTranslationY(dp(58) * offsetY[0] / 100f);
         sampleCell.addView(sample, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        TextView hintSample = label("!", 11, android.R.attr.textColorSecondary);
+        TextView hintSample = label(displayHint, 11, android.R.attr.textColorSecondary);
         if (canEditHint) {
             hintSample.setTextSize(11f * hSize[0] / 100f);
             hintSample.setTranslationX(dp(58) * hOffsetX[0] / 100f);
@@ -2209,7 +2214,7 @@ public final class ThemeStudioScreen {
                     renderCurrentTab();
                     return;
                 }
-                if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target);
+                if ("SwiftKey".equals(target)) editSpace(); else editKey(label, target, hint);
                 return;
             }
             String sourceId = iconPickerSource;
