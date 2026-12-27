@@ -2438,6 +2438,15 @@ public final class ThemeStudioRuntime {
         public final String secondaryAlign;
         /** True when Theme Studio hides secondary corner hints. */
         public final boolean hideSecondary;
+        public final boolean seamless;
+        public final Integer seamlessBorderColor;
+        public final float seamlessBorderWidthDp;
+        public final int seamlessBorderOpacityPercent;
+        public final float keyGapH;
+        public final float keyGapV;
+        public final int fontScalePercent;
+        public final int secondaryFontScalePercent;
+        public final boolean liquidGlass;
 
         public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
                               Integer textColor, Integer hintColor, Integer accentColor) {
@@ -2447,6 +2456,18 @@ public final class ThemeStudioRuntime {
         public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
                               Integer textColor, Integer hintColor, Integer accentColor,
                               String secondaryAlign, boolean hideSecondary) {
+            this(backgroundColor, keyBgColor, funcKeyBgColor, textColor, hintColor, accentColor,
+                    secondaryAlign, hideSecondary, false, null, 1.0f, 100, 0f, 0f, 100, 100, false);
+        }
+
+        public PreviewPalette(Integer backgroundColor, Integer keyBgColor, Integer funcKeyBgColor,
+                              Integer textColor, Integer hintColor, Integer accentColor,
+                              String secondaryAlign, boolean hideSecondary,
+                              boolean seamless, Integer seamlessBorderColor,
+                              float seamlessBorderWidthDp, int seamlessBorderOpacityPercent,
+                              float keyGapH, float keyGapV,
+                              int fontScalePercent, int secondaryFontScalePercent,
+                              boolean liquidGlass) {
             this.backgroundColor = backgroundColor;
             this.keyBgColor = keyBgColor;
             this.funcKeyBgColor = funcKeyBgColor;
@@ -2455,6 +2476,15 @@ public final class ThemeStudioRuntime {
             this.accentColor = accentColor;
             this.secondaryAlign = secondaryAlign != null ? secondaryAlign : "";
             this.hideSecondary = hideSecondary;
+            this.seamless = seamless;
+            this.seamlessBorderColor = seamlessBorderColor;
+            this.seamlessBorderWidthDp = seamlessBorderWidthDp;
+            this.seamlessBorderOpacityPercent = seamlessBorderOpacityPercent;
+            this.keyGapH = keyGapH;
+            this.keyGapV = keyGapV;
+            this.fontScalePercent = fontScalePercent > 0 ? fontScalePercent : 100;
+            this.secondaryFontScalePercent = secondaryFontScalePercent > 0 ? secondaryFontScalePercent : 100;
+            this.liquidGlass = liquidGlass;
         }
     }
 
@@ -2542,6 +2572,16 @@ public final class ThemeStudioRuntime {
                 }
             }
 
+            boolean seamless = false;
+            Integer seamlessBorderColor = null;
+            float seamlessBorderWidthDp = 1.0f;
+            int seamlessBorderOpacityPercent = 100;
+            float keyGapH = 0f;
+            float keyGapV = 0f;
+            int fontScalePercent = 100;
+            int secondaryFontScalePercent = 100;
+            boolean liquidGlass = app.morphe.extension.swiftkey.mods.settings.ModSettings.liquidGlassEnabled();
+
             if (cfg != null && cfg.enabled) {
                 if (cfg.backgroundColor != null) bg = cfg.backgroundColor;
                 if (cfg.keyBgColor != null) keyBg = cfg.keyBgColor;
@@ -2553,8 +2593,19 @@ public final class ThemeStudioRuntime {
                     secondaryAlign = cfg.secondaryAlign.toUpperCase(Locale.US);
                 }
                 hideSecondary = false;
+                seamless = (cfg.seamless == 1);
+                seamlessBorderColor = cfg.seamlessBorderColor;
+                seamlessBorderWidthDp = cfg.seamlessBorderWidthDp;
+                seamlessBorderOpacityPercent = cfg.seamlessBorderOpacityPercent;
+                keyGapH = cfg.keyGapH;
+                keyGapV = cfg.keyGapV;
+                fontScalePercent = cfg.fontScalePercent;
+                secondaryFontScalePercent = cfg.secondaryFontScalePercent;
             }
-            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent, secondaryAlign, hideSecondary);
+            return new PreviewPalette(bg, keyBg, funcKeyBg, text, hint, accent,
+                    secondaryAlign, hideSecondary, seamless, seamlessBorderColor,
+                    seamlessBorderWidthDp, seamlessBorderOpacityPercent,
+                    keyGapH, keyGapV, fontScalePercent, secondaryFontScalePercent, liquidGlass);
         } catch (Throwable t) {
             Log.w(TAG, "Failed to resolve theme preview palette", t);
             return new PreviewPalette(null, null, null, null, null, null, "", false);
