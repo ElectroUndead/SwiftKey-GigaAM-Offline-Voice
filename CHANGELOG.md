@@ -1,3 +1,8 @@
+# 0.7.31-beta.17 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Fixed accidental voice input trigger from the toolbar chevron**:
+  - Tapping the toolbar expand/collapse chevron no longer accidentally starts offline voice dictation.
+
 # 0.7.31-beta.16 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Apply row height to all rows with quick presets in Layout Studio**:
