@@ -2154,6 +2154,67 @@ public final class ThemeStudioRuntime {
         return ok;
     }
 
+    /**
+     * Imports a theme (style.json + optional assets) into {@link ThemeGallery} as a dedicated
+     * gallery slot and activates it, without overwriting legacy root {@code custom_style.json}.
+     *
+     * @return the unique gallery display name on success, or {@code null} on failure.
+     */
+    public static synchronized String importGalleryTheme(
+            Context context,
+            String label,
+            String styleJson,
+            Map<String, byte[]> assets
+    ) {
+        ensureInitialized(context);
+        if (studioDir == null || !ThemeStudioEngine.isValidStyleJson(styleJson)) return null;
+        try {
+            ThemeGallery gallery = new ThemeGallery(studioDir);
+            String baseLabel = (label != null && !label.trim().isEmpty())
+                    ? label.trim()
+                    : ThemeStudioEngine.extractThemeName(styleJson, "Custom");
+            String uniqueLabel = gallery.unique(baseLabel);
+            gallery.add(uniqueLabel, styleJson, assets != null ? assets : Collections.emptyMap(), null, null);
+            reloadFromDisk(context);
+            refreshActiveTheme();
+            return uniqueLabel;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to import theme into gallery", t);
+            return null;
+        }
+    }
+
+    /**
+     * Resets all Theme Studio override configs (global, per-theme, and gallery-config.json)
+     * without deleting imported gallery themes or their assets.
+     */
+    public static synchronized boolean resetAllOverrides(Context context) {
+        ensureInitialized(context);
+        if (studioDir == null) return false;
+        File globalFile = new File(studioDir, CONFIG_FILE);
+        if (globalFile.exists()) globalFile.delete();
+        File byThemeDir = new File(studioDir, BY_THEME_DIR);
+        if (byThemeDir.exists()) deleteRecursive(byThemeDir);
+        try {
+            ThemeGallery gallery = new ThemeGallery(studioDir);
+            for (String id : gallery.ids()) {
+                File dir = gallery.dir(id);
+                if (dir != null) {
+                    File gcfg = new File(dir, "gallery-config.json");
+                    if (gcfg.exists()) gcfg.delete();
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to reset gallery override configs", t);
+        }
+        livePreviewOverride = null;
+        lastLiveHadStyleOverrides = false;
+        selectedConfig = new ThemeStudioEngine.ThemeConfig();
+        updateEffectiveCacheLocked();
+        refreshActiveTheme();
+        return true;
+    }
+
     private static void setPendingNativeThemeLocked(String assetDir) {
         pendingNativeThemeId = (assetDir != null && !assetDir.trim().isEmpty()) ? assetDir.trim() : null;
         if (studioDir == null) return;

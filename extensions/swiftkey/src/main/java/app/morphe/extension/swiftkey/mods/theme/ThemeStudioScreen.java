@@ -237,23 +237,8 @@ public final class ThemeStudioScreen {
         themeLimitsBanner.setOnClickListener(v -> showThemeLimitsDialog());
         themeLimitsBanner.setVisibility(View.GONE);
         LinearLayout.LayoutParams tlbLp = new LinearLayout.LayoutParams(dp(36), dp(36));
-        tlbLp.setMargins(0, 0, dp(6), 0);
+        tlbLp.setMargins(0, 0, dp(2), 0);
         topStrip.addView(themeLimitsBanner, tlbLp);
-
-        TextView topResetBtn = new TextView(activity);
-        topResetBtn.setText("↺");
-        topResetBtn.setContentDescription(I18n.tr("Сбросить", "Reset", "Restablecer"));
-        topResetBtn.setGravity(Gravity.CENTER);
-        topResetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        topResetBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        topResetBtn.setTextColor(themeColor(android.R.attr.textColorPrimary));
-        topResetBtn.setBackground(roundRect(
-                isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
-                dp(10), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
-        topResetBtn.setOnClickListener(v -> confirmReset());
-        LinearLayout.LayoutParams rbp = new LinearLayout.LayoutParams(dp(36), dp(36));
-        rbp.setMargins(0, 0, dp(2), 0);
-        topStrip.addView(topResetBtn, rbp);
         root.addView(topStrip);
 
         // Explicit edits toggle row so it's clear the switch toggles Studio overrides (not the theme itself)
@@ -3572,19 +3557,15 @@ public final class ThemeStudioScreen {
     }
 
     private void confirmReset() {
-        boolean isSpecificTheme = !ThemeStudioRuntime.GLOBAL_THEME_ID.equals(
-                ThemeStudioRuntime.getSelectedThemeId(activity));
-        java.util.List<CharSequence> options = new java.util.ArrayList<>();
-        options.add(I18n.tr("Сбросить текущую вкладку", "Reset current tab", "Restablecer pestaña actual"));
-        if (isSpecificTheme) {
-            options.add(I18n.tr("Сбросить эту тему к дефолту", "Reset this theme to default", "Restablecer este tema"));
-        }
-        options.add(I18n.tr("Сбросить все правки Студии тем", "Reset all Theme Studio tweaks", "Restablecer todo"));
+        CharSequence[] options = new CharSequence[]{
+                I18n.tr("Сбросить текущую вкладку", "Reset current tab", "Restablecer pestaña actual"),
+                I18n.tr("Сбросить правки этой темы", "Reset this theme's overrides", "Restablecer ajustes de este tema"),
+                I18n.tr("Сбросить все правки (сохранить галерею)", "Reset all tweaks (keep gallery)", "Restablecer todo (mantener galería)")
+        };
 
         new AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Сбросить настройки?", "Reset tweaks?", "¿Restablecer ajustes?"))
-                .setItems(options.toArray(new CharSequence[0]), (d, which) -> {
-                    int allIdx = options.size() - 1;
+                .setItems(options, (d, which) -> {
                     if (which == 0) {
                         switch (currentTab) {
                             case TAB_FONT:
@@ -3608,19 +3589,19 @@ public final class ThemeStudioScreen {
                         Toast.makeText(activity,
                                 I18n.tr("Вкладка сброшена и применена", "Tab reset and applied", "Pestaña restablecida"),
                                 Toast.LENGTH_SHORT).show();
-                    } else if (which == allIdx) {
-                        ThemeStudioRuntime.resetAllThemes(activity);
-                        config = ThemeStudioRuntime.loadConfig(activity);
-                        selectedPalette = null;
-                        Toast.makeText(activity,
-                                I18n.tr("Все правки сброшены к дефолту", "All tweaks reset to default", "Todo restablecido"),
-                                Toast.LENGTH_SHORT).show();
-                    } else {
+                    } else if (which == 1) {
                         ThemeStudioRuntime.resetSelectedTheme(activity);
                         config = ThemeStudioRuntime.loadConfig(activity);
                         selectedPalette = null;
                         Toast.makeText(activity,
-                                I18n.tr("Тема сброшена к дефолту", "Theme reset to default", "Tema restablecido"),
+                                I18n.tr("Правки темы сброшены к дефолту", "Theme overrides reset to default", "Ajustes del tema restablecidos"),
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        ThemeStudioRuntime.resetAllOverrides(activity);
+                        config = ThemeStudioRuntime.loadConfig(activity);
+                        selectedPalette = null;
+                        Toast.makeText(activity,
+                                I18n.tr("Все правки сброшены (галерея сохранена)", "All tweaks reset (gallery kept)", "Todos los ajustes restablecidos"),
                                 Toast.LENGTH_SHORT).show();
                     }
                     restoring = true;
@@ -4392,43 +4373,35 @@ public final class ThemeStudioScreen {
                 final java.util.List<String> allWarnings = new java.util.ArrayList<>(sanitized.warnings);
                 allWarnings.addAll(reconciled.warnings);
 
-                ThemeStudioRuntime.clearCustomAssets(activity);
-                boolean ok = ThemeStudioRuntime.saveCustomStyle(activity, sanitized.cleanedJson);
+                final String importedName = ThemeStudioRuntime.importGalleryTheme(
+                        activity, null, sanitized.cleanedJson, reconciled.assets);
+                final boolean ok = importedName != null;
                 ModJournal.record(ok ? ModJournal.Event.THEME_IMPORT : ModJournal.Event.THEME_ERROR);
-                int assetCount = 0;
-                if (ok && !reconciled.assets.isEmpty()) {
-                    for (Map.Entry<String, byte[]> e : reconciled.assets.entrySet()) {
-                        if (ThemeStudioRuntime.saveCustomThemeAsset(activity, e.getKey(), e.getValue())) {
-                            assetCount++;
-                        }
-                    }
-                }
-                final int savedAssets = assetCount;
-                final String finalStyleJson = sanitized.cleanedJson;
+                final int savedAssets = ok ? reconciled.assets.size() : 0;
                 activity.runOnUiThread(() -> {
                     if (ok) {
-                        config.enabled = true;
-                        enabledSwitch.setChecked(true);
-                        ThemeStudioRuntime.saveConfig(activity, config);
+                        config = ThemeStudioRuntime.loadConfig(activity);
+                        restoring = true;
+                        enabledSwitch.setChecked(config.enabled);
+                        restoring = false;
                         saved = snapshot = state();
                         dirty = false;
                         selectedPalette = null;
                         updateStatusBadge();
                         renderPreview();
                         renderCurrentTab();
-                        String name = ThemeStudioEngine.extractThemeName(finalStyleJson, "Custom");
                         if (!allFixes.isEmpty() || !allWarnings.isEmpty()) {
                             showImportLogDialog(
                                     I18n.tr("Лог импорта темы", "Theme import log", "Registro de importación"),
-                                    ThemeJsonSanitizer.formatLog(name, allFixes, allWarnings));
+                                    ThemeJsonSanitizer.formatLog(importedName, allFixes, allWarnings));
                         } else {
                             String msg = savedAssets > 0
-                                    ? I18n.tr("Импортирована тема: " + name + " (текстур: " + savedAssets + "). Перезапустите клавиатуру.",
-                                    "Imported theme: " + name + " (assets: " + savedAssets + "). Reopen keyboard.",
-                                    "Tema importado: " + name)
-                                    : I18n.tr("Импортирована тема: " + name + ". Переоткройте клавиатуру.",
-                                    "Imported theme: " + name + ". Reopen keyboard.",
-                                    "Tema importado: " + name);
+                                    ? I18n.tr("Импортирована тема: " + importedName + " (текстур: " + savedAssets + "). Перезапустите клавиатуру.",
+                                    "Imported theme: " + importedName + " (assets: " + savedAssets + "). Reopen keyboard.",
+                                    "Tema importado: " + importedName)
+                                    : I18n.tr("Импортирована тема: " + importedName + ". Переоткройте клавиатуру.",
+                                    "Imported theme: " + importedName + ". Reopen keyboard.",
+                                    "Tema importado: " + importedName);
                             Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
                         }
                     }
@@ -4578,6 +4551,8 @@ public final class ThemeStudioScreen {
         if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B && bytes[2] == 0x03 && bytes[3] == 0x04) {
             String styleJson = null;
             String stylePrefix = "";
+            String skinXml = null;
+            String skinPrefix = "";
             Map<String, byte[]> rawEntries = new LinkedHashMap<>();
             try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
                 ZipEntry e;
@@ -4593,7 +4568,14 @@ public final class ThemeStudioScreen {
                                 int slash = norm.lastIndexOf('/');
                                 stylePrefix = slash >= 0 ? norm.substring(0, slash + 1) : "";
                             }
-                        } else if (lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".jpg")) {
+                        } else if (lower.endsWith("skin.xml") && skinXml == null) {
+                            byte[] payload = readStream(zis, 1024 * 1024);
+                            if (payload != null) {
+                                skinXml = new String(payload, StandardCharsets.UTF_8);
+                                int slash = norm.lastIndexOf('/');
+                                skinPrefix = slash >= 0 ? norm.substring(0, slash + 1) : "";
+                            }
+                        } else if (lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
                             byte[] payload = readStream(zis, 4 * 1024 * 1024);
                             if (payload != null) {
                                 rawEntries.put(norm, payload);
@@ -4603,6 +4585,22 @@ public final class ThemeStudioScreen {
                     zis.closeEntry();
                 }
             } catch (Throwable ignored) {
+                return null;
+            }
+            if (styleJson == null && skinXml != null) {
+                Map<String, byte[]> skinAssets = new LinkedHashMap<>();
+                for (Map.Entry<String, byte[]> entry : rawEntries.entrySet()) {
+                    String k = entry.getKey();
+                    if (!skinPrefix.isEmpty() && k.startsWith(skinPrefix)) {
+                        k = k.substring(skinPrefix.length());
+                    }
+                    skinAssets.put(k, entry.getValue());
+                }
+                MyKeyboardSkinConverter.ConversionResult converted = MyKeyboardSkinConverter.convert(
+                        skinXml, skinAssets, MyKeyboardSkinConverter.ImageProcessor.ANDROID);
+                if (converted != null && converted.styleJson != null) {
+                    return new ImportedThemePayload(converted.styleJson, converted.assets);
+                }
                 return null;
             }
             if (styleJson == null) return null;

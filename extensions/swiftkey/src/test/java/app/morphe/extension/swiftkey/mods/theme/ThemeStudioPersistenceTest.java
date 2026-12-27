@@ -219,4 +219,86 @@ public class ThemeStudioPersistenceTest {
         assertTrue(ThemeStudioRuntime.saveConfig(context, sc));
         assertEquals(Integer.valueOf(0x88A855F7), ThemeStudioRuntime.seamlessBorderColor());
     }
+
+    @Test
+    public void importGalleryThemeCreatesGallerySlotWithoutOverwritingLegacyRoot() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ThemeStudioRuntime.resetAllThemes(context);
+        File root = ThemeStudioRuntime.getStudioDir(context);
+
+        String skinXml = "<skin name=\"Neon Skin\"><background><color>#101218</color></background>"
+                + "<key-text><color>#FFFFFF</color></key-text></skin>";
+        MyKeyboardSkinConverter.ConversionResult conv = MyKeyboardSkinConverter.convert(
+                skinXml, Collections.emptyMap(), MyKeyboardSkinConverter.ImageProcessor.PASSTHROUGH);
+        assertTrue(conv != null && ThemeStudioEngine.isValidStyleJson(conv.styleJson));
+
+        String imported = ThemeStudioRuntime.importGalleryTheme(context, null, conv.styleJson, conv.assets);
+        assertEquals("Neon Skin", imported);
+        assertFalse("Legacy root custom_style.json must not be created by gallery import",
+                new File(root, "custom_style.json").exists());
+
+        ThemeGallery gallery = new ThemeGallery(root);
+        assertEquals(1, gallery.ids().size());
+        assertEquals("Neon Skin", gallery.name(gallery.active()));
+        assertTrue(ThemeStudioRuntime.hasCustomStyle(context));
+    }
+
+    @Test
+    public void resetOverridesPreservesGalleryThemes() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ThemeStudioRuntime.resetAllThemes(context);
+        File root = ThemeStudioRuntime.getStudioDir(context);
+
+        String styleJson = "{\"palette\":{\"main_text\":-1},\"name\":\"Kept Theme\"}";
+        String imported = ThemeStudioRuntime.importGalleryTheme(context, null, styleJson, Collections.emptyMap());
+        assertEquals("Kept Theme", imported);
+
+        ThemeStudioEngine.ThemeConfig cfg = ThemeStudioRuntime.loadConfig(context);
+        cfg.enabled = true;
+        cfg.fontScalePercent = 122;
+        assertTrue(ThemeStudioRuntime.saveConfig(context, cfg));
+        assertEquals(122, ThemeStudioRuntime.loadConfig(context).fontScalePercent);
+
+        assertTrue(ThemeStudioRuntime.resetAllOverrides(context));
+        assertEquals(100, ThemeStudioRuntime.loadConfig(context).fontScalePercent);
+        ThemeGallery gallery = new ThemeGallery(root);
+        assertEquals("Gallery theme must survive resetAllOverrides", 1, gallery.ids().size());
+        assertTrue(ThemeStudioRuntime.hasCustomStyle(context));
+    }
+
+    @Test
+    public void accentColorOverridesTufiBlueAndVioletSlotsGlobally() throws Exception {
+        String tufiLike = "{"
+                + "\"palette\":{\"accent_color\":-4473925,\"FF62599A\":-10331750,\"background_color_2\":-14247438,\"background_color_3\":-10331750},"
+                + "\"emoji_panel\":{\"accent_color\":{\"color\":\"FF62599A\"}},"
+                + "\"toolbar\":{\"button_color\":{\"color\":\"FF62599A\"}},"
+                + "\"text_styles\":{\"FF62599A\":{\"color\":{\"color\":\"FF62599A\"}}},"
+                + "\"primary_layout\":{"
+                + "  \"candidates\":{\"top\":{\"text_style\":{\"pressed\":\"FF62599A\",\"unpressed\":\"FF62599A\"}}},"
+                + "  \"composing_buffer\":{\"background\":{\"color\":\"background_color_3\"}},"
+                + "  \"floating_and_compact\":{\"paddle_background_color\":{\"color\":\"background_color_2\"}},"
+                + "  \"flow\":{\"colors\":[{\"color\":\"FF62599A\"}]},"
+                + "  \"keyboard_keys\":{"
+                + "    \"go\":{\"icon_color\":{\"pressed\":{\"color\":\"FF62599A\"},\"unpressed\":{\"color\":\"FF62599A\"}}},"
+                + "    \"arrow\":{\"icon_color\":{\"pressed\":{\"color\":\"FF62599A\"},\"unpressed\":{\"color\":\"FF62599A\"}}}"
+                + "  }"
+                + "}}";
+        ThemeStudioEngine.ThemeConfig cfg = new ThemeStudioEngine.ThemeConfig();
+        cfg.enabled = true;
+        cfg.accentColor = 0xFFFF5500;
+
+        String out = ThemeStudioEngine.applyTweaks(tufiLike, cfg);
+        org.json.JSONObject root = new org.json.JSONObject(out);
+        org.json.JSONObject pal = root.getJSONObject("palette");
+        assertEquals(0xFFFF5500, pal.getInt("accent_color"));
+        assertEquals(0xFFFF5500, pal.getInt(root.getJSONObject("emoji_panel").getJSONObject("accent_color").getString("color")));
+        assertEquals(0xFFFF5500, pal.getInt(root.getJSONObject("toolbar").getJSONObject("button_color").getString("color")));
+        org.json.JSONObject pl = root.getJSONObject("primary_layout");
+        assertEquals(0xFFFF5500, pal.getInt(pl.getJSONObject("floating_and_compact").getJSONObject("paddle_background_color").getString("color")));
+        assertEquals(0xFFFF5500, pal.getInt(pl.getJSONObject("composing_buffer").getJSONObject("background").getString("color")));
+        assertEquals(0xFFFF5500, pal.getInt(pl.getJSONObject("flow").getJSONArray("colors").getJSONObject(0).getString("color")));
+        assertEquals(0xFFFF5500, pal.getInt(pl.getJSONObject("keyboard_keys").getJSONObject("go").getJSONObject("icon_color").getJSONObject("unpressed").getString("color")));
+        String topStyleId = pl.getJSONObject("candidates").getJSONObject("top").getJSONObject("text_style").getString("unpressed");
+        assertEquals(0xFFFF5500, pal.getInt(root.getJSONObject("text_styles").getJSONObject(topStyleId).getJSONObject("color").getString("color")));
+    }
 }
