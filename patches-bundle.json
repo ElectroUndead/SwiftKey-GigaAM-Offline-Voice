@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-28T00:50:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.18",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds shared Download/GigaAM model folder with 1-tap migration/cleanup & delete buttons, live Ping check for Deepgram/Groq/ElevenLabs API keys, inline live keyboard preview in Top Bars sizing, live candidate bar height/font scaling fix, native SwiftKey conflict warnings in Mod Settings, optional Morphe setting to keep stock Microsoft voice model, major 60fps performance optimizations for Keys Cafe/Liquid Glass/Ripple/TouchTrail, and lighter ~101 MB prebuilt APKs (iOS emoji & sounds remain optional in .mpp).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.18/swiftkey-clipboard-patches-0.7.31-beta.18.mpp",
+  "created_at": "2026-12-28T01:08:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.19",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): makes key taps instant in Layout Studio via preview & conflict state caching, removes false-positive number row and all-accents conflict warnings, plus all beta.10-18 features (~101 MB prebuilt APKs without iOS emoji & sounds).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.19/swiftkey-clipboard-patches-0.7.31-beta.19.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.18"
+  "version": "0.7.31-beta.19"
 }

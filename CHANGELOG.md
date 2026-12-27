@@ -1,3 +1,10 @@
+# 0.7.31-beta.19 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Instant key taps in Layout Studio**:
+  - Cached theme preview assets and native conflict checks inside Layout Studio so selecting keys responds immediately without lag.
+- **Removed false-positive conflict warnings**:
+  - Removed false-positive warnings for the number row and all-accents settings inside Layout Studio.
+
 # 0.7.31-beta.18 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Shared `Download/GigaAM` model folder, 1-tap migration & model cleanup**:
