@@ -2593,7 +2593,7 @@ public final class ThemeStudioScreen {
                 card -> {
                     card.addView(intSlider(
                             I18n.tr("Размер основных символов", "Main label size", "Tamaño de etiquetas"),
-                            70, 140, 2, config.fontScalePercent, "%d%%",
+                            70, 180, 2, config.fontScalePercent, "%d%%",
                             val -> {
                                 config.fontScalePercent = val;
                                 config.enabled = true;

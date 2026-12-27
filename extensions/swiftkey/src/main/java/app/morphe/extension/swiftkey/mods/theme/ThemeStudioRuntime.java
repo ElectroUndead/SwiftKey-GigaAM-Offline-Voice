@@ -1981,7 +1981,7 @@ public final class ThemeStudioRuntime {
 
     private static void updateFastCaches(ThemeStudioEngine.ThemeConfig cfg) {
         if (cfg != null && cfg.enabled) {
-            cachedFontScale = Math.max(0.7f, Math.min(1.4f, cfg.fontScalePercent / 100f));
+            cachedFontScale = Math.max(0.7f, Math.min(1.8f, cfg.fontScalePercent / 100f));
             cachedMainOffsetX = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetX / 100f));
             cachedMainOffsetY = Math.max(-0.3f, Math.min(0.3f, cfg.mainOffsetY / 100f));
             cachedKeyGapH = Math.max(-4f, Math.min(12f, cfg.keyGapH));
@@ -2122,7 +2122,7 @@ public final class ThemeStudioRuntime {
                 app.morphe.extension.swiftkey.CustomLayoutsRuntime.resetManualCards();
             }
         }
-        if (fontScalePercent >= 70 && fontScalePercent <= 140) {
+        if (fontScalePercent >= 70 && fontScalePercent <= 180) {
             cfg.fontScalePercent = fontScalePercent;
         }
         boolean saved = saveConfig(context, cfg);

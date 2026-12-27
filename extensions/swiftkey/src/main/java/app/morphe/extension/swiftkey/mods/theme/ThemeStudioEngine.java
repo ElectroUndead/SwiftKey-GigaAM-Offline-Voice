@@ -379,7 +379,7 @@ public final class ThemeStudioEngine {
             o.put("hintSizes", new JSONObject(cfg.hintSizes));
             o.put("hintOffsetsX", new JSONObject(cfg.hintOffsetsX));
             o.put("hintOffsetsY", new JSONObject(cfg.hintOffsetsY));
-            o.put("fontScalePercent", clamp(cfg.fontScalePercent, 70, 140));
+            o.put("fontScalePercent", clamp(cfg.fontScalePercent, 70, 180));
             o.put("mainOffsetX", clamp(cfg.mainOffsetX, -30, 30));
             o.put("mainOffsetY", clamp(cfg.mainOffsetY, -30, 30));
             o.put("bold", cfg.bold);
@@ -463,7 +463,7 @@ public final class ThemeStudioEngine {
             }
             readOffsets(o.optJSONObject("hintOffsetsX"), cfg.hintOffsetsX, -30, 50);
             readOffsets(o.optJSONObject("hintOffsetsY"), cfg.hintOffsetsY, -30, 50);
-            cfg.fontScalePercent = clamp(o.optInt("fontScalePercent", 100), 70, 140);
+            cfg.fontScalePercent = clamp(o.optInt("fontScalePercent", 100), 70, 180);
             cfg.mainOffsetX = clamp(o.optInt("mainOffsetX", 0), -30, 30);
             cfg.mainOffsetY = clamp(o.optInt("mainOffsetY", 0), -30, 30);
             cfg.bold = clamp(o.optInt("bold", DEFAULT_MODE), DEFAULT_MODE, ON);

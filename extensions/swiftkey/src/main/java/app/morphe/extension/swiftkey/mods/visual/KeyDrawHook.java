@@ -987,8 +987,10 @@ public final class KeyDrawHook {
                     ensureMainBox(mainLayer, b, mainState);
                     if (mainState != null && mainState.mainBoxValid && mainState.mainTextWidth > 0f && mainState.mainTextHeight > 0f) {
                         if (mainScale > 1f) {
-                            float maxW = w * 0.90f;
-                            float maxH = h * 0.86f;
+                            float maxW = w * 0.96f;
+                            // ascent..descent includes ~25% vertical font headroom, so 1.16x lets
+                            // the visible glyph scale freely up to ~90% of the key height.
+                            float maxH = h * 1.16f;
                             float capW = mainState.mainTextWidth * mainScale > maxW
                                     ? Math.max(1f, maxW / mainState.mainTextWidth) : mainScale;
                             float capH = mainState.mainTextHeight * mainScale > maxH
