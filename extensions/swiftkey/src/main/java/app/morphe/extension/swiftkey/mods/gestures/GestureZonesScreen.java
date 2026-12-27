@@ -3,6 +3,7 @@ package app.morphe.extension.swiftkey.mods.gestures;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -63,15 +64,24 @@ public final class GestureZonesScreen {
         final boolean[] masterEnabled = {GestureZonesManager.isEnabled(activity)};
         final int[] selectedIndex = {workingZones.isEmpty() ? -1 : 0};
 
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(bgColor);
-        root.setPadding(
+        final boolean isLandscape =
+                activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+
+        ScrollView scrollView = new ScrollView(activity);
+        scrollView.setFillViewport(true);
+        scrollView.setBackgroundColor(bgColor);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setBackgroundColor(bgColor);
+        content.setPadding(
                 ModUiStyle.dp(activity, 16),
                 ModUiStyle.dp(activity, 14),
                 ModUiStyle.dp(activity, 16),
                 ModUiStyle.dp(activity, 14)
         );
+        scrollView.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Title
         TextView titleView = new TextView(activity);
@@ -79,7 +89,7 @@ public final class GestureZonesScreen {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setTextColor(primaryText);
-        root.addView(titleView);
+        content.addView(titleView);
 
         TextView subtitleView = new TextView(activity);
         subtitleView.setText(I18n.tr(
@@ -93,16 +103,7 @@ public final class GestureZonesScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = ModUiStyle.dp(activity, 4);
         subLp.bottomMargin = ModUiStyle.dp(activity, 10);
-        root.addView(subtitleView, subLp);
-
-        ScrollView scrollView = new ScrollView(activity);
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        scrollView.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(scrollView, scrollLp);
+        content.addView(subtitleView, subLp);
 
         // Master toggle card
         LinearLayout masterRow = createCardRow(activity, cardBg, strokeColor);
@@ -147,8 +148,9 @@ public final class GestureZonesScreen {
                 if (refreshControlsRef[0] != null) refreshControlsRef[0].run();
             }
         });
+        int canvasHeightDp = isLandscape ? 130 : 210;
         LinearLayout.LayoutParams canvasLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ModUiStyle.dp(activity, 210));
+                ViewGroup.LayoutParams.MATCH_PARENT, ModUiStyle.dp(activity, canvasHeightDp));
         canvasLp.bottomMargin = ModUiStyle.dp(activity, 10);
         content.addView(canvasView, canvasLp);
 
@@ -334,12 +336,12 @@ public final class GestureZonesScreen {
 
         footer.addView(cancelBtn, cancelLp);
         footer.addView(saveBtn, saveLp);
-        root.addView(footer, footerLp);
+        content.addView(footer, footerLp);
 
         refreshControlsRef[0].run();
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setView(root)
+                .setView(scrollView)
                 .create();
 
         cancelBtn.setOnClickListener(v -> dialog.dismiss());

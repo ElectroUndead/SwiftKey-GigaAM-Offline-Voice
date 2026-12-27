@@ -33,6 +33,7 @@ final class LiquidGlassShader {
             + "uniform float backdropK;\n"
             + "uniform float press;\n"
             + "uniform float3 pressColor;\n"
+            + "uniform float uDark;\n"
             + "float sdRound(float2 p, float2 b, float r) {\n"
             + "  float2 q = abs(p) - b + r;\n"
             + "  return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n"
@@ -54,9 +55,16 @@ final class LiquidGlassShader {
             + "  float2 ld = -normalize(light + 1e-5);\n"
             + "  float cs = dot(n, ld);\n"
             + "  float facing = max(cs, 0.0);\n"
-            // Translucent frosted glass body (~22-34% alpha) so under-key glow shines through.
-            + "  float baseA = clamp(mix(0.26, 0.17, v) * max(0.55, tintK) + 0.10 * backdropK, 0.08, 0.42);\n"
-            + "  float3 baseRgb = mix(float3(0.10, 0.14, 0.22), float3(0.05, 0.07, 0.12), v);\n"
+            // Translucent frosted glass body: dark-blue on dark themes, crystal-white on light themes.
+            + "  float baseA;\n"
+            + "  float3 baseRgb;\n"
+            + "  if (uDark > 0.5) {\n"
+            + "    baseA = clamp(mix(0.26, 0.17, v) * max(0.55, tintK) + 0.10 * backdropK, 0.08, 0.42);\n"
+            + "    baseRgb = mix(float3(0.10, 0.14, 0.22), float3(0.05, 0.07, 0.12), v);\n"
+            + "  } else {\n"
+            + "    baseA = clamp(mix(0.46, 0.36, v) * max(0.65, tintK) + 0.08 * backdropK, 0.28, 0.56);\n"
+            + "    baseRgb = mix(float3(0.97, 0.985, 1.0), float3(0.92, 0.95, 0.99), v);\n"
+            + "  }\n"
             + "  baseRgb = mix(baseRgb, pressColor, clamp(press * 0.62, 0.0, 0.62));\n"
             + "  baseA = clamp(baseA + press * 0.24, 0.08, 0.68);\n"
             // Crisp SDF Fresnel rim-light + directional specular glare along capsule edge.
@@ -77,9 +85,11 @@ final class LiquidGlassShader {
             + "  float fringe = fres * facing * 0.18 * dispK;\n"
             // Compose translucent body with additive specular edge.
             + "  float spec = clamp(rimLit + glare + bevel, 0.0, 1.0);\n"
-            + "  float3 specCol = mix(float3(1.0), pressColor * 1.25 + 0.25, clamp(press * 0.55, 0.0, 0.55));\n"
-            + "  float3 rgb = baseRgb * baseA + specCol * spec + (spectrum - 0.5) * fringe;\n"
-            + "  float a = clamp(baseA + spec * (1.0 - baseA) + fringe * 0.45 + band * (1.0 - baseA), 0.0, 1.0);\n"
+            + "  float3 baseSpecCol = (uDark > 0.5) ? float3(1.0) : mix(float3(0.76, 0.81, 0.88), float3(1.0), facing);\n"
+            + "  float3 specCol = mix(baseSpecCol, pressColor * 1.25 + 0.25, clamp(press * 0.55, 0.0, 0.55));\n"
+            + "  float specWeight = (uDark > 0.5) ? spec : (spec * 0.72);\n"
+            + "  float3 rgb = baseRgb * baseA + specCol * specWeight + (spectrum - 0.5) * fringe;\n"
+            + "  float a = clamp(baseA + specWeight * (1.0 - baseA) + fringe * 0.45 + band * (1.0 - baseA), 0.0, 1.0);\n"
             + "  rgb = clamp(rgb, float3(0.0), float3(a));\n"
             + "  return half4(half3(rgb) * half(aa), half(a * aa));\n"
             + "}\n";
@@ -101,6 +111,27 @@ final class LiquidGlassShader {
             float backdrop,
             float press,
             int pressColor
+    ) {
+        return drawCapsule(canvas, key, radius, dp, tiltX, tiltY,
+                tint, edge, disp, thick, depth, backdrop, press, pressColor, true);
+    }
+
+    static boolean drawCapsule(
+            Canvas canvas,
+            RectF key,
+            float radius,
+            float dp,
+            float tiltX,
+            float tiltY,
+            float tint,
+            float edge,
+            float disp,
+            float thick,
+            float depth,
+            float backdrop,
+            float press,
+            int pressColor,
+            boolean darkTheme
     ) {
         if (Build.VERSION.SDK_INT < 33 || shaderBroken || !canvas.isHardwareAccelerated()) return false;
         try {
@@ -129,6 +160,7 @@ final class LiquidGlassShader {
             capShader.setFloatUniform("backdropK", backdrop);
             capShader.setFloatUniform("press", Math.max(0f, Math.min(1f, press)));
             capShader.setFloatUniform("pressColor", pr, pg, pb);
+            capShader.setFloatUniform("uDark", darkTheme ? 1.0f : 0.0f);
 
             shaderPaint.setShader(capShader);
             canvas.drawRect(key, shaderPaint);

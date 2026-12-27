@@ -1469,6 +1469,8 @@ public final class ThemeStudioScreen {
     private void setLiveKeyboardMode(boolean live) {
         if (liveKeyboardMode == live) {
             if (live) {
+                ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+                ThemeStudioRuntime.invalidateLiveKeyboardView();
                 openTestKeyboard();
             } else if (previewCollapsed) {
                 previewCollapsed = false;
@@ -1489,6 +1491,7 @@ public final class ThemeStudioScreen {
         }
         if (live) {
             ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+            ThemeStudioRuntime.invalidateLiveKeyboardView();
             openTestKeyboard();
         } else {
             hideTestKeyboard();
@@ -1710,8 +1713,8 @@ public final class ThemeStudioScreen {
 
         float scale = eff.fontScalePercent / 100f;
         float secScale = eff.secondaryFontScalePercent / 100f;
-        float mainSp = Math.max(13f, Math.min(32f, 24.0f * scale));
-        float hintSp = Math.max(8.5f, Math.min(16f, 11.0f * secScale));
+        float mainSp = Math.max(10f, Math.min(44f, 22.0f * scale));
+        float hintSp = Math.max(5.5f, Math.min(22f, 10.5f * secScale));
 
         LinearLayout frame = new LinearLayout(activity);
         frame.setOrientation(LinearLayout.VERTICAL);
@@ -4816,9 +4819,8 @@ public final class ThemeStudioScreen {
             public void onStopTrackingTouch(SeekBar seekBar) {
                 dragging = false;
                 recordChange();
-                if (config.hasStyleJsonOverrides()) {
-                    ThemeStudioRuntime.applyLivePreview(config, true);
-                }
+                ThemeStudioRuntime.applyLivePreview(config, config.hasStyleJsonOverrides());
+                ThemeStudioRuntime.invalidateLiveKeyboardView();
                 renderPreview();
             }
         });

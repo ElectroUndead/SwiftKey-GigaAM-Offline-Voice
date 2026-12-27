@@ -1492,11 +1492,18 @@ public final class ModsSettingsScreen {
             header(I18n.tr("Визуальные эффекты", "Visual effects", "Efectos visuales"));
             if (hasRainbowTrail) {
                 toggle(I18n.tr("Радужный след свайпа", "Rainbow swipe trail", "Rastro arcoíris al deslizar"),
-                        I18n.tr("След свайпа переливается всеми цветами радуги.", "The swipe trail cycles through every colour of the rainbow.", "El rastro al deslizar pasa por todos los colores del arcoíris."),
+                        I18n.tr("След свайпа переливается цветами радуги. Требует включённый Flow в SwiftKey и выключенный режим двух пальцев.",
+                                "Swipe trail cycles through rainbow colours. Requires native SwiftKey Flow enabled and Two-Thumb Mode disabled.",
+                                "El rastro al deslizar cambia de color. Requiere Flow de SwiftKey activado y el modo de dos pulgares desactivado."),
                         ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT);
             }
             if (hasKeyRipple) {
-                View rippleOpacity = slider(I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"), ModSettings.RIPPLE_OVER_KEYS_OPACITY,
+                View rippleOpacity = slider(
+                        I18n.tr("Прозрачность ряби под клавишами", "Key ripple opacity", "Opacidad de la onda de las teclas"),
+                        I18n.tr("Применяется, когда Liquid Glass выключен.",
+                                "Applies when Liquid Glass is OFF.",
+                                "Se aplica cuando Liquid Glass está desactivado."),
+                        ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                         0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
                 toggleCollapsible(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
                         ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
@@ -1513,12 +1520,12 @@ public final class ModsSettingsScreen {
                 View hintOffsetY = slider(I18n.tr("Смещение подсказок от верхнего края", "Hint offset from the top edge", "Distancia de las marcas al borde superior"), ModSettings.WATERMARK_OFFSET_Y,
                         -50, 80, 1, ModSettings.WATERMARK_OFFSET_Y_DEFAULT, "%d%%", 1f);
                 String wmSummary = stockHintsOn
-                        ? I18n.tr("Стиль подсказок; работает, пока в SwiftKey включены «Символы долгого нажатия».",
-                                "Hint style; works while SwiftKey's \"Long-press symbols\" is on.",
-                                "Estilo de pistas; funciona con «Símbolos de pulsación larga» activado en SwiftKey.")
-                        : I18n.tr("Сейчас выкл. в SwiftKey — включите «Раскладка и клавиши → Символы долгого нажатия».",
-                                "Currently off in SwiftKey — enable Layout & keys → Long-press symbols.",
-                                "Desactivado en SwiftKey: activa «Símbolos de pulsación larga».");
+                        ? I18n.tr("Работает при включённой настройке SwiftKey «Символы при долгом нажатии».",
+                                "Requires SwiftKey's native \"Long-press symbols\" to be enabled.",
+                                "Requiere activar «Símbolos de pulsación larga» en SwiftKey.")
+                        : I18n.tr("Выкл. в SwiftKey — включите «Раскладка и клавиши → Символы при долгом нажатии».",
+                                "Off in SwiftKey — enable Layout & keys → Long-press symbols.",
+                                "Desactivado en SwiftKey: activa «Diseño y teclas → Símbolos de pulsación larga».");
                 toggleCollapsible(I18n.tr("Водяные знаки подсказок", "Key hint watermarks", "Marcas de agua en las teclas"),
                         wmSummary,
                         ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT,
@@ -1912,6 +1919,11 @@ public final class ModsSettingsScreen {
      */
     private View slider(String title, String key, int min, int max, int step, int fallback,
                         String format, float divisor) {
+        return slider(title, null, key, min, max, step, fallback, format, divisor);
+    }
+
+    private View slider(String title, String summary, String key, int min, int max, int step, int fallback,
+                        String format, float divisor) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(16), dp(4), dp(16), dp(12));
@@ -1923,6 +1935,12 @@ public final class ModsSettingsScreen {
         TextView value = label("", 15, android.R.attr.textColorSecondary);
         top.addView(value);
         row.addView(top);
+
+        if (summary != null && !summary.isEmpty()) {
+            TextView sub = label(summary, 12, android.R.attr.textColorSecondary);
+            sub.setPadding(0, dp(2), 0, dp(4));
+            row.addView(sub);
+        }
 
         SeekBar bar = new SeekBar(activity);
         bar.setMax((max - min) / step);
@@ -2601,7 +2619,14 @@ public final class ModsSettingsScreen {
                         })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show());
-        list.addView(picker, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
+        list.addView(picker, ModUiStyle.fullWidthButtonParams(activity, 4, 2));
+        TextView flowHint = label(
+                I18n.tr("Требует включённый Flow в SwiftKey и выключенный режим двух пальцев.",
+                        "Requires native SwiftKey Flow enabled and Two-Thumb Mode disabled.",
+                        "Requiere Flow de SwiftKey activado y el modo de dos pulgares desactivado."),
+                12, android.R.attr.textColorSecondary);
+        flowHint.setPadding(dp(16), dp(2), dp(16), dp(8));
+        list.addView(flowHint);
     }
 
     private static void setEnabled(boolean enabled, View... views) {

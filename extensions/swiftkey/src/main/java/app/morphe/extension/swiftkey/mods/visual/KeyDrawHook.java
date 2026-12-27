@@ -792,10 +792,11 @@ public final class KeyDrawHook {
         boolean cafeOn = KeysCafeEffects.isPatchEnabled() && ModSettings.keysCafeEnabled();
         float pressStrength = state.pressed ? 1f : 0f;
         int pressColor = cafeOn ? KeysCafeEffects.lastTapColor() : 0xFF38BDF8;
+        boolean darkTheme = resolveGlassDarkTheme(state);
 
         // Android 13+ hardware canvas: AGSL SDF glass capsule with crisp rim-light.
         if (LiquidGlassShader.drawCapsule(canvas, key, capsuleR, GLASS_DP,
-                tiltX, tiltY, tint, edge, disp, thick, depth, backdrop, pressStrength, pressColor)) {
+                tiltX, tiltY, tint, edge, disp, thick, depth, backdrop, pressStrength, pressColor, darkTheme)) {
             return;
         }
 
@@ -809,16 +810,23 @@ public final class KeyDrawHook {
         }
         canvas.clipPath(clip);
 
-        // Translucent dark glass body (~24-34% alpha) so under-key glow shines through.
-        float bodyAlpha = Math.max(48f, Math.min(115f, (66f * Math.max(0.6f, tint) + 28f * backdrop)));
-        glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
-                new int[] { alpha(0x182236, bodyAlpha * 1.15f), alpha(0x0D1322, bodyAlpha * 0.85f) },
-                new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+        // Translucent glass body: dark-blue on dark themes, crystal-white on light themes.
+        if (darkTheme) {
+            float bodyAlpha = Math.max(48f, Math.min(115f, (66f * Math.max(0.6f, tint) + 28f * backdrop)));
+            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
+                    new int[] { alpha(0x182236, bodyAlpha * 1.15f), alpha(0x0D1322, bodyAlpha * 0.85f) },
+                    new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+        } else {
+            float bodyAlpha = Math.max(88f, Math.min(138f, (108f * Math.max(0.65f, tint) + 22f * backdrop)));
+            glassPaint.setShader(new LinearGradient(key.left, key.top, key.left, key.bottom,
+                    new int[] { alpha(0xF5F9FF, bodyAlpha * 1.08f), alpha(0xEBF1FA, bodyAlpha * 0.90f) },
+                    new float[] { 0f, 1f }, Shader.TileMode.CLAMP));
+        }
         canvas.drawRect(key, glassPaint);
 
         if (pressStrength > 0f) {
             glassPaint.setShader(null);
-            glassPaint.setColor(alpha(pressColor, 130f * pressStrength));
+            glassPaint.setColor(alpha(pressColor, (darkTheme ? 130f : 96f) * pressStrength));
             canvas.drawRect(key, glassPaint);
         }
 
@@ -826,13 +834,15 @@ public final class KeyDrawHook {
         float sx = key.left + w * (0.28f + 0.35f * tiltX);
         float sy = key.top + h * (0.05f + 0.35f * tiltY);
         glassPaint.setShader(new android.graphics.RadialGradient(sx, sy, Math.max(w, h) * 0.75f,
-                alpha(0xFFFFFF, 95f * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
+                alpha(0xFFFFFF, (darkTheme ? 95f : 115f) * edge), 0x00FFFFFF, Shader.TileMode.CLAMP));
         canvas.drawRect(key, glassPaint);
 
         // Depth: subtle inner shadow toward bottom edge.
         if (depth > 0f) {
+            int depthColor = darkTheme ? 0x000814 : 0x64748B;
+            float depthAlpha = (darkTheme ? 90f : 42f) * depth;
             glassPaint.setShader(new LinearGradient(key.left, key.bottom, key.left, key.bottom - h * (0.22f + 0.28f * depth),
-                    alpha(0x000814, 90f * depth), 0x00000814, Shader.TileMode.CLAMP));
+                    alpha(depthColor, depthAlpha), depthColor & 0x00FFFFFF, Shader.TileMode.CLAMP));
             canvas.drawRect(key, glassPaint);
         }
         glassPaint.setShader(null);
@@ -844,9 +854,15 @@ public final class KeyDrawHook {
         rim.inset(stroke * 0.5f, stroke * 0.5f);
         glassEdgePaint.setStyle(Paint.Style.STROKE);
         glassEdgePaint.setStrokeWidth(stroke);
-        glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
-                new int[] { alpha(0xFFFFFF, 195f * edge), alpha(0xFFFFFF, 55f * edge), alpha(0xFFFFFF, 125f * edge) },
-                new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        if (darkTheme) {
+            glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
+                    new int[] { alpha(0xFFFFFF, 195f * edge), alpha(0xFFFFFF, 55f * edge), alpha(0xFFFFFF, 125f * edge) },
+                    new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        } else {
+            glassEdgePaint.setShader(new LinearGradient(key.left, key.top, key.right, key.bottom,
+                    new int[] { alpha(0xFFFFFF, 210f * edge), alpha(0xCBD5E1, 120f * edge), alpha(0x94A3B8, 135f * edge) },
+                    new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP));
+        }
         if (seamless) {
             canvas.drawRect(rim, glassEdgePaint);
         } else {
@@ -864,6 +880,64 @@ public final class KeyDrawHook {
             }
         }
         glassEdgePaint.setShader(null);
+    }
+
+    private static boolean resolveGlassDarkTheme(State state) {
+        if (state != null) {
+            Integer tint = ThemeStudioRuntime.liveKeyTintColor(state.functional);
+            if (tint != null && ((tint >>> 24) & 0xFF) >= 96) {
+                return isDarkColor(tint);
+            }
+            if (((state.langTextColor >>> 24) & 0xFF) >= 96) {
+                return !isDarkColor(state.langTextColor);
+            }
+            Integer bgColor = extractDrawableColor(state.backgroundDrawable, 0);
+            if (bgColor != null) {
+                return isDarkColor(bgColor);
+            }
+        }
+        int uiMode = android.content.res.Resources.getSystem().getConfiguration().uiMode;
+        return (uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static Integer extractDrawableColor(Drawable d, int depth) {
+        if (d == null || depth > 4) return null;
+        if (d instanceof ColorDrawable) {
+            int c = ((ColorDrawable) d).getColor();
+            return ((c >>> 24) & 0xFF) >= 96 ? c : null;
+        }
+        if (d instanceof GradientDrawable) {
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                android.content.res.ColorStateList cs = ((GradientDrawable) d).getColor();
+                if (cs != null) {
+                    int c = cs.getDefaultColor();
+                    if (((c >>> 24) & 0xFF) >= 96) return c;
+                }
+            }
+            return null;
+        }
+        if (d instanceof DrawableContainer) {
+            Drawable cur = d.getCurrent();
+            if (cur != null && cur != d) {
+                return extractDrawableColor(cur, depth + 1);
+            }
+        }
+        if (d instanceof LayerDrawable) {
+            LayerDrawable ld = (LayerDrawable) d;
+            for (int i = ld.getNumberOfLayers() - 1; i >= 0; i--) {
+                Integer c = extractDrawableColor(ld.getDrawable(i), depth + 1);
+                if (c != null) return c;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isDarkColor(int argb) {
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        return (r * 299 + g * 587 + b * 114) / 1000 < 140;
     }
 
     private static final float GLASS_DP = android.content.res.Resources.getSystem().getDisplayMetrics().density;
