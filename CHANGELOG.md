@@ -1,3 +1,12 @@
+# 0.7.31-beta.13 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Consistent hint sizes across RU/EN switches**:
+  - Normalized top-row and letter-row hint sizes so secondary symbols stay the same size when switching between Russian and English layouts.
+- **Manual layout preserved across theme switches**:
+  - Manually selected layouts are no longer overwritten when switching to themes that have a bound layout.
+- **Theme Catalog fixes (OxygenOS & button clipping)**:
+  - Fixed theme color resolution on OxygenOS/OnePlus and prevented button label clipping in Theme Catalog.
+
 # 0.7.31-beta.12 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Unrestricted X/Y positioning for main key labels**:

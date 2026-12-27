@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-27T18:25:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.12",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): removes X/Y offset clamping on main key labels so scaled digits and letters shift freely wherever you place them in Theme Studio, plus all beta.10/11 features (Liquid Glass v2 with light themes, Keys Cafe under-key glow, Gesture Zones editor, bilingual RU/EN Mod Settings search, compact Theme Studio 1:1, Layout Studio 1:1, fast Themes gallery, GigaAM ONNX/GGUF & 80 themes).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.12/swiftkey-clipboard-patches-0.7.31-beta.12.mpp",
+  "created_at": "2026-12-27T19:26:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.13",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): normalizes top-row and letter-row hint sizes across RU/EN switches, preserves manual layout selection across bound-layout theme switches, and fixes Theme Catalog colors on OxygenOS and button clipping, plus all beta.10-12 features (Liquid Glass v2, Keys Cafe, Gesture Zones, bilingual Mod Settings search, Theme/Layout Studio 1:1, GigaAM ONNX/GGUF & 80 themes).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.13/swiftkey-clipboard-patches-0.7.31-beta.13.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.12"
+  "version": "0.7.31-beta.13"
 }
