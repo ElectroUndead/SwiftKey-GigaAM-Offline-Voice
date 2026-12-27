@@ -73,6 +73,12 @@ public final class GigaAmVoiceHook {
                             MotionEvent ev = (MotionEvent) args[0];
                             if (!GigaAmVoiceOverlay.isVisible()) {
                                 app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects.handleWindowTouch(ims, win, ev);
+                                if (app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager.handleWindowTouch(ims, win, ev)) {
+                                    return true;
+                                }
+                                if (app.morphe.extension.swiftkey.mods.input.SpacebarSwipeGuard.shouldFilterTouch(ims, win, ev)) {
+                                    return true;
+                                }
                                 if (app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.handleWindowTouch(ims, win, ev)) {
                                     return true;
                                 }
