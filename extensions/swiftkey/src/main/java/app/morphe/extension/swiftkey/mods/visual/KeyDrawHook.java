@@ -972,6 +972,12 @@ public final class KeyDrawHook {
         return false;
     }
 
+    /**
+     * Single source of truth for live-keyboard label and secondary-hint scaling
+     * ({@code fontScalePercent}, {@code secondaryFontScalePercent}, per-key {@code labelScale}
+     * and {@code hintScale}). {@code StudioStyle.apply(...)} leaves {@code font_size} in
+     * {@code style.json} untouched, so scaling here never double-applies on Tufi or other themes.
+     */
     public static void drawTransformedLabelLayers(LayerDrawable drawable, Canvas canvas) {
         int layers = drawable.getNumberOfLayers();
         Rect b = drawable.getBounds();
@@ -1084,18 +1090,8 @@ public final class KeyDrawHook {
                 if (mainScale != 1f || mainDx != 0f || mainDy != 0f) {
                     State mainState = state != null ? state : stateOf(drawable, true);
                     ensureMainBox(mainLayer, b, mainState);
+                    mainScale = clampMainScale(mainScale, mainState, b);
                     if (mainState != null && mainState.mainBoxValid && mainState.mainTextWidth > 0f && mainState.mainTextHeight > 0f) {
-                        if (mainScale > 1f) {
-                            float maxW = w * 0.96f;
-                            // ascent..descent includes ~25% vertical font headroom, so 1.16x lets
-                            // the visible glyph scale freely up to ~90% of the key height.
-                            float maxH = h * 1.16f;
-                            float capW = mainState.mainTextWidth * mainScale > maxW
-                                    ? Math.max(1f, maxW / mainState.mainTextWidth) : mainScale;
-                            float capH = mainState.mainTextHeight * mainScale > maxH
-                                    ? Math.max(1f, maxH / mainState.mainTextHeight) : mainScale;
-                            mainScale = Math.min(mainScale, Math.min(capW, capH));
-                        }
                         mainDx = clampOffsetAxis(mainDx,
                                 cx + (mainState.mainDrawLeft - cx) * mainScale,
                                 cx + (mainState.mainDrawRight - cx) * mainScale,
@@ -1258,8 +1254,26 @@ public final class KeyDrawHook {
         state.mainBoxValid = true;
     }
 
+    private static float clampMainScale(float mainScale, State state, Rect keyBounds) {
+        if (state == null || !state.mainBoxValid || state.mainTextWidth <= 0f || state.mainTextHeight <= 0f) {
+            return Math.min(mainScale, 1.0f);
+        }
+        if (mainScale <= 1f || keyBounds == null || keyBounds.width() <= 0 || keyBounds.height() <= 0) {
+            return mainScale;
+        }
+        float maxW = keyBounds.width() * 0.96f;
+        // ascent..descent includes ~25% vertical font headroom, so 1.16x lets
+        // the visible glyph scale freely up to ~90% of the key height.
+        float maxH = keyBounds.height() * 1.16f;
+        float capW = state.mainTextWidth * mainScale > maxW
+                ? Math.max(1f, maxW / state.mainTextWidth) : mainScale;
+        float capH = state.mainTextHeight * mainScale > maxH
+                ? Math.max(1f, maxH / state.mainTextHeight) : mainScale;
+        return Math.min(mainScale, Math.min(capW, capH));
+    }
+
     private static float clampHintScaleY(float secScale, State state, Rect keyBounds) {
-        if (state == null || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
+        if (state == null || !state.hintPivotValid || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
             return Math.min(secScale, 1.0f);
         }
         if (secScale <= 1f || state.hintTextHeight <= 0f) return secScale;
@@ -1272,7 +1286,7 @@ public final class KeyDrawHook {
     }
 
     private static float clampHintScaleX(float secScale, State state, Rect hintBounds, Rect keyBounds) {
-        if (state == null || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
+        if (state == null || !state.hintPivotValid || (state.hintTextHeight <= 0f && state.hintTextWidth <= 0f)) {
             return Math.min(secScale, 1.0f);
         }
         if (secScale <= 1f || state.hintTextWidth <= 0f) return secScale;
