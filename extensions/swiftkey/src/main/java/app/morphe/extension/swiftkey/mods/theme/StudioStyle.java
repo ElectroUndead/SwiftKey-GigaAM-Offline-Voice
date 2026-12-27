@@ -374,12 +374,27 @@ final class StudioStyle {
                 overrideTextStyleColor(topCand.optJSONObject("text_style"), "accent_cand_top", colorValue);
             }
         }
-        for (String keyName : new String[]{"go", "arrow"}) {
+        for (String keyName : new String[]{
+                "go", "arrow", "function", "space", "symbol", "punctuation",
+                "comma", "period", "voice", "emoji", "shift", "backspace"}) {
             JSONObject keyObj = keys.optJSONObject(keyName);
-            JSONObject ic = keyObj != null ? keyObj.optJSONObject("icon_color") : null;
+            if (keyObj == null) continue;
+            JSONObject ic = keyObj.optJSONObject("icon_color");
             if (ic != null) {
                 if (ic.has("unpressed")) ic.put("unpressed", new JSONObject(colorRef.toString()));
                 if (ic.has("pressed")) ic.put("pressed", new JSONObject(colorRef.toString()));
+            }
+        }
+        for (String keyName : new String[]{"function", "space", "symbol", "punctuation", "comma", "period"}) {
+            JSONObject keyObj = keys.optJSONObject(keyName);
+            if (keyObj == null) continue;
+            JSONObject ts = keyObj.optJSONObject("text_style");
+            if (ts != null) {
+                overrideTextStyleColor(ts, "accent_" + keyName + "_text", colorValue);
+            }
+            JSONObject topTs = keyObj.optJSONObject("top_text_style");
+            if (topTs != null) {
+                overrideTextStyleColor(topTs, "accent_" + keyName + "_top", colorValue);
             }
         }
         JSONObject flow = layout.optJSONObject("flow");
