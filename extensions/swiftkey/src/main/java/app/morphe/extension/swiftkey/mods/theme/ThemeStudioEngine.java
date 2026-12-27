@@ -49,7 +49,7 @@ public final class ThemeStudioEngine {
         public boolean enabled = false;
 
         // Typography
-        /** 70..140 percent; applied live to key label drawables via KeyDrawHook. */
+        /** 70..180 percent; applied live to key label drawables via KeyDrawHook (never scaled in style.json). */
         public int fontScalePercent = 100;
         public java.util.Map<String,Integer> labelSizes = new java.util.HashMap<>();
         public final java.util.Map<String,Integer> labelOffsetsX = new java.util.HashMap<>();
