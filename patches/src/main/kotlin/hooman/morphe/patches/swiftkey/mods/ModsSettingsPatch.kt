@@ -123,6 +123,32 @@ private val fixSplashIconBackgroundPatch = resourcePatch {
     }
 }
 
+@Suppress("unused")
+val exportModScreensDebugPatch = resourcePatch(
+    name = "Debug: export mod screens for ADB",
+    description = "Debug-only: sets android:exported=\"true\" on NoInstaller so internal Mod Settings, Theme Studio, and Layout Studio screens can be launched via ADB am start during local testing. Keep disabled in release builds.",
+    default = false,
+) {
+    compatibleWith(swiftKeyCompatibility)
+
+    execute {
+        document("AndroidManifest.xml").use { doc ->
+            val activities = doc.getElementsByTagName("activity")
+            var updated = false
+            for (i in 0 until activities.length) {
+                val el = activities.item(i) as? org.w3c.dom.Element ?: continue
+                val name = el.getAttribute("android:name")
+                if (name == "com.touchtype.installer.none.NoInstaller" || name.endsWith(".NoInstaller")) {
+                    el.setAttribute("android:exported", "true")
+                    updated = true
+                    break
+                }
+            }
+            if (!updated) throw PatchException("Could not find NoInstaller activity in AndroidManifest.xml")
+        }
+    }
+}
+
 val modsSettingsScreenPatch = bytecodePatch(
     description = "Adds a mod settings screen to SwiftKey settings: toggles for rainbow swipe trail, key ripple, watermark hints, capital I and two-finger input.",
 ) {
