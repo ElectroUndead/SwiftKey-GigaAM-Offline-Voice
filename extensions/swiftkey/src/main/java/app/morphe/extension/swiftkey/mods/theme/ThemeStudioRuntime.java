@@ -2556,7 +2556,8 @@ public final class ThemeStudioRuntime {
     public static synchronized PreviewPalette resolvePreviewPalette(Context context, boolean darkMode) {
         try {
             ensureInitialized(context);
-            ThemeStudioEngine.ThemeConfig cfg = resolveConfigForTheme(activeStyle == null ? lastThemeName : activeId(activeStyle));
+            selectActiveThemeOnOpen(context);
+            ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
             Integer bg = null, keyBg = null, funcKeyBg = null, text = null, hint = null, accent = null;
             String secondaryAlign = "";
             boolean hideSecondary = false;
