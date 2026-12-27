@@ -1371,7 +1371,10 @@ public final class ModsSettingsScreen {
         ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12);
         gestureZonesBtn.setOnClickListener(v ->
                 app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
-        list.addView(gestureZonesBtn, fullWidthButtonParams());
+        LinearLayout.LayoutParams gzLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gzLp.topMargin = dp(8);
+        list.addView(gestureZonesBtn, gzLp);
 
         attachScrollRoot(title);
     }
