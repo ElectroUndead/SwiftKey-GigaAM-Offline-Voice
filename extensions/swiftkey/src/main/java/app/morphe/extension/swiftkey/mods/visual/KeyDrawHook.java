@@ -43,6 +43,11 @@ import java.util.Locale;
 public final class KeyDrawHook {
     private static final Paint glassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint glassEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final java.util.WeakHashMap<android.view.View, Integer> baseCandidateHeights =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
+            new java.util.WeakHashMap<>();
+    private static boolean candidateSizingApplied;
     /** Added to the key drawable class by the patch. */
     public interface KeyDrawable {
         Object patch_getKeyDrawState();
@@ -580,26 +585,43 @@ public final class KeyDrawHook {
                         }
                         return;
                     }
-                    if (glassEnabled && ModSettings.glassStripPills()
-                            && isCandidateOrToolbarDrawable(drawable, state)) {
-                        Rect sb = drawable.getBounds();
-                        if (sb.width() > 16 && sb.height() > 12) {
-                            RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
-                                    sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
-                            float pr = pill.height() * 0.48f;
-                            if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
-                                    GlassTilt.x(), GlassTilt.y(),
-                                    ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
-                                    ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
-                                    ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
-                                glassPaint.setShader(null);
-                                glassPaint.setColor(alpha(0x141C2E, 72f));
-                                canvas.drawRoundRect(pill, pr, pr, glassPaint);
-                                glassEdgePaint.setStyle(Paint.Style.STROKE);
-                                glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
-                                glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
-                                canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
+                    if (isCandidateOrToolbarDrawable(drawable, state)) {
+                        boolean isCandidate = applyTopBarSizingForDrawable(drawable);
+                        if (glassEnabled && ModSettings.glassStripPills()) {
+                            Rect sb = drawable.getBounds();
+                            if (sb.width() > 16 && sb.height() > 12) {
+                                RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
+                                        sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
+                                float pr = pill.height() * 0.48f;
+                                if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
+                                        GlassTilt.x(), GlassTilt.y(),
+                                        ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
+                                        ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
+                                        ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
+                                    glassPaint.setShader(null);
+                                    glassPaint.setColor(alpha(0x141C2E, 72f));
+                                    canvas.drawRoundRect(pill, pr, pr, glassPaint);
+                                    glassEdgePaint.setStyle(Paint.Style.STROKE);
+                                    glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
+                                    glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
+                                    canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
+                                }
                             }
+                        }
+                        float candFontScale = ModSettings.candidateFontSizeScale();
+                        if (isCandidate && Math.abs(candFontScale - 1f) > 0.005f
+                                && drawable.getNumberOfLayers() > 1) {
+                            Drawable bgLayer = drawable.getDrawable(0);
+                            if (bgLayer != null) bgLayer.draw(canvas);
+                            Rect cb = drawable.getBounds();
+                            int save = canvas.save();
+                            canvas.scale(candFontScale, candFontScale, cb.exactCenterX(), cb.exactCenterY());
+                            for (int li = 1; li < drawable.getNumberOfLayers(); li++) {
+                                Drawable layer = drawable.getDrawable(li);
+                                if (layer != null) layer.draw(canvas);
+                            }
+                            canvas.restoreToCount(save);
+                            return;
                         }
                     }
                 }
@@ -1253,6 +1275,101 @@ public final class KeyDrawHook {
             state.isStripItem = strip;
         }
         return strip;
+    }
+
+    /**
+     * Applies candidate strip height/font scaling or toolbar sizing to the host view of a strip
+     * drawable. Returns true if the drawable belongs to the candidate/prediction strip.
+     */
+    private static boolean applyTopBarSizingForDrawable(LayerDrawable drawable) {
+        Drawable.Callback cb = drawable.getCallback();
+        if (!(cb instanceof android.view.View)) return false;
+        android.view.View host = (android.view.View) cb;
+        android.view.View candidateBar = null;
+        android.view.View toolbarView = null;
+        android.view.View cur = host;
+        for (int depth = 0; depth < 8 && cur != null; depth++) {
+            String cls = cur.getClass().getName().toLowerCase(Locale.US);
+            String entry = "";
+            int id = cur.getId();
+            if (id != android.view.View.NO_ID) {
+                try {
+                    entry = cur.getResources().getResourceEntryName(id).toLowerCase(Locale.US);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (toolbarView == null && (cls.contains("toolbar") || cls.contains("ribbon")
+                    || entry.contains("toolbar") || entry.contains("ribbon"))) {
+                toolbarView = cur;
+            }
+            if (cls.contains("candidate") || cls.contains("prediction")
+                    || cls.contains("suggestion") || cls.contains("completion")
+                    || entry.contains("candidate") || entry.contains("prediction")
+                    || entry.contains("suggestion") || entry.contains("completion")) {
+                candidateBar = cur;
+            }
+            android.view.ViewParent p = cur.getParent();
+            cur = p instanceof android.view.View ? (android.view.View) p : null;
+        }
+
+        if (toolbarView != null && (ModSettings.toolbarHeightScale() != 1f
+                || ModSettings.toolbarIconSizeScale() != 1f)) {
+            app.morphe.extension.swiftkey.ToolbarHooks.applySizing(toolbarView);
+            return false;
+        }
+        if (candidateBar == null) return false;
+
+        float heightScale = ModSettings.candidateStripHeightScale();
+        float fontScale = ModSettings.candidateFontSizeScale();
+        if (!candidateSizingApplied && heightScale == 1f && fontScale == 1f) {
+            return true;
+        }
+
+        try {
+            if (heightScale != 1f || baseCandidateHeights.containsKey(candidateBar)) {
+                android.view.ViewGroup.LayoutParams lp = candidateBar.getLayoutParams();
+                if (lp != null) {
+                    Integer base = baseCandidateHeights.get(candidateBar);
+                    if (base == null) {
+                        int measured = lp.height > 0 ? lp.height : candidateBar.getHeight();
+                        if (measured > 0) {
+                            base = measured;
+                            baseCandidateHeights.put(candidateBar, base);
+                        }
+                    }
+                    if (base != null && base > 0) {
+                        int target = Math.max(1, Math.round(base * heightScale));
+                        if (lp.height != target) {
+                            lp.height = target;
+                            candidateBar.setMinimumHeight(target);
+                            candidateBar.setLayoutParams(lp);
+                            candidateBar.requestLayout();
+                        }
+                    }
+                }
+            }
+            if (host instanceof android.widget.TextView
+                    && (fontScale != 1f || baseCandidateTextSizes.containsKey(host))) {
+                android.widget.TextView tv = (android.widget.TextView) host;
+                Float basePx = baseCandidateTextSizes.get(tv);
+                if (basePx == null) {
+                    float curPx = tv.getTextSize();
+                    if (curPx > 0f) {
+                        basePx = curPx;
+                        baseCandidateTextSizes.put(tv, basePx);
+                    }
+                }
+                if (basePx != null && basePx > 0f) {
+                    float targetPx = basePx * fontScale;
+                    if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
+                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+                    }
+                }
+            }
+            candidateSizingApplied = heightScale != 1f || fontScale != 1f;
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 
     private static PorterDuffColorFilter cachedColorFilter(int color) {

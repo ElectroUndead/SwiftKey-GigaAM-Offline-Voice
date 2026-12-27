@@ -5,16 +5,22 @@ import android.content.SharedPreferences;
 import android.content.Intent;
 import android.os.UserManager;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.WeakHashMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class ToolbarHooks {
     static final String PREFS = "swiftkey_clean_toolbar";
     private static WeakReference<View> currentToolbar = new WeakReference<>(null);
+    private static final WeakHashMap<View, Integer> baseToolbarHeights = new WeakHashMap<>();
+    private static boolean sizingApplied;
     private ToolbarHooks() {}
 
     static SharedPreferences prefs(Context context) {
@@ -42,6 +48,7 @@ public final class ToolbarHooks {
         UserManager userManager = (UserManager) toolbar.getContext().getSystemService(Context.USER_SERVICE);
         if (userManager != null && !userManager.isUserUnlocked()) return original;
         currentToolbar = new WeakReference<>(toolbar);
+        scheduleApplySizing(toolbar);
         LinkedHashMap<Integer, Object> available = new LinkedHashMap<>();
         for (List<?> source : new List<?>[]{dynamic, fixed, overflow}) {
             for (Object item : source) available.putIfAbsent(ToolbarBridge.itemId(item), item);
@@ -118,6 +125,79 @@ public final class ToolbarHooks {
 
     static void refresh() {
         View toolbar = currentToolbar.get();
-        if (toolbar != null && toolbar.isAttachedToWindow()) toolbar.post(() -> ToolbarBridge.refresh(toolbar));
+        if (toolbar != null && toolbar.isAttachedToWindow()) {
+            toolbar.post(() -> {
+                ToolbarBridge.refresh(toolbar);
+                applySizing(toolbar);
+            });
+        }
+    }
+
+    /** Re-applies toolbar height and icon size scaling on the live toolbar view. */
+    public static void refreshSizing() {
+        View toolbar = currentToolbar.get();
+        if (toolbar != null && toolbar.isAttachedToWindow()) {
+            toolbar.post(() -> applySizing(toolbar));
+        }
+    }
+
+    private static void scheduleApplySizing(View toolbar) {
+        if (toolbar == null) return;
+        if (!sizingApplied && ModSettings.toolbarHeightScale() == 1f
+                && ModSettings.toolbarIconSizeScale() == 1f) {
+            return;
+        }
+        toolbar.post(() -> applySizing(toolbar));
+    }
+
+    /** Applies ModSettings toolbar height % and icon size % to a live toolbar view. */
+    public static void applySizing(View toolbar) {
+        if (toolbar == null) return;
+        float heightScale = ModSettings.toolbarHeightScale();
+        float iconScale = ModSettings.toolbarIconSizeScale();
+        if (!sizingApplied && heightScale == 1f && iconScale == 1f) return;
+        try {
+            if (heightScale != 1f || baseToolbarHeights.containsKey(toolbar)) {
+                ViewGroup.LayoutParams lp = toolbar.getLayoutParams();
+                if (lp != null) {
+                    Integer base = baseToolbarHeights.get(toolbar);
+                    if (base == null) {
+                        int measured = lp.height > 0 ? lp.height : toolbar.getHeight();
+                        if (measured > 0) {
+                            base = measured;
+                            baseToolbarHeights.put(toolbar, base);
+                        }
+                    }
+                    if (base != null && base > 0) {
+                        int target = Math.max(1, Math.round(base * heightScale));
+                        if (lp.height != target) {
+                            lp.height = target;
+                            toolbar.setMinimumHeight(target);
+                            toolbar.setLayoutParams(lp);
+                            toolbar.requestLayout();
+                        }
+                    }
+                }
+            }
+            applyIconScaleRecursive(toolbar, iconScale);
+            sizingApplied = heightScale != 1f || iconScale != 1f;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyIconScaleRecursive(View view, float iconScale) {
+        if (view instanceof ImageView) {
+            if (Math.abs(view.getScaleX() - iconScale) > 0.005f) {
+                view.setScaleX(iconScale);
+                view.setScaleY(iconScale);
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                applyIconScaleRecursive(vg.getChildAt(i), iconScale);
+            }
+        }
     }
 }

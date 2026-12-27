@@ -693,6 +693,7 @@ public final class ModsSettingsScreen {
             if (preferences.getBoolean(ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT)) count++;
             if (preferences.getBoolean(ModSettings.WATERMARK_HINTS, ModSettings.WATERMARK_HINTS_DEFAULT)) count++;
             if (preferences.getBoolean(ModSettings.RAINBOW_TRAIL, ModSettings.RAINBOW_TRAIL_DEFAULT)) count++;
+            if (ModSettings.hasTopBarScaling()) count++;
             if (count > 0) {
                 setBadge(badgeAppearance, I18n.tr("Вкл: " + count, "On: " + count, "Act: " + count), ModUiStyle.BADGE_OK);
             } else {
@@ -1458,6 +1459,8 @@ public final class ModsSettingsScreen {
         addLiquidGlassSettings();
         addKeysCafeSettings();
 
+        addTopBarSizingSettings();
+
         boolean hasRainbowTrail = RainbowTrailPatch.isPatchEnabled();
         boolean hasKeyRipple = KeyPressRipple.isPatchEnabled();
         boolean hasWatermarks = KeyHintWatermark.isPatchEnabled();
@@ -1520,7 +1523,7 @@ public final class ModsSettingsScreen {
         String[] labels = {
                 I18n.tr("Неоновое свечение (под клавишами)", "Neon glow (under keys)", "Brillo neón (bajo teclas)"),
                 I18n.tr("Акварельная волна (под клавишами)", "Watercolor wave (under keys)", "Onda acuarela (bajo teclas)"),
-                I18n.tr("Цветовая волна по ряду (под клавишами)", "Color sweep (under keys)", "Barrido de color (bajo teclas)"),
+                I18n.tr("Волна по ряду (под клавишами)", "Color sweep (under keys)", "Barrido de color (bajo teclas)"),
                 I18n.tr("Искры", "Sparks", "Chispas"),
                 I18n.tr("Волна (рябь)", "Ripple", "Onda"),
                 I18n.tr("Пузырьки", "Bubbles", "Burbujas"),
@@ -1540,19 +1543,27 @@ public final class ModsSettingsScreen {
         for (int i = 0; i < values.length; i++) {
             if (values[i].equals(cur)) curLabel = labels[i];
         }
-        effectPicker.setText(I18n.tr("Стиль эффекта: ", "Effect style: ", "Estilo: ") + curLabel);
+        effectPicker.setText(I18n.tr("Эффект: ", "Effect: ", "Efecto: ") + curLabel);
         ModUiStyle.styleSecondaryButton(effectPicker, activity, 12);
+        effectPicker.setSingleLine(false);
+        effectPicker.setMaxLines(3);
+        effectPicker.setMinHeight(dp(48));
+        effectPicker.setMinimumHeight(dp(48));
+        effectPicker.setPadding(dp(14), dp(10), dp(14), dp(10));
         effectPicker.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Стиль эффекта Keys Cafe", "Keys Cafe effect style", "Estilo Keys Cafe"))
                 .setItems(labels, (d, which) -> {
                     ModSettings.preferences(activity).edit()
                             .putString(ModSettings.KEYS_CAFE_EFFECT, values[which])
                             .apply();
-                    effectPicker.setText(I18n.tr("Стиль эффекта: ", "Effect style: ", "Estilo: ") + labels[which]);
+                    effectPicker.setText(I18n.tr("Эффект: ", "Effect: ", "Efecto: ") + labels[which]);
                 })
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show());
-        cafeGroup.addView(effectPicker, ModUiStyle.fullWidthButtonParams(activity, 4, 6));
+        LinearLayout.LayoutParams effectLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        effectLp.setMargins(dp(16), dp(4), dp(16), dp(6));
+        cafeGroup.addView(effectPicker, effectLp);
 
         Button palettePicker = new Button(activity);
         String[] palLabels = {
@@ -1574,19 +1585,27 @@ public final class ModsSettingsScreen {
         for (int i = 0; i < palValues.length; i++) {
             if (palValues[i].equals(curPal)) curPalLabel = palLabels[i];
         }
-        palettePicker.setText(I18n.tr("Палитра свечения: ", "Glow palette: ", "Paleta: ") + curPalLabel);
+        palettePicker.setText(I18n.tr("Палитра: ", "Palette: ", "Paleta: ") + curPalLabel);
         ModUiStyle.styleSecondaryButton(palettePicker, activity, 12);
+        palettePicker.setSingleLine(false);
+        palettePicker.setMaxLines(3);
+        palettePicker.setMinHeight(dp(48));
+        palettePicker.setMinimumHeight(dp(48));
+        palettePicker.setPadding(dp(14), dp(10), dp(14), dp(10));
         palettePicker.setOnClickListener(v -> new android.app.AlertDialog.Builder(activity)
                 .setTitle(I18n.tr("Палитра свечения Keys Cafe", "Keys Cafe glow palette", "Paleta Keys Cafe"))
                 .setItems(palLabels, (d, which) -> {
                     ModSettings.preferences(activity).edit()
                             .putString(ModSettings.KEYS_CAFE_PALETTE, palValues[which])
                             .apply();
-                    palettePicker.setText(I18n.tr("Палитра свечения: ", "Glow palette: ", "Paleta: ") + palLabels[which]);
+                    palettePicker.setText(I18n.tr("Палитра: ", "Palette: ", "Paleta: ") + palLabels[which]);
                 })
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show());
-        cafeGroup.addView(palettePicker, ModUiStyle.fullWidthButtonParams(activity, 2, 6));
+        LinearLayout.LayoutParams palLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        palLp.setMargins(dp(16), dp(2), dp(16), dp(6));
+        cafeGroup.addView(palettePicker, palLp);
 
         cafeGroup.addView(slider(
                 I18n.tr("Интенсивность свечения", "Glow intensity", "Intensidad del brillo"),
@@ -1596,6 +1615,43 @@ public final class ModsSettingsScreen {
                 I18n.tr("Анимация касаний и свечение под клавишами", "Under-key glow and touch effects", "Brillo bajo teclas y efectos"),
                 ModSettings.KEYS_CAFE_ENABLED, ModSettings.KEYS_CAFE_ENABLED_DEFAULT, cafeGroup);
         list.addView(cafeGroup);
+    }
+
+    private void addTopBarSizingSettings() {
+        header(I18n.tr("Верхние панели (подсказки и тулбар)", "Top bars (candidates & toolbar)", "Barras superiores (sugerencias y barra)"));
+
+        list.addView(slider(
+                I18n.tr("Высота полосы подсказок", "Candidate strip height", "Altura de sugerencias"),
+                ModSettings.CANDIDATE_STRIP_HEIGHT, 60, 160, 5,
+                ModSettings.CANDIDATE_STRIP_HEIGHT_DEFAULT, "%d%%", 1f));
+        list.addView(slider(
+                I18n.tr("Размер шрифта подсказок", "Candidate font size", "Tamaño de fuente de sugerencias"),
+                ModSettings.CANDIDATE_FONT_SIZE, 70, 150, 5,
+                ModSettings.CANDIDATE_FONT_SIZE_DEFAULT, "%d%%", 1f));
+        list.addView(slider(
+                I18n.tr("Высота панели инструментов", "Toolbar height", "Altura de barra de herramientas"),
+                ModSettings.TOOLBAR_HEIGHT, 60, 160, 5,
+                ModSettings.TOOLBAR_HEIGHT_DEFAULT, "%d%%", 1f));
+        list.addView(slider(
+                I18n.tr("Размер иконок тулбара", "Toolbar icon size", "Tamaño de iconos de la barra"),
+                ModSettings.TOOLBAR_ICON_SIZE, 60, 150, 5,
+                ModSettings.TOOLBAR_ICON_SIZE_DEFAULT, "%d%%", 1f));
+
+        Button resetTopBars = new Button(activity);
+        resetTopBars.setText(I18n.tr("Сбросить размеры верхних панелей", "Reset top bar sizes", "Restablecer tamaños"));
+        ModUiStyle.styleSecondaryButton(resetTopBars, activity, 12);
+        resetTopBars.setSingleLine(false);
+        resetTopBars.setMinHeight(dp(48));
+        resetTopBars.setMinimumHeight(dp(48));
+        resetTopBars.setPadding(dp(14), dp(10), dp(14), dp(10));
+        resetTopBars.setOnClickListener(v -> {
+            ModSettings.resetTopBarSizing(preferences);
+            rebuildAppearanceContent();
+        });
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resetLp.setMargins(dp(16), dp(4), dp(16), dp(8));
+        list.addView(resetTopBars, resetLp);
     }
 
     private void attachScrollRoot(String title) {

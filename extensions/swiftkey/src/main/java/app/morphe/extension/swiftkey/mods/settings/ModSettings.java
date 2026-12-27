@@ -55,6 +55,11 @@ public final class ModSettings {
     public static final String GLASS_EDGE = "revanced_liquid_glass_edge";
     public static final String GLASS_TINT = "revanced_liquid_glass_tint";
     public static final String GLASS_DISPERSION = "revanced_liquid_glass_dispersion";
+    /** Top bar sizing (percent, 100 = stock). */
+    public static final String CANDIDATE_STRIP_HEIGHT = "revanced_candidate_strip_height";
+    public static final String CANDIDATE_FONT_SIZE = "revanced_candidate_font_size";
+    public static final String TOOLBAR_HEIGHT = "revanced_toolbar_height";
+    public static final String TOOLBAR_ICON_SIZE = "revanced_toolbar_icon_size";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
     /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
@@ -89,6 +94,10 @@ public final class ModSettings {
     public static final int GLASS_EDGE_DEFAULT = 92;
     public static final int GLASS_TINT_DEFAULT = 78;
     public static final int GLASS_DISPERSION_DEFAULT = 64;
+    public static final int CANDIDATE_STRIP_HEIGHT_DEFAULT = 100;
+    public static final int CANDIDATE_FONT_SIZE_DEFAULT = 100;
+    public static final int TOOLBAR_HEIGHT_DEFAULT = 100;
+    public static final int TOOLBAR_ICON_SIZE_DEFAULT = 100;
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
@@ -128,6 +137,10 @@ public final class ModSettings {
     private static volatile int glassEdge = GLASS_EDGE_DEFAULT;
     private static volatile int glassTint = GLASS_TINT_DEFAULT;
     private static volatile int glassDispersion = GLASS_DISPERSION_DEFAULT;
+    private static volatile int candidateStripHeight = CANDIDATE_STRIP_HEIGHT_DEFAULT;
+    private static volatile int candidateFontSize = CANDIDATE_FONT_SIZE_DEFAULT;
+    private static volatile int toolbarHeight = TOOLBAR_HEIGHT_DEFAULT;
+    private static volatile int toolbarIconSize = TOOLBAR_ICON_SIZE_DEFAULT;
     private static volatile boolean debugLogging = DEBUG_LOGGING_DEFAULT;
 
     private ModSettings() {
@@ -185,6 +198,21 @@ public final class ModSettings {
         glassEdge = p.getInt(GLASS_EDGE, GLASS_EDGE_DEFAULT);
         glassTint = p.getInt(GLASS_TINT, GLASS_TINT_DEFAULT);
         glassDispersion = p.getInt(GLASS_DISPERSION, GLASS_DISPERSION_DEFAULT);
+        int prevCandH = candidateStripHeight;
+        int prevCandF = candidateFontSize;
+        int prevTbH = toolbarHeight;
+        int prevTbI = toolbarIconSize;
+        candidateStripHeight = p.getInt(CANDIDATE_STRIP_HEIGHT, CANDIDATE_STRIP_HEIGHT_DEFAULT);
+        candidateFontSize = p.getInt(CANDIDATE_FONT_SIZE, CANDIDATE_FONT_SIZE_DEFAULT);
+        toolbarHeight = p.getInt(TOOLBAR_HEIGHT, TOOLBAR_HEIGHT_DEFAULT);
+        toolbarIconSize = p.getInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT);
+        if (prevCandH != candidateStripHeight || prevCandF != candidateFontSize
+                || prevTbH != toolbarHeight || prevTbI != toolbarIconSize) {
+            try {
+                app.morphe.extension.swiftkey.ToolbarHooks.refreshSizing();
+            } catch (Throwable ignored) {
+            }
+        }
         boolean wasDebugging = debugLogging;
         debugLogging = p.getBoolean(DEBUG_LOGGING, DEBUG_LOGGING_DEFAULT);
         if (wasDebugging != debugLogging) {
@@ -317,6 +345,44 @@ public final class ModSettings {
     public static float glassEdge() { return glassEdge / 100f; }
     public static float glassTint() { return glassTint / 100f; }
     public static float glassDispersion() { return glassDispersion / 100f; }
+
+    /** Candidate strip height scale (0.6..1.6, 1.0 = stock). */
+    public static float candidateStripHeightScale() {
+        return Math.max(0.6f, Math.min(1.6f, candidateStripHeight / 100f));
+    }
+
+    /** Candidate font size scale (0.7..1.5, 1.0 = stock). */
+    public static float candidateFontSizeScale() {
+        return Math.max(0.7f, Math.min(1.5f, candidateFontSize / 100f));
+    }
+
+    /** Toolbar height scale (0.6..1.6, 1.0 = stock). */
+    public static float toolbarHeightScale() {
+        return Math.max(0.6f, Math.min(1.6f, toolbarHeight / 100f));
+    }
+
+    /** Toolbar icon size scale (0.6..1.5, 1.0 = stock). */
+    public static float toolbarIconSizeScale() {
+        return Math.max(0.6f, Math.min(1.5f, toolbarIconSize / 100f));
+    }
+
+    /** True when any top bar sizing slider differs from 100%. */
+    public static boolean hasTopBarScaling() {
+        return candidateStripHeight != CANDIDATE_STRIP_HEIGHT_DEFAULT
+                || candidateFontSize != CANDIDATE_FONT_SIZE_DEFAULT
+                || toolbarHeight != TOOLBAR_HEIGHT_DEFAULT
+                || toolbarIconSize != TOOLBAR_ICON_SIZE_DEFAULT;
+    }
+
+    /** Writes every top bar sizing value back to 100%. */
+    public static void resetTopBarSizing(SharedPreferences p) {
+        p.edit()
+                .putInt(CANDIDATE_STRIP_HEIGHT, CANDIDATE_STRIP_HEIGHT_DEFAULT)
+                .putInt(CANDIDATE_FONT_SIZE, CANDIDATE_FONT_SIZE_DEFAULT)
+                .putInt(TOOLBAR_HEIGHT, TOOLBAR_HEIGHT_DEFAULT)
+                .putInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT)
+                .apply();
+    }
 
     /** Writes every Liquid Glass tuning value back to its default. */
     public static float flowThreshold(float stockThreshold) {
