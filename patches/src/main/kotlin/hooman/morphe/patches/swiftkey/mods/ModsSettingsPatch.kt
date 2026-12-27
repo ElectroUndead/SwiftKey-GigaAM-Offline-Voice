@@ -158,17 +158,34 @@ val modsSettingsScreenPatch = bytecodePatch(
 
     execute {
         // Scale only Flow's pending movement thresholds, not tap slop or directional swipes.
-        val flowMove = mutableClassDefBy("Lgd0/j;").methods.single {
-            it.name == "m" && it.parameterTypes == listOf("Ldf/c;") && it.returnType == "Z"
+        // Resolve structurally across SwiftKey versions (Lxc0/g;->k in 9.13.21.4, Lgd0/j;->m in 9.13.22.5).
+        val flowMatches = mutableListOf<Triple<String, String, List<Int>>>()
+        classDefForEach { cls ->
+            for (method in cls.methods) {
+                if (method.returnType != "Z" || method.parameterTypes.size != 1) continue
+                val param = method.parameterTypes[0].toString()
+                if (!param.startsWith("L") || param.startsWith("Landroid/") || param.startsWith("Ljava/")) continue
+                val impl = method.implementation ?: continue
+                val insns = impl.instructions.toList()
+                val reads = insns.indices.filter { idx ->
+                    val insn = insns[idx]
+                    val field = if (insn.opcode == Opcode.IGET) fieldReferenceOf(insn) else null
+                    field?.definingClass == cls.type && field.type == "F" &&
+                        insns.getOrNull(idx + 1)?.opcode == Opcode.CMPG_FLOAT
+                }
+                if (reads.size == 2) {
+                    val f0 = fieldReferenceOf(insns[reads[0]])?.name
+                    val f1 = fieldReferenceOf(insns[reads[1]])?.name
+                    if (f0 != null && f1 != null && f0 != f1) {
+                        flowMatches += Triple(cls.type, method.toString(), reads)
+                    }
+                }
+            }
         }
+        val (flowType, flowSig, thresholdReads) = flowMatches.singleOrNull()
+            ?: throw PatchException("Expected exactly one Flow movement threshold method, found ${flowMatches.size}")
+        val flowMove = mutableClassDefBy(flowType).methods.single { it.toString() == flowSig }
         val flowInstructions = flowMove.instructions.toList()
-        val thresholdReads = flowInstructions.indices.filter { index ->
-            val instruction = flowInstructions[index]
-            val field = if (instruction.opcode == Opcode.IGET) fieldReferenceOf(instruction) else null
-            field?.definingClass == "Lgd0/j;" && field.type == "F" && field.name in listOf("c", "d") &&
-                flowInstructions.getOrNull(index + 1)?.opcode == Opcode.CMPG_FLOAT
-        }
-        if (thresholdReads.size != 2) throw PatchException("Expected two Flow movement thresholds")
         for (index in thresholdReads.asReversed()) {
             val register = (flowInstructions[index] as OneRegisterInstruction).registerA
             flowMove.addInstructions(index + 1, """

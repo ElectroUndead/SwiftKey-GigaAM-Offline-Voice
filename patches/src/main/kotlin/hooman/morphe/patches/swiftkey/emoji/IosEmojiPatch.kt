@@ -35,15 +35,53 @@ val iosEmojiPatch = bytecodePatch(
     extendWith("extensions/swiftkey.mpe")
 
     execute {
-        val renderer = mutableClassDefBy("Lif0/c;")
+        // Resolve the emoji bitmap renderer and cache classes structurally across SwiftKey versions
+        // (e.g. Lif0/c; + Lif0/b; in 9.13.22.5).
+        val rendererCandidates = mutableListOf<Pair<String, String>>()
+        val cacheCandidates = mutableListOf<Pair<String, String>>()
+        classDefForEach { cls ->
+            val hasKbCtor = cls.methods.any {
+                it.name == "<init>" && it.parameterTypes.firstOrNull()?.toString() == "Lcom/touchtype/KeyboardService;"
+            }
+            if (hasKbCtor) {
+                for (m in cls.methods) {
+                    if (m.returnType == "Landroid/graphics/Bitmap;" &&
+                        m.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;")
+                    ) {
+                        val impl = m.implementation ?: continue
+                        val hasTypefaceCast = impl.instructions.any { insn ->
+                            insn.opcode == Opcode.CHECK_CAST &&
+                                (insn as ReferenceInstruction).reference.toString() == "Landroid/graphics/Typeface;"
+                        }
+                        if (hasTypefaceCast) {
+                            rendererCandidates += cls.type to m.toString()
+                        }
+                    }
+                }
+            }
+            for (m in cls.methods) {
+                if (m.name == "invoke" && m.parameterTypes.isEmpty()) {
+                    val impl = m.implementation ?: continue
+                    val hasCacheDir = impl.instructions.any { insn ->
+                        ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string == "emoji_cache_v2"
+                    }
+                    if (hasCacheDir) {
+                        cacheCandidates += cls.type to m.toString()
+                    }
+                }
+            }
+        }
+        val (rendererType, renderSig) = rendererCandidates.singleOrNull()
+            ?: error("SwiftKey emoji renderer class was not unique (${rendererCandidates.size} found)")
+        val (cacheType, cacheSig) = cacheCandidates.singleOrNull()
+            ?: error("SwiftKey emoji cache class was not unique (${cacheCandidates.size} found)")
+
+        val renderer = mutableClassDefBy(rendererType)
         renderer.methods.single {
             it.name == "<init>" && it.parameterTypes.firstOrNull()?.toString() == "Lcom/touchtype/KeyboardService;"
         }.addInstructions(0, "invoke-static/range {p1 .. p1}, $RUNTIME->load(Landroid/content/Context;)V")
 
-        val render = renderer.methods.single {
-            it.name == "c" && it.returnType == "Landroid/graphics/Bitmap;" &&
-                it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;")
-        }
+        val render = renderer.methods.single { it.toString() == renderSig }
         val cast = render.instructions.withIndex().single { (_, instruction) ->
             instruction.opcode == Opcode.CHECK_CAST &&
                 (instruction as ReferenceInstruction).reference.toString() == "Landroid/graphics/Typeface;"
@@ -55,7 +93,7 @@ val iosEmojiPatch = bytecodePatch(
         """.trimIndent())
 
         // Keep stock bitmaps intact so unselecting the patch restores the original appearance.
-        val cache = mutableClassDefBy("Lif0/b;").methods.single { it.name == "invoke" && it.parameterTypes.isEmpty() }
+        val cache = mutableClassDefBy(cacheType).methods.single { it.toString() == cacheSig }
         val directory = cache.instructions.withIndex().single { (_, instruction) ->
             ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string == "emoji_cache_v2"
         }
