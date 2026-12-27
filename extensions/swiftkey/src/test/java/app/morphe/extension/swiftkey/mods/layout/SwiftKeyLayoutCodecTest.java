@@ -62,6 +62,47 @@ public class SwiftKeyLayoutCodecTest {
     }
 
     @Test
+    public void tufiBottomRowsIncludeEnRuLanguageKey() throws Exception {
+        try (ZipFile zip = new ZipFile(findCustomLayoutsZip())) {
+            String[] suffixes = {"", "_compact", "_pc"};
+            for (String lang : new String[]{"ru", "en"}) {
+                String expectedKey = "ru".equals(lang) ? "En" : "Ru";
+                for (String suffix : suffixes) {
+                    String name = "res/raw/keyboard_layout_custom_" + lang + "_kirhe_tufi_arr" + suffix + ".json";
+                    ZipEntry entry = zip.getEntry(name);
+                    assertNotNull("Missing entry " + name, entry);
+                    SwiftKeyLayoutCodec.Layout layout = SwiftKeyLayoutCodec.parseZlib(readAll(zip.getInputStream(entry)));
+                    int checkedRows = 0;
+                    for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+                        if (row.keys.isEmpty() || !"123".equals(row.keys.get(0).label)) continue;
+                        checkedRows++;
+                        SwiftKeyLayoutCodec.Key langKey = row.keys.get(1);
+                        assertEquals("Expected " + expectedKey + " at idx 1 in " + name, expectedKey, langKey.label);
+                        assertEquals("Expected LayoutSwitchingKey type in " + name, 0x00090000, langKey.keyType());
+
+                        int dotIdx = -1;
+                        int leftIdx = -1;
+                        int rightIdx = -1;
+                        int spaceIdx = -1;
+                        for (int i = 0; i < row.keys.size(); i++) {
+                            SwiftKeyLayoutCodec.Key k = row.keys.get(i);
+                            if (k.isSpacebar()) spaceIdx = i;
+                            else if (".".equals(k.label)) dotIdx = i;
+                            else if ("icon_leftArrow".equals(k.label)) leftIdx = i;
+                            else if ("icon_rightArrow".equals(k.label)) rightIdx = i;
+                        }
+                        assertTrue("Expected space < '.' < '<' in " + name, spaceIdx >= 0 && spaceIdx < dotIdx && dotIdx < leftIdx);
+                        assertEquals("Expected '>' immediately after '<' in " + name, leftIdx + 1, rightIdx);
+                        double total = row.totalWidth();
+                        assertTrue("Expected row width near 100.0 in " + name + ", got " + total, total >= 99.5 && total <= 100.5);
+                    }
+                    assertTrue("Expected at least 12 bottom rows in " + name + ", got " + checkedRows, checkedRows >= 12);
+                }
+            }
+        }
+    }
+
+    @Test
     public void roundTripAllBundledLayoutsByteForByte() throws Exception {
         File zipFile = findCustomLayoutsZip();
         assertNotNull("custom-layouts.zip should exist", zipFile);

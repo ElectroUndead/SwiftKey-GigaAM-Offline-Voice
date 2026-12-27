@@ -67,9 +67,9 @@ public final class CustomLayoutsRuntime {
         if (keyOrEntryName == null) return "";
         String k = keyOrEntryName.toLowerCase(Locale.ROOT);
         if (k.contains("kirhe_tufi")) {
-            return I18n.tr("Обе стрелки справа от пробела · допсимволы Kirhe",
-                    "Cursor arrows < > next to spacebar + Kirhe hints (Tufi edition)",
-                    "Flechas < > junto al espacio + símbolos Kirhe (Tufi)");
+            return I18n.tr("Клавиша En/Ru, обе стрелки справа от пробела · допсимволы Kirhe",
+                    "En/Ru language key, < > arrows on right + Kirhe hints (Tufi)",
+                    "Tecla En/Ru, flechas < > a la derecha + símbolos Kirhe (Tufi)");
         }
         if (k.contains("kirhe_ruen_arr") || k.contains("kirhe_enru_arr")) {
             return I18n.tr("Клавиша En/Ru и стрелки по бокам пробела",
