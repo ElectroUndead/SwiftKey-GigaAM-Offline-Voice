@@ -130,6 +130,7 @@ public final class KeyDrawHook {
         float hintPivotY;
         float hintTextWidth;
         float hintTextHeight;
+        float hintTextSize;
         float hintDrawLeft;
         float hintDrawRight;
         float hintDrawTop;
@@ -574,8 +575,9 @@ public final class KeyDrawHook {
                     // carry their own hint layer that SwiftKey would still draw, so route those
                     // keys through our label renderer to drop the hint layer as well.
                     boolean stripHints = !hintsVisible() && hasHintLayers(drawable);
+                    boolean normalizeStackedHint = hintsVisible() && hasStackedHint(drawable);
                     if ((glassEnabled || hasGap || hasBgOverride || ThemeStudioRuntime.hasLiveLabelTransforms()
-                            || stripHints)
+                            || stripHints || normalizeStackedHint)
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
                         drawKeyBackground(drawable, background, state, canvas);
                         if (glassEnabled) {
@@ -957,6 +959,68 @@ public final class KeyDrawHook {
         return ModSettings.stockTopTextEnabled() && !ThemeStudioRuntime.hideSecondary();
     }
 
+    private static long refHintThemeSeq = Long.MIN_VALUE;
+    private static int refHintLetterKeyHeight = 0;
+    private static float refHintTextSize = 0f;
+    private static long lastRefHintInvalidateMs = 0L;
+    private static final boolean[] hintRefRaisedScratch = new boolean[1];
+
+    static void resetHintNormState() {
+        refHintThemeSeq = Long.MIN_VALUE;
+        refHintLetterKeyHeight = 0;
+        refHintTextSize = 0f;
+        lastRefHintInvalidateMs = 0L;
+    }
+
+    static boolean isNormalizableHintKey(String mainLabel) {
+        if (mainLabel == null || mainLabel.length() != 1) return false;
+        char c = mainLabel.charAt(0);
+        return Character.isLetter(c) || (c >= '0' && c <= '9') || c == '-';
+    }
+
+    static boolean isReferenceLetterKey(String mainLabel) {
+        return mainLabel != null && mainLabel.length() == 1 && Character.isLetter(mainLabel.charAt(0));
+    }
+
+    static float updateAndComputeHintNormScale(long themeSeq, String mainLabel, int keyHeight,
+                                               float hintTextSize, boolean[] refRaisedOut) {
+        if (refRaisedOut != null && refRaisedOut.length > 0) refRaisedOut[0] = false;
+        if (hintTextSize <= 0f || keyHeight <= 0 || !isNormalizableHintKey(mainLabel)) {
+            return 1f;
+        }
+        if (themeSeq != refHintThemeSeq) {
+            refHintThemeSeq = themeSeq;
+            refHintLetterKeyHeight = 0;
+            refHintTextSize = 0f;
+        }
+        if (isReferenceLetterKey(mainLabel)) {
+            if (refHintLetterKeyHeight == 0 || Math.abs(keyHeight - refHintLetterKeyHeight) > 4) {
+                refHintLetterKeyHeight = keyHeight;
+                refHintTextSize = hintTextSize;
+            } else if (hintTextSize > refHintTextSize + 0.25f) {
+                refHintTextSize = hintTextSize;
+                if (refRaisedOut != null && refRaisedOut.length > 0) refRaisedOut[0] = true;
+            }
+        }
+        if (refHintTextSize <= 0f || hintTextSize >= refHintTextSize - 0.15f) {
+            return 1f;
+        }
+        return Math.min(1.22f, Math.max(1f, refHintTextSize / hintTextSize));
+    }
+
+    private static boolean hasStackedHint(LayerDrawable drawable) {
+        if (drawable.getNumberOfLayers() > 1) {
+            Drawable first = drawable.getDrawable(1);
+            if (first instanceof StackedLabels) {
+                try {
+                    return ((StackedLabels) first).patch_hint() != null;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
     private static boolean hasHintLayers(LayerDrawable drawable) {
         int layers = drawable.getNumberOfLayers();
         if (layers > 2) return true;
@@ -1003,7 +1067,8 @@ public final class KeyDrawHook {
             mainLayer = labels.patch_letter();
         }
 
-        State state = (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides())
+        State state = (ThemeStudioRuntime.hasCustomKeyIcons() || ThemeStudioRuntime.hasLabelOverrides()
+                || stackedHint != null)
                 ? stateOf(drawable, true) : null;
         ThemeStudioRuntime.KeyIconRule matchedRule = null;
         if (mainLayer != null && state != null && !state.nonKeyStyle) {
@@ -1037,7 +1102,24 @@ public final class KeyDrawHook {
                     ? hintState.hintPivotX : stackedHint.getBounds().exactCenterX();
             float hPivotY = (hintState != null && hintState.hintPivotValid)
                     ? hintState.hintPivotY : stackedHint.getBounds().top;
-            float keyHintScale = secScale * (hintState != null ? ThemeStudioRuntime.hintScale(hintState.mainLabel) : 1f);
+            float normScale = 1f;
+            if (hintState != null && !hintState.space && !hintState.numberPad && hintState.hintPivotValid) {
+                hintRefRaisedScratch[0] = false;
+                normScale = updateAndComputeHintNormScale(
+                        ThemeStudioRuntime.themeSwitchSeq(), hintState.mainLabel,
+                        b.height(), hintState.hintTextSize, hintRefRaisedScratch);
+                if (hintRefRaisedScratch[0]) {
+                    Drawable.Callback cb = drawable.getCallback();
+                    if (cb instanceof android.view.View) {
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if (now - lastRefHintInvalidateMs >= 80L) {
+                            lastRefHintInvalidateMs = now;
+                            ((android.view.View) cb).postInvalidate();
+                        }
+                    }
+                }
+            }
+            float keyHintScale = secScale * normScale * (hintState != null ? ThemeStudioRuntime.hintScale(hintState.mainLabel) : 1f);
             float keyHintDx = secDx + (hintState != null ? w * ThemeStudioRuntime.hintOffsetX(hintState.mainLabel) : 0f);
             float keyHintDy = secDy + (hintState != null ? h * ThemeStudioRuntime.hintOffsetY(hintState.mainLabel) : 0f);
             float effSecScaleY = clampHintScaleY(keyHintScale, hintState, b);
@@ -1060,6 +1142,9 @@ public final class KeyDrawHook {
                 int hintColor = (fillContrastColor & 0x00FFFFFF) | (hintAlpha << 24);
                 drawContrastLayer(stackedHint, b, canvas, hintColor, true,
                         keyHintDx, keyHintDy, effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+            } else if (effSecScaleX == 1f && effSecScaleY == 1f
+                    && keyHintDx == 0f && keyHintDy == 0f && secOpacity >= 0.999f) {
+                stackedHint.draw(canvas);
             } else {
                 int save = secOpacity < 0.999f
                         ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
@@ -1180,6 +1265,7 @@ public final class KeyDrawHook {
         state.hintPivotH = kh;
         state.hintTextWidth = 0f;
         state.hintTextHeight = 0f;
+        state.hintTextSize = 0f;
         Rect hb = hintLayer.getBounds();
         Rect ref = (hb != null && !hb.isEmpty()) ? hb : keyBounds;
         langTextProbe.reset();
@@ -1203,6 +1289,7 @@ public final class KeyDrawHook {
             state.hintPivotY = langTextProbe.drawTop;
             state.hintTextWidth = tw;
             state.hintTextHeight = th;
+            state.hintTextSize = langTextProbe.textSize;
             state.hintDrawLeft = langTextProbe.drawLeft;
             state.hintDrawRight = langTextProbe.drawRight;
             state.hintDrawTop = langTextProbe.drawTop;

@@ -217,6 +217,10 @@ public final class ThemeStudioRuntime {
     private static volatile String lastRenderedThemeId = null;
     private static volatile long themeSwitchSeq = 0L;
     private static volatile long drawnThemeSeq = 0L;
+
+    public static long themeSwitchSeq() {
+        return themeSwitchSeq;
+    }
     private static volatile java.lang.ref.WeakReference<android.view.View> liveKeyboardFrameRef =
             new java.lang.ref.WeakReference<>(null);
 
