@@ -1261,10 +1261,9 @@ public final class KeyDrawHook {
         if (mainScale <= 1f || keyBounds == null || keyBounds.width() <= 0 || keyBounds.height() <= 0) {
             return mainScale;
         }
-        float maxW = keyBounds.width() * 0.96f;
-        // ascent..descent includes ~25% vertical font headroom, so 1.16x lets
-        // the visible glyph scale freely up to ~90% of the key height.
-        float maxH = keyBounds.height() * 1.16f;
+        // mainTextWidth/Height are measured from actual glyph ink bounds (Paint.getTextBounds).
+        float maxW = keyBounds.width() * 0.94f;
+        float maxH = keyBounds.height() * 0.92f;
         float capW = state.mainTextWidth * mainScale > maxW
                 ? Math.max(1f, maxW / state.mainTextWidth) : mainScale;
         float capH = state.mainTextHeight * mainScale > maxH
@@ -1299,11 +1298,13 @@ public final class KeyDrawHook {
         return secScale;
     }
 
-    private static float clampOffsetAxis(float delta, float itemMin, float itemMax, float boundMin, float boundMax) {
+    static float clampOffsetAxis(float delta, float itemMin, float itemMax, float boundMin, float boundMax) {
         float minDelta = boundMin - itemMin;
         float maxDelta = boundMax - itemMax;
         if (minDelta > maxDelta) {
-            return (minDelta + maxDelta) * 0.5f;
+            if (delta < maxDelta) return maxDelta;
+            if (delta > minDelta) return minDelta;
+            return delta;
         }
         if (delta < minDelta) return minDelta;
         if (delta > maxDelta) return maxDelta;
@@ -1718,6 +1719,7 @@ public final class KeyDrawHook {
         float drawLeft, drawRight, drawTop, drawBottom;
         private final android.graphics.Matrix probeMatrix = new android.graphics.Matrix();
         private final RectF probeRect = new RectF();
+        private final Rect probeInk = new Rect();
         private final Paint.FontMetrics probeFm = new Paint.FontMetrics();
 
         void reset() {
@@ -1761,8 +1763,21 @@ public final class KeyDrawHook {
                         left = x;
                         right = x + tw;
                     }
-                    drawnWith.getFontMetrics(probeFm);
-                    probeRect.set(left, y + probeFm.ascent, right, y + probeFm.descent);
+                    String s = drawn.toString();
+                    probeInk.setEmpty();
+                    drawnWith.getTextBounds(s, 0, s.length(), probeInk);
+                    if (!probeInk.isEmpty()) {
+                        float inkLeft = left + probeInk.left;
+                        float inkRight = left + probeInk.right;
+                        if (inkRight <= inkLeft) {
+                            inkLeft = left;
+                            inkRight = right;
+                        }
+                        probeRect.set(inkLeft, y + probeInk.top, inkRight, y + probeInk.bottom);
+                    } else {
+                        drawnWith.getFontMetrics(probeFm);
+                        probeRect.set(left, y + probeFm.ascent, right, y + probeFm.descent);
+                    }
                     getMatrix(probeMatrix);
                     if (!probeMatrix.isIdentity()) {
                         probeMatrix.mapRect(probeRect);
