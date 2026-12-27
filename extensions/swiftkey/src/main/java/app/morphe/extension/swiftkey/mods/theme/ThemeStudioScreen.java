@@ -65,6 +65,7 @@ import java.util.zip.ZipInputStream;
 public final class ThemeStudioScreen {
     private static final String HOST_ACTIVITY = "com.touchtype.installer.none.NoInstaller";
     public static final String EXTRA_THEME_STUDIO = "app.morphe.swiftkey.THEME_STUDIO";
+    public static final String EXTRA_INITIAL_TAB = "app.morphe.swiftkey.THEME_STUDIO_TAB";
 
     private static final int REQUEST_IMPORT_THEME = 0x5453;
     private static final int REQUEST_EXPORT_THEME = 0x5454;
@@ -145,6 +146,10 @@ public final class ThemeStudioScreen {
         return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_THEME_STUDIO, true);
     }
 
+    public static Intent intent(Context context, int initialTab) {
+        return intent(context).putExtra(EXTRA_INITIAL_TAB, initialTab);
+    }
+
     public static boolean isThemeStudioIntent(Activity activity) {
         Intent intent = activity.getIntent();
         return intent != null && intent.getBooleanExtra(EXTRA_THEME_STUDIO, false);
@@ -179,6 +184,11 @@ public final class ThemeStudioScreen {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ThemeStudioRuntime.selectActiveThemeOnOpen(activity);
         config = ThemeStudioRuntime.loadConfig(activity);
+        int requestedTab = activity.getIntent() != null
+                ? activity.getIntent().getIntExtra(EXTRA_INITIAL_TAB, -1) : -1;
+        if (requestedTab >= 0 && requestedTab <= 4) {
+            currentTab = requestedTab;
+        }
         resetHistory();
 
         int nightMask = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;

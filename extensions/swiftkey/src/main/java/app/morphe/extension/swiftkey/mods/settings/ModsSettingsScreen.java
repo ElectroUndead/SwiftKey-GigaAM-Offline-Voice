@@ -601,9 +601,14 @@ public final class ModsSettingsScreen {
                 return () -> activity.startActivity(withHighlight(appearanceIntent(activity), entry.id));
             case ModSearchIndex.SECTION_TYPING:
                 return () -> activity.startActivity(withHighlight(typingIntent(activity), entry.id));
-            case ModSearchIndex.SECTION_THEME_STUDIO:
-                return ThemeStudioRuntime.isPatchEnabled()
-                        ? () -> activity.startActivity(ThemeStudioScreen.intent(activity)) : null;
+            case ModSearchIndex.SECTION_THEME_STUDIO: {
+                if (!ThemeStudioRuntime.isPatchEnabled()) return null;
+                int tab = 0;
+                if ("seamless_borders".equals(entry.id)) tab = 1;
+                else if ("secondary_hints".equals(entry.id)) tab = 3;
+                final int targetTab = tab;
+                return () -> activity.startActivity(ThemeStudioScreen.intent(activity, targetTab));
+            }
             case ModSearchIndex.SECTION_THEME_CATALOG:
                 return ThemeStudioRuntime.isPatchEnabled()
                         ? () -> activity.startActivity(ThemeCatalogScreen.intent(activity)) : null;

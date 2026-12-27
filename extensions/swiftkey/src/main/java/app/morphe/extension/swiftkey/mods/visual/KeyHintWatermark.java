@@ -133,6 +133,9 @@ public final class KeyHintWatermark {
         int layers = drawable.getNumberOfLayers();
         Drawable background = drawable.getDrawable(0);
         KeyDrawHook.drawKeyBackground(drawable, background, state, canvas);
+        if (KeyDrawHook.liquidGlassActive()) {
+            GlassTilt.onDraw(drawable);
+        }
         KeyDrawHook.drawLiquidGlass(state, canvas);
 
         try {

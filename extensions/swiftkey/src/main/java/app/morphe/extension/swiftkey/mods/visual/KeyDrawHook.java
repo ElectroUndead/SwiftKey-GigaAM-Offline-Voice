@@ -557,8 +557,6 @@ public final class KeyDrawHook {
                         return;
                     }
 
-                    if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
-
                     if (mirrorCaptureList == null
                             && !ThemeStudioRuntime.hasCapturedLiveFont()
                             && !state.space && !state.numberPad
@@ -566,6 +564,8 @@ public final class KeyDrawHook {
                             && !isCandidateOrToolbarDrawable(drawable, state)) {
                         probeLiveFontMetrics(drawable);
                     }
+
+                    if (state.hint != null && KeyHintWatermark.drawLayers(drawable, canvas, state)) return;
 
                     boolean glassEnabled = liquidGlassActive();
                     boolean hasGap = ThemeStudioRuntime.hasKeyGap();
