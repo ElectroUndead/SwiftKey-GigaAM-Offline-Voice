@@ -1935,9 +1935,8 @@ public final class ThemeStudioScreen {
         keysWrap.setGravity(Gravity.CENTER_VERTICAL);
         if (previewStyle != null) keysWrap.setBackground(drawables.render(previewStyle,previewStyle.surface("backgroundColor"),paletteDark,new android.graphics.drawable.ColorDrawable(bg)));
         keysWrap.setPadding(dp(4), dp(4), dp(4), dp(6));
-        LinearLayout.LayoutParams fixedKeysLp = picking
-                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(190));
+        LinearLayout.LayoutParams fixedKeysLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
         if (pageIndex == NUMBER_PAD_PAGE) {
             if (tryAttachLiveMirror(frame, pageIndex, picking)) {
@@ -2131,7 +2130,7 @@ public final class ThemeStudioScreen {
             var visibleRows = selectVisibleLetterRows(layout, showNumberRow, showEmojiKey, showArrows);
             if (visibleRows.isEmpty()) return false;
 
-            int baseRowDp = visibleRows.size() <= 4 ? 50 : 46;
+            int baseRowDp = visibleRows.size() <= 4 ? 44 : 38;
             float rowScaleSp = visibleRows.size() <= 4 ? mainSp : Math.max(13f, mainSp * 0.92f);
             float liveMainRatio = ThemeStudioRuntime.liveMainTextSizeRatio();
             float liveHintRatio = ThemeStudioRuntime.liveHintTextSizeRatio();
@@ -2150,9 +2149,9 @@ public final class ThemeStudioScreen {
                 boolean isNumberRow = source.flags == 0x3;
                 double hFactor = (source.height > 0.4 && source.height <= 1.3) ? source.height : 1.0;
                 if (isNumberRow) {
-                    currentRowHeightDp = Math.max(44, (int) Math.round(baseRowDp * Math.max(hFactor, 0.96)));
+                    currentRowHeightDp = Math.max(36, (int) Math.round(baseRowDp * Math.max(hFactor, 0.96)));
                 } else {
-                    currentRowHeightDp = Math.max(38, (int) Math.round(baseRowDp * hFactor));
+                    currentRowHeightDp = Math.max(34, (int) Math.round(baseRowDp * hFactor));
                 }
                 float rowKeySp = (float) (rowScaleSp * (isNumberRow ? 0.88 : Math.min(1.0, hFactor / 0.95)));
                 LinearLayout row = new LinearLayout(activity);
