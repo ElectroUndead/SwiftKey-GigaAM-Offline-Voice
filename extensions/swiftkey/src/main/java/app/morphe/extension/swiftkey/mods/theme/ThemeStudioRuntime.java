@@ -484,7 +484,7 @@ public final class ThemeStudioRuntime {
         }
     }
 
-    private static void invalidateLiveKeyboardView() {
+    public static void invalidateLiveKeyboardView() {
         try {
             android.view.View liveFrame = peekLiveKeyboardFrame();
             if (liveFrame != null) invalidateTree(liveFrame);
