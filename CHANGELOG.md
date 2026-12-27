@@ -1,3 +1,20 @@
+# 0.7.31-beta.18 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Shared `Download/GigaAM` model folder, 1-tap migration & model cleanup**:
+  - Added a toggle to store downloaded voice models in the shared `Download/GigaAM` folder (survives reinstalls and can be shared between regular & clone builds), 1-tap migration & duplicate cleanup from private app storage, and buttons to delete models directly in settings.
+- **Live Ping button for cloud ASR API keys**:
+  - Added a live Ping check for Deepgram, Groq, and ElevenLabs API keys right inside voice settings.
+- **Smoother 60 FPS visual effects (Keys Cafe, Liquid Glass, Ripple & Trail)**:
+  - Major rendering optimizations across Keys Cafe (pre-rendered glow sprites, cached views/filters, no double-draw), Liquid Glass press effects, key press ripple, and rainbow swipe trail for smoother 60 FPS animation and lower battery/CPU usage.
+- **Live keyboard preview in Top Bars sizing & fixed candidate bar scaling**:
+  - Added an inline live keyboard preview inside Top Bars sizing settings and fixed live height/font scaling of the candidate/suggestion strip even when custom toolbar sizing is enabled.
+- **Conflict warnings for native SwiftKey settings**:
+  - Added helpful warnings inside Mod Settings when native SwiftKey options conflict with active mod features.
+- **Optional Morphe setting to keep stock Microsoft voice model**:
+  - Added a patch option in Morphe Manager (`removeStockWhisperModel`) if you want to keep Microsoft's built-in AI voice model when patching yourself.
+- **Lighter prebuilt APKs (~101 MB)**:
+  - Prebuilt APKs no longer bundle `iOS emoji` and `iOS key sounds` by default (both remain available as optional patches in `.mpp` via Morphe Manager).
+
 # 0.7.31-beta.17 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Fixed accidental voice input trigger from the toolbar chevron**:

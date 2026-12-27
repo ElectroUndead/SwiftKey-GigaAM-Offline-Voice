@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.31-beta.17",
+  "version": "0.7.31-beta.18",
   "patches": [
     {
       "name": "Capital I",
@@ -505,7 +505,17 @@
           ]
         }
       ],
-      "options": []
+      "options": [
+        {
+          "key": "removeStockWhisperModel",
+          "title": "Remove stock Microsoft AI voice model",
+          "description": "Deletes the bundled 153 MB Whisper model (ggml-small-q4_1.bin) to keep the APK compact. Turn off if you want to keep SwiftKey's built-in offline AI voice input alongside GigaAM.",
+          "required": true,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        }
+      ]
     },
     {
       "name": "Pinned clipboard items on top",
