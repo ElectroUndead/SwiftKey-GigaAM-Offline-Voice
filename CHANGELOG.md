@@ -1,3 +1,25 @@
+# 0.7.31-beta.10 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Liquid Glass v2 & Keys Cafe key effects**:
+  - Updated **Liquid Glass** now looks great on both **light and dark themes**, and the suggestion bar also gets a frosted glass style.
+  - **Keys Cafe** now glows softly right underneath keys (and works even when Liquid Glass is turned off). Added new **Watercolor Wave** and **Color Sweep** effects, color palette choices, and a brightness slider.
+  - Removed stray white highlights and seam lines between keys, and cleaned up unused sliders.
+- **Custom Gesture Zones & input controls**:
+  - Added a **visual Gesture Zones editor**: place, drag, and resize custom zones right on the keyboard map and assign actions to long-press, swipe up, and swipe down, with crisp haptic feedback.
+  - Added **spacebar swipe protection** to prevent accidental swipes, a toggle to **show or hide the suggestion bar**, and adjustable top bar height.
+- **Redesigned compact Theme Studio & 1:1 preview**:
+  - **Compact layout**: single-row header with neat equal action buttons, removed the extra bottom bar, and trimmed preview height while keeping all rows (including the spacebar) fully visible — giving twice as much room for sliders and settings.
+  - **Exact 1:1 sync between preview and live keyboard**: main font, digits, secondary hints, and seamless key borders match immediately without visual glitches or drift.
+  - Added **quick font-alignment buttons** (match main size, copy from a key, align all), raised max main font size to **180%**, and added a **visual HSV color picker** with accent colors extending to spacebar, punctuation, and function keys.
+  - Preserved textures in seamless mode with live border color/width/opacity preview, improved per-key hint editing without clipping, made theme saving reliable, and added a 2-column layout in landscape.
+- **Bilingual search across all Mod Settings**:
+  - Search any feature or setting in **Russian or English** right from the top of Mod Settings, with light/dark theme support, target highlighting, and direct jumps to the matching tab in Theme Studio.
+- **Layout Studio 1:1 active theme preview**:
+  - Opens directly on your active layout and renders the real textures, icons, fonts, and key scale of your current theme with no label/hint overlap.
+- **Fast Themes gallery & polish**:
+  - Stock **Themes** no longer hangs on slow or blocked connections — if the online catalog does not respond within 3 seconds, it opens your installed themes right away.
+  - Moved the period key before the arrows in the **Tufi** layout, fixed clipped button labels across mod screens, refined watermark font/tilt, added helpful inline hints in settings, made tab/layer transitions smoother with cached previews and preserved settings scroll position, and fixed scaling on rotation/DPI changes.
+
 # 0.7.31-beta.9 SwiftKey Reborn Beta 9.13.22.5 (2026-12-26, `beta` branch)
 
 - **Theme Studio live preview & key sizing fixes**:

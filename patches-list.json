@@ -1,6 +1,6 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.7.31-beta.9",
+  "version": "0.7.31-beta.10",
   "patches": [
     {
       "name": "Capital I",
@@ -59,6 +59,33 @@
     {
       "name": "Custom layouts (Tanh / Kirhe / space arrows)",
       "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds 29 custom layouts from the Tanh and 4PDA mod (17 Russian + 12 English: Kirhe RU, Kirhe (RU+EN), Kirhe EN, Kirhe (EN+RU) and variants with cursor arrows < > next to the space bar, Jazzuri, Kureichyk 9 keys, Llerik 8 keys, 4-row, symbols row, PC, as well as arrow versions, including stock Russian and QWERTY) as separate items in the SwiftKey layouts list, without replacing the stock ones.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Debug: export mod screens for ADB",
+      "description": "Debug-only: sets android:exported=\"true\" on NoInstaller so internal Mod Settings, Theme Studio, and Layout Studio screens can be launched via ADB am start during local testing. Keep disabled in release builds.",
       "default": false,
       "category": null,
       "compatiblePackages": [
