@@ -253,4 +253,46 @@ public class ThemeStudioIconRulesTest {
         assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("й"));
         assertNotNull(ThemeStudioRuntime.findKeyIconRuleForLabel("-"));
     }
+
+    @Test
+    public void perIconTintColorPersistsOverridesAutoTintAndClearsToDefault() {
+        byte[] png = makePngBytes(32, 32, 0x00000000);
+        // Add a transparent icon with a single visible pixel so hasAlpha is true.
+        Bitmap bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+        bmp.setPixel(16, 16, 0xFFFFFFFF);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+        bmp.recycle();
+
+        assertTrue(ThemeStudioRuntime.addKeyIconRule(context, "En / Ru", out.toByteArray(), false));
+        ThemeStudioRuntime.KeyIconRule rule = ThemeStudioRuntime.findSavedKeyIconRule("En");
+        assertNotNull(rule);
+        assertNull(rule.tintColor);
+        // Auto tint off -> null; auto tint on -> fallback color.
+        assertNull(ThemeStudioRuntime.resolveIconTintColor(rule, 0xFF7B6CA8));
+        assertTrue(ThemeStudioRuntime.setTintLangKeyIcon(context, true));
+        assertEquals(Integer.valueOf(0xFF7B6CA8), ThemeStudioRuntime.resolveIconTintColor(rule, 0xFF7B6CA8));
+
+        // Explicit tint overrides fallback and survives reload from disk.
+        int violet = 0xFF8B72CF;
+        assertTrue(ThemeStudioRuntime.setKeyIconTintColor(context, rule.id, violet));
+        ThemeStudioRuntime.reloadFromDisk(context);
+        ThemeStudioRuntime.KeyIconRule reloaded = ThemeStudioRuntime.findSavedKeyIconRule("En");
+        assertNotNull(reloaded);
+        assertEquals(Integer.valueOf(violet), reloaded.tintColor);
+        assertEquals(Integer.valueOf(violet), ThemeStudioRuntime.resolveIconTintColor(reloaded, 0xFF000000));
+
+        // Mode toggle preserves tintColor.
+        assertTrue(ThemeStudioRuntime.setKeyIconMode(context, reloaded.id, ThemeStudioRuntime.ICON_MODE_FILL));
+        assertNull(ThemeStudioRuntime.resolveIconTintColor(ThemeStudioRuntime.findSavedKeyIconRule("En"), 0xFF000000));
+        assertTrue(ThemeStudioRuntime.setKeyIconMode(context, reloaded.id, ThemeStudioRuntime.ICON_MODE_ICON));
+        assertEquals(Integer.valueOf(violet), ThemeStudioRuntime.findSavedKeyIconRule("En").tintColor);
+
+        // Clearing tintColor returns to default fallback.
+        assertTrue(ThemeStudioRuntime.setKeyIconTintColor(context, reloaded.id, null));
+        ThemeStudioRuntime.reloadFromDisk(context);
+        ThemeStudioRuntime.KeyIconRule cleared = ThemeStudioRuntime.findSavedKeyIconRule("En");
+        assertNull(cleared.tintColor);
+        assertEquals(Integer.valueOf(0xFF123456), ThemeStudioRuntime.resolveIconTintColor(cleared, 0xFF123456));
+    }
 }

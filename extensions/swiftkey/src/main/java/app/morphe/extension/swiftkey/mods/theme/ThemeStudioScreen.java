@@ -1101,13 +1101,28 @@ public final class ThemeStudioScreen {
             if (existingRule != null) {
                 final String existingId = existingRule.id;
                 final int[] curMode = {existingRule.displayMode()};
+                final Integer[] curTint = {existingRule.tintColor};
                 Button modeBtn = fullWidthButton(
                         I18n.tr("Режим: ", "Mode: ", "Modo: ") + iconModeTitle(curMode[0]));
                 mainGroup.addView(modeBtn, 1);
+                Button tintBtn = fullWidthButton(formatIconTintLabel(curTint[0]));
+                tintBtn.setVisibility(curMode[0] == ThemeStudioRuntime.ICON_MODE_ICON ? View.VISIBLE : View.GONE);
+                mainGroup.addView(tintBtn, 2);
+                tintBtn.setOnClickListener(v -> showColorDialog(
+                        I18n.tr("Цвет иконки", "Icon color", "Color del icono"),
+                        curTint[0],
+                        chosen -> {
+                            curTint[0] = chosen;
+                            ThemeStudioRuntime.setKeyIconTintColor(activity, existingId, chosen);
+                            tintBtn.setText(formatIconTintLabel(chosen));
+                            renderPreview();
+                            renderCurrentTab();
+                        }));
                 modeBtn.setOnClickListener(v -> {
                     curMode[0] = nextIconMode(curMode[0]);
                     ThemeStudioRuntime.setKeyIconMode(activity, existingId, curMode[0]);
                     modeBtn.setText(I18n.tr("Режим: ", "Mode: ", "Modo: ") + iconModeTitle(curMode[0]));
+                    tintBtn.setVisibility(curMode[0] == ThemeStudioRuntime.ICON_MODE_ICON ? View.VISIBLE : View.GONE);
                     renderPreview();
                     renderCurrentTab();
                 });
@@ -2482,8 +2497,11 @@ public final class ThemeStudioScreen {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             } else {
                 iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                if (!space && ThemeStudioRuntime.shouldTintIconRule(customRule)) {
-                    iv.setColorFilter(textColor, PorterDuff.Mode.SRC_IN);
+                Integer iconTint = space
+                        ? customRule.tintColor
+                        : ThemeStudioRuntime.resolveIconTintColor(customRule, textColor);
+                if (iconTint != null) {
+                    iv.setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
                 }
                 int iconSize = Math.max(dp(12), Math.round(dp(34) * ThemeStudioRuntime.keyIconScale()));
                 FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
@@ -3565,6 +3583,9 @@ public final class ThemeStudioScreen {
 
                         ImageView preview = new ImageView(activity);
                         preview.setImageBitmap(rule.bitmap);
+                        if (!rule.fillKey && rule.tintColor != null) {
+                            preview.setColorFilter(rule.tintColor, PorterDuff.Mode.SRC_IN);
+                        }
                         preview.setScaleType(rule.fillKey ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
                         preview.setPadding(rule.fillKey ? 0 : dp(4), rule.fillKey ? 0 : dp(4),
                                 rule.fillKey ? 0 : dp(4), rule.fillKey ? 0 : dp(4));
@@ -3691,6 +3712,33 @@ public final class ThemeStudioScreen {
                             contrastRow.addView(colorChip, new LinearLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                             ruleBox.addView(contrastRow, new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        } else {
+                            LinearLayout tintRow = new LinearLayout(activity);
+                            tintRow.setOrientation(LinearLayout.HORIZONTAL);
+                            tintRow.setGravity(Gravity.CENTER_VERTICAL);
+                            tintRow.setPadding(dp(48), dp(5), 0, 0);
+
+                            final Integer curRuleTint = rule.tintColor;
+                            TextView tLbl = label(formatIconTintLabel(curRuleTint), 11, android.R.attr.textColorSecondary);
+                            tintRow.addView(tLbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                            View swatch = new View(activity);
+                            int swatchFill = curRuleTint != null ? curRuleTint : (isSystemDark() ? 0xFF4A4E5A : 0xFFC5CBD4);
+                            swatch.setBackground(roundRect(swatchFill, dp(9), dp(1), 0x66888888));
+                            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                            swLp.setMargins(dp(8), 0, 0, 0);
+                            tintRow.addView(swatch, swLp);
+
+                            tintRow.setOnClickListener(v -> showColorDialog(
+                                    I18n.tr("Цвет иконки", "Icon color", "Color del icono"),
+                                    curRuleTint,
+                                    chosen -> {
+                                        ThemeStudioRuntime.setKeyIconTintColor(activity, ruleId, chosen);
+                                        renderPreview();
+                                        renderCurrentTab();
+                                    }));
+                            ruleBox.addView(tintRow, new LinearLayout.LayoutParams(
                                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                         }
 
@@ -5105,6 +5153,13 @@ public final class ThemeStudioScreen {
         row.addView(editHint);
         row.setOnClickListener(v -> showColorDialog(title, current, onChange));
         return row;
+    }
+
+    private String formatIconTintLabel(Integer tintColor) {
+        String value = tintColor == null
+                ? I18n.tr("По теме", "Theme default", "Según el tema")
+                : ThemeStudioEngine.formatHex(tintColor);
+        return I18n.tr("Цвет иконки: ", "Icon color: ", "Color del icono: ") + value;
     }
 
     private void showColorDialog(String title, Integer current, ColorConsumer onChange) {

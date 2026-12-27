@@ -435,7 +435,15 @@ public final class KeyDrawHook {
         if (!(style instanceof Enum)) return;
         String name = ((Enum<?>) style).name();
         String upper = name.toUpperCase(Locale.US);
-        boolean space = "SPACE".equals(upper) || "LSSB".equals(upper) || "EMPTY_SPACE".equals(upper);
+        boolean nonKey = upper.contains("CANDIDATE")
+                || upper.contains("PREDICTION")
+                || upper.contains("SUGGESTION")
+                || upper.contains("TOOLBAR")
+                || upper.contains("RIBBON")
+                || upper.contains("CLIPBOARD")
+                || upper.contains("COMPLETION");
+        boolean space = !nonKey && ("SPACE".equals(upper) || "LSSB".equals(upper)
+                || "EMPTY_SPACE".equals(upper) || upper.contains("SPACEBAR"));
         boolean functional = !space && (upper.contains("FUNCTION")
                 || upper.contains("MODIFIER")
                 || upper.contains("ACTION")
@@ -447,13 +455,6 @@ public final class KeyDrawHook {
                 || upper.contains("SYMBOL")
                 || upper.contains("EMOJI")
                 || upper.contains("ALT"));
-        boolean nonKey = upper.contains("CANDIDATE")
-                || upper.contains("PREDICTION")
-                || upper.contains("SUGGESTION")
-                || upper.contains("TOOLBAR")
-                || upper.contains("RIBBON")
-                || upper.contains("CLIPBOARD")
-                || upper.contains("COMPLETION");
         if (space || functional || numberPad || nonKey) {
             State state = stateOf(key, true);
             if (state != null) {
@@ -548,7 +549,9 @@ public final class KeyDrawHook {
                                 float dx = image.getWidth() * scale / 2, dy = image.getHeight() * scale / 2;
                                 float x = box.exactCenterX(), y = box.exactCenterY();
                                 langIconDst.set(x - dx, y - dy, x + dx, y + dy);
-                                langIconPaint.setColorFilter(null);
+                                langIconPaint.setColorFilter(spaceRule.tintColor != null
+                                        ? new PorterDuffColorFilter(spaceRule.tintColor, PorterDuff.Mode.SRC_IN)
+                                        : null);
                                 canvas.drawBitmap(image, null, langIconDst, langIconPaint);
                             }
                         } else if (liquidGlassActive()) {
@@ -1072,7 +1075,7 @@ public final class KeyDrawHook {
                 ? stateOf(drawable, true) : null;
         ThemeStudioRuntime.KeyIconRule matchedRule = null;
         if (mainLayer != null && state != null && !state.nonKeyStyle) {
-            matchedRule = resolveCustomKeyIconRule(mainLayer, state);
+            matchedRule = resolveCustomKeyIconRule(mainLayer, state, b);
             // Extra guard: a single-character label on a wide non-spacebar pill (e.g. candidate
             // suggestion "Я" or "И" drawn without a KeyboardView callback) must never receive a
             // custom key background image.
@@ -1665,7 +1668,15 @@ public final class KeyDrawHook {
         }
     }
 
-    private static ThemeStudioRuntime.KeyIconRule resolveCustomKeyIconRule(Drawable mainLayer, State state) {
+    static String resolveEffectiveMainLabel(String probedText, boolean isSpace, boolean isNumberPad, int width, int height) {
+        if (isSpace) return "SwiftKey";
+        if (!isNumberPad && height > 0 && width > height * 2.1f && isLanguageSwitchLabel(probedText)) {
+            return "SwiftKey";
+        }
+        return isNumberPad ? ThemeStudioEngine.numberPadLabel(probedText) : probedText;
+    }
+
+    private static ThemeStudioRuntime.KeyIconRule resolveCustomKeyIconRule(Drawable mainLayer, State state, Rect bounds) {
         int ver = ThemeStudioRuntime.langKeyIconVersion();
         if (!state.langChecked || state.langCheckVersion != ver || state.langCheckedDrawable != mainLayer
                 || state.mainLabel == null) {
@@ -1677,10 +1688,16 @@ public final class KeyDrawHook {
             langTextProbe.reset();
             try {
                 mainLayer.draw(langTextProbe);
-                state.mainLabel = state.numberPad
-                        ? ThemeStudioEngine.numberPadLabel(langTextProbe.text) : langTextProbe.text;
+                String probed = langTextProbe.text;
+                int bw = bounds != null ? bounds.width() : 0;
+                int bh = bounds != null ? bounds.height() : 0;
+                boolean spaceKey = state.space
+                        || (!state.numberPad && bh > 0 && bw > bh * 2.1f && isLanguageSwitchLabel(probed));
+                state.mainLabel = resolveEffectiveMainLabel(probed, state.space, state.numberPad, bw, bh);
                 state.langChecked = state.mainLabel != null && !state.mainLabel.isEmpty();
-                ThemeStudioRuntime.KeyIconRule matched = ThemeStudioRuntime.findKeyIconRuleForLabel(state.mainLabel);
+                ThemeStudioRuntime.KeyIconRule matched = spaceKey
+                        ? ThemeStudioRuntime.spaceIconRule()
+                        : ThemeStudioRuntime.findKeyIconRuleForLabel(state.mainLabel);
                 if (matched != null) {
                     state.customIconRule = matched;
                     state.customIcon = matched.bitmap;
@@ -1716,8 +1733,9 @@ public final class KeyDrawHook {
         float centerY = cy + mainDy + drawable.getBounds().height() * ThemeStudioRuntime.labelOffsetY(state.mainLabel);
         langIconDst.set(centerX - dw / 2f, centerY - dh / 2f, centerX + dw / 2f, centerY + dh / 2f);
 
-        if (ThemeStudioRuntime.shouldTintIconRule(rule)) {
-            langIconPaint.setColorFilter(new PorterDuffColorFilter(state.langTextColor, PorterDuff.Mode.SRC_IN));
+        Integer tint = ThemeStudioRuntime.resolveIconTintColor(rule, state.langTextColor);
+        if (tint != null) {
+            langIconPaint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
         } else {
             langIconPaint.setColorFilter(null);
         }

@@ -84,10 +84,19 @@ public final class ThemeStudioRuntime {
         public final int labelColorMode;
         public final boolean hasAlpha;
         public final boolean darkImage;
+        /** Optional explicit ARGB tint color for icon mode ({@code null} = auto/default). */
+        public final Integer tintColor;
 
         KeyIconRule(String id, String label, String fileName, String[] matchKeys,
                     boolean matchLangFamily, Bitmap bitmap, boolean fillKey, boolean keepLabel,
                     int labelColorMode, boolean hasAlpha, boolean darkImage) {
+            this(id, label, fileName, matchKeys, matchLangFamily, bitmap, fillKey, keepLabel,
+                    labelColorMode, hasAlpha, darkImage, null);
+        }
+
+        KeyIconRule(String id, String label, String fileName, String[] matchKeys,
+                    boolean matchLangFamily, Bitmap bitmap, boolean fillKey, boolean keepLabel,
+                    int labelColorMode, boolean hasAlpha, boolean darkImage, Integer tintColor) {
             this.id = id;
             this.label = label;
             this.fileName = fileName;
@@ -99,6 +108,7 @@ public final class ThemeStudioRuntime {
             this.labelColorMode = labelColorMode;
             this.hasAlpha = hasAlpha;
             this.darkImage = darkImage;
+            this.tintColor = tintColor;
         }
 
         public int displayMode() {
@@ -709,6 +719,16 @@ public final class ThemeStudioRuntime {
     /** Returns true when a custom icon rule should be solid-tinted to theme text color (never opaque photos or fill-key). */
     public static boolean shouldTintIconRule(KeyIconRule rule) {
         return rule != null && cachedLangKeyTint && rule.hasAlpha && !rule.fillKey;
+    }
+
+    /**
+     * Resolves the tint color for a custom key icon rendered in icon mode ({@code !fillKey}),
+     * preferring the rule's explicit {@code tintColor} over the global auto-tint toggle.
+     */
+    public static Integer resolveIconTintColor(KeyIconRule rule, int fallbackTextColor) {
+        if (rule == null || rule.fillKey) return null;
+        if (rule.tintColor != null) return rule.tintColor;
+        return shouldTintIconRule(rule) ? fallbackTextColor : null;
     }
 
     /**
@@ -1399,8 +1419,9 @@ public final class ThemeStudioRuntime {
                     boolean fillKey = o.has("fillKey") ? o.optBoolean("fillKey", false) : !hasAlpha;
                     boolean keepLabel = fillKey && o.optBoolean("keepLabel", false);
                     int labelColorMode = parseLabelColorMode(o.optString("labelColor", "auto"));
+                    Integer tintColor = (o.has("tintColor") && !o.isNull("tintColor")) ? o.optInt("tintColor") : null;
                     String[] explicitKeys = readJsonStringArray(o.optJSONArray("keys"));
-                    list.add(buildRule(id, label, fileName, explicitKeys, bmp, fillKey, keepLabel, labelColorMode, hasAlpha));
+                    list.add(buildRule(id, label, fileName, explicitKeys, bmp, fillKey, keepLabel, labelColorMode, hasAlpha, tintColor));
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Failed to parse custom icon rules", t);
@@ -1489,11 +1510,17 @@ public final class ThemeStudioRuntime {
 
     private static KeyIconRule buildRule(String id, String label, String fileName, Bitmap bmp,
                                          boolean fillKey, boolean keepLabel, int labelColorMode, boolean hasAlpha) {
-        return buildRule(id, label, fileName, null, bmp, fillKey, keepLabel, labelColorMode, hasAlpha);
+        return buildRule(id, label, fileName, null, bmp, fillKey, keepLabel, labelColorMode, hasAlpha, null);
     }
 
     private static KeyIconRule buildRule(String id, String label, String fileName, String[] explicitKeys, Bitmap bmp,
                                          boolean fillKey, boolean keepLabel, int labelColorMode, boolean hasAlpha) {
+        return buildRule(id, label, fileName, explicitKeys, bmp, fillKey, keepLabel, labelColorMode, hasAlpha, null);
+    }
+
+    private static KeyIconRule buildRule(String id, String label, String fileName, String[] explicitKeys, Bitmap bmp,
+                                         boolean fillKey, boolean keepLabel, int labelColorMode, boolean hasAlpha,
+                                         Integer tintColor) {
         List<String> keys = new ArrayList<>();
         boolean langFamily = false;
         if (explicitKeys != null && explicitKeys.length > 0) {
@@ -1519,7 +1546,7 @@ public final class ThemeStudioRuntime {
         }
         boolean dark = isDarkBitmap(bmp);
         return new KeyIconRule(id, label, fileName, keys.toArray(new String[0]), langFamily, bmp,
-                fillKey, fillKey && keepLabel, labelColorMode, hasAlpha, dark);
+                fillKey, fillKey && keepLabel, labelColorMode, hasAlpha, dark, tintColor);
     }
 
     private static Bitmap findFirstLangBitmap(KeyIconRule[] rules) {
@@ -1541,6 +1568,9 @@ public final class ThemeStudioRuntime {
                 o.put("fillKey", r.fillKey);
                 o.put("keepLabel", r.keepLabel);
                 o.put("labelColor", labelColorModeToString(r.labelColorMode));
+                if (r.tintColor != null) {
+                    o.put("tintColor", r.tintColor.intValue());
+                }
                 if (r.matchKeys.length > 1 || (r.matchKeys.length == 1 && ",".equals(r.matchKeys[0]))) {
                     JSONArray ka = new JSONArray();
                     for (String k : r.matchKeys) ka.put(k);
@@ -1599,7 +1629,7 @@ public final class ThemeStudioRuntime {
         boolean keepLabel = displayMode == ICON_MODE_BG_TEXT;
         if (old.fillKey == fillKey && old.keepLabel == keepLabel) return true;
         current.set(idx, buildRule(old.id, old.label, old.fileName, old.matchKeys, old.bitmap,
-                fillKey, keepLabel, old.labelColorMode, old.hasAlpha));
+                fillKey, keepLabel, old.labelColorMode, old.hasAlpha, old.tintColor));
         if (!persistIconRulesLocked(iconsDir, current)) return false;
         cachedIconRules = current.toArray(new KeyIconRule[0]);
         cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
@@ -1626,7 +1656,33 @@ public final class ThemeStudioRuntime {
                 ? labelColorMode : LABEL_COLOR_AUTO;
         if (old.labelColorMode == clamped) return true;
         current.set(idx, buildRule(old.id, old.label, old.fileName, old.matchKeys, old.bitmap,
-                old.fillKey, old.keepLabel, clamped, old.hasAlpha));
+                old.fillKey, old.keepLabel, clamped, old.hasAlpha, old.tintColor));
+        if (!persistIconRulesLocked(iconsDir, current)) return false;
+        cachedIconRules = current.toArray(new KeyIconRule[0]);
+        cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
+        langKeyIconVersion++;
+        invalidateLiveKeyboardView();
+        return true;
+    }
+
+    /** Sets or clears ({@code null}) an explicit ARGB tint color for a custom key icon rule. */
+    public static synchronized boolean setKeyIconTintColor(Context context, String ruleId, Integer tintColor) {
+        ensureInitialized(context);
+        if (studioDir == null || ruleId == null || ruleId.isEmpty()) return false;
+        File iconsDir = new File(studioDir, CUSTOM_ICONS_DIR);
+        List<KeyIconRule> current = new ArrayList<>(Arrays.asList(cachedIconRules));
+        int idx = -1;
+        for (int i = 0; i < current.size(); i++) {
+            if (ruleId.equals(current.get(i).id)) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) return false;
+        KeyIconRule old = current.get(idx);
+        if (tintColor == null ? old.tintColor == null : tintColor.equals(old.tintColor)) return true;
+        current.set(idx, buildRule(old.id, old.label, old.fileName, old.matchKeys, old.bitmap,
+                old.fillKey, old.keepLabel, old.labelColorMode, old.hasAlpha, tintColor));
         if (!persistIconRulesLocked(iconsDir, current)) return false;
         cachedIconRules = current.toArray(new KeyIconRule[0]);
         cachedLangKeyIcon = findFirstLangBitmap(cachedIconRules);
@@ -1788,7 +1844,7 @@ public final class ThemeStudioRuntime {
                 String rebuiltLabel = String.join(", ", kept);
                 rules.set(i, buildRule(existing.id, rebuiltLabel, existing.fileName,
                         kept.toArray(new String[0]), existing.bitmap,
-                        existing.fillKey, existing.keepLabel, existing.labelColorMode, existing.hasAlpha));
+                        existing.fillKey, existing.keepLabel, existing.labelColorMode, existing.hasAlpha, existing.tintColor));
             }
         }
         return changed;

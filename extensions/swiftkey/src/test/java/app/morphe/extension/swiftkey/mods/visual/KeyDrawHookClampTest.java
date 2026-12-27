@@ -80,4 +80,25 @@ public class KeyDrawHookClampTest {
         assertEquals(1f, KeyDrawHook.updateAndComputeHintNormScale(2L, "f", 140, 22.0f, raised), 0.001f);
         assertEquals(1f, KeyDrawHook.updateAndComputeHintNormScale(2L, "2", 118, 22.0f, raised), 0.001f);
     }
+
+    @Test
+    public void resolveEffectiveMainLabel_decouplesSpacebarFromLanguageKey() {
+        // Dedicated language-switch key keeps its language label (never remapped to SwiftKey).
+        assertEquals("En", KeyDrawHook.resolveEffectiveMainLabel("En", false, false, 90, 100));
+        assertEquals("Ru", KeyDrawHook.resolveEffectiveMainLabel("Ru", false, false, 90, 100));
+        assertEquals("ru", KeyDrawHook.resolveEffectiveMainLabel("ru", false, false, 110, 100));
+
+        // Spacebar showing the language indicator always resolves to "SwiftKey".
+        assertEquals("SwiftKey", KeyDrawHook.resolveEffectiveMainLabel("ru", true, false, 320, 100));
+        assertEquals("SwiftKey", KeyDrawHook.resolveEffectiveMainLabel("en", true, false, 320, 100));
+
+        // Wide spacebar fallback catches unlabeled spacebar drawables displaying language text.
+        assertEquals("SwiftKey", KeyDrawHook.resolveEffectiveMainLabel("ru", false, false, 320, 100));
+        assertEquals("SwiftKey", KeyDrawHook.resolveEffectiveMainLabel("EN", false, false, 280, 100));
+
+        // Other keys keep their normal target labels.
+        assertEquals("SwiftKey", KeyDrawHook.resolveEffectiveMainLabel("SwiftKey", false, false, 320, 100));
+        assertEquals("a", KeyDrawHook.resolveEffectiveMainLabel("a", false, false, 90, 100));
+        assertEquals("PAD:5", KeyDrawHook.resolveEffectiveMainLabel("5", false, true, 120, 100));
+    }
 }
