@@ -65,7 +65,7 @@ public final class GestureZonesManager {
         if (ims == null) return;
         if (executeAction(ims, zone.holdAction)) {
             gestureTriggered = true;
-            performHaptic(activeInputAreaRef.get(), HapticFeedbackConstants.LONG_PRESS);
+            performHaptic(activeInputAreaRef.get(), HapticFeedbackConstants.VIRTUAL_KEY);
         }
     };
 
@@ -246,7 +246,7 @@ public final class GestureZonesManager {
                     cancelHold();
                     if (executeAction(ims, swipeAction)) {
                         gestureTriggered = true;
-                        performHaptic(activeInputAreaRef.get(), HapticFeedbackConstants.KEYBOARD_TAP);
+                        performHaptic(activeInputAreaRef.get(), HapticFeedbackConstants.VIRTUAL_KEY);
                         return true;
                     }
                 }
