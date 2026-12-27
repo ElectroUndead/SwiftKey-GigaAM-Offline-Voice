@@ -105,23 +105,11 @@ public final class SwiftKeyConflictDetector {
 
     public static List<String> detectLayoutStudioConflicts(NativeState s, int rowCount, boolean hasBuiltInArrows) {
         List<String> out = new ArrayList<>();
-        if (rowCount >= 5 && s.numberRowEnabled) {
-            out.add(I18n.tr(
-                    "В настройках SwiftKey («Раскладка и клавиши») включён «Цифровой ряд» — у 5-рядной раскладки может появиться двойной ряд цифр.",
-                    "Native SwiftKey “Number row” is ON — a 5-row layout may show a duplicate number row.",
-                    "«Fila de números» está activada en SwiftKey — puede duplicar la fila en diseños de 5 filas."));
-        }
         if (hasBuiltInArrows && s.arrowsRowEnabled) {
             out.add(I18n.tr(
                     "В настройках SwiftKey («Раскладка и клавиши») включены «Клавиши со стрелками» — добавится лишний ряд стрелок внизу.",
                     "Native SwiftKey “Arrow keys” is ON — an extra arrow row will be added at the bottom.",
                     "«Teclas de flecha» está activada en SwiftKey — se añadirá una fila extra abajo."));
-        }
-        if (s.allAccentsEnabled) {
-            out.add(I18n.tr(
-                    "В настройках SwiftKey включены «Все диакритические символы» — SwiftKey будет добавлять их поверх ваших поп-апов.",
-                    "Native SwiftKey “All accented characters” is ON — SwiftKey will append stock accents over custom popups.",
-                    "«Todos los caracteres acentuados» está activado — SwiftKey añadirá acentos sobre tus popups."));
         }
         return out;
     }

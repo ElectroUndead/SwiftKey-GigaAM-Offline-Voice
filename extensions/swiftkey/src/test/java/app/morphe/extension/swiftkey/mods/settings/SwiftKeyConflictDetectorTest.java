@@ -30,9 +30,9 @@ public class SwiftKeyConflictDetectorTest {
     public void detectsLayoutStudioConflictsOnlyWhenRelevant() {
         SwiftKeyConflictDetector.NativeState state = new SwiftKeyConflictDetector.NativeState(
                 true, true, true, true, true, true, false, false);
-        assertEquals(3, SwiftKeyConflictDetector.detectLayoutStudioConflicts(state, 5, true).size());
-        // 4-row layout without arrows should only warn about all-accents
-        assertEquals(1, SwiftKeyConflictDetector.detectLayoutStudioConflicts(state, 4, false).size());
+        // Only built-in arrows + native arrow row is a real conflict
+        assertEquals(1, SwiftKeyConflictDetector.detectLayoutStudioConflicts(state, 5, true).size());
+        assertTrue(SwiftKeyConflictDetector.detectLayoutStudioConflicts(state, 5, false).isEmpty());
     }
 
     @Test
