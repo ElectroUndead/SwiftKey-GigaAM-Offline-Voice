@@ -14,6 +14,8 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.DisplayCutout;
@@ -260,9 +262,100 @@ public final class ModsSettingsScreen {
 
         preferences = ModSettings.preferences(activity);
 
-        list = new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(0, dp(8), 0, dp(24));
+        LinearLayout outerList = new LinearLayout(activity);
+        outerList.setOrientation(LinearLayout.VERTICAL);
+        outerList.setPadding(0, dp(8), 0, dp(24));
+
+        // Bilingual (RU + EN) search bar across all mod features
+        LinearLayout searchRow = new LinearLayout(activity);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(12), dp(2), dp(6), dp(2));
+        boolean darkSearch = (activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        searchRow.setBackground(ModUiStyle.roundedRect(
+                darkSearch ? 0xFF1C1F26 : 0xFFFFFFFF,
+                dp(12), dp(1), ModUiStyle.strokeColor(activity)));
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srLp.setMargins(dp(12), dp(4), dp(12), dp(8));
+
+        EditText searchInput = new EditText(activity);
+        searchInput.setSingleLine(true);
+        searchInput.setBackground(null);
+        searchInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        searchInput.setTextColor(themeColor(android.R.attr.textColorPrimary));
+        searchInput.setHintTextColor(themeColor(android.R.attr.textColorSecondary));
+        searchInput.setHint(I18n.tr(
+                "Поиск по настройкам мода (RU / EN)…",
+                "Search mod settings (EN / RU)…",
+                "Buscar en ajustes del mod (ES / EN / RU)…"));
+        searchInput.setPadding(dp(2), dp(8), dp(2), dp(8));
+        if (Build.VERSION.SDK_INT >= 26) {
+            searchInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
+        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView clearBtn = new TextView(activity);
+        clearBtn.setText("×");
+        clearBtn.setGravity(Gravity.CENTER);
+        clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        clearBtn.setTextColor(themeColor(android.R.attr.textColorSecondary));
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setOnClickListener(v -> searchInput.setText(""));
+        searchRow.addView(clearBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        outerList.addView(searchRow, srLp);
+
+        LinearLayout searchResultsContainer = new LinearLayout(activity);
+        searchResultsContainer.setOrientation(LinearLayout.VERTICAL);
+        searchResultsContainer.setVisibility(View.GONE);
+        outerList.addView(searchResultsContainer);
+
+        LinearLayout hubContentContainer = new LinearLayout(activity);
+        hubContentContainer.setOrientation(LinearLayout.VERTICAL);
+        outerList.addView(hubContentContainer);
+
+        list = hubContentContainer;
+
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(Editable s) {
+                String q = s != null ? s.toString().trim() : "";
+                clearBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                if (q.isEmpty()) {
+                    searchResultsContainer.removeAllViews();
+                    searchResultsContainer.setVisibility(View.GONE);
+                    hubContentContainer.setVisibility(View.VISIBLE);
+                    return;
+                }
+                hubContentContainer.setVisibility(View.GONE);
+                searchResultsContainer.setVisibility(View.VISIBLE);
+                searchResultsContainer.removeAllViews();
+                java.util.List<ModSearchIndex.Entry> hits = ModSearchIndex.search(q);
+                if (hits.isEmpty()) {
+                    TextView empty = label(
+                            I18n.tr("Ничего не найдено", "Nothing found", "No se encontró nada"),
+                            14, android.R.attr.textColorSecondary);
+                    empty.setGravity(Gravity.CENTER);
+                    empty.setPadding(dp(16), dp(24), dp(16), dp(24));
+                    searchResultsContainer.addView(empty);
+                    return;
+                }
+                for (ModSearchIndex.Entry entry : hits) {
+                    Runnable openAction = resolveSearchAction(entry.section);
+                    if (openAction == null) continue;
+                    searchResultsContainer.addView(ModUiStyle.navCard(
+                            activity,
+                            I18n.tr(entry.titleRu, entry.titleEn, entry.titleEs),
+                            I18n.tr(entry.subtitleRu, entry.subtitleEn, entry.subtitleEs),
+                            searchSectionBadge(entry.section), ModUiStyle.BADGE_NEUTRAL, null,
+                            openAction));
+                }
+            }
+        });
 
         // Collapsible Quick Start onboarding & one-tap presets slot
         quickStartSlot = new LinearLayout(activity);
@@ -425,7 +518,7 @@ public final class ModsSettingsScreen {
         addVersionFooter();
 
         refreshMainBadges();
-        list.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+        outerList.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
             if (hasFocus) {
                 refreshMainBadges();
                 renderQuickStartSlot();
@@ -433,7 +526,65 @@ public final class ModsSettingsScreen {
             }
         });
 
+        list = outerList;
         attachScrollRoot(I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod"));
+    }
+
+    private String searchSectionBadge(String section) {
+        switch (section) {
+            case ModSearchIndex.SECTION_GESTURE_ZONES:
+            case ModSearchIndex.SECTION_TYPING:
+                return I18n.tr("Ввод", "Typing", "Escritura");
+            case ModSearchIndex.SECTION_APPEARANCE:
+                return I18n.tr("Вид", "Look", "Estilo");
+            case ModSearchIndex.SECTION_THEME_STUDIO:
+                return I18n.tr("Темы", "Studio", "Estudio");
+            case ModSearchIndex.SECTION_THEME_CATALOG:
+                return I18n.tr("Каталог", "Catalog", "Catálogo");
+            case ModSearchIndex.SECTION_LAYOUT_STUDIO:
+                return I18n.tr("Раскладки", "Layouts", "Teclados");
+            case ModSearchIndex.SECTION_GIGAAM:
+                return "GigaAM";
+            case ModSearchIndex.SECTION_BACKUP:
+                return "ZIP";
+            default:
+                return "";
+        }
+    }
+
+    private Runnable resolveSearchAction(String section) {
+        switch (section) {
+            case ModSearchIndex.SECTION_GESTURE_ZONES:
+                return () -> app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity);
+            case ModSearchIndex.SECTION_APPEARANCE:
+                return () -> activity.startActivity(appearanceIntent(activity));
+            case ModSearchIndex.SECTION_TYPING:
+                return () -> activity.startActivity(typingIntent(activity));
+            case ModSearchIndex.SECTION_THEME_STUDIO:
+                return ThemeStudioRuntime.isPatchEnabled()
+                        ? () -> activity.startActivity(ThemeStudioScreen.intent(activity)) : null;
+            case ModSearchIndex.SECTION_THEME_CATALOG:
+                return ThemeStudioRuntime.isPatchEnabled()
+                        ? () -> activity.startActivity(ThemeCatalogScreen.intent(activity)) : null;
+            case ModSearchIndex.SECTION_LAYOUT_STUDIO:
+                return (CustomLayoutsRuntime.isPatchEnabled() && LayoutStudioScreen.isPatchEnabled())
+                        ? () -> activity.startActivity(LayoutStudioScreen.intent(activity, null)) : null;
+            case ModSearchIndex.SECTION_GIGAAM:
+                return canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)
+                        ? () -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY)) : null;
+            case ModSearchIndex.SECTION_TOOLBAR:
+                return canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)
+                        ? () -> activity.startActivity(activityIntent(TOOLBAR_SETTINGS_ACTIVITY)) : null;
+            case ModSearchIndex.SECTION_MAC_CLIPBOARD:
+                return canOpenActivity(MAC_CLIPBOARD_ACTIVITY)
+                        ? () -> activity.startActivity(activityIntent(MAC_CLIPBOARD_ACTIVITY)) : null;
+            case ModSearchIndex.SECTION_BACKUP:
+                return () -> activity.startActivity(backupIntent(activity));
+            case ModSearchIndex.SECTION_ABOUT:
+                return () -> activity.startActivity(aboutIntent(activity));
+            default:
+                return null;
+        }
     }
 
     private void renderQuickStartSlot() {
