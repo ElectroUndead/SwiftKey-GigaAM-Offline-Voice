@@ -1365,12 +1365,13 @@ public final class ModsSettingsScreen {
                         "Ignora deslizamientos diagonales hacia arriba para evitar cambios accidentales de idioma."),
                 ModSettings.SPACE_SWIPE_ANGLE_LOCK, ModSettings.SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
 
-        sectionHeader(I18n.tr("Зоны жестов", "Gesture zones", "Zonas de gestos"));
-        actionRow(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"),
-                I18n.tr("Прямоугольные области на клавиатуре для удержания и свайпов вверх/вниз (Копировать, Вставить, Выделить всё и др.).",
-                        "Draw custom rectangular zones on the keyboard for hold and up/down swipe actions.",
-                        "Dibuja zonas rectangulares en el teclado para gestos de pulsación y deslizamiento."),
-                () -> app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
+        header(I18n.tr("Зоны жестов", "Gesture zones", "Zonas de gestos"));
+        Button gestureZonesBtn = new Button(activity);
+        gestureZonesBtn.setText(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"));
+        ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12);
+        gestureZonesBtn.setOnClickListener(v ->
+                app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
+        list.addView(gestureZonesBtn, fullWidthButtonParams());
 
         attachScrollRoot(title);
     }
