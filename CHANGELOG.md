@@ -1,3 +1,8 @@
+# 0.7.31-beta.16 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
+
+- **Apply row height to all rows with quick presets in Layout Studio**:
+  - Added quick height presets and a one-tap option to apply the chosen row height across all rows at once in Layout Studio.
+
 # 0.7.31-beta.15 SwiftKey Reborn Beta 9.13.22.5 (2026-12-27, `beta` branch)
 
 - **Show only selected items in the More (`...`) menu**:

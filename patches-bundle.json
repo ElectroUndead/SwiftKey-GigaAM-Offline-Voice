@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-27T21:30:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.15",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds a toggle in Toolbar settings to show only selected items in the More (...) overflow menu, plus all beta.10-14 features.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.15/swiftkey-clipboard-patches-0.7.31-beta.15.mpp",
+  "created_at": "2026-12-27T22:02:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.16",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds applying row height to all rows with quick presets in Layout Studio, plus all beta.10-15 features.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.16/swiftkey-clipboard-patches-0.7.31-beta.16.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.15"
+  "version": "0.7.31-beta.16"
 }
