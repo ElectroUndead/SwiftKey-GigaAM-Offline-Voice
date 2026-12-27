@@ -4,10 +4,12 @@ import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.DisplayCutout;
 import android.view.View;
@@ -59,10 +61,15 @@ public final class GigaAmSettingsActivity extends Activity {
     private TextView statusView;
     private TextView ukStatusView;
     private CheckBox ukUseCheck;
+    private CheckBox cbSharedFolder;
+    private TextView sharedFolderHintView;
     private TextView cloudStatusView;
     private TextView progressText;
     private ProgressBar progressBar;
     private Button btnCloudKeys;
+    private Button btnDeleteOnnx;
+    private Button btnDeleteGguf;
+    private Button btnDeleteUk;
     private Button btnCloudLang;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
@@ -369,8 +376,34 @@ public final class GigaAmSettingsActivity extends Activity {
         cbAutoUk.setOnCheckedChangeListener((btn, checked) ->
                 GigaAmVoiceConfig.setAutoUkByLayout(this, checked));
 
+        cbSharedFolder = new CheckBox(this);
+        cbSharedFolder.setText(I18n.tr(
+                "Общая папка моделей (Download/GigaAM) — для Основной + Беты",
+                "Shared model folder (Download/GigaAM) — share across Stable + Beta",
+                "Carpeta compartida (Download/GigaAM) — para Stable + Beta"));
+        cbSharedFolder.setPadding(0, pad, 0, gap / 4);
+        cbSharedFolder.setChecked(GigaAmVoiceConfig.isUseSharedFolder(this));
+        cbSharedFolder.setOnCheckedChangeListener((btn, checked) -> {
+            GigaAmVoiceConfig.setUseSharedFolder(this, checked);
+            if (checked && !GigaAmVoiceConfig.hasAllFilesAccess()) {
+                requestAllFilesAccess();
+            }
+            refreshStatus();
+        });
+        root.addView(cbSharedFolder);
+
+        sharedFolderHintView = new TextView(this);
+        sharedFolderHintView.setTextSize(12f);
+        sharedFolderHintView.setPadding(0, 0, 0, gap / 2);
+        sharedFolderHintView.setOnClickListener(v -> {
+            if (GigaAmVoiceConfig.isUseSharedFolder(this) && !GigaAmVoiceConfig.hasAllFilesAccess()) {
+                requestAllFilesAccess();
+            }
+        });
+        root.addView(sharedFolderHintView);
+
         statusView = new TextView(this);
-        statusView.setPadding(0, pad, 0, gap);
+        statusView.setPadding(0, gap / 2, 0, gap);
         root.addView(statusView);
 
         LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
@@ -383,9 +416,21 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
         root.addView(btnDownloadOnnx, dlLp);
 
+        LinearLayout.LayoutParams delOnnxLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
+        delOnnxLp.topMargin = ModUiStyle.dp(this, 6);
+        btnDeleteOnnx = new Button(this);
+        btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4 (ONNX)", "Delete GigaAM v4 (ONNX)", "Eliminar GigaAM v4 (ONNX)"));
+        ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12);
+        btnDeleteOnnx.setOnClickListener(v -> confirmDeleteModel(
+                "GigaAM v4 (ONNX)",
+                GigaAmVoiceConfig.findModelDirectory(this),
+                () -> GigaAmVoiceConfig.deleteOnnxModel(this)));
+        root.addView(btnDeleteOnnx, delOnnxLp);
+
         LinearLayout.LayoutParams dlLp2 = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp2.topMargin = ModUiStyle.dp(this, 8);
+        dlLp2.topMargin = ModUiStyle.dp(this, 10);
 
         btnDownloadGguf = new Button(this);
         btnDownloadGguf.setText(I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
@@ -393,10 +438,30 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf, dlLp2);
 
+        LinearLayout.LayoutParams delGgufLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
+        delGgufLp.topMargin = ModUiStyle.dp(this, 6);
+        btnDeleteGguf = new Button(this);
+        btnDeleteGguf.setText(I18n.tr("Удалить GigaAM-Dev (GGUF)", "Delete GigaAM-Dev (GGUF)", "Eliminar GigaAM-Dev (GGUF)"));
+        ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12);
+        btnDeleteGguf.setOnClickListener(v -> confirmDeleteModel(
+                "GigaAM-Dev (GGUF)",
+                GigaAmVoiceConfig.findGgufModelFile(this),
+                () -> GigaAmVoiceConfig.deleteGgufModel(this)));
+        root.addView(btnDeleteGguf, delGgufLp);
+
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
+
+        btnDeleteUk = new Button(this);
+        btnDeleteUk.setText(I18n.tr("Удалить GigaAM Ukrainian", "Delete GigaAM Ukrainian", "Eliminar GigaAM Ukrainian"));
+        ModUiStyle.styleDangerButton(btnDeleteUk, this, 12);
+        btnDeleteUk.setOnClickListener(v -> confirmDeleteModel(
+                "GigaAM Ukrainian (ONNX)",
+                GigaAmVoiceConfig.findUkrainianModelDirectory(this),
+                () -> GigaAmVoiceConfig.deleteUkrainianModel(this)));
 
         if (GigaAmVoiceConfig.hasUkrainian()) {
             boolean startExpanded = GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur);
@@ -454,6 +519,11 @@ public final class GigaAmSettingsActivity extends Activity {
             dlLp3.topMargin = ModUiStyle.dp(this, 4);
             ukSpoilerBody.addView(btnDownloadUk, dlLp3);
 
+            LinearLayout.LayoutParams delUkLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
+            delUkLp.topMargin = ModUiStyle.dp(this, 6);
+            ukSpoilerBody.addView(btnDeleteUk, delUkLp);
+
             root.addView(ukSpoilerToggle, spLp);
             root.addView(ukSpoilerBody);
         }
@@ -506,9 +576,69 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (statusView != null) {
+            refreshStatus();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         cancelled.set(true);
         super.onDestroy();
+    }
+
+    private void requestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Throwable t) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            } catch (Throwable ignored) {
+                Toast.makeText(this,
+                        I18n.tr("Выдайте доступ ко всем файлам в настройках приложения",
+                                "Grant All Files Access in app settings",
+                                "Concede acceso a todos los archivos en ajustes"),
+                        Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void confirmDeleteModel(String modelName, File location, java.util.concurrent.Callable<Boolean> action) {
+        if (location == null || downloading.get()) return;
+        String where = GigaAmVoiceConfig.isInPrivateAppDir(this, location)
+                ? I18n.tr("папка приложения", "app folder", "carpeta de la app")
+                : location.getAbsolutePath();
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Удалить модель?", "Delete model?", "¿Eliminar modelo?"))
+                .setMessage(modelName + "\n(" + where + ")")
+                .setPositiveButton(I18n.tr("Удалить", "Delete", "Eliminar"), (d, w) -> {
+                    boolean ok = false;
+                    try {
+                        ok = Boolean.TRUE.equals(action.call());
+                    } catch (Throwable ignored) {}
+                    Toast.makeText(this,
+                            ok ? I18n.tr("Модель удалена", "Model deleted", "Modelo eliminado")
+                               : I18n.tr("Не удалось удалить файлы модели", "Failed to delete model files", "No se pudieron eliminar los archivos"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshStatus();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private String formatModelStatus(File location) {
+        if (location == null) {
+            return I18n.tr("не скачана", "not downloaded", "no descargado");
+        }
+        String scope = GigaAmVoiceConfig.isInPrivateAppDir(this, location)
+                ? I18n.tr("папка приложения", "app folder", "app")
+                : I18n.tr("общая: Download/GigaAM", "shared: Download/GigaAM", "compartida: Download/GigaAM");
+        return I18n.tr("установлена", "installed", "instalado") + " (" + scope + ")";
     }
 
     static String punctuationStatus(int id) {
@@ -631,17 +761,35 @@ public final class GigaAmSettingsActivity extends Activity {
             String lang = GigaAmVoiceConfig.getCloudLanguage(this);
             btnCloudLang.setText(I18n.tr("Язык облака: ", "Cloud language: ", "Idioma nube: ") + cloudLanguageLabel(lang));
         }
+        boolean sharedOn = GigaAmVoiceConfig.isUseSharedFolder(this);
+        boolean hasAccess = GigaAmVoiceConfig.hasAllFilesAccess();
+        if (sharedFolderHintView != null) {
+            if (!sharedOn) {
+                sharedFolderHintView.setText(I18n.tr(
+                        "Выкл: модель хранится в приватной папке этой сборки.",
+                        "Off: model is stored in this build's private folder.",
+                        "Desactivado: el modelo se guarda en la carpeta privada."));
+            } else if (hasAccess) {
+                sharedFolderHintView.setText(I18n.tr(
+                        "Доступ есть: загрузки и поиск идут через Download/GigaAM (одна копия на все сборки).",
+                        "Access granted: downloads and lookup use Download/GigaAM (one copy across all builds).",
+                        "Acceso concedido: descargas y búsqueda usan Download/GigaAM."));
+            } else {
+                sharedFolderHintView.setText(I18n.tr(
+                        "Нужен доступ ко всем файлам — нажмите здесь, чтобы выдать разрешение.",
+                        "All Files Access required — tap here to grant permission.",
+                        "Se requiere acceso a todos los archivos — pulsa aquí para concederlo."));
+            }
+        }
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         statusView.setText(
-                "ONNX GigaAM v4: " + (onnxDir != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
-                        + "\nGGUF GigaAM-Dev: " + (ggufFile != null ? I18n.tr("установлена", "installed", "instalado") : I18n.tr("не скачана", "not downloaded", "no descargado"))
+                "ONNX GigaAM v4: " + formatModelStatus(onnxDir)
+                        + "\nGGUF GigaAM-Dev: " + formatModelStatus(ggufFile)
         );
         if (ukStatusView != null) {
-            ukStatusView.setText("ONNX GigaAM Ukrainian: " + (ukDir != null
-                    ? I18n.tr("установлена", "installed", "instalado")
-                    : I18n.tr("не скачана", "not downloaded", "no descargado")));
+            ukStatusView.setText("ONNX GigaAM Ukrainian: " + formatModelStatus(ukDir));
         }
         btnDownloadOnnx.setText(onnxDir != null
                 ? I18n.tr("Переустановить GigaAM v4 (ONNX, ~247 МБ)", "Reinstall GigaAM v4 (ONNX, ~247 MB)", "Reinstalar GigaAM v4 (ONNX, ~247 MB)")
@@ -656,6 +804,18 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
         btnDownloadUk.setEnabled(!busy);
+        if (btnDeleteOnnx != null) {
+            btnDeleteOnnx.setVisibility(onnxDir != null ? View.VISIBLE : View.GONE);
+            btnDeleteOnnx.setEnabled(!busy);
+        }
+        if (btnDeleteGguf != null) {
+            btnDeleteGguf.setVisibility(ggufFile != null ? View.VISIBLE : View.GONE);
+            btnDeleteGguf.setEnabled(!busy);
+        }
+        if (btnDeleteUk != null) {
+            btnDeleteUk.setVisibility(ukDir != null ? View.VISIBLE : View.GONE);
+            btnDeleteUk.setEnabled(!busy);
+        }
         btnCancel.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
@@ -664,7 +824,7 @@ public final class GigaAmSettingsActivity extends Activity {
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4 (ONNX)...", "Downloading GigaAM v4 (ONNX)...", "Descargando GigaAM v4 (ONNX)..."));
         new Thread(() -> {
-            File targetDir = new File(getExternalFilesDir(null), "gigaam_v4");
+            File targetDir = GigaAmVoiceConfig.getTargetOnnxDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
             try {
                 for (int i = 0; i < ONNX_FILES.length; i++) {
@@ -700,7 +860,7 @@ public final class GigaAmSettingsActivity extends Activity {
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM-Dev (GGUF)...", "Downloading GigaAM-Dev (GGUF)...", "Descargando GigaAM-Dev (GGUF)..."));
         new Thread(() -> {
-            File targetDir = new File(getExternalFilesDir(null), "gguf");
+            File targetDir = GigaAmVoiceConfig.getTargetGgufDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
             File outFile = new File(targetDir, GGUF_FILE_NAME);
             try {
@@ -731,7 +891,7 @@ public final class GigaAmSettingsActivity extends Activity {
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM Ukrainian (ONNX)...", "Downloading GigaAM Ukrainian (ONNX)...", "Descargando GigaAM Ukrainian (ONNX)..."));
         new Thread(() -> {
-            File targetDir = new File(getExternalFilesDir(null), "gigaam_uk");
+            File targetDir = GigaAmVoiceConfig.getTargetUkrainianDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
             try {
                 for (int i = 0; i < UK_FILES.length; i++) {

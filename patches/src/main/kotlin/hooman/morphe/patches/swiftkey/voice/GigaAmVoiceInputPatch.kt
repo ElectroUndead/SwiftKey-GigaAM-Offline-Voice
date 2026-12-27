@@ -52,6 +52,23 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         ))
 
         document("AndroidManifest.xml").use { doc ->
+            val manifest = doc.documentElement
+            val permName = "android.permission.MANAGE_EXTERNAL_STORAGE"
+            val existingPerms = doc.getElementsByTagName("uses-permission")
+            var hasManageStorage = false
+            for (i in 0 until existingPerms.length) {
+                val el = existingPerms.item(i) as? org.w3c.dom.Element
+                if (el?.getAttribute("android:name") == permName) {
+                    hasManageStorage = true
+                    break
+                }
+            }
+            if (!hasManageStorage) {
+                val perm = doc.createElement("uses-permission")
+                perm.setAttribute("android:name", permName)
+                manifest.appendChild(perm)
+            }
+
             val app = doc.getElementsByTagName("application").item(0)
                 ?: error("Missing <application> in AndroidManifest.xml")
             // Set extractNativeLibs="true" so compressed .so files produced by Morphe Manager
