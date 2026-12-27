@@ -52,6 +52,9 @@ public final class GigaAmVoiceHook {
             installHoldToTalkHook(ims);
             app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.hide(ims);
             GigaAmVoiceOverlay.hide(ims);
+            try {
+                app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.refreshCandidateSizing();
+            } catch (Throwable ignored) {}
         }
     }
 

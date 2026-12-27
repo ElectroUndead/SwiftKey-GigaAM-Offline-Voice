@@ -1502,11 +1502,183 @@ public final class KeyDrawHook {
         return false;
     }
 
+    private static final java.util.WeakHashMap<android.view.View, Boolean> candidateListenersAttached =
+            new java.util.WeakHashMap<>();
+
+    /** Locates the live candidate strip from the IME root view and applies height/font/visibility. */
+    public static void applyCandidateSizingFromRoot(android.view.View root) {
+        if (root == null) return;
+        android.view.View found = findCandidateBarInTree(root, 0);
+        if (found == null) {
+            found = findCandidateBarByGeometry(root);
+        }
+        if (found != null) {
+            currentCandidateBar = new java.lang.ref.WeakReference<>(found);
+            ensureCandidateBarListener(found);
+            applyCandidateBarState(found, null);
+        }
+    }
+
+    private static android.view.View findCandidateBarInTree(android.view.View v, int depth) {
+        if (v == null || depth > 14) return null;
+        String cls = v.getClass().getName().toLowerCase(Locale.US);
+        if (cls.contains("sequentialcandidatebar") || cls.contains("candidatebarlayout")) {
+            return v;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                android.view.View hit = findCandidateBarInTree(vg.getChildAt(i), depth + 1);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Fallback for R8-obfuscated candidate bar classes: locates the visible full-width strip
+     * sitting directly above KeyboardFrame (and below Toolbar when expanded).
+     */
+    private static android.view.View findCandidateBarByGeometry(android.view.View root) {
+        android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
+        if (kbFrame == null || kbFrame.getWidth() <= 0 || kbFrame.getHeight() <= 0) return null;
+        android.view.View toolbar = findViewByClassPart(root, "com.touchtype.keyboard.toolbar.Toolbar", 0);
+        int[] kbLoc = new int[2];
+        kbFrame.getLocationOnScreen(kbLoc);
+        int kbTop = kbLoc[1];
+        int minWidth = (int) (kbFrame.getWidth() * 0.55f);
+        int minH = Math.round(18f * GLASS_DP);
+        int maxH = Math.round(115f * GLASS_DP);
+
+        android.view.View[] best = new android.view.View[1];
+        int[] bestScore = new int[] { Integer.MIN_VALUE };
+        scanCandidateStrip(root, toolbar, kbFrame, kbTop, minWidth, minH, maxH, 0, best, bestScore);
+        return best[0];
+    }
+
+    private static android.view.View findViewByClassPart(android.view.View v, String part, int depth) {
+        if (v == null || depth > 14) return null;
+        if (v.getClass().getName().contains(part)) return v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                android.view.View hit = findViewByClassPart(vg.getChildAt(i), part, depth + 1);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
+    private static void scanCandidateStrip(
+            android.view.View v,
+            android.view.View toolbar,
+            android.view.View kbFrame,
+            int kbTop,
+            int minWidth,
+            int minH,
+            int maxH,
+            int depth,
+            android.view.View[] best,
+            int[] bestScore) {
+        if (v == null || depth > 14 || v == toolbar || v == kbFrame) return;
+        if (v.getVisibility() != android.view.View.VISIBLE && !ModSettings.showCandidateStrip()) {
+            // Keep scanning hidden views only if we hid them ourselves.
+        } else if (v.getVisibility() != android.view.View.VISIBLE) {
+            return;
+        }
+        int w = v.getWidth();
+        int h = v.getHeight();
+        if (w >= minWidth && h >= minH && h <= maxH && !isAncestorOf(v, kbFrame) && !isAncestorOf(v, toolbar)) {
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            int bottom = loc[1] + h;
+            int gapToKb = Math.abs(kbTop - bottom);
+            if (bottom <= kbTop + Math.round(12f * GLASS_DP) && gapToKb <= Math.round(24f * GLASS_DP)) {
+                // Prefer the deepest/most specific strip container that sits flush above KeyboardFrame.
+                int score = (1000 - gapToKb) + depth * 10 + (hasTextViewChild(v, 0) ? 200 : 0);
+                if (score > bestScore[0]) {
+                    bestScore[0] = score;
+                    best[0] = v;
+                }
+            }
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                scanCandidateStrip(vg.getChildAt(i), toolbar, kbFrame, kbTop, minWidth, minH, maxH, depth + 1, best, bestScore);
+            }
+        }
+    }
+
+    private static boolean isAncestorOf(android.view.View candidate, android.view.View target) {
+        if (candidate == null || target == null) return false;
+        android.view.ViewParent p = target.getParent();
+        while (p instanceof android.view.View) {
+            if (p == candidate) return true;
+            p = p.getParent();
+        }
+        return false;
+    }
+
+    private static boolean hasTextViewChild(android.view.View v, int depth) {
+        if (v == null || depth > 4) return false;
+        if (v instanceof android.widget.TextView) return true;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (hasTextViewChild(vg.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static void ensureCandidateBarListener(android.view.View candidateBar) {
+        if (!(candidateBar instanceof android.view.ViewGroup)) return;
+        if (Boolean.TRUE.equals(candidateListenersAttached.get(candidateBar))) return;
+        candidateListenersAttached.put(candidateBar, Boolean.TRUE);
+        attachHierarchyListenerRecursive((android.view.ViewGroup) candidateBar, candidateBar, 0);
+    }
+
+    private static void attachHierarchyListenerRecursive(
+            android.view.ViewGroup vg, android.view.View candidateBar, int depth) {
+        if (vg == null || depth > 3) return;
+        String cls = vg.getClass().getName().toLowerCase(Locale.US);
+        if (cls.contains("recyclerview") || cls.contains("candidate")) {
+            vg.setOnHierarchyChangeListener(new android.view.ViewGroup.OnHierarchyChangeListener() {
+                @Override public void onChildViewAdded(android.view.View parent, android.view.View child) {
+                    float fontScale = ModSettings.candidateFontSizeScale();
+                    if (fontScale != 1f || candidateSizingApplied) {
+                        applyCandidateTextScaleRecursive(child, fontScale, 0);
+                    }
+                }
+                @Override public void onChildViewRemoved(android.view.View parent, android.view.View child) {}
+            });
+        }
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            android.view.View ch = vg.getChildAt(i);
+            if (ch instanceof android.view.ViewGroup) {
+                attachHierarchyListenerRecursive((android.view.ViewGroup) ch, candidateBar, depth + 1);
+            }
+        }
+    }
+
     /** Re-applies candidate strip visibility and height scaling on the live candidate bar. */
     public static void refreshCandidateSizing() {
         android.view.View bar = currentCandidateBar.get();
         if (bar != null && bar.isAttachedToWindow()) {
             bar.post(() -> applyCandidateBarState(bar, null));
+            return;
+        }
+        try {
+            android.inputmethodservice.InputMethodService ims =
+                    hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
+            if (ims != null && ims.getWindow() != null && ims.getWindow().getWindow() != null) {
+                android.view.View decor = ims.getWindow().getWindow().getDecorView();
+                if (decor != null) {
+                    decor.post(() -> applyCandidateSizingFromRoot(decor));
+                }
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1520,62 +1692,94 @@ public final class KeyDrawHook {
         }
 
         try {
-            android.view.ViewGroup.LayoutParams lp = candidateBar.getLayoutParams();
-            if (lp != null) {
-                Integer base = baseCandidateHeights.get(candidateBar);
-                if (base == null) {
-                    int measured = lp.height > 0 ? lp.height : candidateBar.getHeight();
-                    if (measured > 0) {
-                        base = measured;
-                        baseCandidateHeights.put(candidateBar, base);
-                    }
+            applyStripViewHeight(candidateBar, show, heightScale);
+            // Propagate to enclosing single-row candidate wrappers (e.g. candidate_container_layout)
+            // without ever touching containers that also hold Toolbar or KeyboardFrame.
+            android.view.View root = candidateBar.getRootView();
+            android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
+            android.view.View toolbar = findViewByClassPart(root, "com.touchtype.keyboard.toolbar.Toolbar", 0);
+            float maxSingleStripPx = 120f * GLASS_DP;
+            android.view.ViewParent p = candidateBar.getParent();
+            for (int up = 0; up < 3 && p instanceof android.view.View; up++) {
+                android.view.View pv = (android.view.View) p;
+                if (isAncestorOf(pv, kbFrame) || isAncestorOf(pv, toolbar)) break;
+                int pH = pv.getHeight();
+                if (pH > 0 && pH <= maxSingleStripPx) {
+                    applyStripViewHeight(pv, show, heightScale);
                 }
-                if (!show) {
-                    if (lp.height != 0 || candidateBar.getVisibility() != android.view.View.GONE) {
-                        lp.height = 0;
-                        candidateBar.setMinimumHeight(0);
-                        candidateBar.setVisibility(android.view.View.GONE);
-                        candidateBar.setLayoutParams(lp);
-                        candidateBar.requestLayout();
-                    }
-                    candidateSizingApplied = true;
-                    return;
-                }
-                if (candidateBar.getVisibility() != android.view.View.VISIBLE) {
-                    candidateBar.setVisibility(android.view.View.VISIBLE);
-                }
-                if ((heightScale != 1f || baseCandidateHeights.containsKey(candidateBar))
-                        && base != null && base > 0) {
-                    int target = Math.max(1, Math.round(base * heightScale));
-                    if (lp.height != target) {
-                        lp.height = target;
-                        candidateBar.setMinimumHeight(target);
-                        candidateBar.setLayoutParams(lp);
-                        candidateBar.requestLayout();
-                    }
-                }
+                p = pv.getParent();
             }
             if (host instanceof android.widget.TextView) {
                 applyCandidateTextScale((android.widget.TextView) host, fontScale);
             }
-            applyCandidateTextScaleRecursive(candidateBar, fontScale, 0);
+            boolean scaledTextViews = applyCandidateTextScaleRecursive(candidateBar, fontScale, 0);
+            if (!scaledTextViews && candidateBar instanceof android.view.ViewGroup
+                    && (fontScale != 1f || candidateSizingApplied)) {
+                android.view.ViewGroup vg = (android.view.ViewGroup) candidateBar;
+                for (int i = 0; i < vg.getChildCount(); i++) {
+                    android.view.View ch = vg.getChildAt(i);
+                    if (ch != null && !(ch instanceof android.widget.ImageView)) {
+                        ch.setScaleX(fontScale);
+                        ch.setScaleY(fontScale);
+                    }
+                }
+            }
             candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
         } catch (Throwable ignored) {
         }
     }
 
-    private static void applyCandidateTextScaleRecursive(android.view.View view, float fontScale, int depth) {
-        if (view == null || depth > 5) return;
-        if (view instanceof android.widget.TextView) {
-            applyCandidateTextScale((android.widget.TextView) view, fontScale);
+    private static void applyStripViewHeight(android.view.View v, boolean show, float heightScale) {
+        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return;
+        Integer base = baseCandidateHeights.get(v);
+        if (base == null) {
+            int measured = lp.height > 0 ? lp.height : v.getHeight();
+            if (measured > 0) {
+                base = measured;
+                baseCandidateHeights.put(v, base);
+            }
+        }
+        if (!show) {
+            if (lp.height != 0 || v.getVisibility() != android.view.View.GONE) {
+                lp.height = 0;
+                v.setMinimumHeight(0);
+                v.setVisibility(android.view.View.GONE);
+                v.setLayoutParams(lp);
+                v.requestLayout();
+            }
             return;
         }
+        if (v.getVisibility() != android.view.View.VISIBLE) {
+            v.setVisibility(android.view.View.VISIBLE);
+        }
+        if ((heightScale != 1f || baseCandidateHeights.containsKey(v)) && base != null && base > 0) {
+            int target = Math.max(1, Math.round(base * heightScale));
+            if (lp.height != target) {
+                lp.height = target;
+                v.setMinimumHeight(target);
+                v.setLayoutParams(lp);
+                v.requestLayout();
+            }
+        }
+    }
+
+    private static boolean applyCandidateTextScaleRecursive(android.view.View view, float fontScale, int depth) {
+        if (view == null || depth > 5) return false;
+        if (view instanceof android.widget.TextView) {
+            applyCandidateTextScale((android.widget.TextView) view, fontScale);
+            return true;
+        }
+        boolean found = false;
         if (view instanceof android.view.ViewGroup) {
             android.view.ViewGroup vg = (android.view.ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, depth + 1);
+                if (applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, depth + 1)) {
+                    found = true;
+                }
             }
         }
+        return found;
     }
 
     private static void applyCandidateTextScale(android.widget.TextView tv, float fontScale) {
