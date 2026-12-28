@@ -1,3 +1,11 @@
+# 0.7.31-beta.21 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Fixed real height for the suggestion strip and toolbar**:
+  - Adjusting suggestion strip height (`60%–160%`) now actually resizes the strip and shifts the toolbar above it without changing word font size.
+  - Adjusting suggestion font size (`70%–150%`) now works independently from strip height.
+  - Turning off "Show suggestion bar" now collapses the strip cleanly instead of leaving an empty gap.
+  - Toolbar height scaling now resizes the toolbar container cleanly and stays intact without being reset by the keyboard.
+
 # 0.7.31-beta.20 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Telegram TinyASR offline streaming**:
