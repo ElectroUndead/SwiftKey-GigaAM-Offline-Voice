@@ -483,8 +483,12 @@ public final class ThemeStudioScreen {
 
         updateStatusBadge();
         renderTabs();
-        renderPreview();
-        renderCurrentTab();
+        root.post(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                renderPreview();
+                renderCurrentTab();
+            }
+        });
     }
 
     private String currentThemeLabel() {
