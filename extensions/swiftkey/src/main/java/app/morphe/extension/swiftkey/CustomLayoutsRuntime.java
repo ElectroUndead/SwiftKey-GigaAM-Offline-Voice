@@ -701,7 +701,9 @@ public final class CustomLayoutsRuntime {
         if (hasSwitchedAwayFromBoundBase(isRu, lower, preset)) return 0;
 
         String rawBase;
-        if ("win_arr".equals(preset)) {
+        if ("stock".equals(preset)) {
+            rawBase = isRu ? "keyboard_layout_standard_russian_limited" : "keyboard_layout_standard_qwerty";
+        } else if ("win_arr".equals(preset)) {
             rawBase = isRu ? "keyboard_layout_custom_ru_win_arr" : "keyboard_layout_custom_en_qwerty_arr";
         } else if ("kirhe_ruen_arr".equals(preset)) {
             rawBase = isRu ? "keyboard_layout_custom_ru_kirhe_ruen_arr" : "keyboard_layout_custom_en_kirhe_enru_arr";

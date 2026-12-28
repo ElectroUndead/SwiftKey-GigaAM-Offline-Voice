@@ -2184,6 +2184,7 @@ public final class ThemeStudioRuntime {
         if (fontScalePercent >= 70 && fontScalePercent <= 180) {
             cfg.fontScalePercent = fontScalePercent;
         }
+        app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
         boolean saved = saveConfig(context, cfg);
         app.morphe.extension.swiftkey.CustomLayoutsRuntime.invalidateBoundLayoutCache();
         return saved;

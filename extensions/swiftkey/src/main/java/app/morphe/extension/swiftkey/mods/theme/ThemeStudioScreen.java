@@ -3394,6 +3394,7 @@ public final class ThemeStudioScreen {
         }
         switch (code) {
             case "none": return I18n.tr("Отключено (не менять раскладку)", "Disabled (keep layout)", "Desactivado");
+            case "stock": return I18n.tr("Стандартная RU + EN (4 ряда)", "Standard RU + EN (4 rows)", "Estándar RU + EN");
             case "kirhe_tufi_arr": return I18n.tr("Кирхе кастом Tufi (стрелки)", "Kirhe Custom Tufi (arrows)", "Kirhe Custom Tufi");
             case "kirhe_arr": return I18n.tr("Kirhe (стрелки)", "Kirhe (arrows)", "Kirhe (flechas)");
             case "kirhe_ruen_arr": return I18n.tr("Kirhe RU+EN (стрелки)", "Kirhe RU+EN (arrows)", "Kirhe RU+EN");

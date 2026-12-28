@@ -851,7 +851,7 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.RAINBOW_TRAIL, false)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "none", true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "stock", true);
             }
             Toast.makeText(activity, I18n.tr(
                     "Включён «Комфортный старт»: панель редактирования, автоконтраст и чистый ввод",
@@ -876,7 +876,7 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "none", true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "stock", true);
             }
             Toast.makeText(activity, I18n.tr(
                     "Включён набор «Liquid Glass»: стеклянные клавиши + рябь + автоконтраст",
@@ -890,7 +890,7 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "none", true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "stock", true);
             }
             Toast.makeText(activity, I18n.tr(
                     "Включён «Полный фарш»: Liquid Glass + Keys Cafe + радужный свайп",
