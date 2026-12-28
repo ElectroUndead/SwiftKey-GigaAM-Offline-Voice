@@ -1,5 +1,7 @@
 # 0.7.31-beta.23 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
+- **Keys Cafe effects drawn strictly under keys**:
+  - All Keys Cafe glow and press effects now render strictly underneath the keys inside the keyboard area, never covering key labels or bleeding onto the suggestion strip and toolbar above.
 - **Fixed crash in input fields with fewer suggestions (e.g. 4PDA chats)**:
   - Empty suggestion slots are now hidden cleanly instead of rendering at zero width, fixing keyboard crashes in chats and text fields with fewer than 3 suggestions.
 - **Cleaner suggestion font scaling**:
