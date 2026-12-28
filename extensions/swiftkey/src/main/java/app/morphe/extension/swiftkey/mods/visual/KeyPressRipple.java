@@ -138,7 +138,8 @@ public final class KeyPressRipple {
      * @param key  The resolved key, or null when the pointer is not on a key.
      */
     public static void onKeyResolved(View view, Object key) {
-        boolean ripple = ModSettings.keyRipple();
+        boolean keysCafeActive = ModSettings.keysCafeEnabled() && KeysCafeEffects.isPatchEnabled();
+        boolean ripple = ModSettings.keyRipple() && !keysCafeActive;
         boolean glass = GlassPress.wanted();
         if (!ripple && !glass) return;
         if (!pendingDown) return;
@@ -372,7 +373,8 @@ public final class KeyPressRipple {
         }
 
         void add(Ripple ripple) {
-            if (ripples.size() >= MAX_RIPPLES) ripples.remove(0);
+            int limit = ModSettings.liquidGlassEnabled() ? 5 : MAX_RIPPLES;
+            while (ripples.size() >= limit) ripples.remove(0);
             ripples.add(ripple);
             scheduleFrame(true);
         }

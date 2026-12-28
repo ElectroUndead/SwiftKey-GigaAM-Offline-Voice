@@ -886,15 +886,15 @@ public final class ModsSettingsScreen {
             ed.putBoolean(ModSettings.LIQUID_GLASS_ENABLED, true)
                     .putBoolean(ModSettings.KEYS_CAFE_ENABLED, true)
                     .putBoolean(ModSettings.RAINBOW_TRAIL, true)
-                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, false)
                     .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
                 ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
             }
             Toast.makeText(activity, I18n.tr(
-                    "Включён «Полный фарш»: Liquid Glass + Keys Cafe + радужный свайп + рябь",
-                    "Applied Full FX: Liquid Glass + Keys Cafe + rainbow swipe + ripple",
+                    "Включён «Полный фарш»: Liquid Glass + Keys Cafe + радужный свайп",
+                    "Applied Full FX: Liquid Glass + Keys Cafe + rainbow swipe",
                     "Aplicado Efectos Full"), Toast.LENGTH_LONG).show();
         }
         refreshMainBadges();
@@ -1800,7 +1800,11 @@ public final class ModsSettingsScreen {
                                 "Se aplica cuando Liquid Glass está desactivado."),
                         ModSettings.RIPPLE_OVER_KEYS_OPACITY,
                         0, 100, 5, ModSettings.RIPPLE_OVER_KEYS_OPACITY_DEFAULT, "%d%%", 1f);
-                toggleCollapsible(I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"), null,
+                toggleCollapsible(
+                        I18n.tr("Рябь при нажатии клавиш", "Ripple on key press", "Onda al pulsar las teclas"),
+                        I18n.tr("Автоматически приостанавливается при включённом Keys Cafe для плавных 60 FPS.",
+                                "Automatically paused while Keys Cafe is enabled for smooth 60 FPS.",
+                                "Se pausa automáticamente con Keys Cafe activo para mantener 60 FPS."),
                         ModSettings.KEY_RIPPLE, ModSettings.KEY_RIPPLE_DEFAULT, rippleOpacity);
                 registerAnchor("key_press_ripple", krIdx);
                 list.addView(rippleOpacity);

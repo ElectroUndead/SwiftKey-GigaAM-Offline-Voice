@@ -70,10 +70,10 @@ public final class ModSettings {
     public static final String QUICK_START_HIDDEN = "revanced_quick_start_hidden";
 
     public static final boolean RAINBOW_TRAIL_DEFAULT = true;
-    public static final boolean KEY_RIPPLE_DEFAULT = true;
+    public static final boolean KEY_RIPPLE_DEFAULT = false;
     public static final int RIPPLE_OVER_KEYS_OPACITY_DEFAULT = 55;
     public static final boolean WATERMARK_HINTS_DEFAULT = false;
-    public static final int WATERMARK_OPACITY_DEFAULT = 5;
+    public static final int WATERMARK_OPACITY_DEFAULT = 20;
     public static final int WATERMARK_SIZE_DEFAULT = 400;
     public static final int WATERMARK_OFFSET_X_DEFAULT = 0;
     public static final int WATERMARK_OFFSET_Y_DEFAULT = 10;
