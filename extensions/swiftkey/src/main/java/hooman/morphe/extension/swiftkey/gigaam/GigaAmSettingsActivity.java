@@ -291,27 +291,21 @@ public final class GigaAmSettingsActivity extends Activity {
         cloudStatusView.setPadding(0, 0, 0, gap / 2);
         root.addView(cloudStatusView);
 
-        LinearLayout.LayoutParams cloudBtnLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cloudBtnLp.topMargin = ModUiStyle.dp(this, 6);
-
         btnCloudKeys = new Button(this);
         btnCloudKeys.setText(I18n.tr(
                 "API-ключи (Deepgram, Groq, ElevenLabs)",
                 "API keys (Deepgram, Groq, ElevenLabs)",
                 "Claves API (Deepgram, Groq, ElevenLabs)"));
         ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.SETTINGS);
+        configureWrapButton(btnCloudKeys, 44);
         btnCloudKeys.setOnClickListener(v -> showCloudKeysDialog());
-        root.addView(btnCloudKeys, cloudBtnLp);
-
-        LinearLayout.LayoutParams cloudLangLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cloudLangLp.topMargin = ModUiStyle.dp(this, 8);
+        root.addView(btnCloudKeys, wrapButtonLp(6, 0));
 
         btnCloudLang = new Button(this);
         ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnCloudLang, 44);
         btnCloudLang.setOnClickListener(v -> showCloudLanguageDialog());
-        root.addView(btnCloudLang, cloudLangLp);
+        root.addView(btnCloudLang, wrapButtonLp(8, 0));
 
         TextView modeHeader = new TextView(this);
         modeHeader.setText(I18n.tr("Режим диктовки", "Dictation mode", "Modo de dictado"));
@@ -455,14 +449,11 @@ public final class GigaAmSettingsActivity extends Activity {
         });
         root.addView(sharedFolderHintView);
 
-        LinearLayout.LayoutParams migLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
-        migLp.topMargin = ModUiStyle.dp(this, 4);
-        migLp.bottomMargin = ModUiStyle.dp(this, 4);
         btnMigratePrivate = new Button(this);
         btnMigratePrivate.setVisibility(View.GONE);
+        configureWrapButton(btnMigratePrivate, 42);
         btnMigratePrivate.setOnClickListener(v -> startPrivateMigration());
-        root.addView(btnMigratePrivate, migLp);
+        root.addView(btnMigratePrivate, wrapButtonLp(4, 4));
 
         statusView = new TextView(this);
         statusView.setPadding(0, gap / 2, 0, gap);
@@ -478,99 +469,81 @@ public final class GigaAmSettingsActivity extends Activity {
         progressText.setVisibility(View.GONE);
         root.addView(progressText);
 
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cancelLp.topMargin = ModUiStyle.dp(this, 4);
-        cancelLp.bottomMargin = ModUiStyle.dp(this, 6);
-
         btnCancel = new Button(this);
         btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
         ModUiStyle.styleDangerButton(btnCancel, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
+        configureWrapButton(btnCancel, 44);
         btnCancel.setVisibility(View.GONE);
         btnCancel.setOnClickListener(v -> cancelled.set(true));
-        root.addView(btnCancel, cancelLp);
-
-        LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp.topMargin = ModUiStyle.dp(this, 8);
+        root.addView(btnCancel, wrapButtonLp(4, 6));
 
         btnDownloadOnnx = new Button(this);
         btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (~247 МБ)", "Download GigaAM v4 (~247 MB)", "Descargar GigaAM v4 (~247 MB)"));
         ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadOnnx, 44);
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
-        root.addView(btnDownloadOnnx, dlLp);
+        root.addView(btnDownloadOnnx, wrapButtonLp(8, 0));
 
-        LinearLayout.LayoutParams delOnnxLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-        delOnnxLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteOnnx = new Button(this);
         btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4", "Delete GigaAM v4", "Eliminar GigaAM v4"));
         ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteOnnx, 40);
         btnDeleteOnnx.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM v4",
                 GigaAmVoiceConfig.findModelDirectory(this),
                 () -> GigaAmVoiceConfig.deleteOnnxModel(this)));
-        root.addView(btnDeleteOnnx, delOnnxLp);
-
-        LinearLayout.LayoutParams dlLp2 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp2.topMargin = ModUiStyle.dp(this, 10);
+        root.addView(btnDeleteOnnx, wrapButtonLp(6, 0));
 
         btnDownloadGguf = new Button(this);
         btnDownloadGguf.setText(I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadGguf, 44);
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
-        root.addView(btnDownloadGguf, dlLp2);
+        root.addView(btnDownloadGguf, wrapButtonLp(10, 0));
 
-        LinearLayout.LayoutParams delGgufLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-        delGgufLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteGguf = new Button(this);
         btnDeleteGguf.setText(I18n.tr("Удалить GigaAM v4 Dev", "Delete GigaAM v4 Dev", "Eliminar GigaAM v4 Dev"));
         ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteGguf, 40);
         btnDeleteGguf.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM v4 Dev",
                 GigaAmVoiceConfig.findGgufModelFile(this),
                 () -> GigaAmVoiceConfig.deleteGgufModel(this)));
-        root.addView(btnDeleteGguf, delGgufLp);
+        root.addView(btnDeleteGguf, wrapButtonLp(6, 0));
 
-        LinearLayout.LayoutParams tinyPackLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
-        tinyPackLp.topMargin = ModUiStyle.dp(this, 10);
         btnTinyAsrPack = new Button(this);
         ModUiStyle.styleSecondaryButton(btnTinyAsrPack, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnTinyAsrPack, 42);
         btnTinyAsrPack.setOnClickListener(v -> showTinyAsrPackDialog());
-        root.addView(btnTinyAsrPack, tinyPackLp);
+        root.addView(btnTinyAsrPack, wrapButtonLp(10, 0));
 
-        LinearLayout.LayoutParams dlTinyLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlTinyLp.topMargin = ModUiStyle.dp(this, 6);
         btnDownloadTinyAsr = new Button(this);
         btnDownloadTinyAsr.setText(I18n.tr("Скачать TinyASR (~33 МБ)", "Download TinyASR (~33 MB)", "Descargar TinyASR (~33 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadTinyAsr, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadTinyAsr, 44);
         btnDownloadTinyAsr.setOnClickListener(v -> startTinyAsrDownload());
-        root.addView(btnDownloadTinyAsr, dlTinyLp);
+        root.addView(btnDownloadTinyAsr, wrapButtonLp(6, 0));
 
-        LinearLayout.LayoutParams delTinyLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-        delTinyLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteTinyAsr = new Button(this);
         btnDeleteTinyAsr.setText(I18n.tr("Удалить TinyASR", "Delete TinyASR", "Eliminar TinyASR"));
         ModUiStyle.styleDangerButton(btnDeleteTinyAsr, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteTinyAsr, 40);
         btnDeleteTinyAsr.setOnClickListener(v -> confirmDeleteModel(
                 "TinyASR",
                 GigaAmVoiceConfig.findTinyAsrModelFile(this),
                 () -> GigaAmVoiceConfig.deleteTinyAsrModel(this)));
-        root.addView(btnDeleteTinyAsr, delTinyLp);
+        root.addView(btnDeleteTinyAsr, wrapButtonLp(6, 0));
 
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadUk, 44);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
 
         btnDeleteUk = new Button(this);
         btnDeleteUk.setText(I18n.tr("Удалить GigaAM Ukrainian", "Delete GigaAM Ukrainian", "Eliminar GigaAM Ukrainian"));
         ModUiStyle.styleDangerButton(btnDeleteUk, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteUk, 40);
         btnDeleteUk.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM Ukrainian (ONNX)",
                 GigaAmVoiceConfig.findUkrainianModelDirectory(this),
@@ -580,9 +553,8 @@ public final class GigaAmSettingsActivity extends Activity {
             boolean startExpanded = GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur);
             Button ukSpoilerToggle = new Button(this);
             ModUiStyle.styleSecondaryButton(ukSpoilerToggle, this, 12);
-            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
-            spLp.topMargin = ModUiStyle.dp(this, 14);
+            configureWrapButton(ukSpoilerToggle, 42);
+            LinearLayout.LayoutParams spLp = wrapButtonLp(14, 0);
 
             LinearLayout ukSpoilerBody = new LinearLayout(this);
             ukSpoilerBody.setOrientation(LinearLayout.VERTICAL);
@@ -627,15 +599,8 @@ public final class GigaAmSettingsActivity extends Activity {
             ukStatusView.setPadding(0, gap / 2, 0, gap / 2);
             ukSpoilerBody.addView(ukStatusView);
 
-            LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-            dlLp3.topMargin = ModUiStyle.dp(this, 4);
-            ukSpoilerBody.addView(btnDownloadUk, dlLp3);
-
-            LinearLayout.LayoutParams delUkLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-            delUkLp.topMargin = ModUiStyle.dp(this, 6);
-            ukSpoilerBody.addView(btnDeleteUk, delUkLp);
+            ukSpoilerBody.addView(btnDownloadUk, wrapButtonLp(4, 0));
+            ukSpoilerBody.addView(btnDeleteUk, wrapButtonLp(6, 0));
 
             root.addView(ukSpoilerToggle, spLp);
             root.addView(ukSpoilerBody);
@@ -661,6 +626,21 @@ public final class GigaAmSettingsActivity extends Activity {
         else hint = I18n.tr("сильное шумоподавление", "strong noise gate", "fuerte");
         return I18n.tr("Порог шума микрофона (VAD): ", "Mic noise gate (VAD): ", "Umbral de ruido (VAD): ")
                 + level + "/10 (" + hint + ")";
+    }
+
+    private LinearLayout.LayoutParams wrapButtonLp(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+
+    private void configureWrapButton(Button btn, int minHeightDp) {
+        btn.setSingleLine(false);
+        btn.setMinHeight(dp(minHeightDp));
+        btn.setMinimumHeight(dp(minHeightDp));
+        btn.setPadding(dp(14), dp(9), dp(14), dp(9));
     }
 
     private int dp(int value) {
@@ -1011,6 +991,7 @@ public final class GigaAmSettingsActivity extends Activity {
                             "Mover a Download/GigaAM (~" + mb + " MB)"));
                     ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.ARCHIVE);
                 }
+                configureWrapButton(btnMigratePrivate, 42);
                 btnMigratePrivate.setEnabled(!busy);
             }
         }
