@@ -450,6 +450,9 @@ public final class GigaAmVoiceOverlay {
             byte[] chunk = new byte[1600];
             boolean speechStarted = false;
             int voiceFramesStreak = 0;
+            float noiseFloor = Float.NaN;
+            int calibrationFrames = 0;
+            final AtomicBoolean firstDecodeShown = new AtomicBoolean(false);
             long startMs = System.currentTimeMillis();
             long lastVoiceMs = startMs;
             long lastPartialMs = startMs;
@@ -533,8 +536,18 @@ public final class GigaAmVoiceOverlay {
                             if (wv != null) wv.pushLevel(level);
                         });
                     }
+                    if (Float.isNaN(noiseFloor)) {
+                        noiseFloor = Math.min(rms, 2.5f);
+                    } else if (calibrationFrames < 6) {
+                        noiseFloor = Math.min(noiseFloor, rms);
+                        calibrationFrames++;
+                    } else if (!speechStarted && rms < noiseFloor) {
+                        noiseFloor = noiseFloor * 0.85f + rms * 0.15f;
+                    }
                     int vadLevel = GigaAmVoiceConfig.getVadNoiseGateLevel(ctx);
-                    float vadThreshold = vadLevel == 0 ? 2.0f : (2.0f + vadLevel * 0.4f);
+                    float vadThreshold = vadLevel == 0
+                            ? Math.min(2.0f, noiseFloor + 0.8f)
+                            : Math.max(noiseFloor + 0.8f, 1.5f) + vadLevel * 0.35f;
                     int minStreak = vadLevel == 0 ? 1 : (vadLevel >= 5 ? 3 : 2);
                     if (rms > vadThreshold) {
                         voiceFramesStreak++;
@@ -560,6 +573,14 @@ public final class GigaAmVoiceOverlay {
                         PARTIAL_EXEC.execute(() -> {
                             try {
                                 if (myEpoch != chunkEpoch.get() || !recording.get() || cancelled.get() || sessionSeq.get() != mySession) return;
+                                if (firstDecodeShown.compareAndSet(false, true)) {
+                                    HANDLER.post(() -> {
+                                        TextView st = statusTv;
+                                        if (st != null && recording.get() && !paused.get()) {
+                                            st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                                        }
+                                    });
+                                }
                                 String partial = GigaAmRecognitionService.decodeAudioStatic(ctx, snapEngine, finalLang, snap);
                                 if (partial != null && !partial.isEmpty()
                                         && myEpoch == chunkEpoch.get()
