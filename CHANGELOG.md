@@ -1,3 +1,11 @@
+# 0.7.31-beta.22 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Rock-solid top bars & zero jumps on language switch**:
+  - Eliminated height and inset jumps when switching languages via key or spacebar swipe — neither the top toolbar nor the app's input/search bar above the keyboard twitches anymore.
+  - Stabilized adaptive suggestion layout so candidate words stay centered and steady without shifting or flickering across layout switches.
+- **No clipped multi-line buttons in voice settings**:
+  - Action buttons in voice settings now wrap height to their content so multi-line labels are always fully readable.
+
 # 0.7.31-beta.21 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Fixed real height for the suggestion strip and toolbar**:
