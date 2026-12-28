@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-28T14:15:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.22",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): eliminates top-bar and app input/search bar height jumps when switching languages (key or spacebar swipe), stabilizes adaptive suggestion layout across RU/EN switches, fixes clipped multi-line action buttons in voice settings, and keeps Telegram TinyASR offline streaming (~32 MB packs), 1-tap Groq AI refinement (✨ AI), inline engine picker, unified Material 3 settings, and leaner ~102 MB prebuilt APKs (without GigaAM Ukrainian, iOS emoji & iOS key sounds).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.22/swiftkey-clipboard-patches-0.7.31-beta.22.mpp",
+  "created_at": "2026-12-28T14:55:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.23",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes keyboard crashes in input fields with fewer than 3 suggestions (such as 4PDA chats) by hiding empty suggestion slots cleanly, scales only the suggestion text layer with accurate font bounds so pill backgrounds stay crisp without overflow, and keeps zero-jump language switching, Telegram TinyASR offline streaming (~32 MB packs), 1-tap Groq AI refinement (✨ AI), inline engine picker, unified Material 3 settings, and leaner ~102 MB prebuilt APKs (without GigaAM Ukrainian, iOS emoji & iOS key sounds).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.23/swiftkey-clipboard-patches-0.7.31-beta.23.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.22"
+  "version": "0.7.31-beta.23"
 }

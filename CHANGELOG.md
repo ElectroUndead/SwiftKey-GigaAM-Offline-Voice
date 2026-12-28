@@ -1,3 +1,10 @@
+# 0.7.31-beta.23 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Fixed crash in input fields with fewer suggestions (e.g. 4PDA chats)**:
+  - Empty suggestion slots are now hidden cleanly instead of rendering at zero width, fixing keyboard crashes in chats and text fields with fewer than 3 suggestions.
+- **Cleaner suggestion font scaling**:
+  - Increasing suggestion font size now scales only the word text itself with accurate font bounds without distorting pill backgrounds or overflowing slot edges.
+
 # 0.7.31-beta.22 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Rock-solid top bars & zero jumps on language switch**:
