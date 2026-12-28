@@ -289,6 +289,66 @@ public final class CloudAsrClient {
         out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Fast AI text cleanup via Groq Chat Completions (llama-3.1-8b-instant, ~150-300ms).
+     * Fixes ASR typos, punctuation, capitalization, and removes filler words while
+     * preserving the original language and meaning.
+     */
+    public static String refineTextWithGroq(String apiKey, String rawText) throws Exception {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            throw new IllegalStateException(I18n.tr(
+                    "Не указан API-ключ Groq",
+                    "Groq API key is missing",
+                    "Falta la clave API de Groq"));
+        }
+        String input = rawText == null ? "" : rawText.trim();
+        if (input.isEmpty()) return "";
+
+        JSONObject sysMsg = new JSONObject()
+                .put("role", "system")
+                .put("content",
+                        "You are a fast voice-dictation post-processor. "
+                                + "Fix ASR typos, grammar, capitalization, and punctuation in the user's text, "
+                                + "and remove obvious speech fillers. "
+                                + "Preserve the exact language, tone, and meaning. "
+                                + "Return ONLY the corrected text without quotes, explanations, or commentary.");
+        JSONObject userMsg = new JSONObject()
+                .put("role", "user")
+                .put("content", input);
+        JSONArray messages = new JSONArray().put(sysMsg).put(userMsg);
+        JSONObject payload = new JSONObject()
+                .put("model", "llama-3.1-8b-instant")
+                .put("temperature", 0.1)
+                .put("max_tokens", Math.max(128, Math.min(2048, input.length() * 2)))
+                .put("messages", messages);
+
+        byte[] bodyBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+        HttpURLConnection conn = (HttpURLConnection) new URL("https://api.groq.com/openai/v1/chat/completions").openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(15000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(bodyBytes);
+        }
+        String resp = readResponse(conn, "Groq AI");
+        return parseGroqChatCompletion(resp);
+    }
+
+    public static String parseGroqChatCompletion(String jsonBody) throws Exception {
+        if (jsonBody == null || jsonBody.trim().isEmpty()) return "";
+        JSONObject root = new JSONObject(jsonBody);
+        JSONArray choices = root.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) return "";
+        JSONObject first = choices.optJSONObject(0);
+        if (first == null) return "";
+        JSONObject msg = first.optJSONObject("message");
+        if (msg == null) return "";
+        return msg.optString("content", "").trim();
+    }
+
     private static String readResponse(HttpURLConnection conn, String provider) throws Exception {
         int code = conn.getResponseCode();
         InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();

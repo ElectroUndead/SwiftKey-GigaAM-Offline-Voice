@@ -71,6 +71,14 @@ public class CloudAsrClientTest {
         assertEquals(false, rate.ok);
     }
 
+    @Test
+    public void parseGroqChatCompletionExtractsTrimmedContent() throws Exception {
+        String json = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"  Привет, мир!  \"}}]}";
+        assertEquals("Привет, мир!", CloudAsrClient.parseGroqChatCompletion(json));
+        assertEquals("", CloudAsrClient.parseGroqChatCompletion("{\"choices\":[]}"));
+        assertThrows(IllegalStateException.class, () -> CloudAsrClient.refineTextWithGroq("", "привет"));
+    }
+
     private static int readIntLE(byte[] b, int off) {
         return (b[off] & 0xFF)
                 | ((b[off + 1] & 0xFF) << 8)

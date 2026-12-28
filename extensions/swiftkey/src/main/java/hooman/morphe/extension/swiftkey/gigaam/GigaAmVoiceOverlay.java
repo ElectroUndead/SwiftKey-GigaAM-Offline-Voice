@@ -1031,6 +1031,17 @@ public final class GigaAmVoiceOverlay {
         t3.rightMargin = dp(d, 6);
         toolsBar.addView(clearBtn, t3);
 
+        if (!GigaAmVoiceConfig.getGroqApiKey(ims).isEmpty()) {
+            TextView aiBtn = makeToolBtn(ims, "✨ AI", cardCol, accentCol, accentCol, d);
+            aiBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                refineSelectedOrDictated(ims);
+            });
+            LinearLayout.LayoutParams tAi = new LinearLayout.LayoutParams(dp(d, 56), dp(d, 34));
+            tAi.rightMargin = dp(d, 6);
+            toolsBar.addView(aiBtn, tAi);
+        }
+
         FrameLayout enterBtn = new FrameLayout(ims);
         enterBtn.setBackground(pill(cardCol, strokeCol, dp(d, 8), dp(d, 1)));
         enterBtn.addView(new EnterIconView(ims, fgCol), new FrameLayout.LayoutParams(
@@ -1278,6 +1289,89 @@ public final class GigaAmVoiceOverlay {
                 ic.endBatchEdit();
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void refineSelectedOrDictated(InputMethodService ims) {
+        if (ims == null) return;
+        final String apiKey = GigaAmVoiceConfig.getGroqApiKey(ims);
+        if (apiKey.isEmpty()) {
+            showToast(ims, I18n.tr("Укажите API-ключ Groq в настройках", "Set Groq API key in settings", "Configura la clave API de Groq"));
+            return;
+        }
+        InputConnection ic = ims.getCurrentInputConnection();
+        if (ic == null) return;
+        final boolean replaceSelection;
+        final int charsBeforeCursor;
+        final String sourceText;
+        CharSequence sel = ic.getSelectedText(0);
+        if (sel != null && sel.length() > 0) {
+            replaceSelection = true;
+            charsBeforeCursor = 0;
+            sourceText = sel.toString();
+        } else {
+            int committed = sessionCommittedChars.get();
+            int fetchLen = committed > 0 ? Math.min(committed + 4, 2000) : 1000;
+            CharSequence before = ic.getTextBeforeCursor(fetchLen, 0);
+            if (before == null || before.length() == 0) {
+                showToast(ims, I18n.tr("Нет текста для правки", "No text to refine", "No hay texto para corregir"));
+                return;
+            }
+            String s = before.toString();
+            if (committed > 0 && s.length() > committed) {
+                s = s.substring(s.length() - committed);
+            }
+            replaceSelection = false;
+            charsBeforeCursor = s.length();
+            sourceText = s;
+        }
+        if (sourceText.trim().isEmpty()) {
+            showToast(ims, I18n.tr("Нет текста для правки", "No text to refine", "No hay texto para corregir"));
+            return;
+        }
+        HANDLER.post(() -> {
+            TextView st = statusTv;
+            if (st != null) st.setText(I18n.tr("✨ Исправление…", "✨ Refining…", "✨ Corrigiendo…"));
+        });
+        PARTIAL_EXEC.execute(() -> {
+            try {
+                final String refined = CloudAsrClient.refineTextWithGroq(apiKey, sourceText);
+                HANDLER.post(() -> {
+                    if (refined == null || refined.isEmpty()) {
+                        TextView st = statusTv;
+                        if (st != null) st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                        return;
+                    }
+                    try {
+                        InputConnection curIc = ims.getCurrentInputConnection();
+                        if (curIc != null) {
+                            curIc.beginBatchEdit();
+                            try {
+                                curIc.finishComposingText();
+                                if (!replaceSelection && charsBeforeCursor > 0) {
+                                    curIc.deleteSurroundingText(charsBeforeCursor, 0);
+                                }
+                                String out = sourceText.endsWith(" ") && !refined.endsWith(" ") ? (refined + " ") : refined;
+                                curIc.commitText(out, 1);
+                                if (!replaceSelection) {
+                                    sessionCommittedChars.set(out.length());
+                                }
+                            } finally {
+                                curIc.endBatchEdit();
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    TextView st = statusTv;
+                    if (st != null) st.setText(I18n.tr("✨ Исправлено", "✨ Refined", "✨ Corregido"));
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "AI refine failed", t);
+                showToast(ims, I18n.tr("Ошибка AI-правки: ", "AI refine error: ", "Error de IA: ") + t.getMessage());
+                HANDLER.post(() -> {
+                    TextView st = statusTv;
+                    if (st != null) st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                });
+            }
+        });
     }
 
     private static java.util.List<String> listReadyEngines(Context ctx) {
