@@ -1,4 +1,25 @@
-## Source preview: 0.7.28
+## SwiftKey Reborn v0.8.0 (SwiftKey 9.13.21.4 — `main`)
+
+🚀 **SwiftKey Reborn v0.8.0 — Major Stable Release**
+
+All improvements from `beta.1`–`beta.23` are now in stable Microsoft SwiftKey `9.13.21.4` (`com.touchtype.swiftkey` & clone):
+
+- **Next-Level Voice Input:** built-in dictation panel inside the keyboard (waveform, timer, pause, inline engine picker), ultra-light offline **Telegram TinyASR** (~32 MB, 75 languages), **GigaAM v4 ONNX**, **GigaAM-Dev GGUF**, Cloud APIs (Deepgram / Groq / ElevenLabs with Ping), 1-tap **`✨ AI`** text cleanup, and shared `Download/GigaAM` models folder.
+- **Smoothness, Glass & 60 FPS:** **Liquid Glass v2** (light & dark themes + suggestion strip), **Keys Cafe 60 FPS** strictly under keys without covering letters, and rock-solid top bars with **0 px jump** on language switch.
+- **Studios & Material 3:** instant **Theme & Layout Catalog** (76 themes), **Theme Studio**, **Layout Studio** (with 1:1 preview, 4PDA presets, custom key actions), **Visual Gesture Zones**, and **EN / RU settings search**.
+- **Slimmer APKs (~102 MB):** `arm64-v8a`, without optional `iOS emoji`, `iOS key sounds`, and `GigaAM Ukrainian` (all three remain optional in `swiftkey-reborn-patches-0.8.0.mpp`).
+
+Morphe Manager remote source (`main`):
+```text
+https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json
+```
+
+Ready APKs (~102 MB, standard & clone) + `.mpp` on Yandex Disk: https://yadi.sk/d/JdJRbO2WQrChTQ  
+GitHub Release & `.mpp`: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.0
+
+---
+
+## Archived preview (0.7.28)
 
 - Edit layouts in Layout Studio, import JBak2 XML or ZIP files and preview keys. Theme Studio edits keyboard styles.
 - Use Mod settings to back up settings, test the keyboard and adjust Liquid Glass. If the glass effect does not appear immediately, close and reopen the keyboard.

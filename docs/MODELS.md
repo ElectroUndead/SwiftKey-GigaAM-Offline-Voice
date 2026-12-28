@@ -1,41 +1,51 @@
-In source builds from 0.7.28, Ukrainian requires the optional **GigaAM Ukrainian** patch. The punctuation indicator reports model capabilities. It does not insert punctuation.
+# Voice Models & Engines
 
-# Models
+SwiftKey Reborn bundles three native offline engines (**`sherpa-onnx`**, **`transcribe.cpp`**, and **Telegram `TinyASR`**) plus optional **Cloud ASR APIs**. Model weight files are **not** bundled inside the APK — download only what you need right from **SwiftKey Settings → Mod settings → GigaAM voice input**.
 
-The patch contains the libraries of two local engines (`sherpa-onnx` and `transcribe.cpp`) that run three offline models. The weight files are downloaded separately from Hugging Face through the SwiftKey settings screen.
+## Telegram TinyASR (~32 MB)
+
+- Engine: native **TinyASR** with Silero VAD and built-in punctuation.
+- Languages: 75 languages via compact multilingual packs (e.g. `en-ru-uk`).
+- Download size: **~32–33 MB** directly inside voice settings.
+- Runs in ultra-fast real-time streaming mode with minimal RAM/CPU usage.
+
+Best choice if you want instant offline dictation with a tiny footprint or need languages beyond Russian/English.
 
 ## GigaAM v4 (ONNX)
 
 - [Model page](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28)
 - Engine: `sherpa-onnx`.
 - Languages: Russian and English.
-- Punctuation and capital letters included.
-- Runs offline in full-context mode.
-- Download size: about 247 MB.
-- The app uses `encoder.int8.onnx`, `decoder.onnx`, `joiner.onnx` and `tokens.txt`.
+- Automatic punctuation and capital letters included.
+- Download size: **~247 MB** (`encoder.int8.onnx`, `decoder.onnx`, `joiner.onnx`, `tokens.txt`).
 
-This is a good choice for everyday messages, notes and casual speech.
+Best choice for high-accuracy everyday Russian and English messages, notes, and casual speech.
 
 ## GigaAM-Dev (GGUF)
 
 - [Model page](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF)
 - Engine: `transcribe.cpp` / GGUF.
 - Languages: Russian and English.
-- Fine-tuned on technical vocabulary for developers and AI engineers.
-- The app downloads `GigaAM-Dev-Q8_0.gguf`, about 255 MB.
+- Fine-tuned on technical vocabulary (`commit`, `GitHub`, `Docker`, `API`, library names).
+- Download size: **~255 MB** (`GigaAM-Dev-Q8_0.gguf`).
 
-This is a good choice for words like `commit`, `GitHub`, `Docker`, `API` and library names. The trade-off: on ambiguous everyday phrases it may sometimes prefer the technical spelling.
+Best choice for developers and technical mixed RU + EN speech.
 
 ## GigaAM Ukrainian (ONNX CTC int8)
 
-- [Repacked ONNX int8 model page](https://huggingface.co/ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8)
-- Source checkpoint and authorship: [asfberlin/fast-ukrainian-asr](https://huggingface.co/asfberlin/fast-ukrainian-asr) (**MIT** license), fine-tuned on top of [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM) (Conformer CTC).
+- Requires the optional **GigaAM Ukrainian** patch in Morphe Manager (not bundled in prebuilt APKs by default).
+- [Repacked ONNX int8 model page](https://huggingface.co/ElectroUndead/sherpa-onnx-gigaam-ukrainian-ctc-int8) (based on [asfberlin/fast-ukrainian-asr](https://huggingface.co/asfberlin/fast-ukrainian-asr), MIT license, and [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM)).
 - Engine: `sherpa-onnx` (`OfflineNemoEncDecCtcModelConfig`).
-- Language: Ukrainian only (a 38-character lowercase Ukrainian vocabulary).
-- No punctuation or capital letters (a limitation of the source CTC model).
-- Download size: about 225 MB (`model.int8.onnx` and `tokens.txt`).
-- In GigaAM settings you can keep **"Auto-switch to Ukrainian by keyboard layout"** enabled: then switching the layout to "Українська" switches dictation to this model, and switching back to Russian or English returns to the main engine.
+- Language: Ukrainian only (lowercase, no punctuation — limitation of the source CTC checkpoint).
+- Download size: **~225 MB** (`model.int8.onnx`, `tokens.txt`).
+- Supports automatic RU/EN ↔ UK switching by active keyboard layout.
 
-## A note on size
+## Cloud ASR APIs & `✨ AI` cleanup
 
-The APK contains the JNI libraries and the glue code. Model weights are not in the APK. If you need several models, download them separately in SwiftKey settings and switch between them there (or use RU/EN ↔ UK auto-switching by layout).
+- Supported providers: **Deepgram Nova-3**, **Groq Whisper v3 Turbo**, and **ElevenLabs Scribe v2**.
+- Configure keys in **Voice settings → API keys** and test connectivity with the built-in **Ping** button.
+- A Groq API key also unlocks the 1-tap **`✨ AI`** button inside the built-in dictation panel to clean up and polish dictated or selected text.
+
+## Shared `Download/GigaAM` folder
+
+Enable **Shared models folder (`Download/GigaAM`)** in voice settings to keep downloaded weights outside private app storage. Models survive reinstalls and are shared across standard, clone, and beta builds, with 1-tap migration and cleanup buttons.

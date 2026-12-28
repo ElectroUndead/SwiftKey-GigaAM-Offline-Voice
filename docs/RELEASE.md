@@ -1,4 +1,88 @@
-## 0.7.28 (unreleased)
+# v0.8.0 — SwiftKey Reborn (9.13.21.4)
+
+## Русский
+
+Крупный стабильный релиз **SwiftKey Reborn `v0.8.0`** для **Microsoft SwiftKey `9.13.21.4`** (`main`), в который вошли все улучшения из бета-ветки (`beta.1` → `beta.23`). Артефакт патчей переименован в `swiftkey-reborn-patches-0.8.0.mpp` (ссылка удалённого источника `patches-bundle.json` в Morphe Manager осталась прежней).
+
+### Главное в v0.8.0
+
+- **Голосовой ввод нового уровня:**
+  - Встроенная панель диктовки прямо внутри клавиатуры: живая волна, таймер, пауза без потери слов, быстрый выбор движка, кнопки «Выделить / Копировать / Стереть / Перенос / Удалить слово».
+  - Ультралёгкий офлайн-движок **Telegram TinyASR** (~32 МБ, 75 языков, стриминг и пунктуация) в дополнение к **GigaAM v4 (ONNX)** и **GigaAM-Dev (GGUF)**.
+  - Облачные API (**Deepgram Nova-3**, **Groq Whisper v3 Turbo**, **ElevenLabs Scribe v2** с кнопкой проверки **Пинг**) и кнопка **`✨ AI`** (Groq) в панели диктовки для быстрой правки текста.
+  - Общая папка моделей `Download/GigaAM` (сохраняется при переустановках и работает сразу для обычной сборки, клона и беты).
+- **Liquid Glass v2, Keys Cafe 60 FPS и стабильные верхние панели:**
+  - **Liquid Glass v2** работает чисто на светлых и тёмных темах, включая полосу подсказок.
+  - Эффекты **Keys Cafe** рисуются строго под клавишами в 60 FPS, не перекрывая буквы и верхнюю панель.
+  - Убраны скачки высоты и отступов при смене языка (**0 px**), независимая настройка высоты полосы подсказок (`60%–160%`) и шрифта (`70%–150%`), полное скрытие полосы без пустого зазора, исправлены вылеты в чатах с менее чем 3 подсказками.
+- **Студии, каталог и Material 3:**
+  - Обновлённый интерфейс настроек мода в стиле **Material 3** с векторными иконками, поиском **RU / EN**, «Быстрым стартом» и ZIP-бэкапом.
+  - **Галерея тем и раскладок** (76 тем с живыми превью, сетка/список, поиск, «Мои темы», импорт My Keyboard), мгновенная **Студия тем**, **Layout Studio** (пресеты 4PDA, свои действия на любой клавише, контрастные чипы и кнопка «Удалить» в одну строку) и визуальные **Зоны жестов**.
+- **Компактные APK (~102 МБ):** только `arm64-v8a`, без встроенной модели Whisper Microsoft и без тяжёлых опциональных патчей (`iOS emoji`, `iOS key sounds`, `GigaAM Ukrainian` остаются опциональными в `.mpp`).
+
+### Что включено по умолчанию в готовых APK (обычный и клон)
+
+| Мод / функция | Обычный APK | Клон APK |
+|---|---:|---:|
+| Офлайн-голос GigaAM v4 / Dev + TinyASR + Cloud API + `✨ AI` | ✓ | ✓ |
+| Брендинг SwiftKey Reborn и настройки мода (Material 3) | ✓ | ✓ |
+| Галерея тем (76 тем) и Студия тем (Theme Studio) | ✓ | ✓ |
+| Редактор раскладок (Layout Studio) и 31 доп. раскладка | ✓ | ✓ |
+| Liquid Glass v2, Keys Cafe 60 FPS, рябь, радужный след, водяные знаки | ✓ | ✓ |
+| Панель редактирования текста (5×6) и визуальные зоны жестов | ✓ | ✓ |
+| Панель инструментов, вечный буфер обмена, закреплённые сверху, буфер с Mac | ✓ | ✓ |
+| Допсимволы на раскладках, заглавная I, ввод двумя пальцами, скрытие логотипа пробела | ✓ | ✓ |
+| Отключение телеметрии и трекинга, классическая арабская 123 | ✓ | ✓ |
+| Установка рядом с оригиналом (клон) | — | ✓ |
+| iOS emoji / iOS key sounds / GigaAM Ukrainian *(опционально в `.mpp`)* | — | — |
+
+- **Готовые APK (~102 МБ, обычный и клон) на Яндекс.Диске:** https://yadi.sk/d/JdJRbO2WQrChTQ
+- **Источник Morphe Manager (`main`):** `https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json`
+
+---
+
+## English
+
+Major stable release **SwiftKey Reborn `v0.8.0`** for **Microsoft SwiftKey `9.13.21.4`** (`main`), bringing all improvements from `beta.1` → `beta.23`. The patch bundle is now named `swiftkey-reborn-patches-0.8.0.mpp` (the existing Morphe Manager `patches-bundle.json` URL continues working automatically).
+
+### Highlights in v0.8.0
+
+- **Next-Level Voice Input:**
+  - Built-in dictation panel inside the keyboard with live waveform, timer, Pause without losing buffered speech, inline engine switcher, and Select / Copy / Clear / Newline / Delete last word buttons.
+  - Ultra-light offline **Telegram TinyASR** (~32 MB, 75 languages, real-time streaming & punctuation) alongside **GigaAM v4 (ONNX)** and **GigaAM-Dev (GGUF)**.
+  - Cloud ASR APIs (**Deepgram Nova-3**, **Groq Whisper v3 Turbo**, **ElevenLabs Scribe v2** with live **Ping** test) plus a 1-tap **`✨ AI`** button (Groq) right in the dictation panel for instant text cleanup.
+  - Shared `Download/GigaAM` models folder (survives reinstalls and is shared across standard, clone, and beta builds).
+- **Liquid Glass v2, Keys Cafe 60 FPS & Rock-Solid Top Bars:**
+  - **Liquid Glass v2** across light and dark themes including the suggestion strip.
+  - **Keys Cafe** renders strictly under keys at 60 FPS without covering letters or the top bar.
+  - **0 px jump** on language switch, independent suggestion strip height (`60%–160%`) and font size (`70%–150%`), clean full-collapse toggle, and fixed crashes in chats with fewer than 3 suggestions.
+- **Studios, Catalog & Material 3:**
+  - Unified **Material 3** Mod Settings with vector icons, **EN / RU search**, Quick Start presets, and ZIP backup/restore.
+  - **Theme & Layout Catalog** (76 themes with live previews, grid/list, My Themes, My Keyboard import), instant **Theme Studio**, **Layout Studio** (4PDA presets, custom actions on any key, readable high-contrast chips & single-line Delete button), and **Visual Gesture Zones**.
+- **Slimmer APKs (~102 MB):** `arm64-v8a` only, stock Whisper stripped, optional `iOS emoji`, `iOS key sounds`, and `GigaAM Ukrainian` remain selectable in `.mpp`.
+
+### Included by default in prebuilt APKs (Standard & Clone)
+
+| Feature / Mod | Standard APK | Clone APK |
+|---|---:|---:|
+| Offline voice (GigaAM v4 / Dev + TinyASR) + Cloud APIs + `✨ AI` | ✓ | ✓ |
+| SwiftKey Reborn branding & Material 3 Mod Settings | ✓ | ✓ |
+| Theme Catalog (76 themes) & Theme Studio | ✓ | ✓ |
+| Layout Studio & 31 custom layouts | ✓ | ✓ |
+| Liquid Glass v2, Keys Cafe 60 FPS, ripple, rainbow trail, watermarks | ✓ | ✓ |
+| Text editing panel (5×6) & Visual Gesture Zones | ✓ | ✓ |
+| Toolbar editor, unlimited clipboard, pinned on top, Mac clipboard sync | ✓ | ✓ |
+| Extra layout symbols, Capital I, Two-finger input, Hide spacebar logo | ✓ | ✓ |
+| Disable telemetry & tracking, Legacy Arabic 123 | ✓ | ✓ |
+| Install alongside the original (clone) | — | ✓ |
+| iOS emoji / iOS key sounds / GigaAM Ukrainian *(optional in `.mpp`)* | — | — |
+
+- **Ready-made APKs (~102 MB, Standard & Clone) on Yandex Disk:** https://yadi.sk/d/JdJRbO2WQrChTQ
+- **Morphe Manager remote source (`main`):** `https://raw.githubusercontent.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/main/patches-bundle.json`
+
+---
+
+## 0.7.28 (archived preview)
 
 - Edit layouts in Layout Studio, import JBak2 XML or ZIP files and preview keys. Theme Studio edits keyboard styles.
 - Use Mod settings to back up settings, test the keyboard and adjust Liquid Glass. If the glass effect does not appear immediately, close and reopen the keyboard.

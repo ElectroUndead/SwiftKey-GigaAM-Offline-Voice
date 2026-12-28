@@ -1,3 +1,14 @@
+## Bundle 0.8.0 (2026-12-28, SwiftKey 9.13.21.4 — `main`)
+
+- **Build & JVM tests:** `.\gradlew.bat buildAndroid :extensions:swiftkey:test --console=plain` — passed (`swiftkey-reborn-patches-0.8.0.mpp`, `96 564 647 B`).
+- **Theme catalog check:** `python scripts/check_themes.py SwiftKey-9.13.21.4-stock.apk` — passed (`76 unique IDs: 9 stock, 67 bundled. All style paths resolved`).
+- **Morphe full validation:** `--validate --bytecode-mode FULL` on stock `SwiftKey 9.13.21.4` — **27/27** patches applied cleanly (`failedPatches: []`); release preset (**22/22** patches, excluding `iOS emoji`, `iOS key sounds`, `GigaAM Ukrainian`, `Clone`, and debug ADB export) applied cleanly.
+- **Compact APK verification:** `102.21 MB` (standard `com.touchtype.swiftkey`) and `103.13 MB` (clone `com.touchtype.swiftkey.modded`), `arm64-v8a` only, `assets/ggml-small-q4_1.bin` stripped, `extractNativeLibs="true"`, `.so` compressed (`DEFLATED`), `resources.arsc` and `res/raw/fx_*` uncompressed (`ZIP_STORED`), `zipalign -P 16 -f 4`.
+- **Live device test on physical Redmi Note 7 (LineageOS, Android 15):**
+  - Both standard and clone installed side-by-side without conflicts; native libraries (`sherpa-onnx`, `transcribe`, `tinyasr`, `onnxruntime`) unpacked cleanly.
+  - Verified visually by screenshots & UI dumps: Material 3 Mod Settings (EN/RU search, Quick Start), Voice settings (all engines + Cloud API keys dialog with Ping), **TinyASR `en-ru-uk` (~33 MB)** download & live streaming session inside the built-in dictation panel (`lang=ru`, `TinyASR ▾`, `Streaming`, timer, controls), Liquid Glass v2 + Keys Cafe live rendering, Toolbar & suggestion strip scaling (`150%` height / `140%` font / full collapse without gap), Theme & Layout Catalog (`77/77` previews), Theme Studio (Colors & Files tabs), Layout Studio (4PDA presets, key editor with single-line Delete button and high-contrast active chips), Visual Gesture Zones (`+ Zone`, action picker, save/reset), Text editing panel, Mac clipboard, Backup, native Sound & vibration, and clone Mod Settings.
+  - `logcat -b crash` and `AndroidRuntime`: **0 crashes**.
+
 ## 0.7.28 source checks
 
 The catalog check covers all 75 IDs and style paths against SwiftKey 9.13.21.4. Darkness Transparent was selected on Vivo before the wider index cleanup. The other themes have not been individually tested on a device.
