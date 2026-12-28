@@ -1163,8 +1163,11 @@ public final class ThemeCatalogScreen {
                 boolean live = ThemeStudioRuntime.refreshKeyboard();
                 String msg = name + (live ? "" : I18n.tr(". Если вид не изменился, откройте клавиатуру.", ". If unchanged, open the keyboard.", ". Si no cambia, abre el teclado."));
                 Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+                final int savedScrollY = scroll != null ? scroll.getScrollY() : 0;
                 render();
-                scroll.scrollTo(0, 0);
+                if (scroll != null) {
+                    scroll.post(() -> scroll.scrollTo(0, savedScrollY));
+                }
             });
         }).start();
     }
