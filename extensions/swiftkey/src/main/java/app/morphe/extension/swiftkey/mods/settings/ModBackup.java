@@ -7,6 +7,7 @@ import android.util.Log;
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -30,10 +31,12 @@ public final class ModBackup {
     static final int THEME = 1;
     static final int LAYOUTS = 2;
     static final int SETTINGS = 4;
-    static final int ALL = THEME | LAYOUTS | SETTINGS;
+    static final int CLIPBOARD = 8;
+    static final int ALL = THEME | LAYOUTS | SETTINGS | CLIPBOARD;
     private static final String TAG = "SwiftKeyModBackup";
     private static final String ENTRY_MANIFEST = "manifest.json";
     private static final String ENTRY_PREFS = "prefs.json";
+    private static final String ENTRY_CLIPBOARD = "sk_clipboard.json";
     private static final String DIR_LAYOUTS = "custom_layouts/";
     private static final String DIR_THEME = "theme_studio/";
     private static final String SKIP_THEME_FILE = "last_raw_style.json";
@@ -44,15 +47,21 @@ public final class ModBackup {
         public final int prefs;
         public final int layouts;
         public final int themeFiles;
+        public final int clipboard;
 
         public Summary(int prefs, int layouts, int themeFiles) {
+            this(prefs, layouts, themeFiles, 0);
+        }
+
+        public Summary(int prefs, int layouts, int themeFiles, int clipboard) {
             this.prefs = prefs;
             this.layouts = layouts;
             this.themeFiles = themeFiles;
+            this.clipboard = clipboard;
         }
 
         public boolean isEmpty() {
-            return prefs == 0 && layouts == 0 && themeFiles == 0;
+            return prefs == 0 && layouts == 0 && themeFiles == 0 && clipboard == 0;
         }
     }
 
@@ -67,6 +76,7 @@ public final class ModBackup {
         int prefCount = 0;
         int layoutCount = 0;
         int themeCount = 0;
+        int clipboardCount = 0;
 
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
             if ((sections & SETTINGS) != 0) {
@@ -100,18 +110,31 @@ public final class ModBackup {
                 }
             }
 
-            // 4. Manifest metadata.
+            // 4. SwiftKey local clipboard history & pinned items (sk_clipboard.json).
+            if ((sections & CLIPBOARD) != 0) {
+                File clipFile = findClipboardFile(context, false);
+                if (clipFile != null && clipFile.isFile() && clipFile.length() > 0) {
+                    byte[] data = readFileBytes(clipFile, MAX_ENTRY_BYTES);
+                    if (data != null && data.length > 0) {
+                        writeZipBytes(zos, ENTRY_CLIPBOARD, data);
+                        clipboardCount = Math.max(1, countClipboardEntries(data));
+                    }
+                }
+            }
+
+            // 5. Manifest metadata.
             JSONObject manifest = new JSONObject();
             manifest.put("version", 1);
             manifest.put("createdAt", System.currentTimeMillis());
             manifest.put("prefs", prefCount);
             manifest.put("layouts", layoutCount);
             manifest.put("themeFiles", themeCount);
+            manifest.put("clipboard", clipboardCount);
             writeZipText(zos, ENTRY_MANIFEST, manifest.toString(2));
             zos.flush();
         }
-        Log.i(TAG, "Backup exported: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount);
-        return new Summary(prefCount, layoutCount, themeCount);
+        Log.i(TAG, "Backup exported: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount + " clipboard=" + clipboardCount);
+        return new Summary(prefCount, layoutCount, themeCount, clipboardCount);
     }
 
     private static JSONObject encodePrefs(Map<String, ?> all) throws Exception {
@@ -147,6 +170,7 @@ public final class ModBackup {
         int prefCount = 0;
         int layoutCount = 0;
         int themeCount = 0;
+        int clipboardCount = 0;
         boolean sawAnyBackupEntry = false;
 
         File layoutsDir = CustomLayoutsRuntime.getOverridesDir(context);
@@ -172,6 +196,15 @@ public final class ModBackup {
                     if (data != null && data.length > 0) {
                         prefCount += restorePrefs(context, new String(data, StandardCharsets.UTF_8));
                         sawAnyBackupEntry = true;
+                    }
+                } else if (ENTRY_CLIPBOARD.equals(name)) {
+                    byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
+                    if (data != null && data.length > 0 && isValidJsonBytes(data)) {
+                        File clipTarget = findClipboardFile(context, true);
+                        if (clipTarget != null && writeFileAtomic(clipTarget, data)) {
+                            clipboardCount = Math.max(1, countClipboardEntries(data));
+                            sawAnyBackupEntry = true;
+                        }
                     }
                 } else if (name.startsWith(DIR_LAYOUTS) && name.endsWith(".json")) {
                     String fileName = name.substring(DIR_LAYOUTS.length());
@@ -212,8 +245,8 @@ public final class ModBackup {
         if (themeCount > 0) {
             ThemeStudioRuntime.reloadFromDisk(context);
         }
-        Log.i(TAG, "Backup restored: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount);
-        return new Summary(prefCount, layoutCount, themeCount);
+        Log.i(TAG, "Backup restored: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount + " clipboard=" + clipboardCount);
+        return new Summary(prefCount, layoutCount, themeCount, clipboardCount);
     }
 
     private static int restorePrefs(Context context, String json) throws Exception {
@@ -275,6 +308,62 @@ public final class ModBackup {
             }
         }
         return count;
+    }
+
+    static File findClipboardFile(Context context, boolean forWrite) {
+        if (context == null) return null;
+        File filesDir = context.getFilesDir();
+        if (filesDir == null) return null;
+        File direct = new File(filesDir, ENTRY_CLIPBOARD);
+        if (direct.isFile()) return direct;
+        File[] children = filesDir.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory()) {
+                    File nested = new File(child, ENTRY_CLIPBOARD);
+                    if (nested.isFile()) return nested;
+                }
+            }
+        }
+        return forWrite ? direct : null;
+    }
+
+    private static boolean isValidJsonBytes(byte[] data) {
+        try {
+            String s = new String(data, StandardCharsets.UTF_8).trim();
+            if (s.startsWith("[")) {
+                new JSONArray(s);
+                return true;
+            }
+            if (s.startsWith("{")) {
+                new JSONObject(s);
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static int countClipboardEntries(byte[] data) {
+        try {
+            String s = new String(data, StandardCharsets.UTF_8).trim();
+            if (s.startsWith("[")) {
+                return new JSONArray(s).length();
+            }
+            if (s.startsWith("{")) {
+                JSONObject obj = new JSONObject(s);
+                Iterator<String> it = obj.keys();
+                int best = 0;
+                while (it.hasNext()) {
+                    Object val = obj.opt(it.next());
+                    if (val instanceof JSONArray) {
+                        int len = ((JSONArray) val).length();
+                        if (len > best) best = len;
+                    }
+                }
+                return best > 0 ? best : 1;
+            }
+        } catch (Throwable ignored) {}
+        return 0;
     }
 
     private static String normalizeEntryName(String raw) {
