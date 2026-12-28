@@ -1,3 +1,12 @@
+# 0.8.1 SwiftKey Reborn 9.13.21.4 (2026-12-29, `main` branch)
+
+- **GigaAM Multilingual v2 (21 languages, offline)**:
+  - Added built-in downloader, deleter, and switcher for **GigaAM Multilingual v2** (~757 MB, `sherpa-onnx` `nemo_transducer` int8 e2e with automatic punctuation, capitalization, and `auto` language detection across 21 languages: RU, EN, UZ, KK, KY, BE, TT, BA, AZ, TG, TK, KA, HY, DE, FR, ES, IT, PL, PT, NL, RO).
+  - Stored cleanly in `Download/GigaAM/multilingual_v2` (shared folder mode) or private app folder with migration support, plus quick switching right from the dictation overlay (`GigaAM Multi v2` / `🌐 Multi v2`) and status badge in Mods settings.
+- **Voice UI & TinyASR improvements**:
+  - Added Uzbek (`uz`) and CIS language packs to TinyASR (`uz`, `kk-ky`, `be`, `ka-hy`, `tg`, `tk`, `tt-ba`, `bg-sr-hr-bs-sl-mk`, `ar`, `he`).
+  - Fixed pause button clipping in the dictation overlay when the inline engine strip is expanded.
+
 # 0.8.0 SwiftKey Reborn 9.13.21.4 (2026-12-28, `main` branch)
 
 Brings all improvements from `v0.7.31-beta.1`–`beta.23` to stable Microsoft SwiftKey `9.13.21.4` (`com.touchtype.swiftkey` and clone):

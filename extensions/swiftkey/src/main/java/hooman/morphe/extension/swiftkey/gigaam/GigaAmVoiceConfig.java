@@ -12,6 +12,7 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_ENGINE = "voice_engine";
     public static final String ENGINE_GIGAAM = "gigaam";
     public static final String ENGINE_GGUF = "gguf";
+    public static final String ENGINE_MULTILINGUAL = "multilingual_v2";
     public static final String ENGINE_TINYASR = "tinyasr";
     public static final String ENGINE_UKRAINIAN = "ukrainian";
     public static final String ENGINE_DEEPGRAM = "deepgram";
@@ -81,6 +82,7 @@ public final class GigaAmVoiceConfig {
 
     public static String getEngineDisplayName(String engine) {
         if (ENGINE_GGUF.equals(engine)) return "GigaAM v4 Dev";
+        if (ENGINE_MULTILINGUAL.equals(engine)) return "GigaAM Multilingual v2";
         if (ENGINE_TINYASR.equals(engine)) return "TinyASR";
         if (ENGINE_UKRAINIAN.equals(engine)) return "GigaAM Ukrainian";
         if (ENGINE_DEEPGRAM.equals(engine)) return "Deepgram";
@@ -113,6 +115,9 @@ public final class GigaAmVoiceConfig {
         if (ENGINE_GGUF.equals(eng)) {
             return findGgufModelFile(context) != null;
         }
+        if (ENGINE_MULTILINGUAL.equals(eng)) {
+            return findMultilingualModelDirectory(context) != null;
+        }
         if (ENGINE_TINYASR.equals(eng)) {
             return isTinyAsrReady(context);
         }
@@ -132,6 +137,7 @@ public final class GigaAmVoiceConfig {
         String eng = getEngine(context);
         return ENGINE_GIGAAM.equals(eng)
                 || ENGINE_GGUF.equals(eng)
+                || ENGINE_MULTILINGUAL.equals(eng)
                 || ENGINE_TINYASR.equals(eng)
                 || ENGINE_UKRAINIAN.equals(eng)
                 || isCloudEngine(eng);
@@ -152,6 +158,8 @@ public final class GigaAmVoiceConfig {
             value = ENGINE_SYSTEM;
         } else if (ENGINE_GGUF.equals(engine)) {
             value = ENGINE_GGUF;
+        } else if (ENGINE_MULTILINGUAL.equals(engine)) {
+            value = ENGINE_MULTILINGUAL;
         } else if (ENGINE_TINYASR.equals(engine)) {
             value = ENGINE_TINYASR;
         } else if (ENGINE_UKRAINIAN.equals(engine)) {
@@ -507,6 +515,13 @@ public final class GigaAmVoiceConfig {
         return new File(context.getExternalFilesDir(null), "gigaam_uk");
     }
 
+    public static File getTargetMultilingualDir(Context context) {
+        if (isUseSharedFolder(context) && hasAllFilesAccess()) {
+            return new File(getSharedRootDir(), "multilingual_v2");
+        }
+        return new File(context.getExternalFilesDir(null), "gigaam_multilingual_v2");
+    }
+
     public static boolean isInPrivateAppDir(Context context, File file) {
         if (context == null || file == null) return false;
         File priv = context.getExternalFilesDir(null);
@@ -541,6 +556,29 @@ public final class GigaAmVoiceConfig {
                         new File(ext, "GigaAM/v4"),
                         new File(ext, "Android/media/gboardsamsung.com.google.android.inputmethod.latin/gigaam_v4"),
                         new File(ext, "Android/media/app.whisperian.client.gigaam/gigaam_v4")
+                };
+        for (File dir : candidates) {
+            if (isValidModelDir(dir)) return dir;
+        }
+        return null;
+    }
+
+    public static File findMultilingualModelDirectory(Context context) {
+        File ext = Environment.getExternalStorageDirectory();
+        File shared = new File(ext, "Download/GigaAM/multilingual_v2");
+        File priv = context != null ? new File(context.getExternalFilesDir(null), "gigaam_multilingual_v2") : null;
+        File[] candidates = isUseSharedFolder(context)
+                ? new File[] {
+                        shared,
+                        new File(ext, "Download/GigaAM_multilingual_v2"),
+                        new File(ext, "GigaAM/multilingual_v2"),
+                        priv
+                }
+                : new File[] {
+                        priv,
+                        shared,
+                        new File(ext, "Download/GigaAM_multilingual_v2"),
+                        new File(ext, "GigaAM/multilingual_v2")
                 };
         for (File dir : candidates) {
             if (isValidModelDir(dir)) return dir;
@@ -616,6 +654,11 @@ public final class GigaAmVoiceConfig {
     public static boolean deleteOnnxModel(Context context) {
         File dir = findModelDirectory(context);
         return deleteOnnxModelFiles(dir, isInPrivateAppDir(context, dir));
+    }
+
+    public static boolean deleteMultilingualModel(Context context) {
+        File dir = findMultilingualModelDirectory(context);
+        return deleteOnnxModelFiles(dir, true);
     }
 
     public static boolean deleteOnnxModelFiles(File dir, boolean removeDirIfEmpty) {
@@ -710,6 +753,7 @@ public final class GigaAmVoiceConfig {
         File priv = context.getExternalFilesDir(null);
         if (priv == null) return false;
         return findPrivateOnnxDir(priv) != null
+                || isValidModelDir(new File(priv, "gigaam_multilingual_v2"))
                 || findGgufInDir(new File(priv, "gguf")) != null
                 || isValidUkrainianModelDir(new File(priv, "gigaam_uk"));
     }
@@ -721,6 +765,8 @@ public final class GigaAmVoiceConfig {
         long total = 0L;
         File onnx = findPrivateOnnxDir(priv);
         if (onnx != null) total += sumFiles(onnx);
+        File multi = new File(priv, "gigaam_multilingual_v2");
+        if (isValidModelDir(multi)) total += sumFiles(multi);
         File gguf = findGgufInDir(new File(priv, "gguf"));
         if (gguf != null) total += gguf.length();
         File uk = new File(priv, "gigaam_uk");
@@ -749,6 +795,10 @@ public final class GigaAmVoiceConfig {
         if (findPrivateOnnxDir(priv) != null) {
             any = true;
             if (!isValidModelDir(shared)) return false;
+        }
+        if (isValidModelDir(new File(priv, "gigaam_multilingual_v2"))) {
+            any = true;
+            if (!isValidModelDir(new File(shared, "multilingual_v2"))) return false;
         }
         if (findGgufInDir(new File(priv, "gguf")) != null) {
             any = true;
@@ -791,6 +841,30 @@ public final class GigaAmVoiceConfig {
                     }
                 }
                 deleteOnnxModelFiles(privOnnx, true);
+            }
+            handled++;
+        }
+
+        File privMulti = new File(privateRoot, "gigaam_multilingual_v2");
+        if (isValidModelDir(privMulti)) {
+            File sharedMulti = new File(sharedRoot, "multilingual_v2");
+            if (isValidModelDir(sharedMulti)) {
+                deleteOnnxModelFiles(privMulti, true);
+            } else {
+                if (!sharedMulti.exists()) sharedMulti.mkdirs();
+                File[] files = privMulti.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        if (!f.isFile()) continue;
+                        String n = f.getName().toLowerCase();
+                        boolean isPart = (n.endsWith(".onnx") && (n.startsWith("encoder") || n.startsWith("decoder") || n.startsWith("joiner")))
+                                || "tokens.txt".equals(n);
+                        if (isPart) {
+                            moveFile(f, new File(sharedMulti, f.getName()));
+                        }
+                    }
+                }
+                deleteOnnxModelFiles(privMulti, true);
             }
             handled++;
         }

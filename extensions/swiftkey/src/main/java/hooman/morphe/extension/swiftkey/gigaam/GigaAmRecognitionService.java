@@ -530,12 +530,15 @@ public final class GigaAmRecognitionService extends RecognitionService {
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(engine)) {
             return ensureUkrainianRecognizerFor(ctx);
         }
-        File dir = GigaAmVoiceConfig.findModelDirectory(ctx);
+        boolean isMultilingual = GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(engine);
+        File dir = isMultilingual
+                ? GigaAmVoiceConfig.findMultilingualModelDirectory(ctx)
+                : GigaAmVoiceConfig.findModelDirectory(ctx);
         if (dir == null) {
-            Log.e(TAG, "GigaAM v4 model directory not found");
+            Log.e(TAG, (isMultilingual ? "GigaAM Multilingual v2" : "GigaAM v4") + " model directory not found");
             return null;
         }
-        String path = dir.getAbsolutePath();
+        String path = dir.getAbsolutePath() + (isMultilingual ? "#multi_v2" : "");
         if (sharedRecognizer != null && path.equals(loadedModelPath)) {
             return sharedRecognizer;
         }
@@ -574,7 +577,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
 
         sharedRecognizer = new OfflineRecognizer(null, config);
         loadedModelPath = path;
-        Log.i(TAG, "Loaded GigaAM v4 from " + path);
+        Log.i(TAG, "Loaded " + (isMultilingual ? "GigaAM Multilingual v2" : "GigaAM v4") + " from " + path);
         return sharedRecognizer;
     }
 

@@ -43,6 +43,8 @@ import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 public final class GigaAmSettingsActivity extends Activity {
     private static final String ONNX_BASE_URL =
             "https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28/resolve/c31066d47cb52bca492b1f770c087fe95cdbe913/";
+    private static final String MULTILINGUAL_BASE_URL =
+            "https://huggingface.co/Gramjr/GigaAM-Multilingual-v2-sherpa-onnx/resolve/main/";
     private static final String[] ONNX_FILES = {
             "encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"
     };
@@ -95,6 +97,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnCloudKeys;
     private Button btnDeleteOnnx;
     private Button btnDeleteGguf;
+    private Button btnDeleteMultilingual;
     private Button btnDeleteTinyAsr;
     private Button btnDeleteUk;
     private Button btnMigratePrivate;
@@ -102,6 +105,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnTinyAsrPack;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
+    private Button btnDownloadMultilingual;
     private Button btnDownloadTinyAsr;
     private Button btnDownloadUk;
     private Button btnCancel;
@@ -213,6 +217,10 @@ public final class GigaAmSettingsActivity extends Activity {
         rbGguf.setId(2);
         rbGguf.setText("GigaAM v4 Dev");
 
+        RadioButton rbMultilingual = new RadioButton(this);
+        rbMultilingual.setId(9);
+        rbMultilingual.setText(I18n.tr("GigaAM Multilingual v2 (21 язык, ~757 МБ)", "GigaAM Multilingual v2 (21 langs, ~757 MB)", "GigaAM Multilingual v2 (21 idiomas, ~757 MB)"));
+
         RadioButton rbTinyAsr = new RadioButton(this);
         rbTinyAsr.setId(8);
         rbTinyAsr.setText(I18n.tr("TinyASR (Telegram, ~32 МБ, 75 языков)", "TinyASR (Telegram, ~32 MB, 75 langs)", "TinyASR (Telegram, ~32 MB, 75 idiomas)"));
@@ -239,6 +247,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         group.addView(rbGiga);
         group.addView(rbGguf);
+        group.addView(rbMultilingual);
         group.addView(rbTinyAsr);
         group.addView(rbDeepgram);
         group.addView(rbGroq);
@@ -247,6 +256,7 @@ public final class GigaAmSettingsActivity extends Activity {
         String cur = GigaAmVoiceConfig.getEngine(this);
         int checkedId = 1;
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(cur)) checkedId = 2;
+        else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(cur)) checkedId = 9;
         else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(cur)) checkedId = 8;
         else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = -1;
         else if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(cur)) checkedId = 5;
@@ -261,6 +271,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 punctuation.setText(punctuationStatus(id));
                 String nextEngine;
                 if (id == 2) nextEngine = GigaAmVoiceConfig.ENGINE_GGUF;
+                else if (id == 9) nextEngine = GigaAmVoiceConfig.ENGINE_MULTILINGUAL;
                 else if (id == 8) nextEngine = GigaAmVoiceConfig.ENGINE_TINYASR;
                 else if (id == 5) nextEngine = GigaAmVoiceConfig.ENGINE_DEEPGRAM;
                 else if (id == 6) nextEngine = GigaAmVoiceConfig.ENGINE_GROQ;
@@ -521,6 +532,23 @@ public final class GigaAmSettingsActivity extends Activity {
                 () -> GigaAmVoiceConfig.deleteGgufModel(this)));
         root.addView(btnDeleteGguf, wrapButtonLp(6, 0));
 
+        btnDownloadMultilingual = new Button(this);
+        btnDownloadMultilingual.setText(I18n.tr("Скачать GigaAM Multilingual v2 (~757 МБ)", "Download GigaAM Multilingual v2 (~757 MB)", "Descargar GigaAM Multilingual v2 (~757 MB)"));
+        ModUiStyle.styleSecondaryButton(btnDownloadMultilingual, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadMultilingual, 44);
+        btnDownloadMultilingual.setOnClickListener(v -> startMultilingualDownload());
+        root.addView(btnDownloadMultilingual, wrapButtonLp(10, 0));
+
+        btnDeleteMultilingual = new Button(this);
+        btnDeleteMultilingual.setText(I18n.tr("Удалить GigaAM Multilingual v2", "Delete GigaAM Multilingual v2", "Eliminar GigaAM Multilingual v2"));
+        ModUiStyle.styleDangerButton(btnDeleteMultilingual, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteMultilingual, 40);
+        btnDeleteMultilingual.setOnClickListener(v -> confirmDeleteModel(
+                "GigaAM Multilingual v2",
+                GigaAmVoiceConfig.findMultilingualModelDirectory(this),
+                () -> GigaAmVoiceConfig.deleteMultilingualModel(this)));
+        root.addView(btnDeleteMultilingual, wrapButtonLp(6, 0));
+
         btnTinyAsrPack = new Button(this);
         ModUiStyle.styleSecondaryButton(btnTinyAsrPack, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
         configureWrapButton(btnTinyAsrPack, 42);
@@ -727,6 +755,7 @@ public final class GigaAmSettingsActivity extends Activity {
         switch (id) {
             case 4: return I18n.tr("Пунктуация: недоступна в украинской модели CTC", "Punctuation: unavailable in Ukrainian CTC", "Puntuación: no disponible en CTC ucraniano");
             case 2: return I18n.tr("Пунктуация: автоматическая в GigaAM v4 Dev", "Punctuation: automatic in GigaAM v4 Dev", "Puntuación: automática en GigaAM v4 Dev");
+            case 9: return I18n.tr("Пунктуация: автоматическая, 21 язык с автоопределением (RU, EN, UZ, KK, DE, FR, ES и др.)", "Punctuation: automatic, 21 languages with auto-detect (RU, EN, UZ, KK, DE, FR, ES, etc.)", "Puntuación: automática, 21 idiomas con autodetección (RU, EN, UZ, KK, DE, FR, ES, etc.)");
             case 8: return I18n.tr("TinyASR (Telegram): ~32 МБ, сверхбыстрый офлайн с пунктуацией и Silero VAD", "TinyASR (Telegram): ~32 MB, ultra-fast offline with punctuation & Silero VAD", "TinyASR (Telegram): ~32 MB, ultra rápido sin conexión con puntuación");
             case 5: return I18n.tr("Облако Deepgram Nova-3: 30+ языков, автопунктуация (нужен API-ключ)", "Cloud Deepgram Nova-3: 30+ languages, auto-punctuation (API key required)", "Nube Deepgram Nova-3: 30+ idiomas, puntuación automática (requiere clave API)");
             case 6: return I18n.tr("Облако Groq Whisper v3 Turbo: 90+ языков, очень быстрый (нужен API-ключ)", "Cloud Groq Whisper v3 Turbo: 90+ languages, ultra-fast (API key required)", "Nube Groq Whisper v3 Turbo: 90+ idiomas, muy rápido (requiere clave API)");
@@ -945,6 +974,7 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
+        File multiDir = GigaAmVoiceConfig.findMultilingualModelDirectory(this);
         File tinyModel = GigaAmVoiceConfig.isTinyAsrReady(this) ? GigaAmVoiceConfig.findTinyAsrModelFile(this) : null;
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         String tinyPack = GigaAmVoiceConfig.getTinyAsrPack(this);
@@ -952,6 +982,7 @@ public final class GigaAmSettingsActivity extends Activity {
         statusView.setText(
                 "GigaAM v4: " + formatModelStatus(onnxDir)
                         + "\nGigaAM v4 Dev: " + formatModelStatus(ggufFile)
+                        + "\nGigaAM Multilingual v2: " + formatModelStatus(multiDir)
                         + "\nTinyASR (" + tinyPack + "): " + formatModelStatus(tinyModel)
         );
         if (btnTinyAsrPack != null) {
@@ -969,6 +1000,11 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadGguf.setText(ggufFile != null
                 ? I18n.tr("Переустановить GigaAM v4 Dev (~250 МБ)", "Reinstall GigaAM v4 Dev (~250 MB)", "Reinstalar GigaAM v4 Dev (~250 MB)")
                 : I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
+        if (btnDownloadMultilingual != null) {
+            btnDownloadMultilingual.setText(multiDir != null
+                    ? I18n.tr("Переустановить GigaAM Multilingual v2 (~757 МБ)", "Reinstall GigaAM Multilingual v2 (~757 MB)", "Reinstalar GigaAM Multilingual v2 (~757 MB)")
+                    : I18n.tr("Скачать GigaAM Multilingual v2 (~757 МБ)", "Download GigaAM Multilingual v2 (~757 MB)", "Descargar GigaAM Multilingual v2 (~757 MB)"));
+        }
         if (btnDownloadTinyAsr != null) {
             btnDownloadTinyAsr.setText(tinyModel != null
                     ? I18n.tr("Переустановить TinyASR (" + tinyPack + ", ~33 МБ)", "Reinstall TinyASR (" + tinyPack + ", ~33 MB)", "Reinstalar TinyASR (" + tinyPack + ", ~33 MB)")
@@ -980,6 +1016,7 @@ public final class GigaAmSettingsActivity extends Activity {
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
+        if (btnDownloadMultilingual != null) btnDownloadMultilingual.setEnabled(!busy);
         if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!busy);
         btnDownloadUk.setEnabled(!busy);
         if (btnMigratePrivate != null) {
@@ -1013,6 +1050,10 @@ public final class GigaAmSettingsActivity extends Activity {
             btnDeleteGguf.setVisibility(ggufFile != null ? View.VISIBLE : View.GONE);
             btnDeleteGguf.setEnabled(!busy);
         }
+        if (btnDeleteMultilingual != null) {
+            btnDeleteMultilingual.setVisibility(multiDir != null ? View.VISIBLE : View.GONE);
+            btnDeleteMultilingual.setEnabled(!busy);
+        }
         if (btnDeleteTinyAsr != null) {
             btnDeleteTinyAsr.setVisibility(tinyModel != null ? View.VISIBLE : View.GONE);
             btnDeleteTinyAsr.setEnabled(!busy);
@@ -1031,7 +1072,9 @@ public final class GigaAmSettingsActivity extends Activity {
             return;
         }
         View target = btnDownloadOnnx;
-        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng) && btnDownloadTinyAsr != null) {
+        if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng) && btnDownloadMultilingual != null) {
+            target = btnDownloadMultilingual;
+        } else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng) && btnDownloadTinyAsr != null) {
             target = btnDownloadTinyAsr;
         } else if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) && btnDownloadGguf != null) {
             target = btnDownloadGguf;
@@ -1113,6 +1156,43 @@ public final class GigaAmSettingsActivity extends Activity {
                 });
             }
         }, "gigaam-onnx-dl").start();
+    }
+
+    private void startMultilingualDownload() {
+        if (!downloading.compareAndSet(false, true)) return;
+        cancelled.set(false);
+        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM Multilingual v2...", "Downloading GigaAM Multilingual v2...", "Descargando GigaAM Multilingual v2..."));
+        scrollToView(statusView);
+        new Thread(() -> {
+            File targetDir = GigaAmVoiceConfig.getTargetMultilingualDir(GigaAmSettingsActivity.this);
+            if (!targetDir.exists()) targetDir.mkdirs();
+            try {
+                for (int i = 0; i < ONNX_FILES.length; i++) {
+                    if (cancelled.get()) throw new RuntimeException(I18n.tr("Отменено пользователем", "Cancelled by the user", "Cancelado por el usuario"));
+                    String name = ONNX_FILES[i];
+                    File outFile = new File(targetDir, name);
+                    final int idx = i + 1;
+                    downloadUrlToFile(MULTILINGUAL_BASE_URL + name, outFile, (done, total) -> {
+                        int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                        String mb = String.format(I18n.tr("%.1f / %.1f МБ", "%.1f / %.1f MB", "%.1f / %.1f MB"), done / 1048576f, Math.max(total, 1) / 1048576f);
+                        setProgressUi(true, pct, "Multilingual v2 [" + idx + "/" + ONNX_FILES.length + "] " + name + " (" + mb + ")");
+                    });
+                }
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 100, I18n.tr("GigaAM Multilingual v2 успешно скачана!", "GigaAM Multilingual v2 downloaded!", "¡GigaAM Multilingual v2 descargado!"));
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            } catch (Throwable t) {
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки Multilingual v2: ", "Multilingual v2 download failed: ", "Error al descargar Multilingual v2: ") + t.getMessage());
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            }
+        }, "gigaam-multi-v2-dl").start();
     }
 
     private void startGgufDownload() {
@@ -1322,6 +1402,7 @@ public final class GigaAmSettingsActivity extends Activity {
             progressText.setText(text);
             btnDownloadOnnx.setEnabled(!downloading.get());
             btnDownloadGguf.setEnabled(!downloading.get());
+            if (btnDownloadMultilingual != null) btnDownloadMultilingual.setEnabled(!downloading.get());
             if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!downloading.get());
             btnDownloadUk.setEnabled(!downloading.get());
             btnCancel.setVisibility(downloading.get() ? View.VISIBLE : View.GONE);

@@ -1684,6 +1684,7 @@ public final class GigaAmVoiceOverlay {
         java.util.ArrayList<String> ready = new java.util.ArrayList<>();
         if (GigaAmVoiceConfig.findModelDirectory(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GIGAAM);
         if (GigaAmVoiceConfig.findGgufModelFile(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GGUF);
+        if (GigaAmVoiceConfig.findMultilingualModelDirectory(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_MULTILINGUAL);
         if (GigaAmVoiceConfig.isTinyAsrReady(ctx)) ready.add(GigaAmVoiceConfig.ENGINE_TINYASR);
         if (GigaAmVoiceConfig.hasUkrainian() && GigaAmVoiceConfig.findUkrainianModelDirectory(ctx) != null) {
             ready.add(GigaAmVoiceConfig.ENGINE_UKRAINIAN);
@@ -1696,6 +1697,7 @@ public final class GigaAmVoiceOverlay {
 
     private static String formatEngineChipLabel(String eng) {
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
+        if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "🌐 Multi v2";
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "⚡ TinyASR";
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "☁ Deepgram";
@@ -1728,6 +1730,7 @@ public final class GigaAmVoiceOverlay {
     private static String formatEngineLabel(Context ctx) {
         String eng = GigaAmVoiceConfig.getEngine(ctx);
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
+        if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "GigaAM Multi v2";
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "TinyASR";
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "Deepgram";
