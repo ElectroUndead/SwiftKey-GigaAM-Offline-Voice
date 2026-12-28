@@ -1294,7 +1294,7 @@ public final class GigaAmVoiceOverlay {
     }
 
     private static String formatEngineChipLabel(String eng) {
-        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GGUF";
+        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "☁ Deepgram";
         if (GigaAmVoiceConfig.ENGINE_GROQ.equals(eng)) return "☁ Groq";
@@ -1325,7 +1325,7 @@ public final class GigaAmVoiceOverlay {
 
     private static String formatEngineLabel(Context ctx) {
         String eng = GigaAmVoiceConfig.getEngine(ctx);
-        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GGUF";
+        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "Deepgram";
         if (GigaAmVoiceConfig.ENGINE_GROQ.equals(eng)) return "Groq";

@@ -178,11 +178,11 @@ public final class GigaAmSettingsActivity extends Activity {
         RadioGroup group = new RadioGroup(this);
         RadioButton rbGiga = new RadioButton(this);
         rbGiga.setId(1);
-        rbGiga.setText("GigaAM v4 (ONNX, sherpa-onnx)");
+        rbGiga.setText("GigaAM v4");
 
         RadioButton rbGguf = new RadioButton(this);
         rbGguf.setId(2);
-        rbGguf.setText("GigaAM-Dev (GGUF, transcribe.cpp)");
+        rbGguf.setText("GigaAM v4 Dev");
 
         RadioButton rbUk = new RadioButton(this);
         rbUk.setId(4);
@@ -432,7 +432,7 @@ public final class GigaAmSettingsActivity extends Activity {
         dlLp.topMargin = ModUiStyle.dp(this, 8);
 
         btnDownloadOnnx = new Button(this);
-        btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
+        btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (~247 МБ)", "Download GigaAM v4 (~247 MB)", "Descargar GigaAM v4 (~247 MB)"));
         ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
         root.addView(btnDownloadOnnx, dlLp);
@@ -441,10 +441,10 @@ public final class GigaAmSettingsActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
         delOnnxLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteOnnx = new Button(this);
-        btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4 (ONNX)", "Delete GigaAM v4 (ONNX)", "Eliminar GigaAM v4 (ONNX)"));
+        btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4", "Delete GigaAM v4", "Eliminar GigaAM v4"));
         ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
         btnDeleteOnnx.setOnClickListener(v -> confirmDeleteModel(
-                "GigaAM v4 (ONNX)",
+                "GigaAM v4",
                 GigaAmVoiceConfig.findModelDirectory(this),
                 () -> GigaAmVoiceConfig.deleteOnnxModel(this)));
         root.addView(btnDeleteOnnx, delOnnxLp);
@@ -454,7 +454,7 @@ public final class GigaAmSettingsActivity extends Activity {
         dlLp2.topMargin = ModUiStyle.dp(this, 10);
 
         btnDownloadGguf = new Button(this);
-        btnDownloadGguf.setText(I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
+        btnDownloadGguf.setText(I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
         ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
         root.addView(btnDownloadGguf, dlLp2);
@@ -463,10 +463,10 @@ public final class GigaAmSettingsActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
         delGgufLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteGguf = new Button(this);
-        btnDeleteGguf.setText(I18n.tr("Удалить GigaAM-Dev (GGUF)", "Delete GigaAM-Dev (GGUF)", "Eliminar GigaAM-Dev (GGUF)"));
+        btnDeleteGguf.setText(I18n.tr("Удалить GigaAM v4 Dev", "Delete GigaAM v4 Dev", "Eliminar GigaAM v4 Dev"));
         ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
         btnDeleteGguf.setOnClickListener(v -> confirmDeleteModel(
-                "GigaAM-Dev (GGUF)",
+                "GigaAM v4 Dev",
                 GigaAmVoiceConfig.findGgufModelFile(this),
                 () -> GigaAmVoiceConfig.deleteGgufModel(this)));
         root.addView(btnDeleteGguf, delGgufLp);
@@ -665,7 +665,7 @@ public final class GigaAmSettingsActivity extends Activity {
     static String punctuationStatus(int id) {
         switch (id) {
             case 4: return I18n.tr("Пунктуация: недоступна в украинской модели CTC", "Punctuation: unavailable in Ukrainian CTC", "Puntuación: no disponible en CTC ucraniano");
-            case 2: return I18n.tr("Пунктуация: зависит от модели GGUF", "Punctuation: depends on the GGUF model", "Puntuación: depende del modelo GGUF");
+            case 2: return I18n.tr("Пунктуация: автоматическая в GigaAM v4 Dev", "Punctuation: automatic in GigaAM v4 Dev", "Puntuación: automática en GigaAM v4 Dev");
             case 5: return I18n.tr("Облако Deepgram Nova-3: 30+ языков, автопунктуация (нужен API-ключ)", "Cloud Deepgram Nova-3: 30+ languages, auto-punctuation (API key required)", "Nube Deepgram Nova-3: 30+ idiomas, puntuación automática (requiere clave API)");
             case 6: return I18n.tr("Облако Groq Whisper v3 Turbo: 90+ языков, очень быстрый (нужен API-ключ)", "Cloud Groq Whisper v3 Turbo: 90+ languages, ultra-fast (API key required)", "Nube Groq Whisper v3 Turbo: 90+ idiomas, muy rápido (requiere clave API)");
             case 7: return I18n.tr("Облако ElevenLabs Scribe v2: 90+ языков, высокая точность (нужен API-ключ)", "Cloud ElevenLabs Scribe v2: 90+ languages, high accuracy (API key required)", "Nube ElevenLabs Scribe v2: 90+ idiomas, alta precisión (requiere clave API)");
@@ -865,18 +865,18 @@ public final class GigaAmSettingsActivity extends Activity {
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         statusView.setText(
-                "ONNX GigaAM v4: " + formatModelStatus(onnxDir)
-                        + "\nGGUF GigaAM-Dev: " + formatModelStatus(ggufFile)
+                "GigaAM v4: " + formatModelStatus(onnxDir)
+                        + "\nGigaAM v4 Dev: " + formatModelStatus(ggufFile)
         );
         if (ukStatusView != null) {
             ukStatusView.setText("ONNX GigaAM Ukrainian: " + formatModelStatus(ukDir));
         }
         btnDownloadOnnx.setText(onnxDir != null
-                ? I18n.tr("Переустановить GigaAM v4 (ONNX, ~247 МБ)", "Reinstall GigaAM v4 (ONNX, ~247 MB)", "Reinstalar GigaAM v4 (ONNX, ~247 MB)")
-                : I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
+                ? I18n.tr("Переустановить GigaAM v4 (~247 МБ)", "Reinstall GigaAM v4 (~247 MB)", "Reinstalar GigaAM v4 (~247 MB)")
+                : I18n.tr("Скачать GigaAM v4 (~247 МБ)", "Download GigaAM v4 (~247 MB)", "Descargar GigaAM v4 (~247 MB)"));
         btnDownloadGguf.setText(ggufFile != null
-                ? I18n.tr("Переустановить GigaAM-Dev (GGUF, ~250 МБ)", "Reinstall GigaAM-Dev (GGUF, ~250 MB)", "Reinstalar GigaAM-Dev (GGUF, ~250 MB)")
-                : I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
+                ? I18n.tr("Переустановить GigaAM v4 Dev (~250 МБ)", "Reinstall GigaAM v4 Dev (~250 MB)", "Reinstalar GigaAM v4 Dev (~250 MB)")
+                : I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
         btnDownloadUk.setText(ukDir != null
                 ? I18n.tr("Переустановить GigaAM Ukrainian (ONNX, ~225 МБ)", "Reinstall GigaAM Ukrainian (ONNX, ~225 MB)", "Reinstalar GigaAM Ukrainian (ONNX, ~225 MB)")
                 : I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
@@ -955,7 +955,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private void startOnnxDownload() {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
-        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4 (ONNX)...", "Downloading GigaAM v4 (ONNX)...", "Descargando GigaAM v4 (ONNX)..."));
+        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4...", "Downloading GigaAM v4...", "Descargando GigaAM v4..."));
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetOnnxDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -973,7 +973,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 }
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 100, I18n.tr("GigaAM v4 (ONNX) успешно скачана!", "GigaAM v4 (ONNX) downloaded!", "¡GigaAM v4 (ONNX) descargado!"));
+                    setProgressUi(false, 100, I18n.tr("GigaAM v4 успешно скачана!", "GigaAM v4 downloaded!", "¡GigaAM v4 descargado!"));
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });
@@ -991,7 +991,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private void startGgufDownload() {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
-        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM-Dev (GGUF)...", "Downloading GigaAM-Dev (GGUF)...", "Descargando GigaAM-Dev (GGUF)..."));
+        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4 Dev...", "Downloading GigaAM v4 Dev...", "Descargando GigaAM v4 Dev..."));
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetGgufDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1000,18 +1000,18 @@ public final class GigaAmSettingsActivity extends Activity {
                 downloadUrlToFile(GGUF_URL, outFile, (done, total) -> {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
                     String mb = String.format(I18n.tr("%.1f / %.1f МБ", "%.1f / %.1f MB", "%.1f / %.1f MB"), done / 1048576f, Math.max(total, 1) / 1048576f);
-                    setProgressUi(true, pct, "GGUF: " + GGUF_FILE_NAME + " (" + mb + ")");
+                    setProgressUi(true, pct, "GigaAM v4 Dev: " + GGUF_FILE_NAME + " (" + mb + ")");
                 });
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 100, I18n.tr("GigaAM-Dev (GGUF) успешно скачана!", "GigaAM-Dev (GGUF) downloaded!", "¡GigaAM-Dev (GGUF) descargado!"));
+                    setProgressUi(false, 100, I18n.tr("GigaAM v4 Dev успешно скачана!", "GigaAM v4 Dev downloaded!", "¡GigaAM v4 Dev descargado!"));
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });
             } catch (Throwable t) {
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки GGUF: ", "GGUF download failed: ", "Error al descargar GGUF: ") + t.getMessage());
+                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки GigaAM v4 Dev: ", "GigaAM v4 Dev download failed: ", "Error al descargar GigaAM v4 Dev: ") + t.getMessage());
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });
