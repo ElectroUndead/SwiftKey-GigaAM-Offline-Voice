@@ -66,6 +66,7 @@ public final class GigaAmVoiceOverlay {
     private static final long IDLE_PROMPT_SILENCE_MS = 10000L;
     private static final long MAX_RECORD_MS = 600000L;
     private static final long STREAM_INTERVAL_MS = 1200L;
+    private static final int TINYASR_PUSH_BYTES = 6400; // 200 ms at 16 kHz PCM16
     private static final long SPACEBAR_HOLD_MS = 320L;
 
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
@@ -179,12 +180,13 @@ public final class GigaAmVoiceOverlay {
         if (nowPaused) {
             pauseStartedMs = System.currentTimeMillis();
             paused.set(true);
-            // In streaming mode, lock in any already-streamed partial so nothing duplicates on resume
+            // In streaming mode, lock in any already-streamed partial so nothing duplicates on resume.
+            // For native TinyASR streaming, flush via nativeSessionFinish() so beam punctuation runs cleanly.
             InputMethodService ims = imsRef.get();
             boolean isStreaming = ims != null
                     && !GigaAmVoiceConfig.isCloudEngine(activeEngine)
                     && GigaAmVoiceConfig.isStreamingMode(ims);
-            if (isStreaming) {
+            if (isStreaming && !GigaAmVoiceConfig.ENGINE_TINYASR.equals(activeEngine)) {
                 int promoted = GigaAmVoiceHook.consumeStreamingPartialLengthSync();
                 if (promoted > 0) {
                     sessionCommittedChars.addAndGet(promoted);
@@ -448,6 +450,11 @@ public final class GigaAmVoiceOverlay {
         int bufSize = Math.max(minBuf * 2, SAMPLE_RATE);
         AudioRecord record = null;
         ByteArrayOutputStream pcm = new ByteArrayOutputStream(SAMPLE_RATE * 4);
+        ByteArrayOutputStream tinyPendingPcm = new ByteArrayOutputStream(TINYASR_PUSH_BYTES * 2);
+        // Accessed exclusively on single-threaded PARTIAL_EXEC
+        final long[] tinySessionHandle = {0L};
+        final AtomicBoolean tinySessionActive = new AtomicBoolean(false);
+        final AtomicBoolean tinySessionFailed = new AtomicBoolean(false);
         final AtomicInteger chunkEpoch = activeChunkEpoch;
         chunkEpoch.incrementAndGet();
         resetAudioRequested.set(false);
@@ -488,6 +495,10 @@ public final class GigaAmVoiceOverlay {
             while (recording.get() && !cancelled.get() && sessionSeq.get() == mySession) {
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
+                    tinyPendingPcm.reset();
+                    if (tinySessionActive.getAndSet(false)) {
+                        PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
+                    }
                     speechStarted = false;
                     voiceFramesStreak = 0;
                     hasComposing.set(false);
@@ -498,6 +509,10 @@ public final class GigaAmVoiceOverlay {
                 int read = record.read(chunk, 0, chunk.length);
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
+                    tinyPendingPcm.reset();
+                    if (tinySessionActive.getAndSet(false)) {
+                        PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
+                    }
                     speechStarted = false;
                     voiceFramesStreak = 0;
                     hasComposing.set(false);
@@ -509,37 +524,61 @@ public final class GigaAmVoiceOverlay {
                 if (read > 0) {
                     if (paused.get()) {
                         idlePromptShown = false;
-                        if (flushOnPauseRequested.getAndSet(false) && pcm.size() >= 8000) {
-                            final byte[] pauseSnap = pcm.toByteArray();
-                            pcm.reset();
-                            speechStarted = false;
-                            lastPartialBytes = 0;
-                            final int pauseEpoch = chunkEpoch.incrementAndGet();
-                            final String pauseEngine = activeEngine;
-                            HANDLER.post(() -> {
-                                TextView st = statusTv;
-                                if (st != null && recording.get()) {
-                                    st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
-                                }
-                            });
-                            PARTIAL_EXEC.execute(() -> {
-                                try {
-                                    if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
-                                    String phrase = GigaAmRecognitionService.decodeAudioStatic(ctx, pauseEngine, finalLang, pauseSnap);
-                                    if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
-                                    if (phrase != null && !phrase.isEmpty()) {
-                                        hasComposing.set(false);
-                                        GigaAmVoiceHook.commitStreamingFinalIfEpoch(phrase, pauseEpoch, chunkEpoch);
-                                        sessionCommittedChars.addAndGet(phrase.length() + 1);
+                        if (flushOnPauseRequested.getAndSet(false)) {
+                            if (tinySessionActive.getAndSet(false) || tinyPendingPcm.size() > 0) {
+                                final byte[] tailSnap = tinyPendingPcm.toByteArray();
+                                tinyPendingPcm.reset();
+                                speechStarted = false;
+                                final int pauseEpoch = chunkEpoch.incrementAndGet();
+                                HANDLER.post(() -> {
+                                    TextView st = statusTv;
+                                    if (st != null && recording.get()) {
+                                        st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
                                     }
-                                    HANDLER.post(() -> {
-                                        TextView st = statusTv;
-                                        if (st != null && recording.get() && paused.get()) {
-                                            st.setText(I18n.tr("На паузе", "Paused", "En pausa"));
+                                });
+                                PARTIAL_EXEC.execute(() -> {
+                                    try {
+                                        finishTinySessionAndCommit(ctx, tinySessionHandle, tailSnap, mySession, pauseEpoch, chunkEpoch, hasComposing, true);
+                                        HANDLER.post(() -> {
+                                            TextView st = statusTv;
+                                            if (st != null && recording.get() && paused.get()) {
+                                                st.setText(I18n.tr("На паузе", "Paused", "En pausa"));
+                                            }
+                                        });
+                                    } catch (Throwable ignored) {}
+                                });
+                            } else if (pcm.size() >= 8000) {
+                                final byte[] pauseSnap = pcm.toByteArray();
+                                pcm.reset();
+                                speechStarted = false;
+                                lastPartialBytes = 0;
+                                final int pauseEpoch = chunkEpoch.incrementAndGet();
+                                final String pauseEngine = activeEngine;
+                                HANDLER.post(() -> {
+                                    TextView st = statusTv;
+                                    if (st != null && recording.get()) {
+                                        st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                                    }
+                                });
+                                PARTIAL_EXEC.execute(() -> {
+                                    try {
+                                        if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
+                                        String phrase = GigaAmRecognitionService.decodeAudioStatic(ctx, pauseEngine, finalLang, pauseSnap);
+                                        if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
+                                        if (phrase != null && !phrase.isEmpty()) {
+                                            hasComposing.set(false);
+                                            GigaAmVoiceHook.commitStreamingFinalIfEpoch(phrase, pauseEpoch, chunkEpoch);
+                                            sessionCommittedChars.addAndGet(phrase.length() + 1);
                                         }
-                                    });
-                                } catch (Throwable ignored) {}
-                            });
+                                        HANDLER.post(() -> {
+                                            TextView st = statusTv;
+                                            if (st != null && recording.get() && paused.get()) {
+                                                st.setText(I18n.tr("На паузе", "Paused", "En pausa"));
+                                            }
+                                        });
+                                    } catch (Throwable ignored) {}
+                                });
+                            }
                         }
                         long nowP = System.currentTimeMillis();
                         if (nowP - lastWaveMs >= 80L) {
@@ -552,7 +591,6 @@ public final class GigaAmVoiceOverlay {
                         lastVoiceMs = nowP;
                         continue;
                     }
-                    pcm.write(chunk, 0, read);
                     float rms = GigaAmRecognitionService.computeRmsDbStatic(chunk, read);
                     long now = System.currentTimeMillis();
                     if (now - lastWaveMs >= 40L) {
@@ -604,7 +642,52 @@ public final class GigaAmVoiceOverlay {
                         }
                     }
                     boolean streaming = !GigaAmVoiceConfig.isCloudEngine(activeEngine) && GigaAmVoiceConfig.isStreamingMode(ctx);
+                    boolean useTinyNativeStream = streaming
+                            && GigaAmVoiceConfig.ENGINE_TINYASR.equals(activeEngine)
+                            && !tinySessionFailed.get();
                     long silenceTimeoutMs = GigaAmVoiceConfig.getSilenceTimeoutMs(ctx);
+
+                    if (useTinyNativeStream) {
+                        tinyPendingPcm.write(chunk, 0, read);
+                        if (tinyPendingPcm.size() >= TINYASR_PUSH_BYTES) {
+                            final byte[] pushBytes = tinyPendingPcm.toByteArray();
+                            tinyPendingPcm.reset();
+                            tinySessionActive.set(true);
+                            final int pushEpoch = chunkEpoch.get();
+                            PARTIAL_EXEC.execute(() -> {
+                                if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pushEpoch) return;
+                                if (tinySessionHandle[0] == 0L) {
+                                    long h = GigaAmRecognitionService.openTinyAsrSession(ctx, finalLang);
+                                    if (h == 0L) {
+                                        tinySessionFailed.set(true);
+                                        tinySessionActive.set(false);
+                                        return;
+                                    }
+                                    tinySessionHandle[0] = h;
+                                }
+                                float[] samples = GigaAmRecognitionService.pcm16ToFloatStatic(pushBytes);
+                                String evJson = TinyAsrNative.nativeSessionPush(tinySessionHandle[0], samples);
+                                applyTinySessionUpdate(ctx, TinyAsrNative.parseSessionEvents(evJson),
+                                        mySession, pushEpoch, chunkEpoch, hasComposing, true);
+                            });
+                        }
+                        if (speechStarted && silenceTimeoutMs > 0L && (now - lastVoiceMs) >= silenceTimeoutMs) {
+                            break;
+                        }
+                        if ((now - startMs) >= MAX_RECORD_MS) {
+                            break;
+                        }
+                        continue;
+                    } else if (tinySessionActive.getAndSet(false) || tinyPendingPcm.size() > 0) {
+                        // User switched engine or toggled After-Stop mid-session: finalize current TinyASR stream cleanly
+                        final byte[] switchTail = tinyPendingPcm.toByteArray();
+                        tinyPendingPcm.reset();
+                        final int switchEpoch = chunkEpoch.incrementAndGet();
+                        PARTIAL_EXEC.execute(() -> finishTinySessionAndCommit(
+                                ctx, tinySessionHandle, switchTail, mySession, switchEpoch, chunkEpoch, hasComposing, true));
+                    }
+
+                    pcm.write(chunk, 0, read);
 
                     if (streaming && speechStarted
                             && (now - lastPartialMs) >= STREAM_INTERVAL_MS
@@ -691,7 +774,9 @@ public final class GigaAmVoiceOverlay {
                     }
                 }
             }
-            chunkEpoch.incrementAndGet();
+            if (!tinySessionActive.get() && tinyPendingPcm.size() == 0) {
+                chunkEpoch.incrementAndGet();
+            }
         } catch (Throwable t) {
             Log.e(TAG, "VoiceOverlay capture error", t);
             showToast(ctx, I18n.tr("Ошибка записи аудио", "Audio recording error", "Error de grabación"));
@@ -708,8 +793,27 @@ public final class GigaAmVoiceOverlay {
         }
 
         if (cancelled.get() || sessionSeq.get() != mySession) {
+            if (tinySessionActive.getAndSet(false)) {
+                PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
+            }
             if (sessionSeq.get() == mySession) {
                 if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+                hideIfSession(ims, mySession);
+            }
+            return;
+        }
+
+        if (tinySessionActive.getAndSet(false) || tinyPendingPcm.size() > 0) {
+            final byte[] finalTail = tinyPendingPcm.toByteArray();
+            tinyPendingPcm.reset();
+            final int finishEpoch = chunkEpoch.get();
+            try {
+                PARTIAL_EXEC.submit(() -> finishTinySessionAndCommit(
+                        ctx, tinySessionHandle, finalTail, mySession, finishEpoch, chunkEpoch, hasComposing, false)).get();
+            } catch (Throwable t) {
+                Log.e(TAG, "TinyASR streaming finish failed", t);
+                if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+            } finally {
                 hideIfSession(ims, mySession);
             }
             return;
@@ -747,6 +851,126 @@ public final class GigaAmVoiceOverlay {
             if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
         } finally {
             hideIfSession(ims, mySession);
+        }
+    }
+
+    private static void closeTinySessionQuietly(long[] handleBox) {
+        long h = handleBox[0];
+        handleBox[0] = 0L;
+        if (h != 0L) {
+            try {
+                GigaAmRecognitionService.closeTinyAsrSession(h);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void applyTinySessionUpdate(
+            Context ctx,
+            TinyAsrNative.SessionUpdate update,
+            int mySession,
+            int expectedEpoch,
+            AtomicInteger epochRef,
+            AtomicBoolean hasComposing,
+            boolean checkEpoch) {
+        if (update == null || cancelled.get() || sessionSeq.get() != mySession) return;
+        if (checkEpoch && epochRef.get() != expectedEpoch) return;
+        boolean filterHallucinations = GigaAmVoiceConfig.isSilenceHallucinationFilterEnabled(ctx);
+        String committed = update.committedText;
+        if (filterHallucinations && !committed.isEmpty()) {
+            committed = GigaAmRecognitionService.stripSilenceHallucination(committed, null);
+        }
+        if (!committed.isEmpty()) {
+            ModJournal.record(ModJournal.Event.VOICE_RESULT);
+            hasComposing.set(false);
+            if (checkEpoch) {
+                GigaAmVoiceHook.commitStreamingFinalIfEpoch(committed, expectedEpoch, epochRef);
+            } else {
+                GigaAmVoiceHook.commitStreamingFinal(committed);
+            }
+            sessionCommittedChars.addAndGet(committed.length() + 1);
+            if (!update.hasPartial || update.partialText.isEmpty()) {
+                HANDLER.post(() -> {
+                    if (checkEpoch && epochRef.get() != expectedEpoch) return;
+                    TextView st = statusTv;
+                    if (st != null && recording.get() && !paused.get()) {
+                        st.setText(I18n.tr("Слушаю дальше…", "Listening…", "Escuchando…"));
+                    }
+                });
+            }
+        }
+        if (update.hasPartial) {
+            String partial = update.partialText;
+            if (!partial.isEmpty()) {
+                hasComposing.set(true);
+                if (checkEpoch) {
+                    GigaAmVoiceHook.setComposingDirectIfEpoch(partial, expectedEpoch, epochRef);
+                } else {
+                    GigaAmVoiceHook.setComposingDirect(partial);
+                }
+                final String pText = partial;
+                HANDLER.post(() -> {
+                    if (checkEpoch && epochRef.get() != expectedEpoch) return;
+                    TextView st = statusTv;
+                    if (st != null && recording.get()) st.setText(pText);
+                });
+            } else if (committed.isEmpty() && hasComposing.getAndSet(false)) {
+                if (checkEpoch) {
+                    GigaAmVoiceHook.setComposingDirectIfEpoch("", expectedEpoch, epochRef);
+                } else {
+                    GigaAmVoiceHook.setComposingDirect("");
+                }
+            }
+        }
+    }
+
+    private static void finishTinySessionAndCommit(
+            Context ctx,
+            long[] handleBox,
+            byte[] tailPcm,
+            int mySession,
+            int expectedEpoch,
+            AtomicInteger epochRef,
+            AtomicBoolean hasComposing,
+            boolean checkEpoch) {
+        long h = handleBox[0];
+        handleBox[0] = 0L;
+        if (h == 0L) {
+            if (hasComposing.getAndSet(false)) {
+                if (checkEpoch) {
+                    GigaAmVoiceHook.setComposingDirectIfEpoch("", expectedEpoch, epochRef);
+                } else {
+                    GigaAmVoiceHook.setComposingDirect("");
+                }
+            }
+            return;
+        }
+        try {
+            if (tailPcm != null && tailPcm.length > 0 && !cancelled.get() && sessionSeq.get() == mySession) {
+                float[] samples = GigaAmRecognitionService.pcm16ToFloatStatic(tailPcm);
+                String pushJson = TinyAsrNative.nativeSessionPush(h, samples);
+                applyTinySessionUpdate(ctx, TinyAsrNative.parseSessionEvents(pushJson),
+                        mySession, expectedEpoch, epochRef, hasComposing, checkEpoch);
+            }
+            if (cancelled.get() || sessionSeq.get() != mySession) return;
+            String finishJson = TinyAsrNative.nativeSessionFinish(h);
+            TinyAsrNative.SessionUpdate fin = TinyAsrNative.parseSessionEvents(finishJson);
+            if (!fin.committedText.isEmpty()) {
+                applyTinySessionUpdate(ctx, new TinyAsrNative.SessionUpdate(fin.committedText, false, "", fin.hasEou),
+                        mySession, expectedEpoch, epochRef, hasComposing, checkEpoch);
+            } else if (!fin.partialText.isEmpty()) {
+                applyTinySessionUpdate(ctx, new TinyAsrNative.SessionUpdate(fin.partialText, false, "", fin.hasEou),
+                        mySession, expectedEpoch, epochRef, hasComposing, checkEpoch);
+            } else if (hasComposing.getAndSet(false)) {
+                if (checkEpoch) {
+                    GigaAmVoiceHook.setComposingDirectIfEpoch("", expectedEpoch, epochRef);
+                } else {
+                    GigaAmVoiceHook.setComposingDirect("");
+                }
+            }
+        } finally {
+            try {
+                GigaAmRecognitionService.closeTinyAsrSession(h);
+            } catch (Throwable ignored) {}
         }
     }
 

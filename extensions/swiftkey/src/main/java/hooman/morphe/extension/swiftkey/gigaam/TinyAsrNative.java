@@ -39,6 +39,63 @@ public final class TinyAsrNative {
     public static native String nativeSessionFinish(long sessionHandle);
     public static native void nativeSessionFree(long sessionHandle);
 
+    /** Parsed result of a JSON event array from {@link #nativeSessionPush} or {@link #nativeSessionFinish}. */
+    public static final class SessionUpdate {
+        public static final SessionUpdate EMPTY = new SessionUpdate("", false, "", false);
+        public final String committedText;
+        public final boolean hasPartial;
+        public final String partialText;
+        public final boolean hasEou;
+
+        public SessionUpdate(String committedText, boolean hasPartial, String partialText, boolean hasEou) {
+            this.committedText = committedText == null ? "" : committedText;
+            this.hasPartial = hasPartial;
+            this.partialText = partialText == null ? "" : partialText;
+            this.hasEou = hasEou;
+        }
+    }
+
+    /**
+     * Parses the JSON event array returned by {@link #nativeSessionPush} or {@link #nativeSessionFinish}.
+     * Events: {@code commit} (finalized words), {@code replace} (full-context replacement),
+     * {@code partial} ({@code open} + {@code tail} unfinalized words), and {@code eou} (end-of-turn).
+     */
+    public static SessionUpdate parseSessionEvents(String json) {
+        if (json == null || json.trim().isEmpty()) return SessionUpdate.EMPTY;
+        try {
+            JSONArray events = new JSONArray(json);
+            StringBuilder committed = new StringBuilder();
+            boolean hasPartial = false;
+            String partial = "";
+            boolean hasEou = false;
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject ev = events.optJSONObject(i);
+                if (ev == null) continue;
+                String type = ev.optString("type", "");
+                if ("commit".equals(type) || "replace".equals(type)) {
+                    if ("replace".equals(type)) committed.setLength(0);
+                    appendWords(committed, ev.optJSONArray("words"));
+                    // Finalizing words clears any previous unfinalized partial unless a newer partial follows
+                    hasPartial = true;
+                    partial = "";
+                } else if ("partial".equals(type)) {
+                    StringBuilder pb = new StringBuilder();
+                    appendWords(pb, ev.optJSONArray("open"));
+                    appendWords(pb, ev.optJSONArray("tail"));
+                    hasPartial = true;
+                    partial = pb.toString().trim();
+                } else if ("eou".equals(type)) {
+                    if (ev.optDouble("p", 0.0) > 0.5) {
+                        hasEou = true;
+                    }
+                }
+            }
+            return new SessionUpdate(committed.toString().trim(), hasPartial, partial, hasEou);
+        } catch (Throwable ignored) {
+            return SessionUpdate.EMPTY;
+        }
+    }
+
     /**
      * Parses the JSON array of word-arrays returned by {@link #nativeTranscribeBatch} into clean text.
      * Example input: {@code [[{"text":"Привет,","start":0.1,"end":0.4},{"text":"мир!","start":0.4,"end":0.8}]]}

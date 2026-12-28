@@ -79,6 +79,35 @@ public final class GigaAmVoiceConfig {
         return isCloudEngine(getEngine(context));
     }
 
+    public static String getEngineDisplayName(String engine) {
+        if (ENGINE_GGUF.equals(engine)) return "GigaAM v4 Dev";
+        if (ENGINE_TINYASR.equals(engine)) return "TinyASR";
+        if (ENGINE_UKRAINIAN.equals(engine)) return "GigaAM Ukrainian";
+        if (ENGINE_DEEPGRAM.equals(engine)) return "Deepgram";
+        if (ENGINE_GROQ.equals(engine)) return "Groq";
+        if (ENGINE_ELEVENLABS.equals(engine)) return "ElevenLabs";
+        if (ENGINE_SYSTEM.equals(engine)) return "Google / System";
+        return "GigaAM v4";
+    }
+
+    public static String getMissingModelMessage(Context context) {
+        if (context == null || !isCustomEngineSelected(context) || isSelectedModelReady(context)) {
+            return null;
+        }
+        String eng = getEngine(context);
+        String name = getEngineDisplayName(eng);
+        if (isCloudEngine(eng)) {
+            return app.morphe.extension.swiftkey.I18n.tr(
+                    "Не задан API-ключ " + name + " — откройте настройки GigaAM (используется системный ввод)",
+                    name + " API key not set — open GigaAM settings (using system voice input)",
+                    "Falta la clave API de " + name + " — abre ajustes de GigaAM");
+        }
+        return app.morphe.extension.swiftkey.I18n.tr(
+                "Модель " + name + " не скачана — откройте настройки GigaAM (используется системный ввод)",
+                name + " model not downloaded — open GigaAM settings (using system voice input)",
+                "Modelo " + name + " no descargado — abre ajustes de GigaAM");
+    }
+
     public static boolean isSelectedModelReady(Context context) {
         String eng = getEngine(context);
         if (ENGINE_GGUF.equals(eng)) {

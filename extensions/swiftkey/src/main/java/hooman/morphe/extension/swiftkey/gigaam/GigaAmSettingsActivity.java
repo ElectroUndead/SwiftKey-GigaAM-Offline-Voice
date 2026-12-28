@@ -71,6 +71,8 @@ public final class GigaAmSettingsActivity extends Activity {
     private final AtomicBoolean downloading = new AtomicBoolean(false);
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
+    private ScrollView mainScroll;
+    private TextView engineNotReadyBanner;
     private TextView statusView;
     private TextView ukStatusView;
     private CheckBox ukUseCheck;
@@ -148,6 +150,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
+        mainScroll = scroll;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, dp(8), pad, dp(24));
@@ -262,6 +265,21 @@ public final class GigaAmSettingsActivity extends Activity {
         });
         root.addView(group);
         root.addView(punctuation);
+
+        engineNotReadyBanner = new TextView(this);
+        engineNotReadyBanner.setTextSize(13f);
+        engineNotReadyBanner.setPadding(dp(12), dp(10), dp(12), dp(10));
+        engineNotReadyBanner.setVisibility(View.GONE);
+        android.graphics.drawable.GradientDrawable warnBg = new android.graphics.drawable.GradientDrawable();
+        warnBg.setCornerRadius(dp(12));
+        warnBg.setColor(0x28F59E0B);
+        warnBg.setStroke(dp(1), 0xCCF59E0B);
+        engineNotReadyBanner.setBackground(warnBg);
+        engineNotReadyBanner.setOnClickListener(v -> scrollToSelectedEngineAction());
+        LinearLayout.LayoutParams warnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        warnLp.topMargin = dp(8);
+        root.addView(engineNotReadyBanner, warnLp);
 
         TextView cloudHeader = new TextView(this);
         cloudHeader.setText(I18n.tr("Облачные провайдеры (API)", "Cloud providers (API)", "Proveedores en la nube (API)"));
@@ -450,6 +468,28 @@ public final class GigaAmSettingsActivity extends Activity {
         statusView.setPadding(0, gap / 2, 0, gap);
         root.addView(statusView);
 
+        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setVisibility(View.GONE);
+        root.addView(progressBar);
+
+        progressText = new TextView(this);
+        progressText.setPadding(0, gap / 2, 0, gap / 2);
+        progressText.setVisibility(View.GONE);
+        root.addView(progressText);
+
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
+        cancelLp.topMargin = ModUiStyle.dp(this, 4);
+        cancelLp.bottomMargin = ModUiStyle.dp(this, 6);
+
+        btnCancel = new Button(this);
+        btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
+        ModUiStyle.styleDangerButton(btnCancel, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
+        btnCancel.setVisibility(View.GONE);
+        btnCancel.setOnClickListener(v -> cancelled.set(true));
+        root.addView(btnCancel, cancelLp);
+
         LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
         dlLp.topMargin = ModUiStyle.dp(this, 8);
@@ -600,27 +640,6 @@ public final class GigaAmSettingsActivity extends Activity {
             root.addView(ukSpoilerToggle, spLp);
             root.addView(ukSpoilerBody);
         }
-
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setMax(100);
-        progressBar.setVisibility(View.GONE);
-        root.addView(progressBar);
-
-        progressText = new TextView(this);
-        progressText.setPadding(0, gap / 2, 0, gap / 2);
-        progressText.setVisibility(View.GONE);
-        root.addView(progressText);
-
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cancelLp.topMargin = ModUiStyle.dp(this, 8);
-
-        btnCancel = new Button(this);
-        btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
-        ModUiStyle.styleDangerButton(btnCancel, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
-        btnCancel.setVisibility(View.GONE);
-        btnCancel.setOnClickListener(v -> cancelled.set(true));
-        root.addView(btnCancel, cancelLp);
 
         refreshStatus();
         setContentView(outer);
@@ -878,6 +897,26 @@ public final class GigaAmSettingsActivity extends Activity {
                 conflictBannerHost.setVisibility(View.VISIBLE);
             }
         }
+        if (engineNotReadyBanner != null) {
+            if (GigaAmVoiceConfig.isCustomEngineSelected(this) && !GigaAmVoiceConfig.isSelectedModelReady(this)) {
+                String eng = GigaAmVoiceConfig.getEngine(this);
+                String name = GigaAmVoiceConfig.getEngineDisplayName(eng);
+                if (GigaAmVoiceConfig.isCloudEngine(eng)) {
+                    engineNotReadyBanner.setText(I18n.tr(
+                            "⚠ Не задан API-ключ " + name + " — нажмите здесь, чтобы указать ключ (пока используется системный ввод)",
+                            "⚠ " + name + " API key not set — tap here to configure (system input used until then)",
+                            "⚠ Falta la clave API de " + name + " — pulsa aquí para configurarla"));
+                } else {
+                    engineNotReadyBanner.setText(I18n.tr(
+                            "⚠ Модель " + name + " не скачана — нажмите здесь, чтобы перейти к загрузке (пока используется системный ввод)",
+                            "⚠ " + name + " model not downloaded — tap here to download (system input used until then)",
+                            "⚠ Modelo " + name + " no descargado — pulsa aquí para descargarlo"));
+                }
+                engineNotReadyBanner.setVisibility(View.VISIBLE);
+            } else {
+                engineNotReadyBanner.setVisibility(View.GONE);
+            }
+        }
         String setLabel = I18n.tr("задан", "set", "configurada");
         String unsetLabel = I18n.tr("не задан", "not set", "sin configurar");
         boolean hasDg = !GigaAmVoiceConfig.getDeepgramApiKey(this).isEmpty();
@@ -994,6 +1033,29 @@ public final class GigaAmSettingsActivity extends Activity {
         btnCancel.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
+    private void scrollToSelectedEngineAction() {
+        String eng = GigaAmVoiceConfig.getEngine(this);
+        if (GigaAmVoiceConfig.isCloudEngine(eng)) {
+            showCloudKeysDialog();
+            return;
+        }
+        View target = btnDownloadOnnx;
+        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng) && btnDownloadTinyAsr != null) {
+            target = btnDownloadTinyAsr;
+        } else if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) && btnDownloadGguf != null) {
+            target = btnDownloadGguf;
+        }
+        scrollToView(target);
+    }
+
+    private void scrollToView(View v) {
+        if (mainScroll == null || v == null) return;
+        mainScroll.post(() -> {
+            int y = Math.max(0, v.getTop() - dp(32));
+            mainScroll.smoothScrollTo(0, y);
+        });
+    }
+
     private void startPrivateMigration() {
         if (!downloading.compareAndSet(false, true)) return;
         final boolean dupOnly = GigaAmVoiceConfig.allPrivateModelsExistInShared(this);
@@ -1029,6 +1091,7 @@ public final class GigaAmSettingsActivity extends Activity {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4...", "Downloading GigaAM v4...", "Descargando GigaAM v4..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetOnnxDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1065,6 +1128,7 @@ public final class GigaAmSettingsActivity extends Activity {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4 Dev...", "Downloading GigaAM v4 Dev...", "Descargando GigaAM v4 Dev..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetGgufDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1096,6 +1160,7 @@ public final class GigaAmSettingsActivity extends Activity {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM Ukrainian (ONNX)...", "Downloading GigaAM Ukrainian (ONNX)...", "Descargando GigaAM Ukrainian (ONNX)..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetUkrainianDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1178,6 +1243,7 @@ public final class GigaAmSettingsActivity extends Activity {
         cancelled.set(false);
         final String pack = GigaAmVoiceConfig.getTinyAsrPack(this);
         setProgressUi(true, 0, I18n.tr("Загрузка TinyASR (" + pack + ")...", "Downloading TinyASR (" + pack + ")...", "Descargando TinyASR (" + pack + ")..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetTinyAsrDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1200,6 +1266,7 @@ public final class GigaAmSettingsActivity extends Activity {
                     refreshStatus();
                 });
             } catch (Throwable t) {
+                android.util.Log.w("SwiftKeyGigaAM", "TinyASR download failed", t);
                 mainHandler.post(() -> {
                     downloading.set(false);
                     setProgressUi(false, 0, I18n.tr("Ошибка загрузки TinyASR: ", "TinyASR download failed: ", "Error al descargar TinyASR: ") + t.getMessage());
