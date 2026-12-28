@@ -62,7 +62,7 @@ public final class GigaAmVoiceOverlay {
     private static final String OVERLAY_TAG = "swiftkey_gigaam_voice_overlay";
     private static final int SAMPLE_RATE = 16000;
     private static final long CHUNK_FLUSH_SILENCE_MS = 1800L;
-    private static final int CHUNK_MAX_BYTES = 25 * SAMPLE_RATE * 2;
+    private static final int CHUNK_MAX_BYTES = 15 * SAMPLE_RATE * 2;
     private static final long MAX_RECORD_MS = 600000L;
     private static final long STREAM_INTERVAL_MS = 1200L;
     private static final long SPACEBAR_HOLD_MS = 320L;
@@ -90,6 +90,7 @@ public final class GigaAmVoiceOverlay {
     private static final AtomicInteger sessionSeq = new AtomicInteger(0);
     private static final AtomicInteger activeChunkEpoch = new AtomicInteger(0);
     private static final AtomicBoolean resetAudioRequested = new AtomicBoolean(false);
+    private static final AtomicBoolean flushOnPauseRequested = new AtomicBoolean(false);
     private static final AtomicInteger sessionCommittedChars = new AtomicInteger(0);
     private static volatile long sessionStartMs = 0L;
     private static volatile long pausedAccumMs = 0L;
@@ -188,7 +189,12 @@ public final class GigaAmVoiceOverlay {
                     sessionCommittedChars.addAndGet(promoted);
                     activeChunkEpoch.incrementAndGet();
                     resetAudioRequested.set(true);
+                } else {
+                    // Flush any buffered speech that streaming hasn't decoded yet
+                    flushOnPauseRequested.set(true);
                 }
+            } else {
+                flushOnPauseRequested.set(true);
             }
             Log.i(TAG, "VoiceOverlay: paused");
         } else {
@@ -423,6 +429,7 @@ public final class GigaAmVoiceOverlay {
         final AtomicInteger chunkEpoch = activeChunkEpoch;
         chunkEpoch.incrementAndGet();
         resetAudioRequested.set(false);
+        flushOnPauseRequested.set(false);
         final AtomicBoolean hasComposing = new AtomicBoolean(false);
         activeEngine = engine;
         final String finalLang = activeLang;
@@ -472,6 +479,38 @@ public final class GigaAmVoiceOverlay {
                 }
                 if (read > 0) {
                     if (paused.get()) {
+                        if (flushOnPauseRequested.getAndSet(false) && pcm.size() >= 8000) {
+                            final byte[] pauseSnap = pcm.toByteArray();
+                            pcm.reset();
+                            speechStarted = false;
+                            lastPartialBytes = 0;
+                            final int pauseEpoch = chunkEpoch.incrementAndGet();
+                            final String pauseEngine = activeEngine;
+                            HANDLER.post(() -> {
+                                TextView st = statusTv;
+                                if (st != null && recording.get()) {
+                                    st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                                }
+                            });
+                            PARTIAL_EXEC.execute(() -> {
+                                try {
+                                    if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
+                                    String phrase = GigaAmRecognitionService.decodeAudioStatic(ctx, pauseEngine, finalLang, pauseSnap);
+                                    if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
+                                    if (phrase != null && !phrase.isEmpty()) {
+                                        hasComposing.set(false);
+                                        GigaAmVoiceHook.commitStreamingFinalIfEpoch(phrase, pauseEpoch, chunkEpoch);
+                                        sessionCommittedChars.addAndGet(phrase.length() + 1);
+                                    }
+                                    HANDLER.post(() -> {
+                                        TextView st = statusTv;
+                                        if (st != null && recording.get() && paused.get()) {
+                                            st.setText(I18n.tr("На паузе", "Paused", "En pausa"));
+                                        }
+                                    });
+                                } catch (Throwable ignored) {}
+                            });
+                        }
                         long nowP = System.currentTimeMillis();
                         if (nowP - lastWaveMs >= 80L) {
                             lastWaveMs = nowP;
@@ -495,7 +534,7 @@ public final class GigaAmVoiceOverlay {
                         });
                     }
                     int vadLevel = GigaAmVoiceConfig.getVadNoiseGateLevel(ctx);
-                    float vadThreshold = vadLevel == 0 ? 1.2f : (1.2f + vadLevel * 0.35f);
+                    float vadThreshold = vadLevel == 0 ? 2.0f : (2.0f + vadLevel * 0.4f);
                     int minStreak = vadLevel == 0 ? 1 : (vadLevel >= 5 ? 3 : 2);
                     if (rms > vadThreshold) {
                         voiceFramesStreak++;
