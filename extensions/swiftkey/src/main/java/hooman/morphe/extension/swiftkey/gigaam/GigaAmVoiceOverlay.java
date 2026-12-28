@@ -807,6 +807,62 @@ public final class GigaAmVoiceOverlay {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
 
+        final android.widget.HorizontalScrollView enginePickerScroll = new android.widget.HorizontalScrollView(ims);
+        enginePickerScroll.setHorizontalScrollBarEnabled(false);
+        enginePickerScroll.setVisibility(View.GONE);
+        final LinearLayout enginePickerRow = new LinearLayout(ims);
+        enginePickerRow.setOrientation(LinearLayout.HORIZONTAL);
+        enginePickerRow.setGravity(Gravity.CENTER_VERTICAL);
+        enginePickerRow.setPadding(0, dp(d, 6), 0, dp(d, 2));
+        enginePickerScroll.addView(enginePickerRow);
+
+        final Runnable rebuildEnginePicker = () -> {
+            enginePickerRow.removeAllViews();
+            java.util.List<String> ready = listReadyEngines(ims);
+            String cur = GigaAmVoiceConfig.getEngine(ims);
+            for (String eng : ready) {
+                boolean selected = eng.equals(cur);
+                TextView chip = new TextView(ims);
+                chip.setText(formatEngineChipLabel(eng));
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                chip.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                chip.setTextColor(selected ? 0xFFFFFFFF : fgCol);
+                chip.setPadding(dp(d, 10), dp(d, 5), dp(d, 10), dp(d, 5));
+                chip.setBackground(pill(selected ? accentCol : cardCol, selected ? accentCol : strokeCol, dp(d, 12), dp(d, 1)));
+                chip.setOnClickListener(cv -> {
+                    cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    GigaAmVoiceConfig.setEngine(ims, eng);
+                    activeEngine = eng;
+                    TextView ep = enginePillTv;
+                    if (ep != null) ep.setText(formatEngineLabel(ims) + " ▾");
+                    TextView mp = modePillTv;
+                    if (mp != null) mp.setText(formatModeOnlyLabel(ims));
+                    enginePickerScroll.setVisibility(View.GONE);
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.rightMargin = dp(d, 6);
+                enginePickerRow.addView(chip, clp);
+            }
+            TextView gearChip = new TextView(ims);
+            gearChip.setText("⚙ " + I18n.tr("API / модели", "API / models", "API / modelos"));
+            gearChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            gearChip.setTextColor(subCol);
+            gearChip.setPadding(dp(d, 9), dp(d, 5), dp(d, 9), dp(d, 5));
+            gearChip.setBackground(pill(cardCol, strokeCol, dp(d, 12), dp(d, 1)));
+            gearChip.setOnClickListener(cv -> {
+                cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                try {
+                    android.content.Intent i = new android.content.Intent(ims, GigaAmSettingsActivity.class);
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ims.startActivity(i);
+                    cancelAndHide();
+                } catch (Throwable ignored) {}
+            });
+            enginePickerRow.addView(gearChip, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        };
+
         enginePillTv = new TextView(ims);
         enginePillTv.setText(formatEngineLabel(ims) + " ▾");
         enginePillTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -816,7 +872,14 @@ public final class GigaAmVoiceOverlay {
         enginePillTv.setBackground(pill(cardCol, strokeCol, dp(d, 12), dp(d, 1)));
         enginePillTv.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            cycleReadyEngine(ims);
+            if (enginePickerScroll.getVisibility() == View.VISIBLE) {
+                enginePickerScroll.setVisibility(View.GONE);
+                enginePillTv.setText(formatEngineLabel(ims) + " ▾");
+            } else {
+                rebuildEnginePicker.run();
+                enginePickerScroll.setVisibility(View.VISIBLE);
+                enginePillTv.setText(formatEngineLabel(ims) + " ▴");
+            }
         });
         enginePillTv.setOnLongClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -872,6 +935,8 @@ public final class GigaAmVoiceOverlay {
         topBar.addView(closeTv, new LinearLayout.LayoutParams(dp(d, 34), dp(d, 34)));
 
         root.addView(topBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(enginePickerScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 2. Center: live status/partial preview + live waveform + central stop circle
@@ -1215,7 +1280,7 @@ public final class GigaAmVoiceOverlay {
         } catch (Throwable ignored) {}
     }
 
-    private static void cycleReadyEngine(Context ctx) {
+    private static java.util.List<String> listReadyEngines(Context ctx) {
         java.util.ArrayList<String> ready = new java.util.ArrayList<>();
         if (GigaAmVoiceConfig.findModelDirectory(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GIGAAM);
         if (GigaAmVoiceConfig.findGgufModelFile(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GGUF);
@@ -1225,6 +1290,20 @@ public final class GigaAmVoiceOverlay {
         if (!GigaAmVoiceConfig.getDeepgramApiKey(ctx).isEmpty()) ready.add(GigaAmVoiceConfig.ENGINE_DEEPGRAM);
         if (!GigaAmVoiceConfig.getGroqApiKey(ctx).isEmpty()) ready.add(GigaAmVoiceConfig.ENGINE_GROQ);
         if (!GigaAmVoiceConfig.getElevenLabsApiKey(ctx).isEmpty()) ready.add(GigaAmVoiceConfig.ENGINE_ELEVENLABS);
+        return ready;
+    }
+
+    private static String formatEngineChipLabel(String eng) {
+        if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GGUF";
+        if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
+        if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "☁ Deepgram";
+        if (GigaAmVoiceConfig.ENGINE_GROQ.equals(eng)) return "☁ Groq";
+        if (GigaAmVoiceConfig.ENGINE_ELEVENLABS.equals(eng)) return "☁ ElevenLabs";
+        return "GigaAM v4";
+    }
+
+    private static void cycleReadyEngine(Context ctx) {
+        java.util.List<String> ready = listReadyEngines(ctx);
 
         if (ready.size() <= 1) {
             showToast(ctx, I18n.tr(
