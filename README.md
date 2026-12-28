@@ -103,7 +103,7 @@ Ready-made `.mpp` bundles are in [GitHub Releases](https://github.com/ElectroUnd
 
 Ready-made slim APKs (**~102 MB**, `arm64-v8a`, standard `com.touchtype.swiftkey` & clone `com.touchtype.swiftkey.modded`, without optional `iOS emoji`, `iOS key sounds`, and `GigaAM Ukrainian`) and `.mpp` files are on Yandex Disk: **[Current builds folder](https://yadi.sk/d/JdJRbO2WQrChTQ)**.
 
-The detailed guide is in [docs/INSTALL.md](docs/INSTALL.md).
+The detailed guide is in [docs/guides/INSTALL.md](docs/guides/INSTALL.md).
 
 ## Which voice engine to choose
 
@@ -117,7 +117,7 @@ The detailed guide is in [docs/INSTALL.md](docs/INSTALL.md).
 
 Model weights are **not bundled in the APK** — download any combination right inside **GigaAM voice input** settings and switch between them directly from the dictation panel.
 
-More about the models: [docs/MODELS.md](docs/MODELS.md).
+More about the models: [docs/guides/MODELS.md](docs/guides/MODELS.md).
 
 ## APK size and contents
 
@@ -136,12 +136,13 @@ Ready-made `v0.8.0` APKs are compact (**~102–103 MB** for `arm64-v8a`):
 - Two-finger input (Nintype) works on the English layout only.
 - `x86` / `x86_64` emulators cannot run arm64 offline ASR engines (`sherpa-onnx` / `transcribe.cpp` / `tinyasr`).
 
-## For developers
+## Documentation & Developers
 
-- [Building the patch](docs/BUILDING.md)
-- [Theme Studio Guide (RU)](docs/THEME_STUDIO_GUIDE.md)
-- [Validation and device tests](docs/VALIDATION.md)
-- [Changelog](CHANGELOG.md)
+- [Documentation Index](docs/README.md)
+- [Installation Guide](docs/guides/INSTALL.md) & [Voice Models](docs/guides/MODELS.md)
+- [Theme Studio Guide (RU)](docs/guides/THEME_STUDIO_GUIDE.md)
+- [Release Notes (v0.8.0)](docs/releases/RELEASE.md) & [Changelog](CHANGELOG.md)
+- [Building the patch](docs/dev/BUILDING.md) & [Validation](docs/dev/VALIDATION.md)
 - [Licenses and attribution](THIRD_PARTY_NOTICES.md)
 
 ## Support / Поддержка
