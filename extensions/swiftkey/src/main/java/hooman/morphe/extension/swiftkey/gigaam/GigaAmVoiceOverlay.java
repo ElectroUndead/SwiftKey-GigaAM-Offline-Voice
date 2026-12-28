@@ -63,6 +63,7 @@ public final class GigaAmVoiceOverlay {
     private static final int SAMPLE_RATE = 16000;
     private static final long CHUNK_FLUSH_SILENCE_MS = 1800L;
     private static final int CHUNK_MAX_BYTES = 15 * SAMPLE_RATE * 2;
+    private static final long IDLE_PROMPT_SILENCE_MS = 10000L;
     private static final long MAX_RECORD_MS = 600000L;
     private static final long STREAM_INTERVAL_MS = 1200L;
     private static final long SPACEBAR_HOLD_MS = 320L;
@@ -473,6 +474,7 @@ public final class GigaAmVoiceOverlay {
             record.startRecording();
             byte[] chunk = new byte[1600];
             boolean speechStarted = false;
+            boolean idlePromptShown = false;
             int voiceFramesStreak = 0;
             float noiseFloor = Float.NaN;
             int calibrationFrames = 0;
@@ -506,6 +508,7 @@ public final class GigaAmVoiceOverlay {
                 }
                 if (read > 0) {
                     if (paused.get()) {
+                        idlePromptShown = false;
                         if (flushOnPauseRequested.getAndSet(false) && pcm.size() >= 8000) {
                             final byte[] pauseSnap = pcm.toByteArray();
                             pcm.reset();
@@ -578,9 +581,27 @@ public final class GigaAmVoiceOverlay {
                         if (voiceFramesStreak >= minStreak) {
                             speechStarted = true;
                         }
+                        if (idlePromptShown) {
+                            idlePromptShown = false;
+                            HANDLER.post(() -> {
+                                TextView st = statusTv;
+                                if (st != null && recording.get() && !paused.get()) {
+                                    st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                                }
+                            });
+                        }
                         lastVoiceMs = now;
                     } else {
                         voiceFramesStreak = 0;
+                        if (!idlePromptShown && (now - lastVoiceMs) >= IDLE_PROMPT_SILENCE_MS) {
+                            idlePromptShown = true;
+                            HANDLER.post(() -> {
+                                TextView st = statusTv;
+                                if (st != null && recording.get() && !paused.get()) {
+                                    st.setText(I18n.tr("Вы ещё здесь?", "Are you still there?", "¿Sigues ahí?"));
+                                }
+                            });
+                        }
                     }
                     boolean streaming = !GigaAmVoiceConfig.isCloudEngine(activeEngine) && GigaAmVoiceConfig.isStreamingMode(ctx);
                     long silenceTimeoutMs = GigaAmVoiceConfig.getSilenceTimeoutMs(ctx);
