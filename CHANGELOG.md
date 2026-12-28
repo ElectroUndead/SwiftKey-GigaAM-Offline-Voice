@@ -3,6 +3,8 @@
 - **GigaAM Multilingual v2 (21 languages, offline)**:
   - Added built-in downloader, deleter, and **variant selector** for **GigaAM Multilingual v2** (automatic punctuation, capitalization, and `auto` language detection across 21 languages: RU, EN, UZ, KK, KY, BE, TT, BA, AZ, TG, TK, KA, HY, DE, FR, ES, IT, PL, PT, NL, RO): **Q4_K_M** (GGUF, ~445 MiB / 466 MB — optimal for phones, WER 4.64%), **Q8_0** (GGUF, ~795 MiB / 834 MB — max accuracy), and **ONNX INT8** (~757 MB, `sherpa-onnx`).
   - Stored cleanly in `Download/GigaAM/multilingual_v2` (shared folder mode) or private app folder with migration support, plus quick switching right from the dictation overlay (`GigaAM Multi v2` / `🌐 Multi v2`) and status badge in Mods settings.
+- **Mod Backup — Clipboard export & restore**:
+  - Added **Clipboard (history & pinned)** (sk_clipboard.json) section to Mod Backup (.zip) with automatic keyboard restart after restore so history and pinned clips transfer cleanly between builds without root.
 - **Voice UI & TinyASR improvements**:
   - Added Uzbek (`uz`) and CIS language packs to TinyASR (`uz`, `kk-ky`, `be`, `ka-hy`, `tg`, `tk`, `tt-ba`, `bg-sr-hr-bs-sl-mk`, `ar`, `he`).
   - Fixed pause button clipping in the dictation overlay when the inline engine strip is expanded.

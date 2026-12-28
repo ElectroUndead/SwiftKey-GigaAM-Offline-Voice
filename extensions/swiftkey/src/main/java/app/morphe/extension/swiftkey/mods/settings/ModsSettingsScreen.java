@@ -1672,9 +1672,9 @@ public final class ModsSettingsScreen {
         header(I18n.tr("Бэкап мода", "Mod backup", "Copia del mod"));
         registerAnchor("backup_reset", backupIdx);
         TextView backupHint = label(
-                I18n.tr("Выберите, что сохранить в ZIP: темы, раскладки или другие настройки мода.",
-                        "Choose what to save in the ZIP: themes, layouts, or other mod settings.",
-                        "Elige qué guardar en el ZIP: temas, distribuciones u otros ajustes del mod."),
+                I18n.tr("Выберите, что сохранить в ZIP: темы, раскладки, буфер обмена или другие настройки мода.",
+                        "Choose what to save in the ZIP: themes, layouts, clipboard, or other mod settings.",
+                        "Elige qué guardar en el ZIP: temas, distribuciones, portapapeles u otros ajustes del mod."),
                 13, android.R.attr.textColorSecondary);
         backupHint.setPadding(dp(16), dp(2), dp(16), dp(8));
         list.addView(backupHint);
@@ -2386,6 +2386,8 @@ public final class ModsSettingsScreen {
             labels.add(I18n.tr("Раскладки", "Layouts", "Distribuciones"));
             sections.add(ModBackup.LAYOUTS);
         }
+        labels.add(I18n.tr("Буфер обмена (история и закреплённые)", "Clipboard (history & pinned)", "Portapapeles (historial y fijados)"));
+        sections.add(ModBackup.CLIPBOARD);
         labels.add(I18n.tr("Другие настройки мода", "Other mod settings", "Otros ajustes del mod"));
         sections.add(ModBackup.SETTINGS);
         boolean[] checked = new boolean[sections.size()];
@@ -2497,11 +2499,21 @@ public final class ModsSettingsScreen {
                     } else {
                         build();
                     }
+                    String clipSuffixRu = summary.clipboard > 0 ? (", буфер: " + summary.clipboard) : "";
+                    String clipSuffixEn = summary.clipboard > 0 ? (", clipboard: " + summary.clipboard) : "";
+                    String clipSuffixEs = summary.clipboard > 0 ? (", portapapeles: " + summary.clipboard) : "";
+                    String tailRu = summary.clipboard > 0 ? "). Перезапуск клавиатуры для применения буфера..." : "). Переоткройте клавиатуру.";
+                    String tailEn = summary.clipboard > 0 ? "). Restarting keyboard to apply clipboard..." : "). Reopen keyboard.";
+                    String tailEs = summary.clipboard > 0 ? "). Reiniciando teclado para aplicar el portapapeles..." : "). Reabre el teclado.";
                     Toast.makeText(activity,
-                            I18n.tr("Восстановлено (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + "). Переоткройте клавиатуру.",
-                                    "Restored (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + "). Reopen keyboard.",
-                                    "Restaurado (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + "). Reabre el teclado."),
+                            I18n.tr("Восстановлено (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + clipSuffixRu + tailRu,
+                                    "Restored (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + clipSuffixEn + tailEn,
+                                    "Restaurado (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + clipSuffixEs + tailEs),
                             Toast.LENGTH_LONG).show();
+                    if (summary.clipboard > 0) {
+                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                                () -> android.os.Process.killProcess(android.os.Process.myPid()), 1500);
+                    }
                 });
             } catch (Throwable t) {
                 ModJournal.record(ModJournal.Event.BACKUP_ERROR);

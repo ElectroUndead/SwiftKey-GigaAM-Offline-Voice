@@ -49,6 +49,21 @@ public class ModBackupTest {
         assertEquals("source", prefs.getString("backup_test", ""));
     }
 
+    @Test
+    public void clipboardOnlyArchiveRestoresClipboard() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        java.io.File clipFile = new java.io.File(context.getFilesDir(), "sk_clipboard.json");
+        String sample = "[{\"text\":\"hello\",\"isPinned\":true},{\"text\":\"world\",\"isPinned\":false}]";
+        java.nio.file.Files.writeString(clipFile.toPath(), sample);
+        byte[] archive = export(context, ModBackup.CLIPBOARD);
+
+        assertEquals(Set.of("manifest.json", "sk_clipboard.json"), entries(archive));
+        java.nio.file.Files.writeString(clipFile.toPath(), "[]");
+        ModBackup.Summary summary = ModBackup.restoreBackup(context, archive);
+        assertEquals(2, summary.clipboard);
+        assertEquals(sample, java.nio.file.Files.readString(clipFile.toPath()));
+    }
+
     private static byte[] export(Context context, int sections) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ModBackup.exportBackup(context, out, sections);

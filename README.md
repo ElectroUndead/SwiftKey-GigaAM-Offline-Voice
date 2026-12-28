@@ -54,7 +54,7 @@
 | :---: | :---: |
 | <img src="docs/screenshots/theme-duo-light.png" width="380" alt="Duo Light theme" /> | <img src="docs/screenshots/theme-blue-classic.png" width="380" alt="Blue Classic theme" /> |
 
-> **Author:** ElectroUndead — [github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice). Mods are based on [M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/swiftkey-clipboard-patches) and [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods); layouts and themes are by Tanh and 4PDA. The full credits list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+> **Author:** ElectroUndead — [github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice). Mods are based on [M1zir/swiftkey-clipboard-patches](https://github.com/M1zir/swiftkey-clipboard-patches) and [gusruben/swiftkey-mods](https://github.com/gusruben/swiftkey-mods); layouts and themes are by Tanh and 4PDA. The full credits list is in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
 
 > The patch targets **arm64-v8a** devices. The `.mpp` itself is not a ready keyboard: apply it to the original SwiftKey APK through Morphe Manager, or use ready-made APKs from Yandex Disk.
 
@@ -143,7 +143,7 @@ Ready-made `v0.8.0` APKs are compact (**~102–103 MB** for `arm64-v8a`):
 - [Theme Studio Guide (RU)](docs/guides/THEME_STUDIO_GUIDE.md)
 - [Release Notes (v0.8.0)](docs/releases/RELEASE.md) & [Changelog](CHANGELOG.md)
 - [Building the patch](docs/dev/BUILDING.md) & [Validation](docs/dev/VALIDATION.md)
-- [Licenses and attribution](THIRD_PARTY_NOTICES.md)
+- [Licenses and attribution](docs/THIRD_PARTY_NOTICES.md)
 
 ## Support / Поддержка
 
