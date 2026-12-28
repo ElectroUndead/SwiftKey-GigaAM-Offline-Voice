@@ -29,6 +29,8 @@ public final class ToolbarHooks {
     private static volatile Context appContext;
     private static Set<Integer> lastRememberedIds;
     private static final WeakHashMap<View, Integer> baseToolbarHeights = new WeakHashMap<>();
+    private static final WeakHashMap<View, Boolean> toolbarFrameGuards = new WeakHashMap<>();
+    private static volatile boolean applyingToolbarGuard = false;
     private static boolean sizingApplied;
     private static volatile int lastToolbarHeightDeltaPx = 0;
     private static volatile boolean livePreviewActive = false;
@@ -295,33 +297,77 @@ public final class ToolbarHooks {
         float iconScale = ModSettings.toolbarIconSizeScale();
         if (!sizingApplied && heightScale == 1f && iconScale == 1f) return;
         try {
-            if (heightScale != 1f || baseToolbarHeights.containsKey(toolbar)) {
-                ViewGroup.LayoutParams lp = toolbar.getLayoutParams();
-                if (lp != null) {
-                    Integer base = baseToolbarHeights.get(toolbar);
-                    if (base == null) {
-                        int measured = lp.height > 0 ? lp.height : toolbar.getHeight();
-                        if (measured > 0) {
-                            base = measured;
-                            baseToolbarHeights.put(toolbar, base);
+            View frame = findAncestorByResName(toolbar, "toolbar_frame");
+            View heightTarget = frame != null ? frame : toolbar;
+            if (heightScale != 1f || baseToolbarHeights.containsKey(heightTarget)) {
+                ensureToolbarFrameGuard(heightTarget, toolbar);
+                applyingToolbarGuard = true;
+                try {
+                    ViewGroup.LayoutParams lp = heightTarget.getLayoutParams();
+                    if (lp != null) {
+                        Integer base = baseToolbarHeights.get(heightTarget);
+                        if (base == null) {
+                            int measured = lp.height > 0 ? lp.height : heightTarget.getHeight();
+                            if (measured > 0) {
+                                base = measured;
+                                baseToolbarHeights.put(heightTarget, base);
+                            }
+                        }
+                        if (base != null && base > 0) {
+                            int target = Math.max(1, Math.round(base * heightScale));
+                            lastToolbarHeightDeltaPx = target - base;
+                            if (lp.height != target || heightTarget.getMinimumHeight() != target) {
+                                lp.height = target;
+                                heightTarget.setMinimumHeight(target);
+                                heightTarget.setLayoutParams(lp);
+                                heightTarget.requestLayout();
+                                View root = heightTarget.getRootView();
+                                if (root != null) root.requestLayout();
+                            }
                         }
                     }
-                    if (base != null && base > 0) {
-                        int target = Math.max(1, Math.round(base * heightScale));
-                        lastToolbarHeightDeltaPx = target - base;
-                        if (lp.height != target) {
-                            lp.height = target;
-                            toolbar.setMinimumHeight(target);
-                            toolbar.setLayoutParams(lp);
-                            toolbar.requestLayout();
-                        }
-                    }
+                } finally {
+                    applyingToolbarGuard = false;
                 }
             }
             applyIconScaleRecursive(toolbar, iconScale);
             sizingApplied = heightScale != 1f || iconScale != 1f;
         } catch (Throwable ignored) {
         }
+    }
+
+    private static View findAncestorByResName(View v, String resName) {
+        if (v == null || resName == null) return null;
+        try {
+            int id = v.getResources().getIdentifier(resName, "id", v.getContext().getPackageName());
+            if (id == 0) return null;
+            View cur = v;
+            for (int i = 0; i < 6 && cur != null; i++) {
+                if (cur.getId() == id) return cur;
+                android.view.ViewParent p = cur.getParent();
+                cur = p instanceof View ? (View) p : null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void ensureToolbarFrameGuard(View heightTarget, View toolbar) {
+        if (heightTarget == null || Boolean.TRUE.equals(toolbarFrameGuards.get(heightTarget))) return;
+        toolbarFrameGuards.put(heightTarget, Boolean.TRUE);
+        heightTarget.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
+            if (applyingToolbarGuard) return;
+            float heightScale = ModSettings.toolbarHeightScale();
+            if (Math.abs(heightScale - 1f) < 0.005f) return;
+            Integer base = baseToolbarHeights.get(v);
+            if (base == null || base <= 0) return;
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp == null) return;
+            int expected = Math.max(1, Math.round(base * heightScale));
+            if (lp.height != expected) {
+                v.post(() -> applySizing(toolbar));
+            }
+        });
     }
 
     private static void applyIconScaleRecursive(View view, float iconScale) {
