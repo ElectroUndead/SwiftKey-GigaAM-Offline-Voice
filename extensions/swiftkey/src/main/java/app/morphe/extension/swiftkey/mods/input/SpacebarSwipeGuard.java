@@ -23,6 +23,7 @@ public final class SpacebarSwipeGuard {
     private static float downY;
     private static float spaceWidth;
     private static boolean verticalLocked;
+    private static boolean angleHorizontalLocked;
     private static boolean horizontalUnlocked;
     private static final int[] locBuf = new int[2];
 
@@ -86,9 +87,11 @@ public final class SpacebarSwipeGuard {
                 float slopPx = SLOP_DP * density;
 
                 if (angleLock) {
-                    if (!horizontalUnlocked && !verticalLocked && (absDx > slopPx || absDy > slopPx)) {
+                    if (!angleHorizontalLocked && !verticalLocked && (absDx > slopPx || absDy > slopPx)) {
                         if (absDy > absDx) {
                             verticalLocked = true;
+                        } else {
+                            angleHorizontalLocked = true;
                         }
                     }
                     if (verticalLocked) {
@@ -129,6 +132,7 @@ public final class SpacebarSwipeGuard {
         trackingSpacebar = false;
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         verticalLocked = false;
+        angleHorizontalLocked = false;
         horizontalUnlocked = false;
     }
 }

@@ -1493,6 +1493,14 @@ public final class KeyDrawHook {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<android.view.View, Boolean> tapTouchForwardersAttached =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, Integer> baseEndContainerWidths =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, String> lastAdaptiveSignature =
+            new java.util.WeakHashMap<>();
+    private static final android.graphics.Paint candidateMeasurePaint = new android.graphics.Paint();
+    static {
+        candidateMeasurePaint.setTextSize(50f);
+    }
     private static java.lang.ref.WeakReference<android.view.View> currentRibbonTrackingFrame =
             new java.lang.ref.WeakReference<>(null);
     private static volatile boolean applyingRibbonGuard = false;
@@ -1523,47 +1531,218 @@ public final class KeyDrawHook {
     private static android.view.View resolveRibbonTrackingFrame(android.view.View candidateBar) {
         android.view.View cached = currentRibbonTrackingFrame.get();
         if (cached != null && cached.isAttachedToWindow()) {
+            if (cached.getParent() instanceof android.view.View) {
+                app.morphe.extension.swiftkey.ToolbarHooks.registerTrackedRoot((android.view.View) cached.getParent());
+            }
             return cached;
         }
         android.view.View root = candidateBar != null ? candidateBar.getRootView() : null;
         android.view.View ribbon = findViewByResName(root, "ribbon_model_tracking_frame");
         if (ribbon != null) {
             currentRibbonTrackingFrame = new java.lang.ref.WeakReference<>(ribbon);
+            if (ribbon.getParent() instanceof android.view.View) {
+                app.morphe.extension.swiftkey.ToolbarHooks.registerTrackedRoot((android.view.View) ribbon.getParent());
+            }
         }
         return ribbon;
     }
 
+    /**
+     * Enforces {@code ribbon_model_tracking_frame}, {@code candidates_view}, and inner
+     * {@code wordRow} height/visibility in place right before {@code RootConstraintLayout.onMeasure}
+     * so Pass-1 measure and {@code InputMethodService.onComputeInsets} report the exact mod height.
+     */
+    public static void enforceRibbonHeightInPlace() {
+        if (applyingRibbonGuard) return;
+        android.view.View v = currentRibbonTrackingFrame.get();
+        if (v == null) return;
+        boolean show = ModSettings.showCandidateStrip();
+        float heightScale = ModSettings.candidateStripHeightScale();
+        Integer base = baseCandidateHeights.get(v);
+        boolean sizingActive = !show || Math.abs(heightScale - 1f) >= 0.005f;
+        if (!sizingActive && base == null) return;
+        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return;
+        if (base == null) {
+            int measured = lp.height > 0 ? lp.height : v.getHeight();
+            if (measured > 0) {
+                base = measured;
+                baseCandidateHeights.put(v, base);
+            } else {
+                return;
+            }
+        }
+        applyingRibbonGuard = true;
+        try {
+            int expectedH = !show ? 0 : Math.max(1, Math.round(base * heightScale));
+            int expectedVis = show ? android.view.View.VISIBLE : android.view.View.GONE;
+            uncapConstraintMaxHeightInPlace(v);
+            if (lp.height != expectedH) {
+                lp.height = expectedH;
+            }
+            if (v.getVisibility() != expectedVis) {
+                v.setVisibility(expectedVis);
+            }
+            int wantMinH = show ? expectedH : 0;
+            if (v.getMinimumHeight() != wantMinH) {
+                v.setMinimumHeight(wantMinH);
+            }
+            android.view.View bar = currentCandidateBar.get();
+            if (bar != null && bar != v) {
+                if (bar.getVisibility() != expectedVis) {
+                    bar.setVisibility(expectedVis);
+                }
+                android.view.ViewGroup.LayoutParams clp = bar.getLayoutParams();
+                if (clp != null && clp.getClass().getName().contains("ConstraintLayout")) {
+                    uncapConstraintMaxHeightInPlace(bar);
+                    if (clp.height != 0) {
+                        clp.height = 0;
+                    }
+                    if (bar.getMinimumHeight() != 0) {
+                        bar.setMinimumHeight(0);
+                    }
+                }
+                if (show && bar instanceof android.view.ViewGroup) {
+                    android.widget.LinearLayout wordRow = findCandidateWordRow((android.view.ViewGroup) bar);
+                    if (wordRow != null) {
+                        android.view.ViewGroup.LayoutParams wlp = wordRow.getLayoutParams();
+                        if (wlp instanceof android.widget.FrameLayout.LayoutParams) {
+                            android.widget.FrameLayout.LayoutParams flp = (android.widget.FrameLayout.LayoutParams) wlp;
+                            if (flp.height != base) flp.height = base;
+                            if (flp.gravity != android.view.Gravity.CENTER_VERTICAL) {
+                                flp.gravity = android.view.Gravity.CENTER_VERTICAL;
+                            }
+                        } else if (wlp != null && wlp.height != base) {
+                            wlp.height = base;
+                        }
+                    }
+                }
+            }
+        } finally {
+            applyingRibbonGuard = false;
+        }
+    }
+
+    /**
+     * Enforces empty {@code end_view_container} reclamation and overflow-only adaptive candidate
+     * weights in place right before {@code candidates_view.onMeasure}.
+     */
+    public static void enforceCandidateLayoutInPlaceIfMatches(android.view.View layout) {
+        if (layout == null || !ModSettings.showCandidateStrip()) return;
+        android.view.View bar = currentCandidateBar.get();
+        if (layout != bar || !(bar instanceof android.view.ViewGroup)) return;
+        syncAdaptiveCandidateLayoutNow((android.view.ViewGroup) bar);
+    }
+
+    private static void uncapConstraintMaxHeightInPlace(android.view.View v) {
+        if (v == null) return;
+        try {
+            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null && lp.getClass().getName().contains("ConstraintLayout")) {
+                java.lang.reflect.Field maxHField = lp.getClass().getField("matchConstraintMaxHeight");
+                if (maxHField.getInt(lp) > 0) {
+                    maxHField.setInt(lp, 0);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Intercepts SwiftKey Pose ConstraintSet height/visibility resets AND candidate row weight /
+     * {@code end_view_container} resets synchronously right before draw via
+     * {@link android.view.ViewTreeObserver.OnPreDrawListener}, cancelling the stale stock frame
+     * so language switches never jump vertically or horizontally.
+     */
     private static void ensureRibbonFrameGuard(android.view.View ribbonFrame) {
         if (ribbonFrame == null || Boolean.TRUE.equals(ribbonFrameGuardsAttached.get(ribbonFrame))) return;
         ribbonFrameGuardsAttached.put(ribbonFrame, Boolean.TRUE);
-        ribbonFrame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
-            if (applyingRibbonGuard) return;
+        final java.lang.ref.WeakReference<android.view.View> ribbonRef =
+                new java.lang.ref.WeakReference<>(ribbonFrame);
+        final int[] consecutiveCancels = new int[1];
+        ribbonFrame.getViewTreeObserver().addOnPreDrawListener(() -> {
+            android.view.View v = ribbonRef.get();
+            if (v == null || !v.isAttachedToWindow() || applyingRibbonGuard) {
+                consecutiveCancels[0] = 0;
+                return true;
+            }
             boolean show = ModSettings.showCandidateStrip();
             float heightScale = ModSettings.candidateStripHeightScale();
-            if (show && Math.abs(heightScale - 1f) < 0.005f) return;
             Integer base = baseCandidateHeights.get(v);
-            if (base == null || base <= 0) return;
-            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
-            if (lp == null) return;
-            int expectedH = !show ? 0 : Math.max(1, Math.round(base * heightScale));
-            int expectedVis = show ? android.view.View.VISIBLE : android.view.View.GONE;
-            if (lp.height != expectedH || v.getVisibility() != expectedVis) {
-                v.post(() -> {
-                    android.view.View bar = currentCandidateBar.get();
-                    if (bar != null && bar.isAttachedToWindow()) {
-                        applyCandidateBarState(bar, null);
-                    } else if (v.isAttachedToWindow()) {
-                        applyingRibbonGuard = true;
-                        try {
-                            applyStripViewHeight(v, ModSettings.showCandidateStrip(), ModSettings.candidateStripHeightScale());
-                            android.view.View rv = v.getRootView();
-                            if (rv != null) rv.requestLayout();
-                        } finally {
-                            applyingRibbonGuard = false;
+            boolean sizingActive = !show || Math.abs(heightScale - 1f) >= 0.005f;
+            boolean changedAny = false;
+
+            if (sizingActive || base != null) {
+                android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+                if (lp != null) {
+                    if (base == null) {
+                        int measured = lp.height > 0 ? lp.height : v.getHeight();
+                        if (measured > 0) {
+                            base = measured;
+                            baseCandidateHeights.put(v, base);
                         }
                     }
-                });
+                    if (base != null && base > 0) {
+                        int expectedH = !show ? 0 : Math.max(1, Math.round(base * heightScale));
+                        int expectedVis = show ? android.view.View.VISIBLE : android.view.View.GONE;
+                        boolean lpMismatch = lp.height != expectedH || v.getVisibility() != expectedVis
+                                || (show && v.getMinimumHeight() != expectedH);
+                        boolean laidOutMismatch = show
+                                ? (v.getHeight() > 0 && Math.abs(v.getHeight() - expectedH) > 1)
+                                : (v.getHeight() > 0);
+                        android.view.View bar = currentCandidateBar.get();
+                        boolean barAttached = bar != null && bar.isAttachedToWindow();
+                        boolean barMismatch = false;
+                        if (barAttached) {
+                            if (bar.getVisibility() != expectedVis) {
+                                barMismatch = true;
+                            } else if (show) {
+                                android.view.ViewGroup.LayoutParams clp = bar.getLayoutParams();
+                                if (clp != null && clp.getClass().getName().contains("ConstraintLayout") && clp.height != 0) {
+                                    barMismatch = true;
+                                }
+                            }
+                        }
+                        if (lpMismatch || laidOutMismatch || barMismatch) {
+                            if (barAttached) {
+                                applyCandidateBarState(bar, null);
+                                android.view.View rv = v.getRootView();
+                                if (rv != null) rv.requestLayout();
+                            } else {
+                                applyingRibbonGuard = true;
+                                try {
+                                    applyStripViewHeight(v, show, heightScale);
+                                    android.view.View rv = v.getRootView();
+                                    if (rv != null) rv.requestLayout();
+                                } finally {
+                                    applyingRibbonGuard = false;
+                                }
+                            }
+                            changedAny = true;
+                        }
+                    }
+                }
             }
+
+            // Synchronously enforce empty end_view_container reclamation and overflow-only adaptive
+            // candidate weights BEFORE draw so RU <-> EN language switches never jump horizontally.
+            if (show) {
+                android.view.View bar = currentCandidateBar.get();
+                if (bar instanceof android.view.ViewGroup && bar.isAttachedToWindow()) {
+                    if (syncAdaptiveCandidateLayoutNow((android.view.ViewGroup) bar)) {
+                        changedAny = true;
+                    }
+                }
+            }
+
+            if (changedAny) {
+                if (consecutiveCancels[0] < 2) {
+                    consecutiveCancels[0]++;
+                    return false;
+                }
+            }
+            consecutiveCancels[0] = 0;
+            return true;
         });
     }
 
@@ -1773,6 +1952,16 @@ public final class KeyDrawHook {
         boolean show = ModSettings.showCandidateStrip();
         float heightScale = ModSettings.candidateStripHeightScale();
         float fontScale = ModSettings.candidateFontSizeScale();
+        // Always attach the pre-draw guard on ribbon_model_tracking_frame (even at 100% strip
+        // height) so adaptive candidate weights and empty end_view_container reclamation stay
+        // synchronous across RU <-> EN language switches with zero frame flash.
+        android.view.View preRibbon = resolveRibbonTrackingFrame(candidateBar);
+        if (preRibbon != null && preRibbon != candidateBar) {
+            ensureRibbonFrameGuard(preRibbon);
+        }
+        if (show && candidateBar instanceof android.view.ViewGroup) {
+            scheduleAdaptiveCandidateLayout((android.view.ViewGroup) candidateBar, fontScale);
+        }
         if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f
                 && app.morphe.extension.swiftkey.ToolbarHooks.currentToolbarHeightDeltaPx() == 0) {
             return;
@@ -1790,6 +1979,7 @@ public final class KeyDrawHook {
 
             int baseCandH = -1;
             int targetCandH = -1;
+            boolean layoutChanged = false;
 
             if (ribbonFrame != null && ribbonFrame != candidateBar) {
                 // SwiftKey Pose layout: ribbon_model_tracking_frame controls the real vertical slot
@@ -1798,14 +1988,21 @@ public final class KeyDrawHook {
                 ensureRibbonFrameGuard(ribbonFrame);
                 applyingRibbonGuard = true;
                 try {
+                    int prevRibbonH = ribbonFrame.getLayoutParams() != null ? ribbonFrame.getLayoutParams().height : -99;
+                    int prevRibbonVis = ribbonFrame.getVisibility();
                     baseCandH = applyStripViewHeight(ribbonFrame, show, heightScale);
                     targetCandH = !show ? 0 : (baseCandH > 0 ? Math.max(1, Math.round(baseCandH * heightScale)) : -1);
+                    if ((ribbonFrame.getLayoutParams() != null ? ribbonFrame.getLayoutParams().height : -99) != prevRibbonH
+                            || ribbonFrame.getVisibility() != prevRibbonVis) {
+                        layoutChanged = true;
+                    }
 
                     // Keep candidateBar constrained to ribbon_model_tracking_frame (0dp MATCH_CONSTRAINT)
                     // rather than pinning a conflicting pixel lp.height onto it!
                     int desiredCandVis = show ? android.view.View.VISIBLE : android.view.View.GONE;
                     if (candidateBar.getVisibility() != desiredCandVis) {
                         candidateBar.setVisibility(desiredCandVis);
+                        layoutChanged = true;
                     }
                     android.view.ViewGroup.LayoutParams clp = candidateBar.getLayoutParams();
                     if (clp != null && clp.getClass().getName().contains("ConstraintLayout")) {
@@ -1814,6 +2011,7 @@ public final class KeyDrawHook {
                             clp.height = 0;
                             candidateBar.setMinimumHeight(0);
                             candidateBar.setLayoutParams(clp);
+                            layoutChanged = true;
                         }
                     }
 
@@ -1821,17 +2019,27 @@ public final class KeyDrawHook {
                     // baseCandH vertically centered inside candidateBar so SwiftKey's KeyDrawable
                     // text auto-fitting NEVER changes font size when the strip height slider moves!
                     if (show && baseCandH > 0 && candidateBar instanceof android.view.ViewGroup) {
-                        lockCandidateWordRowToStockHeight((android.view.ViewGroup) candidateBar, baseCandH, targetCandH);
+                        if (lockCandidateWordRowToStockHeight((android.view.ViewGroup) candidateBar, baseCandH, targetCandH)) {
+                            layoutChanged = true;
+                        }
                     }
                 } finally {
                     applyingRibbonGuard = false;
                 }
             } else {
                 // Legacy / floating fallback when ribbon_model_tracking_frame is not present.
+                int prevCandH = candidateBar.getLayoutParams() != null ? candidateBar.getLayoutParams().height : -99;
+                int prevCandVis = candidateBar.getVisibility();
                 baseCandH = applyStripViewHeight(candidateBar, show, heightScale);
                 targetCandH = !show ? 0 : (baseCandH > 0 ? Math.max(1, Math.round(baseCandH * heightScale)) : -1);
+                if ((candidateBar.getLayoutParams() != null ? candidateBar.getLayoutParams().height : -99) != prevCandH
+                        || candidateBar.getVisibility() != prevCandVis) {
+                    layoutChanged = true;
+                }
                 if (show && baseCandH > 0 && candidateBar instanceof android.view.ViewGroup) {
-                    lockCandidateWordRowToStockHeight((android.view.ViewGroup) candidateBar, baseCandH, targetCandH);
+                    if (lockCandidateWordRowToStockHeight((android.view.ViewGroup) candidateBar, baseCandH, targetCandH)) {
+                        layoutChanged = true;
+                    }
                 }
 
                 android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
@@ -1850,7 +2058,11 @@ public final class KeyDrawHook {
                     int pH = pv.getHeight();
                     boolean tracked = baseCandidateHeights.containsKey(pv) || pv.getVisibility() == android.view.View.GONE;
                     if (tracked || (pH > 0 && pH <= maxSingleStripPx)) {
+                        int prevPvH = pv.getLayoutParams() != null ? pv.getLayoutParams().height : -99;
                         int b = applyStripViewHeight(pv, show, heightScale);
+                        if ((pv.getLayoutParams() != null ? pv.getLayoutParams().height : -99) != prevPvH) {
+                            layoutChanged = true;
+                        }
                         if (baseCandH <= 0 && b > 0) {
                             baseCandH = b;
                             targetCandH = !show ? 0 : Math.max(1, Math.round(b * heightScale));
@@ -1871,7 +2083,7 @@ public final class KeyDrawHook {
                     }
                 }
             }
-            if (root != null) {
+            if (layoutChanged && root != null) {
                 root.requestLayout();
             }
             candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
@@ -1887,18 +2099,23 @@ public final class KeyDrawHook {
      * cleanly decouples strip height from candidate font size. Touches anywhere in the taller outer
      * strip are forwarded to the centered word row so the full strip height stays clickable.
      */
-    private static void lockCandidateWordRowToStockHeight(
+    private static boolean lockCandidateWordRowToStockHeight(
             android.view.ViewGroup candidateBar, int baseCandH, int targetCandH) {
-        if (candidateBar == null || baseCandH <= 0) return;
+        if (candidateBar == null || baseCandH <= 0) return false;
+        boolean changedAny = false;
         disableClippingRecursive(candidateBar, 0);
         // When shrinking below stock height, clip at candidateBar's outer bounds so candidate
         // dividers/backgrounds cannot bleed into the toolbar above or the top key row below.
         boolean clipOuter = targetCandH > 0 && targetCandH < baseCandH;
-        candidateBar.setClipChildren(clipOuter);
+        if (candidateBar.getClipChildren() != clipOuter) {
+            candidateBar.setClipChildren(clipOuter);
+        }
         android.view.View tapContainer = findViewByResName(candidateBar, "tap_view_container");
         if (tapContainer instanceof android.view.ViewGroup) {
             android.view.ViewGroup tapVg = (android.view.ViewGroup) tapContainer;
-            tapVg.setClipChildren(clipOuter);
+            if (tapVg.getClipChildren() != clipOuter) {
+                tapVg.setClipChildren(clipOuter);
+            }
             if (tapVg.getChildCount() > 0) {
                 final android.view.View wordRow = tapVg.getChildAt(0);
                 if (wordRow != null) {
@@ -1918,16 +2135,19 @@ public final class KeyDrawHook {
                         if (changed) {
                             wordRow.setLayoutParams(flp);
                             wordRow.requestLayout();
+                            changedAny = true;
                         }
                     } else if (wlp != null && wlp.height != baseCandH) {
                         wlp.height = baseCandH;
                         wordRow.setLayoutParams(wlp);
                         wordRow.requestLayout();
+                        changedAny = true;
                     }
                     ensureTapContainerTouchForwarder(tapVg, wordRow);
                 }
             }
         }
+        return changedAny;
     }
 
     private static void ensureTapContainerTouchForwarder(
@@ -2097,8 +2317,8 @@ public final class KeyDrawHook {
         if (v == null || depth > 4) return;
         if (v instanceof android.view.ViewGroup) {
             android.view.ViewGroup vg = (android.view.ViewGroup) v;
-            vg.setClipChildren(false);
-            vg.setClipToPadding(false);
+            if (vg.getClipChildren()) vg.setClipChildren(false);
+            if (vg.getClipToPadding()) vg.setClipToPadding(false);
             for (int i = 0; i < vg.getChildCount(); i++) {
                 disableClippingRecursive(vg.getChildAt(i), depth + 1);
             }
@@ -2141,24 +2361,508 @@ public final class KeyDrawHook {
         if (tv == null) return;
         // Scale via RenderNode View scaleX/scaleY (with centered pivot) instead of mutating
         // TextView.setTextSize(), because SwiftKey's custom candidate TextView resets its own
-        // textSize on every word bind/measure. View scale is immune to resets and 100% uniform
-        // across all 3 candidate slots (left, center, right).
+        // textSize on every word bind/measure. Per-slot horizontal clamping prevents long words
+        // from clipping at the strip edges or colliding with neighboring candidate slots.
         if (!Boolean.TRUE.equals(pivotListenersAttached.get(tv))) {
             pivotListenersAttached.put(tv, Boolean.TRUE);
             tv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
-                v.setPivotX((r - l) * 0.5f);
-                v.setPivotY((b - t) * 0.5f);
+                int w = r - l;
+                int h = b - t;
+                v.setPivotX(w * 0.5f);
+                v.setPivotY(h * 0.5f);
+                if (v instanceof android.widget.TextView) {
+                    applyClampedCandidateScale((android.widget.TextView) v, ModSettings.candidateFontSizeScale(), w);
+                }
             });
         }
-        if (tv.getWidth() > 0 && tv.getHeight() > 0) {
-            tv.setPivotX(tv.getWidth() * 0.5f);
-            tv.setPivotY(tv.getHeight() * 0.5f);
+        int w = tv.getWidth();
+        int h = tv.getHeight();
+        if (w > 0 && h > 0) {
+            tv.setPivotX(w * 0.5f);
+            tv.setPivotY(h * 0.5f);
         }
-        if (Math.abs(tv.getScaleX() - fontScale) > 0.005f
-                || Math.abs(tv.getScaleY() - fontScale) > 0.005f) {
-            tv.setScaleX(fontScale);
-            tv.setScaleY(fontScale);
+        applyClampedCandidateScale(tv, fontScale, w);
+    }
+
+    private static void applyClampedCandidateScale(
+            android.widget.TextView tv, float requestedFontScale, int slotWidthPx) {
+        if (tv == null) return;
+        float effective = requestedFontScale;
+        if (requestedFontScale > 1.0f && slotWidthPx > 0) {
+            float natW = measureCandidateNaturalWidth(tv);
+            effective = computeSafeCandidateScale(requestedFontScale, slotWidthPx, natW, GLASS_DP);
         }
+        if (Math.abs(tv.getScaleX() - effective) > 0.005f
+                || Math.abs(tv.getScaleY() - effective) > 0.005f) {
+            tv.setScaleX(effective);
+            tv.setScaleY(effective);
+        }
+    }
+
+    /**
+     * Reclaims empty trailing button slots (e.g. {@code end_view_container} when no right icon is
+     * visible), assigns overflow-only adaptive weights to candidate slots, and re-clamps per-slot
+     * font scale.
+     */
+    private static void scheduleAdaptiveCandidateLayout(android.view.ViewGroup candidateBar, float fontScale) {
+        if (candidateBar == null) return;
+        android.widget.LinearLayout wordRow = findCandidateWordRow(candidateBar);
+        if (wordRow == null) return;
+
+        int childCount = wordRow.getChildCount();
+        if (childCount < 2 || childCount > 5) return;
+
+        String key = buildAdaptiveSignature(candidateBar, wordRow, fontScale);
+        if (key.equals(lastAdaptiveSignature.get(wordRow))) return;
+        lastAdaptiveSignature.put(wordRow, key);
+
+        wordRow.post(() -> applyAdaptiveCandidateLayout(candidateBar, wordRow));
+    }
+
+    /**
+     * Synchronous pre-draw entry point for adaptive candidate strip layout. Returns {@code true}
+     * if {@code end_view_container} width or {@code wordRow} weights actually changed (so the
+     * caller's {@code OnPreDrawListener} can cancel the stale stock frame).
+     */
+    private static boolean syncAdaptiveCandidateLayoutNow(android.view.ViewGroup candidateBar) {
+        if (candidateBar == null) return false;
+        android.widget.LinearLayout wordRow = findCandidateWordRow(candidateBar);
+        if (wordRow == null || !wordRow.isAttachedToWindow()) return false;
+        int childCount = wordRow.getChildCount();
+        if (childCount < 2 || childCount > 5) return false;
+        float fontScale = ModSettings.candidateFontSizeScale();
+        String key = buildAdaptiveSignature(candidateBar, wordRow, fontScale);
+        if (key.equals(lastAdaptiveSignature.get(wordRow))) return false;
+        return applyAdaptiveCandidateLayout(candidateBar, wordRow);
+    }
+
+    private static android.widget.LinearLayout findCandidateWordRow(android.view.ViewGroup candidateBar) {
+        android.view.View tapContainer = findViewByResName(candidateBar, "tap_view_container");
+        if (!(tapContainer instanceof android.view.ViewGroup)) return null;
+        android.view.ViewGroup tapVg = (android.view.ViewGroup) tapContainer;
+        if (tapVg.getChildCount() == 0) return null;
+        android.view.View first = tapVg.getChildAt(0);
+        return first instanceof android.widget.LinearLayout ? (android.widget.LinearLayout) first : null;
+    }
+
+    private static String buildAdaptiveSignature(
+            android.view.ViewGroup candidateBar, android.widget.LinearLayout wordRow, float fontScale) {
+        android.view.View endContainer = findViewByResName(candidateBar, "end_view_container");
+        boolean endActive = endContainer != null && hasActiveEndAction(endContainer);
+        int endW = endContainer != null && endContainer.getLayoutParams() != null
+                ? endContainer.getLayoutParams().width : -1;
+        int endMeasuredW = endContainer != null ? endContainer.getWidth() : -1;
+        int childCount = wordRow.getChildCount();
+        StringBuilder sig = new StringBuilder(96);
+        sig.append(endActive ? '1' : '0').append(':').append(endW).append('/').append(endMeasuredW)
+                .append('|').append(Math.round(fontScale * 100f))
+                .append('|').append(wordRow.getWidth())
+                .append('|').append(Math.round(wordRow.getWeightSum() * 100f));
+        for (int i = 0; i < childCount; i++) {
+            android.view.View ch = wordRow.getChildAt(i);
+            sig.append('|');
+            if (ch != null && ch.getVisibility() == android.view.View.VISIBLE) {
+                sig.append(extractCandidateWord(ch));
+                if (ch.getLayoutParams() instanceof android.widget.LinearLayout.LayoutParams) {
+                    float w = ((android.widget.LinearLayout.LayoutParams) ch.getLayoutParams()).weight;
+                    sig.append('#').append(Math.round(w * 100f));
+                }
+            }
+        }
+        return sig.toString();
+    }
+
+    private static boolean applyAdaptiveCandidateLayout(
+            android.view.ViewGroup candidateBar, android.widget.LinearLayout wordRow) {
+        if (candidateBar == null || wordRow == null || !wordRow.isAttachedToWindow()) return false;
+        boolean layoutChanged = false;
+        try {
+            // 1. Reclaim empty end_view_container width (~96px) when no right action button is visible.
+            android.view.View endContainer = findViewByResName(candidateBar, "end_view_container");
+            if (endContainer != null && syncEmptyEndContainerWidth(endContainer)) {
+                layoutChanged = true;
+            }
+
+            // 2. Collect visible candidate slots and compute overflow-only adaptive weights:
+            //    keep equal 1/n slots whenever every word fits comfortably, and borrow spare width
+            //    from shorter neighbors only when a long word overflows its equal share.
+            int count = wordRow.getChildCount();
+            java.util.ArrayList<android.view.View> slots = new java.util.ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                android.view.View ch = wordRow.getChildAt(i);
+                if (ch != null && ch.getVisibility() == android.view.View.VISIBLE
+                        && ch.getLayoutParams() instanceof android.widget.LinearLayout.LayoutParams) {
+                    slots.add(ch);
+                }
+            }
+            float fontScale = ModSettings.candidateFontSizeScale();
+            int n = slots.size();
+            if (n >= 2) {
+                int rowW = wordRow.getWidth();
+                int rowH = wordRow.getHeight();
+                float approxTextPx = rowH > 0 ? Math.max(36f, rowH * 0.52f) : 50f;
+                float effectiveTextPx = approxTextPx * Math.max(1f, fontScale);
+                float slotPaddingPx = 24f * GLASS_DP;
+                float[] neededWidths = new float[n];
+                for (int i = 0; i < n; i++) {
+                    String word = extractCandidateWord(slots.get(i));
+                    if (word.isEmpty()) {
+                        neededWidths[i] = 0f;
+                    } else {
+                        float rel = candidateMeasurePaint.measureText(word);
+                        neededWidths[i] = rel * (effectiveTextPx / 50f) + slotPaddingPx;
+                    }
+                }
+                float[] weights = rowW > 0
+                        ? computeDynamicCandidateWeights(neededWidths, (float) rowW)
+                        : computeDynamicCandidateWeights(neededWidths);
+                boolean rowLayoutChanged = false;
+                if (Math.abs(wordRow.getWeightSum() - 1f) > 0.005f) {
+                    wordRow.setWeightSum(1f);
+                    rowLayoutChanged = true;
+                }
+                for (int i = 0; i < n; i++) {
+                    android.view.View slot = slots.get(i);
+                    android.widget.LinearLayout.LayoutParams llp =
+                            (android.widget.LinearLayout.LayoutParams) slot.getLayoutParams();
+                    if (llp.width != 0 || Math.abs(llp.weight - weights[i]) > 0.015f) {
+                        llp.width = 0;
+                        llp.weight = weights[i];
+                        slot.setLayoutParams(llp);
+                        rowLayoutChanged = true;
+                    }
+                }
+                if (rowLayoutChanged) {
+                    wordRow.requestLayout();
+                    layoutChanged = true;
+                }
+            }
+
+            // 3. Re-apply per-slot safe scale right away (and OnLayoutChangeListener updates again
+            //    with the post-weight slot widths once layout settles).
+            lastAdaptiveSignature.put(wordRow, buildAdaptiveSignature(candidateBar, wordRow, fontScale));
+            for (int i = 0; i < slots.size(); i++) {
+                android.view.View slot = slots.get(i);
+                if (slot instanceof android.widget.TextView) {
+                    applyCandidateTextScale((android.widget.TextView) slot, fontScale, ModSettings.candidateStripHeightScale());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return layoutChanged;
+    }
+
+    private static boolean syncEmptyEndContainerWidth(android.view.View endContainer) {
+        android.view.ViewGroup.LayoutParams lp = endContainer.getLayoutParams();
+        if (lp == null) return false;
+        Integer baseW = baseEndContainerWidths.get(endContainer);
+        if (baseW == null) {
+            int measured = lp.width > 0 ? lp.width : endContainer.getWidth();
+            if (measured > 0) {
+                baseW = measured;
+                baseEndContainerWidths.put(endContainer, baseW);
+            }
+        }
+        if (baseW == null || baseW <= 0) return false;
+        boolean hasAction = hasActiveEndAction(endContainer);
+        int targetW = hasAction ? baseW : 0;
+        boolean lpMismatch = lp.width != targetW;
+        boolean laidOutMismatch = !hasAction && endContainer.getWidth() > 1;
+        if (lpMismatch || laidOutMismatch) {
+            if (lpMismatch) {
+                lp.width = targetW;
+                endContainer.setLayoutParams(lp);
+            }
+            endContainer.requestLayout();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Returns true only when {@code end_view_container} actually renders a visible action icon/label
+     * (not an empty/invisible MaterialButton placeholder).
+     */
+    private static boolean hasActiveEndAction(android.view.View v) {
+        if (v == null || v.getVisibility() != android.view.View.VISIBLE || v.getAlpha() <= 0.05f) {
+            return false;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (hasActiveEndAction(vg.getChildAt(i))) return true;
+            }
+            return false;
+        }
+        if (v instanceof android.widget.ImageView) {
+            return ((android.widget.ImageView) v).getDrawable() != null;
+        }
+        if (v instanceof android.widget.TextView) {
+            android.widget.TextView tv = (android.widget.TextView) v;
+            CharSequence txt = tv.getText();
+            if (txt != null && txt.toString().trim().length() > 0) return true;
+            android.graphics.drawable.Drawable[] cds = tv.getCompoundDrawablesRelative();
+            if (cds != null) {
+                for (android.graphics.drawable.Drawable d : cds) {
+                    if (d != null) return true;
+                }
+            }
+            // Check MaterialButton.getIcon() via reflection (safe fallback for R8/non-Material).
+            try {
+                java.lang.reflect.Method m = tv.getClass().getMethod("getIcon");
+                if (m.invoke(tv) != null) return true;
+            } catch (Throwable ignored) {
+            }
+            return false;
+        }
+        return v.getBackground() != null && v.isClickable();
+    }
+
+    private static String extractCandidateWord(android.view.View v) {
+        if (v == null) return "";
+        CharSequence cd = v.getContentDescription();
+        if (cd != null && cd.length() > 0) {
+            return cd.toString().trim();
+        }
+        if (v instanceof android.widget.TextView) {
+            CharSequence t = ((android.widget.TextView) v).getText();
+            if (t != null && t.length() > 0) {
+                return t.toString().trim();
+            }
+        }
+        return "";
+    }
+
+    private static float measureCandidateRelativeWidth(android.view.View v) {
+        String word = extractCandidateWord(v);
+        if (word.isEmpty()) return 0f;
+        return candidateMeasurePaint.measureText(word);
+    }
+
+    private static float measureCandidateNaturalWidth(android.widget.TextView tv) {
+        String word = extractCandidateWord(tv);
+        if (word.isEmpty()) return 0f;
+        android.text.TextPaint tp = tv.getPaint();
+        if (tp != null && tp.getTextSize() > 1f) {
+            return tp.measureText(word);
+        }
+        return candidateMeasurePaint.measureText(word);
+    }
+
+    /**
+     * Overflow-aware candidate weights: keeps rock-steady symmetric {@code 1/activeCount} slots
+     * whenever every active word fits comfortably inside its equal share, and borrows only the
+     * needed spare width from shorter neighbors when a long word overflows. Empty slots collapse
+     * to {@code 0f} so 1–2 active words fill the strip cleanly.
+     */
+    static float[] computeDynamicCandidateWeights(float[] neededWidthsPx, float availableRowWidthPx) {
+        if (neededWidthsPx == null || neededWidthsPx.length == 0) return new float[0];
+        if (availableRowWidthPx <= 0f) return computeDynamicCandidateWeights(neededWidthsPx);
+        int n = neededWidthsPx.length;
+        float[] weights = new float[n];
+        if (n == 1) {
+            weights[0] = 1f;
+            return weights;
+        }
+        int nonEmpty = 0;
+        for (int i = 0; i < n; i++) {
+            if (neededWidthsPx[i] > 0.5f) nonEmpty++;
+        }
+        if (nonEmpty == 0) {
+            java.util.Arrays.fill(weights, 1f / n);
+            return weights;
+        }
+        if (nonEmpty < n) {
+            float[] activeNeeded = new float[nonEmpty];
+            int k = 0;
+            for (int i = 0; i < n; i++) {
+                if (neededWidthsPx[i] > 0.5f) activeNeeded[k++] = neededWidthsPx[i];
+            }
+            float[] activeWeights = computeDynamicCandidateWeights(activeNeeded, availableRowWidthPx);
+            k = 0;
+            for (int i = 0; i < n; i++) {
+                weights[i] = neededWidthsPx[i] > 0.5f ? activeWeights[k++] : 0f;
+            }
+            return weights;
+        }
+
+        float equalPx = availableRowWidthPx / n;
+        boolean anyOverflow = false;
+        for (int i = 0; i < n; i++) {
+            if (neededWidthsPx[i] > equalPx + 0.5f) {
+                anyOverflow = true;
+                break;
+            }
+        }
+        if (!anyOverflow) {
+            java.util.Arrays.fill(weights, 1f / n);
+            return weights;
+        }
+
+        float minW = n == 2 ? 0.28f : (n == 3 ? 0.20f : Math.min(0.20f, 0.55f / n));
+        float maxW = n == 2 ? 0.72f : (n == 3 ? 0.52f : Math.min(0.45f, 1.50f / n));
+        float minSlotPx = minW * availableRowWidthPx;
+        float maxSlotPx = maxW * availableRowWidthPx;
+
+        float[] deficit = new float[n];
+        float[] spare = new float[n];
+        float totalDeficit = 0f;
+        float totalSpare = 0f;
+        for (int i = 0; i < n; i++) {
+            float want = Math.min(neededWidthsPx[i], maxSlotPx);
+            if (want > equalPx) {
+                deficit[i] = want - equalPx;
+                totalDeficit += deficit[i];
+            } else {
+                float floor = Math.max(neededWidthsPx[i], minSlotPx);
+                if (equalPx > floor) {
+                    spare[i] = equalPx - floor;
+                    totalSpare += spare[i];
+                }
+            }
+        }
+        if (totalDeficit <= 0.5f || totalSpare <= 0.5f) {
+            java.util.Arrays.fill(weights, 1f / n);
+            return weights;
+        }
+        float transfer = Math.min(totalDeficit, totalSpare);
+        for (int i = 0; i < n; i++) {
+            float slotPx = equalPx;
+            if (deficit[i] > 0f) {
+                slotPx += transfer * (deficit[i] / totalDeficit);
+            } else if (spare[i] > 0f) {
+                slotPx -= transfer * (spare[i] / totalSpare);
+            }
+            weights[i] = slotPx / availableRowWidthPx;
+        }
+        return weights;
+    }
+
+    /**
+     * Computes normalized proportional {@code LinearLayout.weight} values for candidate slots so
+     * longer words borrow unused horizontal space from shorter neighbors while keeping short words
+     * comfortably tappable.
+     */
+    static float[] computeDynamicCandidateWeights(float[] textWidths) {
+        if (textWidths == null || textWidths.length == 0) return new float[0];
+        int n = textWidths.length;
+        float[] weights = new float[n];
+        if (n == 1) {
+            weights[0] = 1f;
+            return weights;
+        }
+        // Count non-empty slots: if only 1 or 2 of 3 slots have words, collapse empty slots to 0
+        // weight so active words expand cleanly across the full candidate strip instead of leaving
+        // a giant blank gap on the right.
+        int nonEmpty = 0;
+        for (int i = 0; i < n; i++) {
+            if (textWidths[i] > 0.5f) nonEmpty++;
+        }
+        if (nonEmpty == 0) {
+            java.util.Arrays.fill(weights, 1f / n);
+            return weights;
+        }
+        if (nonEmpty < n) {
+            float[] activeWidths = new float[nonEmpty];
+            int k = 0;
+            for (int i = 0; i < n; i++) {
+                if (textWidths[i] > 0.5f) activeWidths[k++] = textWidths[i];
+            }
+            float[] activeWeights = computeDynamicCandidateWeights(activeWidths);
+            k = 0;
+            for (int i = 0; i < n; i++) {
+                weights[i] = textWidths[i] > 0.5f ? activeWeights[k++] : 0f;
+            }
+            return weights;
+        }
+        final float slotPad = 85f;
+        float sum = 0f;
+        for (int i = 0; i < n; i++) {
+            float w = Math.max(0f, textWidths[i]) + slotPad;
+            weights[i] = w;
+            sum += w;
+        }
+        if (sum <= 0f) {
+            java.util.Arrays.fill(weights, 1f / n);
+            return weights;
+        }
+        for (int i = 0; i < n; i++) {
+            weights[i] /= sum;
+        }
+        float minW = n == 2 ? 0.30f : (n == 3 ? 0.22f : Math.min(0.20f, 0.55f / n));
+        float maxW = n == 2 ? 0.70f : (n == 3 ? 0.50f : Math.min(0.45f, 1.50f / n));
+        // Clamp and redistribute leftover weight so all slots stay in [minW, maxW] and sum to 1.0.
+        for (int pass = 0; pass < 4; pass++) {
+            float clampedTotal = 0f;
+            float freeTotal = 0f;
+            boolean[] locked = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                if (weights[i] < minW) {
+                    weights[i] = minW;
+                    locked[i] = true;
+                    clampedTotal += minW;
+                } else if (weights[i] > maxW) {
+                    weights[i] = maxW;
+                    locked[i] = true;
+                    clampedTotal += maxW;
+                } else {
+                    freeTotal += weights[i];
+                }
+            }
+            float remaining = 1f - clampedTotal;
+            if (freeTotal <= 0.0001f) {
+                // Every slot hit a bound; distribute any residual only to slots that have room.
+                float residual = 1f - clampedTotal;
+                if (Math.abs(residual) > 0.0005f) {
+                    int eligible = 0;
+                    for (int i = 0; i < n; i++) {
+                        if ((residual > 0f && weights[i] < maxW - 0.0005f)
+                                || (residual < 0f && weights[i] > minW + 0.0005f)) {
+                            eligible++;
+                        }
+                    }
+                    if (eligible > 0) {
+                        float delta = residual / eligible;
+                        for (int i = 0; i < n; i++) {
+                            if ((residual > 0f && weights[i] < maxW - 0.0005f)
+                                    || (residual < 0f && weights[i] > minW + 0.0005f)) {
+                                weights[i] = Math.max(minW, Math.min(maxW, weights[i] + delta));
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+            if (Math.abs(remaining - freeTotal) < 0.0005f) {
+                break;
+            }
+            float factor = remaining / freeTotal;
+            for (int i = 0; i < n; i++) {
+                if (!locked[i]) {
+                    weights[i] *= factor;
+                }
+            }
+        }
+        return weights;
+    }
+
+    /**
+     * Clamps {@code requestedFontScale} for a single candidate slot so the scaled word stays inside
+     * {@code slotWidthPx} with a safe horizontal margin and never clips or overlaps neighbors.
+     */
+    static float computeSafeCandidateScale(
+            float requestedFontScale, float slotWidthPx, float measuredNaturalWidthPx, float dp) {
+        if (requestedFontScale <= 1.0f || slotWidthPx <= 0f || measuredNaturalWidthPx <= 0f) {
+            return requestedFontScale;
+        }
+        float safeMargin = Math.max(8f * Math.max(1f, dp), slotWidthPx * 0.06f);
+        float maxVisualWidth = Math.max(1f, slotWidthPx - safeMargin);
+        // SwiftKey's KeyDrawable auto-fits words wider than ~90% of slot width at 1.0x;
+        // add a 1.12x typeface safety factor for wider decorative/serif theme fonts.
+        float estDrawnWidth = Math.min(measuredNaturalWidthPx * 1.12f, slotWidthPx * 0.90f);
+        if (estDrawnWidth <= 1f) return requestedFontScale;
+        float maxSafeScale = maxVisualWidth / estDrawnWidth;
+        return Math.min(requestedFontScale, Math.max(1.0f, maxSafeScale));
     }
 
     private static PorterDuffColorFilter cachedColorFilter(int color) {

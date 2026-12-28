@@ -228,5 +228,18 @@ val customToolbarPatch = bytecodePatch(
             0,
             "invoke-static/range {p0 .. p0}, $HOOKS->onToolbarRender(Landroid/view/View;)V"
         )
+
+        // Enforce mod top-bar heights and candidate weights right before ConstraintLayout.onMeasure
+        // runs on SwiftKey's RootConstraintLayout and candidates_view, so Pass-1 measure, layout,
+        // and InputMethodService.onComputeInsets report the exact target height with zero host-app
+        // search-bar / insets jump on language switch.
+        classDefByOrNull("Landroidx/constraintlayout/widget/ConstraintLayout;")?.let { cl ->
+            mutableClassDefBy(cl.type).methods.firstOrNull {
+                it.name == "onMeasure" && it.parameterTypes == listOf("I", "I") && it.returnType == "V"
+            }?.addInstructions(
+                0,
+                "invoke-static/range {p0 .. p0}, $HOOKS->beforeConstraintLayoutMeasure(Landroid/view/View;)V"
+            )
+        }
     }
 }
