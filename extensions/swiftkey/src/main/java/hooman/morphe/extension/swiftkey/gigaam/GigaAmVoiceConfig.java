@@ -12,6 +12,7 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_ENGINE = "voice_engine";
     public static final String ENGINE_GIGAAM = "gigaam";
     public static final String ENGINE_GGUF = "gguf";
+    public static final String ENGINE_TINYASR = "tinyasr";
     public static final String ENGINE_UKRAINIAN = "ukrainian";
     public static final String ENGINE_DEEPGRAM = "deepgram";
     public static final String ENGINE_GROQ = "groq";
@@ -31,6 +32,8 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_GROQ_API_KEY = "groq_api_key";
     public static final String KEY_ELEVENLABS_API_KEY = "elevenlabs_api_key";
     public static final String KEY_CLOUD_LANGUAGE = "cloud_language";
+    public static final String KEY_TINYASR_PACK = "tinyasr_pack";
+    public static final String KEY_TINYASR_LANG = "tinyasr_lang";
     public static final String KEY_USE_SHARED_FOLDER = "use_shared_model_folder";
 
     private static volatile Context appContext;
@@ -81,6 +84,9 @@ public final class GigaAmVoiceConfig {
         if (ENGINE_GGUF.equals(eng)) {
             return findGgufModelFile(context) != null;
         }
+        if (ENGINE_TINYASR.equals(eng)) {
+            return isTinyAsrReady(context);
+        }
         if (ENGINE_UKRAINIAN.equals(eng)) {
             return findUkrainianModelDirectory(context) != null;
         }
@@ -97,6 +103,7 @@ public final class GigaAmVoiceConfig {
         String eng = getEngine(context);
         return ENGINE_GIGAAM.equals(eng)
                 || ENGINE_GGUF.equals(eng)
+                || ENGINE_TINYASR.equals(eng)
                 || ENGINE_UKRAINIAN.equals(eng)
                 || isCloudEngine(eng);
     }
@@ -116,6 +123,8 @@ public final class GigaAmVoiceConfig {
             value = ENGINE_SYSTEM;
         } else if (ENGINE_GGUF.equals(engine)) {
             value = ENGINE_GGUF;
+        } else if (ENGINE_TINYASR.equals(engine)) {
+            value = ENGINE_TINYASR;
         } else if (ENGINE_UKRAINIAN.equals(engine)) {
             value = ENGINE_UKRAINIAN;
         } else if (ENGINE_DEEPGRAM.equals(engine)) {
@@ -173,6 +182,96 @@ public final class GigaAmVoiceConfig {
     public static void setCloudLanguage(Context context, String lang) {
         String value = (lang == null || lang.trim().isEmpty()) ? "auto" : lang.trim();
         setPrefString(context, KEY_CLOUD_LANGUAGE, value);
+    }
+
+    public static String getTinyAsrPack(Context context) {
+        String pack = getPrefString(context, KEY_TINYASR_PACK, "en-ru-uk").trim();
+        return pack.isEmpty() ? "en-ru-uk" : pack;
+    }
+
+    public static void setTinyAsrPack(Context context, String pack) {
+        String value = (pack == null || pack.trim().isEmpty()) ? "en-ru-uk" : pack.trim();
+        setPrefString(context, KEY_TINYASR_PACK, value);
+    }
+
+    public static String getTinyAsrLang(Context context) {
+        String lang = getPrefString(context, KEY_TINYASR_LANG, "ru").trim();
+        return lang.isEmpty() ? "ru" : lang;
+    }
+
+    public static void setTinyAsrLang(Context context, String lang) {
+        String value = (lang == null || lang.trim().isEmpty()) ? "ru" : lang.trim();
+        setPrefString(context, KEY_TINYASR_LANG, value);
+    }
+
+    public static File getTargetTinyAsrDir(Context context) {
+        if (isUseSharedFolder(context) && hasAllFilesAccess()) {
+            return new File(getSharedRootDir(), "tinyasr");
+        }
+        return new File(context.getExternalFilesDir(null), "tinyasr");
+    }
+
+    public static File findTinyAsrModelFile(Context context) {
+        String pack = getTinyAsrPack(context);
+        String expected = pack + ".tzf";
+        File ext = Environment.getExternalStorageDirectory();
+        File shared = new File(ext, "Download/GigaAM/tinyasr");
+        File priv = context != null ? new File(context.getExternalFilesDir(null), "tinyasr") : null;
+        File[] dirs = isUseSharedFolder(context)
+                ? new File[] { shared, new File(ext, "Download/GigaAM"), priv }
+                : new File[] { priv, shared, new File(ext, "Download/GigaAM") };
+        File fallback = null;
+        for (File dir : dirs) {
+            if (dir == null || !dir.isDirectory()) continue;
+            File exact = new File(dir, expected);
+            if (exact.isFile() && exact.length() > 1000000L) return exact;
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                if (f.isFile() && f.getName().toLowerCase().endsWith(".tzf") && f.length() > 1000000L) {
+                    if (fallback == null) fallback = f;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    public static File findTinyAsrVadFile(Context context) {
+        File model = findTinyAsrModelFile(context);
+        if (model != null && model.getParentFile() != null) {
+            File sibling = new File(model.getParentFile(), "silero_vad.onnx");
+            if (sibling.isFile() && sibling.length() > 100000L) return sibling;
+        }
+        File ext = Environment.getExternalStorageDirectory();
+        File shared = new File(ext, "Download/GigaAM/tinyasr/silero_vad.onnx");
+        File priv = context != null ? new File(context.getExternalFilesDir(null), "tinyasr/silero_vad.onnx") : null;
+        File[] candidates = isUseSharedFolder(context) ? new File[] { shared, priv } : new File[] { priv, shared };
+        for (File f : candidates) {
+            if (f != null && f.isFile() && f.length() > 100000L) return f;
+        }
+        return null;
+    }
+
+    public static boolean isTinyAsrReady(Context context) {
+        return findTinyAsrModelFile(context) != null && findTinyAsrVadFile(context) != null;
+    }
+
+    public static boolean deleteTinyAsrModel(Context context) {
+        boolean deleted = false;
+        File model = findTinyAsrModelFile(context);
+        File dir = model != null ? model.getParentFile() : null;
+        if (model != null && model.isFile()) {
+            deleted |= model.delete();
+        }
+        File vad = findTinyAsrVadFile(context);
+        if (vad != null && vad.isFile()) {
+            deleted |= vad.delete();
+        }
+        if (dir != null && dir.isDirectory() && isInPrivateAppDir(context, dir)) {
+            String[] rem = dir.list();
+            if (rem != null && rem.length == 0) dir.delete();
+        }
+        return deleted;
     }
 
     private static String getPrefString(Context context, String key, String def) {
