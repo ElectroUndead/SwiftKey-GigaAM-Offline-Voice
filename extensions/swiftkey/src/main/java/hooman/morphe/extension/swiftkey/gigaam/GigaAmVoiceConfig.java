@@ -405,9 +405,9 @@ public final class GigaAmVoiceConfig {
 
     public static boolean isSilenceHallucinationFilterEnabled(Context context) {
         Context ctx = context != null ? context.getApplicationContext() : getAppContext();
-        if (ctx == null) return true;
+        if (ctx == null) return false;
         return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_FILTER_SILENCE_HALLUCINATIONS, true);
+                .getBoolean(KEY_FILTER_SILENCE_HALLUCINATIONS, false);
     }
 
     public static void setSilenceHallucinationFilterEnabled(Context context, boolean enabled) {
