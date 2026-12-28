@@ -920,7 +920,10 @@ public final class ModsSettingsScreen {
             } else if (GigaAmVoiceConfig.isSelectedModelReady(activity)) {
                 String tag;
                 if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) tag = "GGUF";
-                else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) tag = "Multi v2";
+                else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) {
+                    String mv = GigaAmVoiceConfig.resolveActiveMultilingualVariant(activity);
+                    tag = mv != null ? ("Multi v2 " + GigaAmVoiceConfig.getMultilingualVariantShortLabel(mv)) : "Multi v2";
+                }
                 else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) tag = "TinyASR";
                 else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) tag = "UA";
                 else if (GigaAmVoiceConfig.isCloudEngine(eng)) tag = "Cloud";

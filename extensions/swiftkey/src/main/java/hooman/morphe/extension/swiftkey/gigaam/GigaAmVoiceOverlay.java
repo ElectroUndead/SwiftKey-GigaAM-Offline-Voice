@@ -1684,7 +1684,7 @@ public final class GigaAmVoiceOverlay {
         java.util.ArrayList<String> ready = new java.util.ArrayList<>();
         if (GigaAmVoiceConfig.findModelDirectory(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GIGAAM);
         if (GigaAmVoiceConfig.findGgufModelFile(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GGUF);
-        if (GigaAmVoiceConfig.findMultilingualModelDirectory(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_MULTILINGUAL);
+        if (GigaAmVoiceConfig.isMultilingualReady(ctx)) ready.add(GigaAmVoiceConfig.ENGINE_MULTILINGUAL);
         if (GigaAmVoiceConfig.isTinyAsrReady(ctx)) ready.add(GigaAmVoiceConfig.ENGINE_TINYASR);
         if (GigaAmVoiceConfig.hasUkrainian() && GigaAmVoiceConfig.findUkrainianModelDirectory(ctx) != null) {
             ready.add(GigaAmVoiceConfig.ENGINE_UKRAINIAN);

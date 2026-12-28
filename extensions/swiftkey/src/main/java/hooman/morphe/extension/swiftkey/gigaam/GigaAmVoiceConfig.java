@@ -13,6 +13,12 @@ public final class GigaAmVoiceConfig {
     public static final String ENGINE_GIGAAM = "gigaam";
     public static final String ENGINE_GGUF = "gguf";
     public static final String ENGINE_MULTILINGUAL = "multilingual_v2";
+    public static final String KEY_MULTILINGUAL_VARIANT = "multilingual_v2_variant";
+    public static final String MULTILINGUAL_VARIANT_Q4 = "q4_k_m";
+    public static final String MULTILINGUAL_VARIANT_Q8 = "q8_0";
+    public static final String MULTILINGUAL_VARIANT_ONNX = "onnx_int8";
+    public static final String MULTILINGUAL_Q4_FILE = "gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf";
+    public static final String MULTILINGUAL_Q8_FILE = "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf";
     public static final String ENGINE_TINYASR = "tinyasr";
     public static final String ENGINE_UKRAINIAN = "ukrainian";
     public static final String ENGINE_DEEPGRAM = "deepgram";
@@ -116,7 +122,7 @@ public final class GigaAmVoiceConfig {
             return findGgufModelFile(context) != null;
         }
         if (ENGINE_MULTILINGUAL.equals(eng)) {
-            return findMultilingualModelDirectory(context) != null;
+            return isMultilingualReady(context);
         }
         if (ENGINE_TINYASR.equals(eng)) {
             return isTinyAsrReady(context);
@@ -563,6 +569,102 @@ public final class GigaAmVoiceConfig {
         return null;
     }
 
+    public static String getMultilingualVariant(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx != null) {
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String saved = prefs.getString(KEY_MULTILINGUAL_VARIANT, null);
+            if (MULTILINGUAL_VARIANT_Q4.equals(saved)
+                    || MULTILINGUAL_VARIANT_Q8.equals(saved)
+                    || MULTILINGUAL_VARIANT_ONNX.equals(saved)) {
+                return saved;
+            }
+        }
+        if (findMultilingualGgufFile(context, MULTILINGUAL_VARIANT_Q4) != null) return MULTILINGUAL_VARIANT_Q4;
+        if (findMultilingualGgufFile(context, MULTILINGUAL_VARIANT_Q8) != null) return MULTILINGUAL_VARIANT_Q8;
+        if (findMultilingualModelDirectory(context) != null) return MULTILINGUAL_VARIANT_ONNX;
+        return MULTILINGUAL_VARIANT_Q4;
+    }
+
+    public static void setMultilingualVariant(Context context, String variant) {
+        if (context == null) return;
+        String v = MULTILINGUAL_VARIANT_Q8.equals(variant) ? MULTILINGUAL_VARIANT_Q8
+                : (MULTILINGUAL_VARIANT_ONNX.equals(variant) ? MULTILINGUAL_VARIANT_ONNX
+                : MULTILINGUAL_VARIANT_Q4);
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_MULTILINGUAL_VARIANT, v)
+                .apply();
+    }
+
+    public static boolean isMultilingualGgufVariant(String variant) {
+        return MULTILINGUAL_VARIANT_Q4.equals(variant) || MULTILINGUAL_VARIANT_Q8.equals(variant);
+    }
+
+    public static String getMultilingualGgufFileName(String variant) {
+        return MULTILINGUAL_VARIANT_Q8.equals(variant) ? MULTILINGUAL_Q8_FILE : MULTILINGUAL_Q4_FILE;
+    }
+
+    public static String getMultilingualVariantShortLabel(String variant) {
+        if (MULTILINGUAL_VARIANT_Q8.equals(variant)) return "Q8_0";
+        if (MULTILINGUAL_VARIANT_ONNX.equals(variant)) return "ONNX INT8";
+        return "Q4_K_M";
+    }
+
+    public static File findMultilingualGgufFile(Context context, String variant) {
+        if (!isMultilingualGgufVariant(variant)) return null;
+        String fileName = getMultilingualGgufFileName(variant);
+        File ext = Environment.getExternalStorageDirectory();
+        File shared = new File(ext, "Download/GigaAM/multilingual_v2");
+        File priv = context != null ? new File(context.getExternalFilesDir(null), "gigaam_multilingual_v2") : null;
+        File[] dirs = isUseSharedFolder(context)
+                ? new File[] {
+                        shared,
+                        new File(ext, "Download/GigaAM_multilingual_v2"),
+                        new File(ext, "GigaAM/multilingual_v2"),
+                        new File(ext, "Download/GigaAM"),
+                        priv
+                }
+                : new File[] {
+                        priv,
+                        shared,
+                        new File(ext, "Download/GigaAM_multilingual_v2"),
+                        new File(ext, "GigaAM/multilingual_v2"),
+                        new File(ext, "Download/GigaAM")
+                };
+        for (File dir : dirs) {
+            if (dir == null || !dir.isDirectory()) continue;
+            File f = new File(dir, fileName);
+            if (f.isFile() && f.length() > 10L * 1024L * 1024L) return f;
+        }
+        return null;
+    }
+
+    public static File findMultilingualLocation(Context context, String variant) {
+        if (isMultilingualGgufVariant(variant)) {
+            return findMultilingualGgufFile(context, variant);
+        }
+        return findMultilingualModelDirectory(context);
+    }
+
+    public static boolean isMultilingualVariantReady(Context context, String variant) {
+        return findMultilingualLocation(context, variant) != null;
+    }
+
+    public static String resolveActiveMultilingualVariant(Context context) {
+        String selected = getMultilingualVariant(context);
+        if (isMultilingualVariantReady(context, selected)) return selected;
+        if (isMultilingualVariantReady(context, MULTILINGUAL_VARIANT_Q4)) return MULTILINGUAL_VARIANT_Q4;
+        if (isMultilingualVariantReady(context, MULTILINGUAL_VARIANT_Q8)) return MULTILINGUAL_VARIANT_Q8;
+        if (isMultilingualVariantReady(context, MULTILINGUAL_VARIANT_ONNX)) return MULTILINGUAL_VARIANT_ONNX;
+        return null;
+    }
+
+    public static boolean isMultilingualReady(Context context) {
+        return resolveActiveMultilingualVariant(context) != null;
+    }
+
     public static File findMultilingualModelDirectory(Context context) {
         File ext = Environment.getExternalStorageDirectory();
         File shared = new File(ext, "Download/GigaAM/multilingual_v2");
@@ -617,6 +719,7 @@ public final class GigaAmVoiceConfig {
                 if (!f.isFile()) continue;
                 String n = f.getName().toLowerCase();
                 if (n.endsWith(".gguf")) {
+                    if (n.contains("multilingual")) continue;
                     if (n.contains("gigaam-dev") || n.contains("gigaam")) return f;
                     if (fallback == null) fallback = f;
                 }
@@ -656,9 +759,24 @@ public final class GigaAmVoiceConfig {
         return deleteOnnxModelFiles(dir, isInPrivateAppDir(context, dir));
     }
 
-    public static boolean deleteMultilingualModel(Context context) {
+    public static boolean deleteMultilingualVariant(Context context, String variant) {
+        if (isMultilingualGgufVariant(variant)) {
+            File f = findMultilingualGgufFile(context, variant);
+            if (f == null || !f.isFile()) return false;
+            File parent = f.getParentFile();
+            boolean ok = f.delete();
+            if (parent != null && parent.isDirectory()) {
+                String[] rem = parent.list();
+                if (rem != null && rem.length == 0) parent.delete();
+            }
+            return ok;
+        }
         File dir = findMultilingualModelDirectory(context);
         return deleteOnnxModelFiles(dir, true);
+    }
+
+    public static boolean deleteMultilingualModel(Context context) {
+        return deleteMultilingualVariant(context, getMultilingualVariant(context));
     }
 
     public static boolean deleteOnnxModelFiles(File dir, boolean removeDirIfEmpty) {
@@ -732,6 +850,16 @@ public final class GigaAmVoiceConfig {
         return null;
     }
 
+    private static boolean hasAnyGgufInDir(File dir) {
+        if (dir == null || !dir.isDirectory()) return false;
+        File[] files = dir.listFiles();
+        if (files == null) return false;
+        for (File f : files) {
+            if (f.isFile() && f.getName().toLowerCase().endsWith(".gguf")) return true;
+        }
+        return false;
+    }
+
     private static File findGgufInDir(File dir) {
         if (dir == null || !dir.isDirectory()) return null;
         File[] files = dir.listFiles();
@@ -754,6 +882,7 @@ public final class GigaAmVoiceConfig {
         if (priv == null) return false;
         return findPrivateOnnxDir(priv) != null
                 || isValidModelDir(new File(priv, "gigaam_multilingual_v2"))
+                || hasAnyGgufInDir(new File(priv, "gigaam_multilingual_v2"))
                 || findGgufInDir(new File(priv, "gguf")) != null
                 || isValidUkrainianModelDir(new File(priv, "gigaam_uk"));
     }
@@ -766,7 +895,7 @@ public final class GigaAmVoiceConfig {
         File onnx = findPrivateOnnxDir(priv);
         if (onnx != null) total += sumFiles(onnx);
         File multi = new File(priv, "gigaam_multilingual_v2");
-        if (isValidModelDir(multi)) total += sumFiles(multi);
+        if (isValidModelDir(multi) || hasAnyGgufInDir(multi)) total += sumFiles(multi);
         File gguf = findGgufInDir(new File(priv, "gguf"));
         if (gguf != null) total += gguf.length();
         File uk = new File(priv, "gigaam_uk");
@@ -846,7 +975,7 @@ public final class GigaAmVoiceConfig {
         }
 
         File privMulti = new File(privateRoot, "gigaam_multilingual_v2");
-        if (isValidModelDir(privMulti)) {
+        if (isValidModelDir(privMulti) || hasAnyGgufInDir(privMulti)) {
             File sharedMulti = new File(sharedRoot, "multilingual_v2");
             if (isValidModelDir(sharedMulti)) {
                 deleteOnnxModelFiles(privMulti, true);
@@ -858,9 +987,11 @@ public final class GigaAmVoiceConfig {
                         if (!f.isFile()) continue;
                         String n = f.getName().toLowerCase();
                         boolean isPart = (n.endsWith(".onnx") && (n.startsWith("encoder") || n.startsWith("decoder") || n.startsWith("joiner")))
-                                || "tokens.txt".equals(n);
+                                || "tokens.txt".equals(n)
+                                || n.endsWith(".gguf");
                         if (isPart) {
-                            moveFile(f, new File(sharedMulti, f.getName()));
+                            File dst = new File(sharedMulti, f.getName());
+                            if (dst.isFile()) f.delete(); else moveFile(f, dst);
                         }
                     }
                 }

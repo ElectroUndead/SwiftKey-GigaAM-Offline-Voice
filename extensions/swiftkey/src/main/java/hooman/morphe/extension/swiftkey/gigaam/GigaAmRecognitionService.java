@@ -355,6 +355,12 @@ public final class GigaAmRecognitionService extends RecognitionService {
             if (GigaAmVoiceConfig.ENGINE_GGUF.equals(engine)) {
                 text = decodeGgufBatchFor(ctx, lang, samples);
                 if (text == null) return null;
+            } else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(engine)
+                    && GigaAmVoiceConfig.isMultilingualGgufVariant(GigaAmVoiceConfig.resolveActiveMultilingualVariant(ctx))) {
+                String variant = GigaAmVoiceConfig.resolveActiveMultilingualVariant(ctx);
+                File multiGguf = GigaAmVoiceConfig.findMultilingualGgufFile(ctx, variant);
+                text = decodeGgufBatchForFile(ctx, multiGguf, null, samples);
+                if (text == null) return null;
             } else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(engine)) {
                 text = decodeTinyAsrBatchFor(ctx, lang, samples);
                 if (text == null) return null;
@@ -427,13 +433,16 @@ public final class GigaAmRecognitionService extends RecognitionService {
     }
 
     private static String decodeGgufBatchFor(android.content.Context ctx, String lang, float[] samples) {
+        return decodeGgufBatchForFile(ctx, GigaAmVoiceConfig.findGgufModelFile(ctx), lang, samples);
+    }
+
+    private static String decodeGgufBatchForFile(android.content.Context ctx, File gguf, String lang, float[] samples) {
         if (!GigaAmGgufNative.ensureLoaded()) {
             Log.e(TAG, "libtranscribe_jni.so failed to load");
             return null;
         }
-        File gguf = GigaAmVoiceConfig.findGgufModelFile(ctx);
         if (gguf == null) {
-            Log.e(TAG, "GigaAM-Dev GGUF model not found");
+            Log.e(TAG, "GGUF model not found");
             return null;
         }
         String path = gguf.getAbsolutePath();
