@@ -1,3 +1,21 @@
+# 0.8.0 SwiftKey Reborn 9.13.21.4 (2026-12-28, `main` branch)
+
+Brings all improvements from `v0.7.31-beta.1`–`beta.23` to stable Microsoft SwiftKey `9.13.21.4` (`com.touchtype.swiftkey` and clone):
+
+- **Next-level voice input**:
+  - Built-in dictation panel inside the keyboard with live waveform, timer, pause (buffered speech is never lost), select/copy/clear/newline, and delete last word.
+  - Lightweight offline **Telegram TinyASR** engine (~32 MB multilingual packs, built-in downloader, real-time streaming).
+  - 1-tap **✨ AI** button (Groq) right in the voice overlay for polishing dictated or selected text, plus an inline engine switcher (`GigaAM v4`, `GigaAM v4 Dev`, `TinyASR`, and active Cloud APIs: Deepgram / Groq / ElevenLabs with live Ping test).
+  - Shared `Download/GigaAM` models folder (survives reinstalls, shared between standard and clone) with 1-tap migration and cleanup.
+  - Adaptive noise-floor VAD, silence prompt ("Are you still there?"), and zombie-recording protection.
+- **Liquid Glass v2 & Keys Cafe 60 FPS**:
+  - Liquid Glass v2 works cleanly across light and dark themes including the suggestion strip.
+  - Keys Cafe effects render strictly under keys inside the keyboard frame at smooth 60 FPS without overlapping letters or the top bar.
+- **Studios, Gesture Zones & Material 3**:
+  - Instant Theme Studio & Layout Studio with 1:1 live preview, visual Gesture Zones editor, RU/EN settings search, custom key actions, font scaling up to 180%, and unified Material 3 UI with vector icons.
+- **Rock-solid top bars & stability**:
+  - Eliminated height/inset jumps on language switch, decoupled suggestion strip height from suggestion font size, fixed crashes in chats with fewer than 3 suggestions (e.g. 4PDA), and synced `themes.zip` cleanly to `9.13.21.4`.
+  - Leaner prebuilt APKs (~103 MB, without optional `iOS emoji`, `iOS key sounds`, and `GigaAM Ukrainian` which remain available in `.mpp`).
 # 0.7.31-beta.23 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Fixed crash in input fields with fewer suggestions (e.g. 4PDA chats)**:

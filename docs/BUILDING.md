@@ -30,7 +30,7 @@ python scripts/bootstrap.py
 The result appears here:
 
 ```text
-patches/build/libs/swiftkey-clipboard-patches-0.7.28.mpp
+patches/build/libs/swiftkey-reborn-patches-0.8.0.mpp
 ```
 
 ## Patch the original APK
@@ -39,7 +39,7 @@ For local validation you need the original standalone SwiftKey 9.13.21.4 APK. Th
 
 ```sh
 java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-clipboard-patches-0.7.28.mpp \
+  --patches patches/build/libs/swiftkey-reborn-patches-0.8.0.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.21.4.apk
