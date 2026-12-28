@@ -247,11 +247,32 @@ public final class GigaAmVoiceOverlay {
         Log.i(TAG, "VoiceOverlay: cancelAndHide");
         cancelled.set(true);
         recording.set(false);
+        paused.set(false);
         sessionSeq.incrementAndGet();
         HANDLER.removeCallbacks(TIMER_TICK);
         GigaAmVoiceHook.setComposingDirect("");
         InputMethodService ims = imsRef.get();
         hide(ims);
+    }
+
+    /** Called when the IME rebinds / hides: stops any active recording so dictation never leaks invisibly. */
+    public static void cancelAndHideForIms(InputMethodService ims) {
+        if (recording.get() || visible) {
+            Log.i(TAG, "VoiceOverlay: cancelAndHideForIms (stopping active session)");
+            cancelled.set(true);
+            recording.set(false);
+            paused.set(false);
+            sessionSeq.incrementAndGet();
+            HANDLER.removeCallbacks(TIMER_TICK);
+            GigaAmVoiceHook.setComposingDirect("");
+        }
+        hide(ims);
+    }
+
+    private static void hideIfSession(InputMethodService ims, int mySession) {
+        if (sessionSeq.get() == mySession) {
+            hide(ims);
+        }
     }
 
     public static void hide(InputMethodService ims) {
@@ -434,6 +455,9 @@ public final class GigaAmVoiceOverlay {
         activeEngine = engine;
         final String finalLang = activeLang;
 
+        if (cancelled.get() || sessionSeq.get() != mySession) {
+            return;
+        }
         try {
             record = new AudioRecord(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -443,7 +467,7 @@ public final class GigaAmVoiceOverlay {
                     bufSize);
             if (record.getState() != AudioRecord.STATE_INITIALIZED) {
                 showToast(ctx, I18n.tr("Не удалось открыть микрофон", "Could not open microphone", "No se pudo abrir el micrófono"));
-                hide(ims);
+                hideIfSession(ims, mySession);
                 return;
             }
             record.startRecording();
@@ -530,14 +554,14 @@ public final class GigaAmVoiceOverlay {
                     long now = System.currentTimeMillis();
                     if (now - lastWaveMs >= 40L) {
                         lastWaveMs = now;
-                        final float level = Math.max(0f, Math.min(1f, (rms + 2f) / 8f));
+                        final float level = Math.max(0f, Math.min(1f, rms / 18f));
                         HANDLER.post(() -> {
                             WaveformView wv = waveformView;
                             if (wv != null) wv.pushLevel(level);
                         });
                     }
                     if (Float.isNaN(noiseFloor)) {
-                        noiseFloor = Math.min(rms, 2.5f);
+                        noiseFloor = Math.min(rms, 6.0f);
                     } else if (calibrationFrames < 6) {
                         noiseFloor = Math.min(noiseFloor, rms);
                         calibrationFrames++;
@@ -546,8 +570,8 @@ public final class GigaAmVoiceOverlay {
                     }
                     int vadLevel = GigaAmVoiceConfig.getVadNoiseGateLevel(ctx);
                     float vadThreshold = vadLevel == 0
-                            ? Math.min(2.0f, noiseFloor + 0.8f)
-                            : Math.max(noiseFloor + 0.8f, 1.5f) + vadLevel * 0.35f;
+                            ? Math.max(1.5f, Math.min(6.0f, noiseFloor + 1.5f))
+                            : Math.max(noiseFloor + 1.5f, 3.0f) + vadLevel * 0.6f;
                     int minStreak = vadLevel == 0 ? 1 : (vadLevel >= 5 ? 3 : 2);
                     if (rms > vadThreshold) {
                         voiceFramesStreak++;
@@ -650,10 +674,12 @@ public final class GigaAmVoiceOverlay {
         } catch (Throwable t) {
             Log.e(TAG, "VoiceOverlay capture error", t);
             showToast(ctx, I18n.tr("Ошибка записи аудио", "Audio recording error", "Error de grabación"));
-            hide(ims);
+            hideIfSession(ims, mySession);
             return;
         } finally {
-            recording.set(false);
+            if (sessionSeq.get() == mySession) {
+                recording.set(false);
+            }
             if (record != null) {
                 try { record.stop(); } catch (Throwable ignored) {}
                 try { record.release(); } catch (Throwable ignored) {}
@@ -661,23 +687,27 @@ public final class GigaAmVoiceOverlay {
         }
 
         if (cancelled.get() || sessionSeq.get() != mySession) {
-            if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
-            hide(ims);
+            if (sessionSeq.get() == mySession) {
+                if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+                hideIfSession(ims, mySession);
+            }
             return;
         }
 
         byte[] raw = pcm.toByteArray();
         if (raw.length < 3200) {
             if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
-            hide(ims);
+            hideIfSession(ims, mySession);
             return;
         }
 
         try {
             String text = GigaAmRecognitionService.decodeAudioStatic(ctx, activeEngine, finalLang, raw);
             if (cancelled.get() || sessionSeq.get() != mySession) {
-                if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
-                hide(ims);
+                if (sessionSeq.get() == mySession) {
+                    if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+                    hideIfSession(ims, mySession);
+                }
                 return;
             }
             if (text != null && !text.isEmpty()) {
@@ -695,7 +725,7 @@ public final class GigaAmVoiceOverlay {
             Log.e(TAG, "VoiceOverlay decode failed", t);
             if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
         } finally {
-            hide(ims);
+            hideIfSession(ims, mySession);
         }
     }
 

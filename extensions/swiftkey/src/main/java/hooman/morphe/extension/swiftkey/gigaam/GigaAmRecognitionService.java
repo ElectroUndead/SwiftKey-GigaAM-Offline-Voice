@@ -565,7 +565,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
         }
         double rms = Math.sqrt((double) sum / n);
         if (rms < 1.0) return 0f;
-        return (float) Math.max(0.0, 20.0 * Math.log10(rms / 300.0));
+        return (float) Math.max(0.0, 20.0 * Math.log10(rms / 100.0));
     }
 
     private static void safeReady(Callback l) {
