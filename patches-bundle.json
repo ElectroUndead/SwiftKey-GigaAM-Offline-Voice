@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-28T19:35:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.0",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.0 (for Microsoft SwiftKey 9.13.21.4, com.touchtype.swiftkey): brings the entire beta.8–beta.23 cycle to stable main — built-in dictation panel with live waveform & pause, Telegram TinyASR offline streaming (~32 MB), 1-tap Groq AI refinement (✨ AI), inline engine switcher (GigaAM v4, GigaAM v4 Dev, TinyASR, Cloud APIs), shared Download/GigaAM folder, Liquid Glass v2, Keys Cafe strictly under keys at 60 FPS, rock-solid zero-jump top bars, instant 1:1 Theme Studio & Layout Studio, visual Gesture Zones, RU/EN settings search, unified Material 3 UI, and leaner ~103 MB prebuilt APKs.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.0/swiftkey-reborn-patches-0.8.0.mpp",
+  "created_at": "2026-12-29T01:45:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.1",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.1 (for Microsoft SwiftKey 9.13.21.4, com.touchtype.swiftkey): adds built-in downloading and offline dictation support for GigaAM Multilingual v2 (21 languages with auto-detection, punctuation & capitalization, ~757 MB) in voice settings and the inline dictation overlay, plus Uzbek & CIS TinyASR language packs and pause-button clipping fix.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.1/swiftkey-reborn-patches-0.8.1.mpp",
   "signature_download_url": "",
-  "version": "0.8.0"
+  "version": "0.8.1"
 }
