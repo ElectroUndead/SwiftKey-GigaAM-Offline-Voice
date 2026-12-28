@@ -47,12 +47,6 @@ public final class KeyDrawHook {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<android.view.View, Integer> baseSharedHeaderHeights =
             new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
-            new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.TextView, int[]> baseCandidateAutoSize =
-            new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.TextView, int[]> baseCandidatePaddingY =
-            new java.util.WeakHashMap<>();
     private static java.lang.ref.WeakReference<android.view.View> currentCandidateBar =
             new java.lang.ref.WeakReference<>(null);
     private static boolean candidateSizingApplied;
@@ -1710,6 +1704,9 @@ public final class KeyDrawHook {
 
             int baseCandH = applyStripViewHeight(candidateBar, show, heightScale);
             int targetCandH = !show ? 0 : (baseCandH > 0 ? Math.max(1, Math.round(baseCandH * heightScale)) : -1);
+            if (show && targetCandH > 0 && candidateBar instanceof android.view.ViewGroup) {
+                syncCandidateInnerChildrenHeight((android.view.ViewGroup) candidateBar, targetCandH, heightScale, 0);
+            }
 
             // Propagate up through every candidate-only wrapper (up to 8 levels) AND adapt any
             // shared Toolbar+Candidate header container that has a fixed pixel height so hiding
@@ -1717,11 +1714,12 @@ public final class KeyDrawHook {
             android.view.View root = candidateBar.getRootView();
             android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
             android.view.View toolbar = findViewByClassPart(root, "com.touchtype.keyboard.toolbar.Toolbar", 0);
-            float maxSingleStripPx = 120f * GLASS_DP;
+            float maxSingleStripPx = 180f * GLASS_DP;
             android.view.ViewParent p = candidateBar.getParent();
             for (int up = 0; up < 8 && p instanceof android.view.View; up++) {
                 android.view.View pv = (android.view.View) p;
                 if (pv == kbFrame || isAncestorOf(pv, kbFrame)) break;
+                uncapConstraintMaxHeight(pv);
                 if (pv == toolbar || isAncestorOf(pv, toolbar)) {
                     adjustSharedHeaderHeight(pv, baseCandH, targetCandH, show, heightScale);
                     p = pv.getParent();
@@ -1809,6 +1807,7 @@ public final class KeyDrawHook {
         }
         if ((heightScale != 1f || baseCandidateHeights.containsKey(v)) && base != null && base > 0) {
             int target = Math.max(1, Math.round(base * heightScale));
+            uncapConstraintMaxHeight(v);
             if (lp.height != target) {
                 lp.height = target;
                 v.setMinimumHeight(target);
@@ -1819,10 +1818,115 @@ public final class KeyDrawHook {
         return base != null ? base : -1;
     }
 
+    /**
+     * Keeps inner candidate strip children (e.g. RecyclerView / candidate slots) symmetrically
+     * centered and matched to the scaled strip height so growing/shrinking never looks lopsided.
+     */
+    private static void syncCandidateInnerChildrenHeight(
+            android.view.ViewGroup parent, int targetCandH, float heightScale, int depth) {
+        if (parent == null || depth > 3) return;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            android.view.View ch = parent.getChildAt(i);
+            if (ch == null || ch.getVisibility() == android.view.View.GONE) continue;
+            android.view.ViewGroup.LayoutParams lp = ch.getLayoutParams();
+            if (lp != null) {
+                uncapConstraintMaxHeight(ch);
+                if (lp instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams flp = (android.widget.FrameLayout.LayoutParams) lp;
+                    int horiz = flp.gravity & android.view.Gravity.HORIZONTAL_GRAVITY_MASK;
+                    int desiredGravity = (horiz != 0 ? horiz : android.view.Gravity.CENTER_HORIZONTAL)
+                            | android.view.Gravity.CENTER_VERTICAL;
+                    if (flp.gravity != desiredGravity) {
+                        flp.gravity = desiredGravity;
+                        ch.setLayoutParams(flp);
+                    }
+                } else if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+                    android.widget.LinearLayout.LayoutParams llp = (android.widget.LinearLayout.LayoutParams) lp;
+                    if (llp.gravity != android.view.Gravity.CENTER_VERTICAL
+                            && llp.gravity != android.view.Gravity.CENTER) {
+                        llp.gravity = android.view.Gravity.CENTER_VERTICAL;
+                        ch.setLayoutParams(llp);
+                    }
+                }
+                if (lp.height > 0 && !(ch instanceof android.widget.ImageView)) {
+                    Integer baseCh = baseCandidateHeights.get(ch);
+                    if (baseCh == null) {
+                        baseCh = lp.height;
+                        baseCandidateHeights.put(ch, baseCh);
+                    }
+                    int chTarget = Math.max(1, Math.min(targetCandH, Math.round(baseCh * heightScale)));
+                    if (lp.height != chTarget) {
+                        lp.height = chTarget;
+                        ch.setMinimumHeight(chTarget);
+                        ch.setLayoutParams(lp);
+                        ch.requestLayout();
+                    }
+                }
+            }
+            if (ch instanceof android.widget.TextView) {
+                android.widget.TextView tv = (android.widget.TextView) ch;
+                int horiz = tv.getGravity() & android.view.Gravity.HORIZONTAL_GRAVITY_MASK;
+                tv.setGravity((horiz != 0 ? horiz : android.view.Gravity.CENTER_HORIZONTAL)
+                        | android.view.Gravity.CENTER_VERTICAL);
+            }
+            if (ch instanceof android.view.ViewGroup) {
+                syncCandidateInnerChildrenHeight((android.view.ViewGroup) ch, targetCandH, heightScale, depth + 1);
+            }
+        }
+    }
+
+    /** Removes ConstraintLayout maxHeight / matchConstraintMaxHeight caps so >130% height works cleanly. */
+    private static void uncapConstraintMaxHeight(android.view.View v) {
+        if (v == null) return;
+        try {
+            String cls = v.getClass().getName();
+            if (cls.contains("ConstraintLayout")) {
+                java.lang.reflect.Method setMaxH = v.getClass().getMethod("setMaxHeight", int.class);
+                setMaxH.invoke(v, Integer.MAX_VALUE);
+            }
+            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null && lp.getClass().getName().contains("ConstraintLayout")) {
+                java.lang.reflect.Field maxHField = lp.getClass().getField("matchConstraintMaxHeight");
+                if (maxHField.getInt(lp) > 0) {
+                    maxHField.setInt(lp, 0);
+                    v.setLayoutParams(lp);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final java.util.WeakHashMap<android.view.View, Boolean> pivotListenersAttached =
+            new java.util.WeakHashMap<>();
+
+    private static void disableClippingRecursive(android.view.View v, int depth) {
+        if (v == null || depth > 4) return;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            vg.setClipChildren(false);
+            vg.setClipToPadding(false);
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                disableClippingRecursive(vg.getChildAt(i), depth + 1);
+            }
+        }
+    }
+
     private static boolean applyCandidateTextScaleRecursive(
             android.view.View view, float fontScale, float heightScale, int depth) {
         if (view == null || depth > 6) return false;
+        if (depth == 0) {
+            disableClippingRecursive(view, 0);
+        }
         if (view instanceof android.widget.TextView) {
+            // Skip narrow side-action button TextViews (e.g. 96px chevron/expand slots) —
+            // scale only actual candidate word views (inside the wide central strip).
+            android.view.ViewParent vp = view.getParent();
+            if (vp instanceof android.view.View) {
+                int pw = ((android.view.View) vp).getWidth();
+                if (pw > 0 && pw < Math.round(140f * GLASS_DP)) {
+                    return false;
+                }
+            }
             applyCandidateTextScale((android.widget.TextView) view, fontScale, heightScale);
             return true;
         }
@@ -1841,64 +1945,25 @@ public final class KeyDrawHook {
     private static void applyCandidateTextScale(
             android.widget.TextView tv, float fontScale, float heightScale) {
         if (tv == null) return;
-        boolean modified = fontScale != 1f || heightScale != 1f;
-        if (!modified && !baseCandidateTextSizes.containsKey(tv) && !baseCandidatePaddingY.containsKey(tv)) {
-            return;
+        // Scale via RenderNode View scaleX/scaleY (with centered pivot) instead of mutating
+        // TextView.setTextSize(), because SwiftKey's custom candidate TextView resets its own
+        // textSize on every word bind/measure. View scale is immune to resets and 100% uniform
+        // across all 3 candidate slots (left, center, right).
+        if (!Boolean.TRUE.equals(pivotListenersAttached.get(tv))) {
+            pivotListenersAttached.put(tv, Boolean.TRUE);
+            tv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
+                v.setPivotX((r - l) * 0.5f);
+                v.setPivotY((b - t) * 0.5f);
+            });
         }
-        Float basePx = baseCandidateTextSizes.get(tv);
-        if (basePx == null) {
-            float curPx = tv.getTextSize();
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                int autoType = tv.getAutoSizeTextType();
-                if (autoType != android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
-                    int minAuto = tv.getAutoSizeMinTextSize();
-                    int maxAuto = tv.getAutoSizeMaxTextSize();
-                    int granAuto = tv.getAutoSizeStepGranularity();
-                    baseCandidateAutoSize.put(tv, new int[] { autoType, minAuto, maxAuto, granAuto });
-                    if (maxAuto > 0 && maxAuto > curPx && maxAuto <= Math.round(32f * GLASS_DP)) {
-                        curPx = maxAuto;
-                    }
-                }
-            }
-            if (curPx > 0f) {
-                basePx = curPx;
-                baseCandidateTextSizes.put(tv, basePx);
-            }
+        if (tv.getWidth() > 0 && tv.getHeight() > 0) {
+            tv.setPivotX(tv.getWidth() * 0.5f);
+            tv.setPivotY(tv.getHeight() * 0.5f);
         }
-        int[] basePadY = baseCandidatePaddingY.get(tv);
-        if (basePadY == null) {
-            basePadY = new int[] { tv.getPaddingTop(), tv.getPaddingBottom() };
-            baseCandidatePaddingY.put(tv, basePadY);
-        }
-        float padFactor = Math.min(1f, heightScale);
-        int targetTop = Math.round(basePadY[0] * padFactor);
-        int targetBottom = Math.round(basePadY[1] * padFactor);
-        if (tv.getPaddingTop() != targetTop || tv.getPaddingBottom() != targetBottom) {
-            tv.setPadding(tv.getPaddingLeft(), targetTop, tv.getPaddingRight(), targetBottom);
-        }
-        if (basePx != null && basePx > 0f) {
-            if (fontScale != 1f) {
-                if (android.os.Build.VERSION.SDK_INT >= 26
-                        && tv.getAutoSizeTextType() != android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
-                    // Android silently ignores setTextSize() while uniform auto-size is active!
-                    tv.setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE);
-                }
-                tv.setIncludeFontPadding(false);
-                float targetPx = Math.max(8f * GLASS_DP, basePx * fontScale);
-                if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
-                    tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
-                }
-            } else {
-                int[] savedAuto = baseCandidateAutoSize.get(tv);
-                if (android.os.Build.VERSION.SDK_INT >= 26 && savedAuto != null
-                        && savedAuto[0] == android.widget.TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
-                        && savedAuto[1] > 0 && savedAuto[2] > savedAuto[1] && savedAuto[3] > 0) {
-                    tv.setAutoSizeTextTypeUniformWithConfiguration(
-                            savedAuto[1], savedAuto[2], savedAuto[3], android.util.TypedValue.COMPLEX_UNIT_PX);
-                } else if (Math.abs(tv.getTextSize() - basePx) > 0.5f) {
-                    tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, basePx);
-                }
-            }
+        if (Math.abs(tv.getScaleX() - fontScale) > 0.005f
+                || Math.abs(tv.getScaleY() - fontScale) > 0.005f) {
+            tv.setScaleX(fontScale);
+            tv.setScaleY(fontScale);
         }
     }
 
