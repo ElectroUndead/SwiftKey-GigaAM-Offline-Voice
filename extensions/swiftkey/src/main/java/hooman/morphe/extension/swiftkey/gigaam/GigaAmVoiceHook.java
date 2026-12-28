@@ -36,6 +36,7 @@ public final class GigaAmVoiceHook {
     private static volatile Activity activeCustomActivity;
     private static volatile boolean customRecognizerFinished = true;
     private static volatile long customRecognizerStartMs = 0L;
+    private static volatile long lastNotReadyToastMs = 0L;
     private static String streamingPartialText = "";
 
     private GigaAmVoiceHook() {}
@@ -51,7 +52,7 @@ public final class GigaAmVoiceHook {
             GigaAmVoiceConfig.init(ims);
             installHoldToTalkHook(ims);
             app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.hide(ims);
-            GigaAmVoiceOverlay.hide(ims);
+            GigaAmVoiceOverlay.cancelAndHideForIms(ims);
             try {
                 app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.refreshCandidateSizing();
             } catch (Throwable ignored) {}
@@ -100,6 +101,7 @@ public final class GigaAmVoiceHook {
                                         if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims) && GigaAmVoiceOverlay.start(ims)) {
                                             return true;
                                         }
+                                        notifyModelNotReadyIfNeeded(ims);
                                         mic.performClick();
                                         return true;
                                     }
@@ -121,9 +123,12 @@ public final class GigaAmVoiceHook {
                                     && !GigaAmVoiceOverlay.isVisible()
                                     && action == MotionEvent.ACTION_DOWN) {
                                 View mic = findMicViewAt(win.getDecorView(), ev.getRawX(), ev.getRawY());
-                                if (mic != null && GigaAmVoiceOverlay.start(ims)) {
-                                    Log.i(TAG, "Toolbar mic tap intercepted -> GigaAmVoiceOverlay");
-                                    return true;
+                                if (mic != null) {
+                                    if (GigaAmVoiceOverlay.start(ims)) {
+                                        Log.i(TAG, "Toolbar mic tap intercepted -> GigaAmVoiceOverlay");
+                                        return true;
+                                    }
+                                    notifyModelNotReadyIfNeeded(ims);
                                 }
                             }
                         }
@@ -432,10 +437,30 @@ public final class GigaAmVoiceHook {
      * (returns true) instead of letting the stock flow delegate to an
      * external recognizer activity. A second tap while listening stops it.
      */
+    public static void notifyModelNotReadyIfNeeded(Context context) {
+        if (context == null) return;
+        String msg = GigaAmVoiceConfig.getMissingModelMessage(context);
+        if (msg == null || msg.isEmpty()) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastNotReadyToastMs < 4000L) return;
+        lastNotReadyToastMs = now;
+        Log.w(TAG, "Custom voice engine not ready: " + GigaAmVoiceConfig.getEngine(context));
+        final Context appCtx = context.getApplicationContext();
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                android.widget.Toast.makeText(appCtx, msg, android.widget.Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) {}
+        });
+    }
+
     public static boolean tryStartCustom(Activity activity) {
         try {
             Context ctx = activity != null ? activity.getApplicationContext() : GigaAmVoiceConfig.getAppContext();
-            if (ctx == null || !GigaAmVoiceConfig.isCustomEngineSelected(ctx) || !GigaAmVoiceConfig.isSelectedModelReady(ctx)) {
+            if (ctx == null || !GigaAmVoiceConfig.isCustomEngineSelected(ctx)) {
+                return false;
+            }
+            if (!GigaAmVoiceConfig.isSelectedModelReady(ctx)) {
+                notifyModelNotReadyIfNeeded(ctx);
                 return false;
             }
             if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

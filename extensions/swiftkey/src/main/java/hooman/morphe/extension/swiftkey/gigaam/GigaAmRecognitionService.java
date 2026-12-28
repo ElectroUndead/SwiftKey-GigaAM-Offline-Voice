@@ -46,6 +46,10 @@ public final class GigaAmRecognitionService extends RecognitionService {
     private static volatile String loadedModelPath;
     private static volatile long sharedGgufHandle;
     private static volatile String loadedGgufPath;
+    private static volatile long sharedTinyAsrHandle;
+    private static volatile String loadedTinyAsrPath;
+    private static volatile String loadedTinyAsrLangs;
+    private static final AtomicInteger activeTinyAsrSessions = new AtomicInteger(0);
     private static volatile GigaAmRecognitionService activeInstance;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -351,6 +355,9 @@ public final class GigaAmRecognitionService extends RecognitionService {
             if (GigaAmVoiceConfig.ENGINE_GGUF.equals(engine)) {
                 text = decodeGgufBatchFor(ctx, lang, samples);
                 if (text == null) return null;
+            } else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(engine)) {
+                text = decodeTinyAsrBatchFor(ctx, lang, samples);
+                if (text == null) return null;
             } else {
                 OfflineRecognizer recognizer = ensureRecognizerFor(ctx, engine);
                 if (recognizer == null) return null;
@@ -445,6 +452,78 @@ public final class GigaAmRecognitionService extends RecognitionService {
             Log.i(TAG, "Loaded GGUF model from " + path);
         }
         return GigaAmGgufNative.nativeRunBatch(sharedGgufHandle, samples, lang);
+    }
+
+    private static String ensureTinyAsrLoadedLocked(android.content.Context ctx, String lang) {
+        if (!TinyAsrNative.ensureLoaded()) {
+            Log.e(TAG, "libtinyasr_jni.so failed to load");
+            return null;
+        }
+        File asrFile = GigaAmVoiceConfig.findTinyAsrModelFile(ctx);
+        File vadFile = GigaAmVoiceConfig.findTinyAsrVadFile(ctx);
+        if (asrFile == null || vadFile == null) {
+            Log.e(TAG, "TinyASR model or silero_vad.onnx not found");
+            return null;
+        }
+        String key = asrFile.getAbsolutePath() + "|" + vadFile.getAbsolutePath();
+        if (sharedTinyAsrHandle == 0L || (!key.equals(loadedTinyAsrPath) && activeTinyAsrSessions.get() == 0)) {
+            if (sharedTinyAsrHandle != 0L) {
+                TinyAsrNative.nativeFree(sharedTinyAsrHandle);
+                sharedTinyAsrHandle = 0L;
+            }
+            sharedTinyAsrHandle = TinyAsrNative.nativeLoad(asrFile.getAbsolutePath(), vadFile.getAbsolutePath(), 0);
+            loadedTinyAsrPath = sharedTinyAsrHandle != 0L ? key : null;
+            if (sharedTinyAsrHandle == 0L) {
+                Log.e(TAG, "TinyASR load failed: " + TinyAsrNative.nativeLastError());
+                return null;
+            }
+            loadedTinyAsrLangs = TinyAsrNative.nativeLangs(sharedTinyAsrHandle);
+            Log.i(TAG, "Loaded TinyASR from " + asrFile.getAbsolutePath() + " langs=" + loadedTinyAsrLangs);
+        }
+        String prefLang = GigaAmVoiceConfig.getTinyAsrLang(ctx);
+        String targetLang = "auto".equalsIgnoreCase(prefLang) ? lang : prefLang;
+        return TinyAsrNative.pickSupportedLang(loadedTinyAsrLangs, targetLang);
+    }
+
+    /** Opens a native TinyASR streaming session using the shared loaded model handle. */
+    public static long openTinyAsrSession(android.content.Context ctx, String lang) {
+        synchronized (DECODE_LOCK) {
+            String resolvedLang = ensureTinyAsrLoadedLocked(ctx, lang);
+            if (resolvedLang == null || sharedTinyAsrHandle == 0L) return 0L;
+            long session = TinyAsrNative.nativeSessionNew(sharedTinyAsrHandle, resolvedLang, 0, 0);
+            if (session == 0L) {
+                Log.e(TAG, "TinyASR session open failed: " + TinyAsrNative.nativeLastError());
+                return 0L;
+            }
+            activeTinyAsrSessions.incrementAndGet();
+            Log.i(TAG, "Opened TinyASR streaming session lang=" + resolvedLang);
+            return session;
+        }
+    }
+
+    /** Frees a native TinyASR streaming session previously opened via {@link #openTinyAsrSession}. */
+    public static void closeTinyAsrSession(long sessionHandle) {
+        if (sessionHandle == 0L) return;
+        try {
+            TinyAsrNative.nativeSessionFree(sessionHandle);
+        } finally {
+            activeTinyAsrSessions.decrementAndGet();
+        }
+    }
+
+    public static float[] pcm16ToFloatStatic(byte[] bytes) {
+        return pcm16ToFloat(bytes);
+    }
+
+    private static String decodeTinyAsrBatchFor(android.content.Context ctx, String lang, float[] samples) {
+        String resolvedLang = ensureTinyAsrLoadedLocked(ctx, lang);
+        if (resolvedLang == null || sharedTinyAsrHandle == 0L) return null;
+        String json = TinyAsrNative.nativeTranscribeBatch(sharedTinyAsrHandle, resolvedLang, samples, 0);
+        if (json == null) {
+            Log.e(TAG, "TinyASR decode failed: " + TinyAsrNative.nativeLastError());
+            return null;
+        }
+        return TinyAsrNative.extractBatchText(json);
     }
 
     private static OfflineRecognizer ensureRecognizerFor(android.content.Context ctx, String engine) {
@@ -565,7 +644,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
         }
         double rms = Math.sqrt((double) sum / n);
         if (rms < 1.0) return 0f;
-        return (float) Math.max(0.0, 20.0 * Math.log10(rms / 300.0));
+        return (float) Math.max(0.0, 20.0 * Math.log10(rms / 100.0));
     }
 
     private static void safeReady(Callback l) {
