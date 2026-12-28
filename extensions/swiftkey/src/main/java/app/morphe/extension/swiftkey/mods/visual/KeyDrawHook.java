@@ -593,27 +593,13 @@ public final class KeyDrawHook {
                         return;
                     }
                     if (isCandidateOrToolbarDrawable(drawable, state)) {
-                        applyTopBarSizingForDrawable(drawable);
+                        boolean isCand = applyTopBarSizingForDrawable(drawable);
+                        if (isCand && isCandidateWordHost(drawable)) {
+                            drawCandidateWordDrawable(drawable, canvas, glassEnabled);
+                            return;
+                        }
                         if (glassEnabled && ModSettings.glassStripPills()) {
-                            Rect sb = drawable.getBounds();
-                            if (sb.width() > 16 && sb.height() > 12) {
-                                RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
-                                        sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
-                                float pr = pill.height() * 0.48f;
-                                if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
-                                        GlassTilt.x(), GlassTilt.y(),
-                                        ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
-                                        ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
-                                        ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
-                                    glassPaint.setShader(null);
-                                    glassPaint.setColor(alpha(0x141C2E, 72f));
-                                    canvas.drawRoundRect(pill, pr, pr, glassPaint);
-                                    glassEdgePaint.setStyle(Paint.Style.STROKE);
-                                    glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
-                                    glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
-                                    canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
-                                }
-                            }
+                            drawCandidateGlassPill(drawable, canvas);
                         }
                     }
                 }
@@ -1497,9 +1483,192 @@ public final class KeyDrawHook {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<android.view.View, String> lastAdaptiveSignature =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, Boolean> collapsedEmptyCandidateSlots =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, CandidateProbeCache> candidateProbeCaches =
+            new java.util.WeakHashMap<>();
+    private static final LabelTextProbe candTextProbe = new LabelTextProbe();
     private static final android.graphics.Paint candidateMeasurePaint = new android.graphics.Paint();
     static {
         candidateMeasurePaint.setTextSize(50f);
+    }
+
+    private static final class CandidateProbeCache {
+        String word;
+        int boundsW;
+        int boundsH;
+        long themeSeq;
+        boolean valid;
+        float left;
+        float right;
+        float top;
+        float bottom;
+    }
+
+    private static void drawCandidateGlassPill(LayerDrawable drawable, Canvas canvas) {
+        Rect sb = drawable.getBounds();
+        if (sb.width() <= 16 || sb.height() <= 12) return;
+        RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
+                sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
+        float pr = pill.height() * 0.48f;
+        if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
+                GlassTilt.x(), GlassTilt.y(),
+                ModSettings.glassTint() * 0.75f, ModSettings.glassEdge() * 0.85f,
+                ModSettings.glassDispersion() * 0.5f, ModSettings.glassThickness(),
+                ModSettings.glassDepth(), ModSettings.glassBackdrop() * 0.6f, 0f, 0xFF38BDF8)) {
+            glassPaint.setShader(null);
+            glassPaint.setColor(alpha(0x141C2E, 72f));
+            canvas.drawRoundRect(pill, pr, pr, glassPaint);
+            glassEdgePaint.setStyle(Paint.Style.STROKE);
+            glassEdgePaint.setStrokeWidth(Math.max(1f, GLASS_DP * 0.9f));
+            glassEdgePaint.setColor(alpha(0xFFFFFF, 110f * ModSettings.glassEdge()));
+            canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
+        }
+    }
+
+    /** Returns true only for actual candidate word buttons inside the central candidate row. */
+    private static boolean isCandidateWordHost(LayerDrawable drawable) {
+        if (drawable == null || drawable.getNumberOfLayers() < 2) return false;
+        Drawable.Callback cb = drawable.getCallback();
+        if (!(cb instanceof android.widget.TextView)) return false;
+        android.view.View v = (android.view.View) cb;
+        android.view.ViewParent parent = v.getParent();
+        if (!(parent instanceof android.widget.LinearLayout)) return false;
+        int pw = ((android.view.View) parent).getWidth();
+        if (pw > 0 && pw < Math.round(140f * GLASS_DP)) return false;
+        return !extractCandidateWord(v).isEmpty();
+    }
+
+    /**
+     * Draws a candidate word button with its background pill strictly at 1.0x inside slot bounds
+     * (so pills never overlap the chevron or clip past screen edges on any device/width) while
+     * scaling ONLY the text layer (layers 1..N-1) clamped against the exact probed ink bounds of
+     * the user's real theme/custom font.
+     */
+    private static void drawCandidateWordDrawable(
+            LayerDrawable drawable, Canvas canvas, boolean glassEnabled) {
+        int layers = drawable.getNumberOfLayers();
+        Rect sb = drawable.getBounds();
+        // 1. Background layer (pill/highlight) ALWAYS drawn at exact 1.0x slot bounds.
+        Drawable bg = layers > 0 ? drawable.getDrawable(0) : null;
+        if (bg != null) {
+            bg.draw(canvas);
+        }
+        if (glassEnabled && ModSettings.glassStripPills()) {
+            drawCandidateGlassPill(drawable, canvas);
+        }
+        if (layers <= 1 || sb.width() <= 4 || sb.height() <= 4) {
+            return;
+        }
+
+        android.view.View host = drawable.getCallback() instanceof android.view.View
+                ? (android.view.View) drawable.getCallback() : null;
+        String word = extractCandidateWord(host);
+        long seq = ThemeStudioRuntime.themeSwitchSeq();
+        CandidateProbeCache cache = host != null ? candidateProbeCaches.get(host) : null;
+        boolean needProbe = cache == null
+                || cache.boundsW != sb.width()
+                || cache.boundsH != sb.height()
+                || cache.themeSeq != seq
+                || !word.equals(cache.word);
+
+        float prevProbedW = (cache != null && cache.valid) ? (cache.right - cache.left) : -1f;
+        if (needProbe) {
+            candTextProbe.reset();
+            try {
+                for (int i = 1; i < layers; i++) {
+                    Drawable layer = drawable.getDrawable(i);
+                    if (layer != null) layer.draw(candTextProbe);
+                }
+            } catch (Throwable ignored) {
+            }
+            if (cache == null) {
+                cache = new CandidateProbeCache();
+                if (host != null) candidateProbeCaches.put(host, cache);
+            }
+            cache.word = word;
+            cache.boundsW = sb.width();
+            cache.boundsH = sb.height();
+            cache.themeSeq = seq;
+            cache.valid = candTextProbe.hasPos && (candTextProbe.drawRight - candTextProbe.drawLeft) > 1f;
+            cache.left = candTextProbe.drawLeft;
+            cache.right = candTextProbe.drawRight;
+            cache.top = candTextProbe.drawTop;
+            cache.bottom = candTextProbe.drawBottom;
+
+            // If real custom-font ink width differs noticeably from prior estimate, trigger a
+            // one-shot adaptive rebalance on the candidate row so long words can borrow width.
+            if (cache.valid && host != null && host.getParent() instanceof android.widget.LinearLayout) {
+                float newW = cache.right - cache.left;
+                if (prevProbedW <= 0f || Math.abs(newW - prevProbedW) > 12f) {
+                    android.widget.LinearLayout wordRow = (android.widget.LinearLayout) host.getParent();
+                    android.view.View bar = currentCandidateBar.get();
+                    if (bar instanceof android.view.ViewGroup) {
+                        lastAdaptiveSignature.remove(wordRow);
+                        wordRow.post(() -> applyAdaptiveCandidateLayout((android.view.ViewGroup) bar, wordRow));
+                    }
+                }
+            }
+        }
+
+        float visibleSlotH = sb.height();
+        if (host != null && host.getParent() instanceof android.view.View) {
+            android.view.ViewParent gp = host.getParent().getParent();
+            if (gp instanceof android.view.View) {
+                int containerH = ((android.view.View) gp).getHeight();
+                if (containerH > 4 && containerH < visibleSlotH) {
+                    visibleSlotH = containerH;
+                }
+            }
+        }
+
+        float reqScale = ModSettings.candidateFontSizeScale();
+        float drawnW = (cache != null && cache.valid) ? (cache.right - cache.left) : 0f;
+        float drawnH = (cache != null && cache.valid) ? (cache.bottom - cache.top) : 0f;
+        float safeScale = computeSafeCandidateTextScale(
+                reqScale, sb.width(), visibleSlotH, drawnW, drawnH, GLASS_DP);
+
+        float textCx = (cache != null && cache.valid)
+                ? (cache.left + cache.right) * 0.5f : sb.exactCenterX();
+        float textCy = (cache != null && cache.valid)
+                ? (cache.top + cache.bottom) * 0.5f : sb.exactCenterY();
+        float dx = 0f;
+        float dy = 0f;
+        if (cache != null && cache.valid) {
+            float halfMarginX = Math.max(5f * GLASS_DP, sb.width() * 0.025f);
+            float halfScaledW = drawnW * safeScale * 0.5f;
+            float minCx = sb.left + halfMarginX + halfScaledW;
+            float maxCx = sb.right - halfMarginX - halfScaledW;
+            float targetCx = (minCx <= maxCx)
+                    ? Math.max(minCx, Math.min(maxCx, textCx))
+                    : sb.exactCenterX();
+            dx = targetCx - textCx;
+
+            float halfMarginY = Math.max(2f * GLASS_DP, visibleSlotH * 0.03f);
+            float visTop = sb.exactCenterY() - visibleSlotH * 0.5f;
+            float visBot = sb.exactCenterY() + visibleSlotH * 0.5f;
+            float halfScaledH = drawnH * safeScale * 0.5f;
+            float minCy = visTop + halfMarginY + halfScaledH;
+            float maxCy = visBot - halfMarginY - halfScaledH;
+            float targetCy = (minCy <= maxCy)
+                    ? Math.max(minCy, Math.min(maxCy, textCy))
+                    : sb.exactCenterY();
+            dy = targetCy - textCy;
+        }
+
+        boolean needsTransform = Math.abs(safeScale - 1f) > 0.005f
+                || Math.abs(dx) > 0.5f || Math.abs(dy) > 0.5f;
+        canvas.save();
+        canvas.clipRect(sb);
+        if (needsTransform) {
+            canvas.translate(dx, dy);
+            canvas.scale(safeScale, safeScale, textCx, textCy);
+        }
+        for (int i = 1; i < layers; i++) {
+            Drawable layer = drawable.getDrawable(i);
+            if (layer != null) layer.draw(canvas);
+        }
+        canvas.restore();
     }
     private static java.lang.ref.WeakReference<android.view.View> currentRibbonTrackingFrame =
             new java.lang.ref.WeakReference<>(null);
@@ -1931,7 +2100,10 @@ public final class KeyDrawHook {
     public static void refreshCandidateSizing() {
         android.view.View bar = currentCandidateBar.get();
         if (bar != null && bar.isAttachedToWindow()) {
-            bar.post(() -> applyCandidateBarState(bar, null));
+            bar.post(() -> {
+                applyCandidateBarState(bar, null);
+                invalidateCandidateWordRow(bar);
+            });
             return;
         }
         try {
@@ -1940,11 +2112,27 @@ public final class KeyDrawHook {
             if (ims != null && ims.getWindow() != null && ims.getWindow().getWindow() != null) {
                 android.view.View decor = ims.getWindow().getWindow().getDecorView();
                 if (decor != null) {
-                    decor.post(() -> applyCandidateSizingFromRoot(decor));
+                    decor.post(() -> {
+                        applyCandidateSizingFromRoot(decor);
+                        android.view.View liveBar = currentCandidateBar.get();
+                        if (liveBar != null) invalidateCandidateWordRow(liveBar);
+                    });
                 }
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void invalidateCandidateWordRow(android.view.View candidateBar) {
+        if (!(candidateBar instanceof android.view.ViewGroup)) return;
+        android.widget.LinearLayout wordRow = findCandidateWordRow((android.view.ViewGroup) candidateBar);
+        if (wordRow == null) return;
+        lastAdaptiveSignature.remove(wordRow);
+        for (int i = 0; i < wordRow.getChildCount(); i++) {
+            android.view.View ch = wordRow.getChildAt(i);
+            if (ch != null) ch.invalidate();
+        }
+        wordRow.invalidate();
     }
 
     private static void applyCandidateBarState(android.view.View candidateBar, android.view.View host) {
@@ -2072,17 +2260,6 @@ public final class KeyDrawHook {
                 }
             }
 
-            if (!scaledTextViews && candidateBar instanceof android.view.ViewGroup
-                    && (fontScale != 1f || candidateSizingApplied)) {
-                android.view.ViewGroup vg = (android.view.ViewGroup) candidateBar;
-                for (int i = 0; i < vg.getChildCount(); i++) {
-                    android.view.View ch = vg.getChildAt(i);
-                    if (ch != null && !(ch instanceof android.widget.ImageView)) {
-                        ch.setScaleX(fontScale);
-                        ch.setScaleY(fontScale);
-                    }
-                }
-            }
             if (layoutChanged && root != null) {
                 root.requestLayout();
             }
@@ -2113,8 +2290,10 @@ public final class KeyDrawHook {
         android.view.View tapContainer = findViewByResName(candidateBar, "tap_view_container");
         if (tapContainer instanceof android.view.ViewGroup) {
             android.view.ViewGroup tapVg = (android.view.ViewGroup) tapContainer;
-            if (tapVg.getClipChildren() != clipOuter) {
-                tapVg.setClipChildren(clipOuter);
+            // Always clip tap_view_container so candidate slots can never bleed onto the left
+            // chevron or right screen edge regardless of keyboard width or theme styling.
+            if (!tapVg.getClipChildren()) {
+                tapVg.setClipChildren(true);
             }
             if (tapVg.getChildCount() > 0) {
                 final android.view.View wordRow = tapVg.getChildAt(0);
@@ -2359,43 +2538,12 @@ public final class KeyDrawHook {
     private static void applyCandidateTextScale(
             android.widget.TextView tv, float fontScale, float heightScale) {
         if (tv == null) return;
-        // Scale via RenderNode View scaleX/scaleY (with centered pivot) instead of mutating
-        // TextView.setTextSize(), because SwiftKey's custom candidate TextView resets its own
-        // textSize on every word bind/measure. Per-slot horizontal clamping prevents long words
-        // from clipping at the strip edges or colliding with neighboring candidate slots.
-        if (!Boolean.TRUE.equals(pivotListenersAttached.get(tv))) {
-            pivotListenersAttached.put(tv, Boolean.TRUE);
-            tv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
-                int w = r - l;
-                int h = b - t;
-                v.setPivotX(w * 0.5f);
-                v.setPivotY(h * 0.5f);
-                if (v instanceof android.widget.TextView) {
-                    applyClampedCandidateScale((android.widget.TextView) v, ModSettings.candidateFontSizeScale(), w);
-                }
-            });
-        }
-        int w = tv.getWidth();
-        int h = tv.getHeight();
-        if (w > 0 && h > 0) {
-            tv.setPivotX(w * 0.5f);
-            tv.setPivotY(h * 0.5f);
-        }
-        applyClampedCandidateScale(tv, fontScale, w);
-    }
-
-    private static void applyClampedCandidateScale(
-            android.widget.TextView tv, float requestedFontScale, int slotWidthPx) {
-        if (tv == null) return;
-        float effective = requestedFontScale;
-        if (requestedFontScale > 1.0f && slotWidthPx > 0) {
-            float natW = measureCandidateNaturalWidth(tv);
-            effective = computeSafeCandidateScale(requestedFontScale, slotWidthPx, natW, GLASS_DP);
-        }
-        if (Math.abs(tv.getScaleX() - effective) > 0.005f
-                || Math.abs(tv.getScaleY() - effective) > 0.005f) {
-            tv.setScaleX(effective);
-            tv.setScaleY(effective);
+        // Candidate font scaling is now applied strictly to the text layer (layers 1..N-1) inside
+        // drawCandidateWordDrawable() so background pills and slot bounds stay at exact 1.0x and
+        // never overlap the chevron or clip past screen edges on any keyboard width/DPI.
+        if (Math.abs(tv.getScaleX() - 1f) > 0.005f || Math.abs(tv.getScaleY() - 1f) > 0.005f) {
+            tv.setScaleX(1f);
+            tv.setScaleY(1f);
         }
     }
 
@@ -2461,8 +2609,11 @@ public final class KeyDrawHook {
         for (int i = 0; i < childCount; i++) {
             android.view.View ch = wordRow.getChildAt(i);
             sig.append('|');
-            if (ch != null && ch.getVisibility() == android.view.View.VISIBLE) {
-                sig.append(extractCandidateWord(ch));
+            boolean managedCollapsed = ch != null && Boolean.TRUE.equals(collapsedEmptyCandidateSlots.get(ch));
+            if (ch != null && (ch.getVisibility() == android.view.View.VISIBLE || managedCollapsed)) {
+                sig.append(ch.getVisibility() == android.view.View.VISIBLE ? 'V' : 'G')
+                        .append(':')
+                        .append(extractCandidateWord(ch));
                 if (ch.getLayoutParams() instanceof android.widget.LinearLayout.LayoutParams) {
                     float w = ((android.widget.LinearLayout.LayoutParams) ch.getLayoutParams()).weight;
                     sig.append('#').append(Math.round(w * 100f));
@@ -2483,14 +2634,17 @@ public final class KeyDrawHook {
                 layoutChanged = true;
             }
 
-            // 2. Collect visible candidate slots and compute overflow-only adaptive weights:
-            //    keep equal 1/n slots whenever every word fits comfortably, and borrow spare width
-            //    from shorter neighbors only when a long word overflows its equal share.
+            // 2. Collect candidate slots (including ones we previously collapsed to GONE when empty)
+            //    and compute overflow-only adaptive weights. Empty slots MUST be set to View.GONE
+            //    rather than VISIBLE with 0 weight, because SwiftKey's CandidateButton.onDraw()
+            //    throws IllegalArgumentException ("Divisor cannot have 0 height or width") on any
+            //    VISIBLE child measured at 0px width!
             int count = wordRow.getChildCount();
             java.util.ArrayList<android.view.View> slots = new java.util.ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 android.view.View ch = wordRow.getChildAt(i);
-                if (ch != null && ch.getVisibility() == android.view.View.VISIBLE
+                boolean managedCollapsed = ch != null && Boolean.TRUE.equals(collapsedEmptyCandidateSlots.get(ch));
+                if (ch != null && (ch.getVisibility() == android.view.View.VISIBLE || managedCollapsed)
                         && ch.getLayoutParams() instanceof android.widget.LinearLayout.LayoutParams) {
                     slots.add(ch);
                 }
@@ -2502,15 +2656,22 @@ public final class KeyDrawHook {
                 int rowH = wordRow.getHeight();
                 float approxTextPx = rowH > 0 ? Math.max(36f, rowH * 0.52f) : 50f;
                 float effectiveTextPx = approxTextPx * Math.max(1f, fontScale);
-                float slotPaddingPx = 24f * GLASS_DP;
+                float slotPaddingPx = 18f * GLASS_DP;
                 float[] neededWidths = new float[n];
                 for (int i = 0; i < n; i++) {
-                    String word = extractCandidateWord(slots.get(i));
+                    android.view.View slot = slots.get(i);
+                    String word = extractCandidateWord(slot);
                     if (word.isEmpty()) {
                         neededWidths[i] = 0f;
                     } else {
-                        float rel = candidateMeasurePaint.measureText(word);
-                        neededWidths[i] = rel * (effectiveTextPx / 50f) + slotPaddingPx;
+                        CandidateProbeCache probe = candidateProbeCaches.get(slot);
+                        if (probe != null && probe.valid && word.equals(probe.word)) {
+                            float realW = probe.right - probe.left;
+                            neededWidths[i] = realW * Math.max(1f, fontScale) + slotPaddingPx;
+                        } else {
+                            float rel = candidateMeasurePaint.measureText(word);
+                            neededWidths[i] = rel * (effectiveTextPx / 50f) + slotPaddingPx;
+                        }
                     }
                 }
                 float[] weights = rowW > 0
@@ -2525,11 +2686,31 @@ public final class KeyDrawHook {
                     android.view.View slot = slots.get(i);
                     android.widget.LinearLayout.LayoutParams llp =
                             (android.widget.LinearLayout.LayoutParams) slot.getLayoutParams();
-                    if (llp.width != 0 || Math.abs(llp.weight - weights[i]) > 0.015f) {
-                        llp.width = 0;
-                        llp.weight = weights[i];
-                        slot.setLayoutParams(llp);
-                        rowLayoutChanged = true;
+                    if (weights[i] <= 0.001f) {
+                        collapsedEmptyCandidateSlots.put(slot, Boolean.TRUE);
+                        if (slot.getVisibility() != android.view.View.GONE) {
+                            slot.setVisibility(android.view.View.GONE);
+                            rowLayoutChanged = true;
+                        }
+                        if (llp.width != 0 || llp.weight != 0f) {
+                            llp.width = 0;
+                            llp.weight = 0f;
+                            slot.setLayoutParams(llp);
+                            rowLayoutChanged = true;
+                        }
+                    } else {
+                        float safeWeight = Math.max(0.05f, weights[i]);
+                        collapsedEmptyCandidateSlots.remove(slot);
+                        if (slot.getVisibility() != android.view.View.VISIBLE) {
+                            slot.setVisibility(android.view.View.VISIBLE);
+                            rowLayoutChanged = true;
+                        }
+                        if (llp.width != 0 || Math.abs(llp.weight - safeWeight) > 0.015f) {
+                            llp.width = 0;
+                            llp.weight = safeWeight;
+                            slot.setLayoutParams(llp);
+                            rowLayoutChanged = true;
+                        }
                     }
                 }
                 if (rowLayoutChanged) {
@@ -2844,6 +3025,43 @@ public final class KeyDrawHook {
             }
         }
         return weights;
+    }
+
+    /**
+     * Clamps {@code requestedFontScale} for the candidate text layer against exact probed ink
+     * dimensions ({@code drawnTextWidthPx}, {@code drawnTextHeightPx}) and live slot dimensions
+     * ({@code slotWidthPx}, {@code visibleSlotHeightPx}). Works uniformly across any screen width,
+     * DPI, keyboard size, strip height, or custom decorative/serif font.
+     */
+    static float computeSafeCandidateTextScale(
+            float requestedFontScale,
+            float slotWidthPx,
+            float visibleSlotHeightPx,
+            float drawnTextWidthPx,
+            float drawnTextHeightPx,
+            float dp) {
+        if (slotWidthPx <= 0f || visibleSlotHeightPx <= 0f) {
+            return requestedFontScale;
+        }
+        float safeScale = requestedFontScale;
+        float safeDp = Math.max(1f, dp);
+        if (drawnTextWidthPx > 1f) {
+            float marginX = Math.max(10f * safeDp, slotWidthPx * 0.05f);
+            float availW = Math.max(1f, slotWidthPx - marginX);
+            float maxScaleX = availW / drawnTextWidthPx;
+            if (safeScale > maxScaleX) {
+                safeScale = maxScaleX;
+            }
+        }
+        if (drawnTextHeightPx > 1f) {
+            float marginY = Math.max(4f * safeDp, visibleSlotHeightPx * 0.06f);
+            float availH = Math.max(1f, visibleSlotHeightPx - marginY);
+            float maxScaleY = availH / drawnTextHeightPx;
+            if (safeScale > maxScaleY) {
+                safeScale = maxScaleY;
+            }
+        }
+        return Math.max(0.55f, safeScale);
     }
 
     /**

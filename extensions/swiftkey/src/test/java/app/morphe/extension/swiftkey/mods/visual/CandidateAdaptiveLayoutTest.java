@@ -89,4 +89,20 @@ public class CandidateAdaptiveLayoutTest {
         assertTrue("Short center keeps >=262px (0.265), got " + w[1], w[1] >= 0.264f);
         assertTrue("Medium right keeps >=300px (0.304), got " + w[2], w[2] >= 0.303f);
     }
+
+    @Test
+    public void safeCandidateTextScaleClampsWideCustomFontAndNarrowKeyboardWithoutClipping() {
+        // Wide custom serif "Переборщил" draws at 330px inside 310px slot even at 1.0x -> must fit inside availW
+        float narrowFit = KeyDrawHook.computeSafeCandidateTextScale(1.0f, 310f, 110f, 330f, 48f, 2.8f);
+        assertTrue("Must shrink below 1.0 when real font exceeds slot, got " + narrowFit, narrowFit < 0.88f);
+        assertTrue("Must stay readable (>=0.55), got " + narrowFit, narrowFit >= 0.55f);
+
+        // Short word "Я" (28px) at 1.4x inside 310x110 slot gets full 1.4x (pill itself stays 1.0x!)
+        float shortFit = KeyDrawHook.computeSafeCandidateTextScale(1.4f, 310f, 110f, 28f, 48f, 2.8f);
+        assertEquals(1.4f, shortFit, 0.001f);
+
+        // Shrunk strip height (68px) + 1.5x requested font scale clamps vertically so text never clips top/bottom
+        float shrunkStripFit = KeyDrawHook.computeSafeCandidateTextScale(1.5f, 310f, 68f, 120f, 52f, 2.8f);
+        assertTrue("Shrunk strip must clamp vertical scale below 1.2, got " + shrunkStripFit, shrunkStripFit < 1.2f);
+    }
 }
