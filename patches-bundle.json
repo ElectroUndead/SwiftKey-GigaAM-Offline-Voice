@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-23T14:42:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.27-gigaam-mods",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nHotfix: Text editing panel now matches the actual keyboard_frame height across small/default/tall keyboards and number row, scales icons and labels dynamically to avoid clipping on ultra-low heights, uses WindowInsets bottom inset, and tunes swipe-down threshold (26dp) for low keyboards. Plus all 0.7.26 features (spacebar-only swipe-down hitbox, 19 patches, GigaAM ONNX/GGUF/Ukrainian, 5x6 Text editing panel, custom layout import/export, RU/EN/ES UI, 29 custom layouts, 67 extra themes, iOS sounds, compact ~100 MB APKs).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.27-gigaam-mods/swiftkey-clipboard-patches-0.7.27.mpp",
+  "created_at": "2026-12-28T19:35:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.0",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.0 (for Microsoft SwiftKey 9.13.21.4, com.touchtype.swiftkey): brings the entire beta.8–beta.23 cycle to stable main — built-in dictation panel with live waveform & pause, Telegram TinyASR offline streaming (~32 MB), 1-tap Groq AI refinement (✨ AI), inline engine switcher (GigaAM v4, GigaAM v4 Dev, TinyASR, Cloud APIs), shared Download/GigaAM folder, Liquid Glass v2, Keys Cafe strictly under keys at 60 FPS, rock-solid zero-jump top bars, instant 1:1 Theme Studio & Layout Studio, visual Gesture Zones, RU/EN settings search, unified Material 3 UI, and leaner ~103 MB prebuilt APKs.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.0/swiftkey-reborn-patches-0.8.0.mpp",
   "signature_download_url": "",
-  "version": "0.7.27"
+  "version": "0.8.0"
 }
