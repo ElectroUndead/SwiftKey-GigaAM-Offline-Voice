@@ -654,53 +654,54 @@ public final class LayoutStudioScreen {
 
         moveLeftBtn = makeToolIconButton("◀", I18n.tr("Сдвинуть влево", "Move left", "Mover izq."));
         moveLeftBtn.setOnClickListener(v -> moveSelectedKey(-1));
-        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, dp(36), 0.75f);
         t1.rightMargin = dp(4);
         tools.addView(moveLeftBtn, t1);
 
         moveRightBtn = makeToolIconButton("▶", I18n.tr("Сдвинуть вправо", "Move right", "Mover der."));
         moveRightBtn.setOnClickListener(v -> moveSelectedKey(1));
-        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, dp(36), 0.75f);
         t2.rightMargin = dp(4);
         tools.addView(moveRightBtn, t2);
 
         moveUpBtn = makeToolIconButton("▲", I18n.tr("Перенести на ряд выше", "Move to row above", "Mover fila arriba"));
         moveUpBtn.setOnClickListener(v -> moveSelectedKeyToRow(-1));
-        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(0, dp(36), 0.75f);
         t3.rightMargin = dp(4);
         tools.addView(moveUpBtn, t3);
 
         moveDownBtn = makeToolIconButton("▼", I18n.tr("Перенести на ряд ниже", "Move to row below", "Mover fila abajo"));
         moveDownBtn.setOnClickListener(v -> moveSelectedKeyToRow(1));
-        LinearLayout.LayoutParams t4 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams t4 = new LinearLayout.LayoutParams(0, dp(36), 0.75f);
         t4.rightMargin = dp(4);
         tools.addView(moveDownBtn, t4);
 
         Button dupBtn = new Button(activity);
         dupBtn.setText(I18n.tr("Дубль", "Clone", "Clonar"));
         dupBtn.setAllCaps(false);
-        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        dupBtn.setSingleLine(true);
+        dupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         dupBtn.setGravity(Gravity.CENTER);
-        dupBtn.setPadding(dp(4), 0, dp(4), 0);
+        dupBtn.setPadding(dp(3), 0, dp(3), 0);
         dupBtn.setMinWidth(0);
         dupBtn.setMinimumWidth(0);
         dupBtn.setMinHeight(0);
         dupBtn.setMinimumHeight(0);
         stylePillButton(dupBtn, keyBgColor(), strokeColor(), primaryTextColor(), 8);
-        ModUiIcons.attachCompactButtonIcon(dupBtn, activity, ModUiIcons.Icon.COPY, 14, primaryTextColor());
+        ModUiIcons.attachCompactButtonIcon(dupBtn, activity, ModUiIcons.Icon.COPY, 13, primaryTextColor());
+        dupBtn.setSingleLine(true);
+        dupBtn.setMaxLines(1);
+        dupBtn.setEllipsize(TextUtils.TruncateAt.END);
         dupBtn.setOnClickListener(v -> cloneSelectedKey());
-        LinearLayout.LayoutParams t5 = new LinearLayout.LayoutParams(0, dp(36), 1.4f);
+        LinearLayout.LayoutParams t5 = new LinearLayout.LayoutParams(0, dp(36), 1.5f);
         t5.rightMargin = dp(4);
         tools.addView(dupBtn, t5);
 
         deleteKeyBtn = new Button(activity);
         deleteKeyBtn.setText(I18n.tr("Удалить", "Delete", "Borrar"));
         deleteKeyBtn.setAllCaps(false);
-        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        deleteKeyBtn.setSingleLine(true);
+        deleteKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         deleteKeyBtn.setGravity(Gravity.CENTER);
-        deleteKeyBtn.setPadding(dp(4), 0, dp(4), 0);
+        deleteKeyBtn.setPadding(dp(3), 0, dp(3), 0);
         deleteKeyBtn.setMinWidth(0);
         deleteKeyBtn.setMinimumWidth(0);
         deleteKeyBtn.setMinHeight(0);
@@ -711,10 +712,13 @@ public final class LayoutStudioScreen {
                 darkMode ? Color.parseColor("#991B1B") : Color.parseColor("#FCA5A5"),
                 darkMode ? Color.parseColor("#FCA5A5") : Color.parseColor("#B91C1C"),
                 8);
-        ModUiIcons.attachCompactButtonIcon(deleteKeyBtn, activity, ModUiIcons.Icon.DELETE, 14,
+        ModUiIcons.attachCompactButtonIcon(deleteKeyBtn, activity, ModUiIcons.Icon.DELETE, 13,
                 darkMode ? Color.parseColor("#FCA5A5") : Color.parseColor("#B91C1C"));
+        deleteKeyBtn.setSingleLine(true);
+        deleteKeyBtn.setMaxLines(1);
+        deleteKeyBtn.setEllipsize(TextUtils.TruncateAt.END);
         deleteKeyBtn.setOnClickListener(v -> deleteSelectedKey());
-        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(36), 1.4f));
+        tools.addView(deleteKeyBtn, new LinearLayout.LayoutParams(0, dp(36), 1.85f));
 
         card.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1124,7 +1128,7 @@ public final class LayoutStudioScreen {
                 ? I18n.tr("✓ Выбор нажатием", "✓ Pick on press", "✓ Elegir al pulsar")
                 : I18n.tr("Выбор нажатием", "Pick on press", "Elegir al pulsar");
         pickOnPressToggle.setText(label);
-        pickOnPressToggle.setTextColor(selectKeyOnTestPress ? Color.WHITE : secondaryTextColor());
+        pickOnPressToggle.setTextColor(selectKeyOnTestPress ? onAccentTextColor() : secondaryTextColor());
         pickOnPressToggle.setTypeface(null, selectKeyOnTestPress ? Typeface.BOLD : Typeface.NORMAL);
         pickOnPressToggle.setBackground(roundedRect(
                 selectKeyOnTestPress ? accentColor() : keyboardBgColor(),
@@ -1632,7 +1636,7 @@ public final class LayoutStudioScreen {
             final String target = layers[i][0];
             final String label = layers[i][1];
             boolean active = target != null && target.equals(currentEntryName);
-            TextView chip = makeText(label, 12, active ? Color.WHITE : primaryTextColor(), active);
+            TextView chip = makeText(label, 12, active ? onAccentTextColor() : primaryTextColor(), active);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
             chip.setPadding(dp(6), dp(6), dp(6), dp(6));
@@ -1889,7 +1893,7 @@ public final class LayoutStudioScreen {
         rawPopupToggle.setText(showRawPopupText
                 ? I18n.tr("Скрыть текст", "Hide text", "Ocultar texto")
                 : I18n.tr("Текст", "Text", "Texto"));
-        rawPopupToggle.setTextColor(showRawPopupText ? Color.WHITE : secondaryTextColor());
+        rawPopupToggle.setTextColor(showRawPopupText ? onAccentTextColor() : secondaryTextColor());
         rawPopupToggle.setBackground(roundedRect(
                 showRawPopupText ? accentColor() : keyboardBgColor(),
                 showRawPopupText ? accentColor() : strokeColor(),
@@ -2442,7 +2446,7 @@ public final class LayoutStudioScreen {
             chip.setText(SwiftKeyLayoutCodec.rowSummary(row, i, ru));
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             boolean active = (i == selectedRowIndex);
-            chip.setTextColor(active ? Color.WHITE : primaryTextColor());
+            chip.setTextColor(active ? onAccentTextColor() : primaryTextColor());
             chip.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
             chip.setPadding(dp(12), dp(7), dp(12), dp(7));
             chip.setBackground(roundedRect(active ? accentColor() : cardColor(), active ? accentColor() : strokeColor(), dp(16), dp(1)));
@@ -2655,7 +2659,7 @@ public final class LayoutStudioScreen {
                 ImageView iv = new ImageView(activity);
                 iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 if (isSelectedKey || isHighlightedKey) {
-                    iv.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+                    iv.setColorFilter(ensureReadableInk(Color.WHITE, fillColor, false), PorterDuff.Mode.SRC_IN);
                 }
                 iv.setImageDrawable(iconCopy);
                 int iconPx = Math.max(dp(14), Math.min(dp(26), Math.round(dp(20) * (fontScale / 100f))));
@@ -2696,7 +2700,8 @@ public final class LayoutStudioScreen {
             // Subtle dot indicator if long-press popups exist
             if (key.longPress != null && !key.longPress.isEmpty()) {
                 View dot = new View(activity);
-                int dotColor = (isSelectedKey || isHighlightedKey) ? Color.WHITE : accentColor();
+                int dotColor = (isSelectedKey || isHighlightedKey)
+                        ? ensureReadableInk(Color.WHITE, fillColor, false) : accentColor();
                 dot.setBackground(roundedRect(dotColor, dotColor, dp(2), 0));
                 FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(4), dp(4),
                         Gravity.BOTTOM | Gravity.START);
@@ -3093,6 +3098,10 @@ public final class LayoutStudioScreen {
         return tv.resourceId != 0
                 ? activity.getResources().getColor(tv.resourceId, activity.getTheme())
                 : (tv.data != 0 ? tv.data : Color.parseColor("#2563EB"));
+    }
+
+    private int onAccentTextColor() {
+        return ensureReadableInk(Color.WHITE, accentColor(), false);
     }
 
     private int primaryTextColor() {
