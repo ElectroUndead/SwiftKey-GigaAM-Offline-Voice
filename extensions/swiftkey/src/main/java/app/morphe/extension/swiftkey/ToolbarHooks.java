@@ -30,7 +30,34 @@ public final class ToolbarHooks {
     private static Set<Integer> lastRememberedIds;
     private static final WeakHashMap<View, Integer> baseToolbarHeights = new WeakHashMap<>();
     private static boolean sizingApplied;
+    private static volatile int lastToolbarHeightDeltaPx = 0;
+    private static volatile boolean livePreviewActive = false;
+    private static volatile boolean livePreviewEnabled = false;
+    private static volatile String livePreviewOrder = "";
+    private static volatile int livePreviewMaxIcons = 0;
+    private static volatile boolean livePreviewOverflowOnly = false;
     private ToolbarHooks() {}
+
+    /** Applies in-memory draft toolbar changes immediately to the live keyboard without mutating prefs. */
+    public static void setLivePreview(boolean enabled, List<Integer> order, int maxIcons, boolean overflowOnly) {
+        livePreviewEnabled = enabled;
+        livePreviewOrder = ToolbarSelection.encode(order != null ? order : List.of());
+        livePreviewMaxIcons = maxIcons;
+        livePreviewOverflowOnly = overflowOnly;
+        livePreviewActive = true;
+        refresh();
+    }
+
+    /** Clears the live draft preview and restores the persisted toolbar configuration. */
+    public static void clearLivePreview() {
+        if (!livePreviewActive) return;
+        livePreviewActive = false;
+        refresh();
+    }
+
+    public static int currentToolbarHeightDeltaPx() {
+        return lastToolbarHeightDeltaPx;
+    }
 
     static int computeCapacity(int widthPx, float density) {
         if (widthPx <= 0 || density <= 0f) return 2;
@@ -134,7 +161,8 @@ public final class ToolbarHooks {
             remember(preferences, available, dynamic != null ? dynamic : List.of());
             lastRememberedIds = new LinkedHashSet<>(available.keySet());
         }
-        if (!preferences.getBoolean("enabled", false)) {
+        boolean isEnabled = livePreviewActive ? livePreviewEnabled : preferences.getBoolean("enabled", false);
+        if (!isEnabled) {
             return new ArrayList<?>[]{
                 moveMicToRightDynamic(dynamic),
                 fixed != null ? new ArrayList<>(fixed) : new ArrayList<>(),
@@ -146,12 +174,15 @@ public final class ToolbarHooks {
             ? tb.getWidth()
             : ctx.getResources().getDisplayMetrics().widthPixels;
         float density = ctx.getResources().getDisplayMetrics().density;
-        int maxIcons = preferences.getInt(PREF_MAX_ICONS, 0);
+        int maxIcons = livePreviewActive ? livePreviewMaxIcons : preferences.getInt(PREF_MAX_ICONS, 0);
         int capacity = effectiveCapacity(width, density, maxIcons);
-        boolean overflowOnlySelected = preferences.getBoolean(PREF_OVERFLOW_ONLY_SELECTED, false);
+        boolean overflowOnlySelected = livePreviewActive
+            ? livePreviewOverflowOnly
+            : preferences.getBoolean(PREF_OVERFLOW_ONLY_SELECTED, false);
+        String orderStr = livePreviewActive ? livePreviewOrder : preferences.getString("order", "");
         ToolbarSelection.Split<Object> split = ToolbarSelection.split(
             available,
-            ToolbarSelection.parse(preferences.getString("order", "")),
+            ToolbarSelection.parse(orderStr),
             capacity,
             overflowOnlySelected);
         // The host's ConstraintSet chain rejects fewer than two views.
@@ -277,6 +308,7 @@ public final class ToolbarHooks {
                     }
                     if (base != null && base > 0) {
                         int target = Math.max(1, Math.round(base * heightScale));
+                        lastToolbarHeightDeltaPx = target - base;
                         if (lp.height != target) {
                             lp.height = target;
                             toolbar.setMinimumHeight(target);

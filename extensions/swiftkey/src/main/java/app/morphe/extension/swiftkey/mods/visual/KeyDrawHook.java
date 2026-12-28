@@ -45,7 +45,13 @@ public final class KeyDrawHook {
     private static final Paint glassEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final java.util.WeakHashMap<android.view.View, Integer> baseCandidateHeights =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, Integer> baseSharedHeaderHeights =
+            new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.TextView, int[]> baseCandidateAutoSize =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.TextView, int[]> baseCandidatePaddingY =
             new java.util.WeakHashMap<>();
     private static java.lang.ref.WeakReference<android.view.View> currentCandidateBar =
             new java.lang.ref.WeakReference<>(null);
@@ -1594,8 +1600,9 @@ public final class KeyDrawHook {
             int bottom = loc[1] + h;
             int gapToKb = Math.abs(kbTop - bottom);
             if (bottom <= kbTop + Math.round(12f * GLASS_DP) && gapToKb <= Math.round(24f * GLASS_DP)) {
-                // Prefer the deepest/most specific strip container that sits flush above KeyboardFrame.
-                int score = (1000 - gapToKb) + depth * 10 + (hasTextViewChild(v, 0) ? 200 : 0);
+                // Prefer the outermost candidate-specific strip container sitting flush above KeyboardFrame
+                // (so hiding/resizing it collapses the entire candidate slot instead of only inner text).
+                int score = (1000 - gapToKb) - depth * 10 + (hasTextViewChild(v, 0) ? 200 : 0);
                 if (score > bestScore[0]) {
                     bestScore[0] = score;
                     best[0] = v;
@@ -1647,8 +1654,9 @@ public final class KeyDrawHook {
             vg.setOnHierarchyChangeListener(new android.view.ViewGroup.OnHierarchyChangeListener() {
                 @Override public void onChildViewAdded(android.view.View parent, android.view.View child) {
                     float fontScale = ModSettings.candidateFontSizeScale();
-                    if (fontScale != 1f || candidateSizingApplied) {
-                        applyCandidateTextScaleRecursive(child, fontScale, 0);
+                    float heightScale = ModSettings.candidateStripHeightScale();
+                    if (fontScale != 1f || heightScale != 1f || candidateSizingApplied) {
+                        applyCandidateTextScaleRecursive(child, fontScale, heightScale, 0);
                     }
                 }
                 @Override public void onChildViewRemoved(android.view.View parent, android.view.View child) {}
@@ -1687,32 +1695,50 @@ public final class KeyDrawHook {
         boolean show = ModSettings.showCandidateStrip();
         float heightScale = ModSettings.candidateStripHeightScale();
         float fontScale = ModSettings.candidateFontSizeScale();
-        if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f) {
+        if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f
+                && app.morphe.extension.swiftkey.ToolbarHooks.currentToolbarHeightDeltaPx() == 0) {
             return;
         }
 
         try {
-            applyStripViewHeight(candidateBar, show, heightScale);
-            // Propagate to enclosing single-row candidate wrappers (e.g. candidate_container_layout)
-            // without ever touching containers that also hold Toolbar or KeyboardFrame.
+            // Capture and scale candidate text BEFORE shrinking container height so autoSize doesn't
+            // crush tv.getTextSize() before baseCandidateTextSizes records the natural stock size.
+            if (host instanceof android.widget.TextView) {
+                applyCandidateTextScale((android.widget.TextView) host, fontScale, heightScale);
+            }
+            boolean scaledTextViews = applyCandidateTextScaleRecursive(candidateBar, fontScale, heightScale, 0);
+
+            int baseCandH = applyStripViewHeight(candidateBar, show, heightScale);
+            int targetCandH = !show ? 0 : (baseCandH > 0 ? Math.max(1, Math.round(baseCandH * heightScale)) : -1);
+
+            // Propagate up through every candidate-only wrapper (up to 8 levels) AND adapt any
+            // shared Toolbar+Candidate header container that has a fixed pixel height so hiding
+            // or resizing the candidate strip never leaves an empty gap or clips enlarged text.
             android.view.View root = candidateBar.getRootView();
             android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
             android.view.View toolbar = findViewByClassPart(root, "com.touchtype.keyboard.toolbar.Toolbar", 0);
             float maxSingleStripPx = 120f * GLASS_DP;
             android.view.ViewParent p = candidateBar.getParent();
-            for (int up = 0; up < 3 && p instanceof android.view.View; up++) {
+            for (int up = 0; up < 8 && p instanceof android.view.View; up++) {
                 android.view.View pv = (android.view.View) p;
-                if (isAncestorOf(pv, kbFrame) || isAncestorOf(pv, toolbar)) break;
+                if (pv == kbFrame || isAncestorOf(pv, kbFrame)) break;
+                if (pv == toolbar || isAncestorOf(pv, toolbar)) {
+                    adjustSharedHeaderHeight(pv, baseCandH, targetCandH, show, heightScale);
+                    p = pv.getParent();
+                    continue;
+                }
                 int pH = pv.getHeight();
-                if (pH > 0 && pH <= maxSingleStripPx) {
-                    applyStripViewHeight(pv, show, heightScale);
+                boolean tracked = baseCandidateHeights.containsKey(pv) || pv.getVisibility() == android.view.View.GONE;
+                if (tracked || (pH > 0 && pH <= maxSingleStripPx)) {
+                    int b = applyStripViewHeight(pv, show, heightScale);
+                    if (baseCandH <= 0 && b > 0) {
+                        baseCandH = b;
+                        targetCandH = !show ? 0 : Math.max(1, Math.round(b * heightScale));
+                    }
                 }
                 p = pv.getParent();
             }
-            if (host instanceof android.widget.TextView) {
-                applyCandidateTextScale((android.widget.TextView) host, fontScale);
-            }
-            boolean scaledTextViews = applyCandidateTextScaleRecursive(candidateBar, fontScale, 0);
+
             if (!scaledTextViews && candidateBar instanceof android.view.ViewGroup
                     && (fontScale != 1f || candidateSizingApplied)) {
                 android.view.ViewGroup vg = (android.view.ViewGroup) candidateBar;
@@ -1724,14 +1750,42 @@ public final class KeyDrawHook {
                     }
                 }
             }
+            if (root != null) {
+                root.requestLayout();
+            }
             candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
         } catch (Throwable ignored) {
         }
     }
 
-    private static void applyStripViewHeight(android.view.View v, boolean show, float heightScale) {
-        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+    /**
+     * Adjusts a shared top-bar container (holding both Toolbar and CandidateBar, but not KeyboardFrame)
+     * if it has a fixed pixel height, so hiding/scaling candidates actually reclaims or adds space.
+     */
+    private static void adjustSharedHeaderHeight(
+            android.view.View shared, int baseCandH, int targetCandH, boolean show, float heightScale) {
+        android.view.ViewGroup.LayoutParams lp = shared.getLayoutParams();
         if (lp == null) return;
+        Integer baseShared = baseSharedHeaderHeights.get(shared);
+        if (baseShared == null) {
+            if (lp.height <= 0) return; // WRAP_CONTENT / MATCH_PARENT already adapts automatically
+            baseShared = lp.height;
+            baseSharedHeaderHeights.put(shared, baseShared);
+        }
+        int candDelta = (baseCandH > 0 && targetCandH >= 0) ? (targetCandH - baseCandH) : 0;
+        int tbDelta = app.morphe.extension.swiftkey.ToolbarHooks.currentToolbarHeightDeltaPx();
+        int desired = Math.max(1, baseShared + candDelta + tbDelta);
+        if (lp.height != desired) {
+            lp.height = desired;
+            shared.setMinimumHeight(0);
+            shared.setLayoutParams(lp);
+            shared.requestLayout();
+        }
+    }
+
+    private static int applyStripViewHeight(android.view.View v, boolean show, float heightScale) {
+        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return -1;
         Integer base = baseCandidateHeights.get(v);
         if (base == null) {
             int measured = lp.height > 0 ? lp.height : v.getHeight();
@@ -1748,7 +1802,7 @@ public final class KeyDrawHook {
                 v.setLayoutParams(lp);
                 v.requestLayout();
             }
-            return;
+            return base != null ? base : -1;
         }
         if (v.getVisibility() != android.view.View.VISIBLE) {
             v.setVisibility(android.view.View.VISIBLE);
@@ -1762,19 +1816,21 @@ public final class KeyDrawHook {
                 v.requestLayout();
             }
         }
+        return base != null ? base : -1;
     }
 
-    private static boolean applyCandidateTextScaleRecursive(android.view.View view, float fontScale, int depth) {
-        if (view == null || depth > 5) return false;
+    private static boolean applyCandidateTextScaleRecursive(
+            android.view.View view, float fontScale, float heightScale, int depth) {
+        if (view == null || depth > 6) return false;
         if (view instanceof android.widget.TextView) {
-            applyCandidateTextScale((android.widget.TextView) view, fontScale);
+            applyCandidateTextScale((android.widget.TextView) view, fontScale, heightScale);
             return true;
         }
         boolean found = false;
         if (view instanceof android.view.ViewGroup) {
             android.view.ViewGroup vg = (android.view.ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                if (applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, depth + 1)) {
+                if (applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, heightScale, depth + 1)) {
                     found = true;
                 }
             }
@@ -1782,21 +1838,66 @@ public final class KeyDrawHook {
         return found;
     }
 
-    private static void applyCandidateTextScale(android.widget.TextView tv, float fontScale) {
+    private static void applyCandidateTextScale(
+            android.widget.TextView tv, float fontScale, float heightScale) {
         if (tv == null) return;
-        if (fontScale == 1f && !baseCandidateTextSizes.containsKey(tv)) return;
+        boolean modified = fontScale != 1f || heightScale != 1f;
+        if (!modified && !baseCandidateTextSizes.containsKey(tv) && !baseCandidatePaddingY.containsKey(tv)) {
+            return;
+        }
         Float basePx = baseCandidateTextSizes.get(tv);
         if (basePx == null) {
             float curPx = tv.getTextSize();
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                int autoType = tv.getAutoSizeTextType();
+                if (autoType != android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
+                    int minAuto = tv.getAutoSizeMinTextSize();
+                    int maxAuto = tv.getAutoSizeMaxTextSize();
+                    int granAuto = tv.getAutoSizeStepGranularity();
+                    baseCandidateAutoSize.put(tv, new int[] { autoType, minAuto, maxAuto, granAuto });
+                    if (maxAuto > 0 && maxAuto > curPx && maxAuto <= Math.round(32f * GLASS_DP)) {
+                        curPx = maxAuto;
+                    }
+                }
+            }
             if (curPx > 0f) {
                 basePx = curPx;
                 baseCandidateTextSizes.put(tv, basePx);
             }
         }
+        int[] basePadY = baseCandidatePaddingY.get(tv);
+        if (basePadY == null) {
+            basePadY = new int[] { tv.getPaddingTop(), tv.getPaddingBottom() };
+            baseCandidatePaddingY.put(tv, basePadY);
+        }
+        float padFactor = Math.min(1f, heightScale);
+        int targetTop = Math.round(basePadY[0] * padFactor);
+        int targetBottom = Math.round(basePadY[1] * padFactor);
+        if (tv.getPaddingTop() != targetTop || tv.getPaddingBottom() != targetBottom) {
+            tv.setPadding(tv.getPaddingLeft(), targetTop, tv.getPaddingRight(), targetBottom);
+        }
         if (basePx != null && basePx > 0f) {
-            float targetPx = basePx * fontScale;
-            if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
-                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+            if (fontScale != 1f) {
+                if (android.os.Build.VERSION.SDK_INT >= 26
+                        && tv.getAutoSizeTextType() != android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
+                    // Android silently ignores setTextSize() while uniform auto-size is active!
+                    tv.setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+                }
+                tv.setIncludeFontPadding(false);
+                float targetPx = Math.max(8f * GLASS_DP, basePx * fontScale);
+                if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
+                    tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
+                }
+            } else {
+                int[] savedAuto = baseCandidateAutoSize.get(tv);
+                if (android.os.Build.VERSION.SDK_INT >= 26 && savedAuto != null
+                        && savedAuto[0] == android.widget.TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
+                        && savedAuto[1] > 0 && savedAuto[2] > savedAuto[1] && savedAuto[3] > 0) {
+                    tv.setAutoSizeTextTypeUniformWithConfiguration(
+                            savedAuto[1], savedAuto[2], savedAuto[3], android.util.TypedValue.COMPLEX_UNIT_PX);
+                } else if (Math.abs(tv.getTextSize() - basePx) > 0.5f) {
+                    tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, basePx);
+                }
             }
         }
     }
