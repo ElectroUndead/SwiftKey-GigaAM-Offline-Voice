@@ -442,7 +442,10 @@ public final class CloudAsrClient {
         if (first == null) return "";
         JSONObject msg = first.optJSONObject("message");
         if (msg == null) return "";
-        return msg.optString("content", "").trim();
+        String content = msg.optString("content", "");
+        // Strip <think>...</think> blocks if Groq selects a reasoning model (e.g. qwen3)
+        content = content.replaceAll("(?s)<think>.*?</think>", "").trim();
+        return content;
     }
 
     private static String readResponse(HttpURLConnection conn, String provider) throws Exception {

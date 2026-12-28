@@ -1300,29 +1300,51 @@ public final class GigaAmVoiceOverlay {
         }
         InputConnection ic = ims.getCurrentInputConnection();
         if (ic == null) return;
+
+        // Promote any active streaming partial so it is included in the text to refine
+        int promoted = GigaAmVoiceHook.consumeStreamingPartialLengthSync();
+        if (promoted > 0) {
+            sessionCommittedChars.addAndGet(promoted);
+            activeChunkEpoch.incrementAndGet();
+            resetAudioRequested.set(true);
+        }
+        ic.finishComposingText();
+
         final boolean replaceSelection;
+        final boolean replaceEntireField;
         final int charsBeforeCursor;
         final String sourceText;
         CharSequence sel = ic.getSelectedText(0);
         if (sel != null && sel.length() > 0) {
             replaceSelection = true;
+            replaceEntireField = false;
             charsBeforeCursor = 0;
             sourceText = sel.toString();
         } else {
             int committed = sessionCommittedChars.get();
             int fetchLen = committed > 0 ? Math.min(committed + 4, 2000) : 1000;
             CharSequence before = ic.getTextBeforeCursor(fetchLen, 0);
-            if (before == null || before.length() == 0) {
-                showToast(ims, I18n.tr("Нет текста для правки", "No text to refine", "No hay texto para corregir"));
-                return;
+            if (before != null && before.length() > 0 && !before.toString().trim().isEmpty()) {
+                String s = before.toString();
+                if (committed > 0 && s.length() > committed) {
+                    s = s.substring(s.length() - committed);
+                }
+                replaceSelection = false;
+                replaceEntireField = false;
+                charsBeforeCursor = s.length();
+                sourceText = s;
+            } else {
+                // Fallback: read entire field when cursor is at position 0 or getTextBeforeCursor is empty
+                ExtractedText et = ic.getExtractedText(new ExtractedTextRequest(), 0);
+                if (et == null || et.text == null || et.text.toString().trim().isEmpty()) {
+                    showToast(ims, I18n.tr("Нет текста для правки", "No text to refine", "No hay texto para corregir"));
+                    return;
+                }
+                replaceSelection = false;
+                replaceEntireField = true;
+                charsBeforeCursor = 0;
+                sourceText = et.text.toString();
             }
-            String s = before.toString();
-            if (committed > 0 && s.length() > committed) {
-                s = s.substring(s.length() - committed);
-            }
-            replaceSelection = false;
-            charsBeforeCursor = s.length();
-            sourceText = s;
         }
         if (sourceText.trim().isEmpty()) {
             showToast(ims, I18n.tr("Нет текста для правки", "No text to refine", "No hay texto para corregir"));
@@ -1332,13 +1354,20 @@ public final class GigaAmVoiceOverlay {
             TextView st = statusTv;
             if (st != null) st.setText(I18n.tr("✨ Исправление…", "✨ Refining…", "✨ Corrigiendo…"));
         });
-        PARTIAL_EXEC.execute(() -> {
+        new Thread(() -> {
             try {
                 final String refined = CloudAsrClient.refineTextWithGroq(apiKey, sourceText);
+                Log.i(TAG, "AI refine done: in=" + sourceText.length() + " out=" + (refined == null ? 0 : refined.length()));
                 HANDLER.post(() -> {
                     if (refined == null || refined.isEmpty()) {
                         TextView st = statusTv;
                         if (st != null) st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                        return;
+                    }
+                    if (refined.trim().equals(sourceText.trim())) {
+                        TextView st = statusTv;
+                        if (st != null) st.setText(I18n.tr("✨ Ошибок не найдено", "✨ Already looks good", "✨ Sin errores"));
+                        showToast(ims, I18n.tr("✨ Текст уже без ошибок", "✨ No changes needed", "✨ Sin cambios necesarios"));
                         return;
                     }
                     try {
@@ -1347,7 +1376,9 @@ public final class GigaAmVoiceOverlay {
                             curIc.beginBatchEdit();
                             try {
                                 curIc.finishComposingText();
-                                if (!replaceSelection && charsBeforeCursor > 0) {
+                                if (replaceEntireField) {
+                                    curIc.performContextMenuAction(android.R.id.selectAll);
+                                } else if (!replaceSelection && charsBeforeCursor > 0) {
                                     curIc.deleteSurroundingText(charsBeforeCursor, 0);
                                 }
                                 String out = sourceText.endsWith(" ") && !refined.endsWith(" ") ? (refined + " ") : refined;
@@ -1371,7 +1402,7 @@ public final class GigaAmVoiceOverlay {
                     if (st != null) st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
                 });
             }
-        });
+        }, "groq-ai-refine").start();
     }
 
     private static java.util.List<String> listReadyEngines(Context ctx) {
