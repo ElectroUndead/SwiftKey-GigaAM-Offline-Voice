@@ -58,13 +58,23 @@ public final class GigaAmSettingsActivity extends Activity {
             "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
     private static final String[][] TINYASR_PACKS = {
             {"en-ru-uk", "EN / RU / UK (~32 МБ)", "ru"},
+            {"uz", "UZ — Узбекский (~33 МБ)", "uz"},
+            {"kk-ky", "KK / KY — Казахский / Киргизский (~36 МБ)", "kk"},
+            {"tr-az", "TR / AZ (~30 МБ)", "tr"},
+            {"be", "BE — Белорусский (~35 МБ)", "be"},
+            {"ka-hy", "KA / HY — Грузинский / Армянский (~35 МБ)", "ka"},
+            {"tg", "TG — Таджикский (~35 МБ)", "tg"},
+            {"tk", "TK — Туркменский (~35 МБ)", "tk"},
+            {"tt-ba", "TT / BA — Татарский / Башкирский (~36 МБ)", "tt"},
             {"en-es-it-pt", "EN / ES / IT / PT (~31 МБ)", "en"},
             {"fr-de", "FR / DE (~31 МБ)", "de"},
             {"pl-cs-sk", "PL / CS / SK (~30 МБ)", "pl"},
-            {"tr-az", "TR / AZ (~31 МБ)", "tr"},
+            {"bg-sr-hr-bs-sl-mk", "BG / SR / HR / BS / SL / MK (~35 МБ)", "bg"},
+            {"ar", "AR (~30 МБ)", "ar"},
+            {"he", "HE (~36 МБ)", "he"},
             {"zh", "ZH (~36 МБ)", "zh"},
             {"ja", "JA (~37 МБ)", "ja"},
-            {"ko", "KO (~35 МБ)", "ko"}
+            {"ko", "KO (~36 МБ)", "ko"}
     };
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
