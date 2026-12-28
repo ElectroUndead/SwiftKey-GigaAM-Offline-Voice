@@ -488,14 +488,14 @@ public final class GigaAmVoiceOverlay {
                     long now = System.currentTimeMillis();
                     if (now - lastWaveMs >= 40L) {
                         lastWaveMs = now;
-                        final float level = Math.max(0f, Math.min(1f, (rms + 2f) / 14f));
+                        final float level = Math.max(0f, Math.min(1f, (rms + 2f) / 8f));
                         HANDLER.post(() -> {
                             WaveformView wv = waveformView;
                             if (wv != null) wv.pushLevel(level);
                         });
                     }
                     int vadLevel = GigaAmVoiceConfig.getVadNoiseGateLevel(ctx);
-                    float vadThreshold = vadLevel == 0 ? 2.5f : (2.2f + vadLevel * 0.45f);
+                    float vadThreshold = vadLevel == 0 ? 1.2f : (1.2f + vadLevel * 0.35f);
                     int minStreak = vadLevel == 0 ? 1 : (vadLevel >= 5 ? 3 : 2);
                     if (rms > vadThreshold) {
                         voiceFramesStreak++;
