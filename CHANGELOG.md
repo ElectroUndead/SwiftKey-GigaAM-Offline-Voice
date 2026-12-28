@@ -1,3 +1,16 @@
+# 0.7.31-beta.20 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Smarter voice dictation (Pause flush, VAD & responsive waveform)**:
+  - Pressing Pause during dictation now flushes and transcribes any buffered speech instead of losing it; tuned voice activity detection and 15s chunk cap, and made the microphone waveform much more responsive on quiet microphones.
+- **Unified Material 3 look across settings screens**:
+  - Unified Material 3 cards, vector icons, and light/dark surfaces across Mod Settings, Mac Clipboard sync, Voice settings, Gesture Zones, and Theme Catalog.
+- **Instant screen opening & smoother Theme Studio**:
+  - Theme Studio, Theme Catalog, and Layout Studio now open immediately without first-frame stalls; slider drag redraws in Theme Studio are smoothed and preview assets cached; applying a theme in Theme Catalog now preserves your scroll position instead of jumping back to the top.
+- **Broader patch compatibility (`9.13.21.4` & `9.13.22.5`)**:
+  - Updated Flow threshold and iOS emoji patches to resolve target classes structurally so the same `.mpp` bundle works cleanly across both `9.13.21.4` and `9.13.22.5`.
+- **Leaner prebuilt APKs**:
+  - Prebuilt APKs no longer bundle `GigaAM Ukrainian`, `iOS emoji`, or `iOS key sounds` by default (all three remain available as optional patches in `.mpp` via Morphe Manager).
+
 # 0.7.31-beta.19 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Instant key taps in Layout Studio**:
