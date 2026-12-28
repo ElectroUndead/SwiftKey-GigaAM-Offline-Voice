@@ -845,13 +845,13 @@ public final class ModsSettingsScreen {
         SharedPreferences.Editor ed = preferences.edit();
         if ("clean".equals(preset)) {
             ed.putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
-                    .putBoolean(ModSettings.KEY_RIPPLE, true)
+                    .putBoolean(ModSettings.KEY_RIPPLE, false)
                     .putBoolean(ModSettings.LIQUID_GLASS_ENABLED, false)
                     .putBoolean(ModSettings.KEYS_CAFE_ENABLED, false)
                     .putBoolean(ModSettings.RAINBOW_TRAIL, false)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "none", true);
             }
             Toast.makeText(activity, I18n.tr(
                     "Включён «Комфортный старт»: панель редактирования, автоконтраст и чистый ввод",
@@ -876,7 +876,7 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "none", true);
             }
             Toast.makeText(activity, I18n.tr(
                     "Включён набор «Liquid Glass»: стеклянные клавиши + рябь + автоконтраст",
@@ -890,7 +890,7 @@ public final class ModsSettingsScreen {
                     .putBoolean(ModSettings.TEXT_EDIT_PANEL, true)
                     .apply();
             if (ThemeStudioRuntime.isPatchEnabled()) {
-                ThemeStudioRuntime.applyQuickStartPreset(activity, null, null, true);
+                ThemeStudioRuntime.applyQuickStartPreset(activity, null, "none", true);
             }
             Toast.makeText(activity, I18n.tr(
                     "Включён «Полный фарш»: Liquid Glass + Keys Cafe + радужный свайп",
