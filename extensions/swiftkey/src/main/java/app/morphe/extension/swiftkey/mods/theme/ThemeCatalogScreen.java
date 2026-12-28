@@ -305,7 +305,7 @@ public final class ThemeCatalogScreen {
         modeBtn.setMinimumHeight(dp(38));
         modeBtn.setMinHeight(dp(38));
         modeBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
-        app.morphe.extension.swiftkey.ModUiStyle.styleSecondaryButton(modeBtn, activity, 10);
+        app.morphe.extension.swiftkey.ModUiStyle.styleSecondaryButton(modeBtn, activity, 10, app.morphe.extension.swiftkey.ModUiIcons.Icon.GRID);
         modeBtn.setOnClickListener(v -> {
             viewMode = (viewMode + 1) % 3;
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(PREF_MODE, viewMode).apply();
@@ -322,7 +322,7 @@ public final class ThemeCatalogScreen {
         resetBtn.setMinimumHeight(dp(38));
         resetBtn.setMinHeight(dp(38));
         resetBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
-        app.morphe.extension.swiftkey.ModUiStyle.styleSecondaryButton(resetBtn, activity, 10);
+        app.morphe.extension.swiftkey.ModUiStyle.styleSecondaryButton(resetBtn, activity, 10, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
         resetBtn.setText(I18n.tr("Встроенная тема", "Built-in theme", "Tema integrado"));
         resetBtn.setOnClickListener(v -> resetOverlay());
         controls.addView(resetBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -380,7 +380,11 @@ public final class ThemeCatalogScreen {
 
         updateModeLabel();
         renderFilters();
-        loadCatalog();
+        root.post(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                loadCatalog();
+            }
+        });
     }
 
     private TextView makeTabView(String title) {
@@ -1159,8 +1163,11 @@ public final class ThemeCatalogScreen {
                 boolean live = ThemeStudioRuntime.refreshKeyboard();
                 String msg = name + (live ? "" : I18n.tr(". Если вид не изменился, откройте клавиатуру.", ". If unchanged, open the keyboard.", ". Si no cambia, abre el teclado."));
                 Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+                final int savedScrollY = scroll != null ? scroll.getScrollY() : 0;
                 render();
-                scroll.scrollTo(0, 0);
+                if (scroll != null) {
+                    scroll.post(() -> scroll.scrollTo(0, savedScrollY));
+                }
             });
         }).start();
     }

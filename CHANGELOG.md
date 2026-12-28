@@ -1,3 +1,24 @@
+# 0.7.31-beta.21 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Fixed real height for the suggestion strip and toolbar**:
+  - Adjusting suggestion strip height (`60%–160%`) now actually resizes the strip and shifts the toolbar above it without changing word font size.
+  - Adjusting suggestion font size (`70%–150%`) now works independently from strip height.
+  - Turning off "Show suggestion bar" now collapses the strip cleanly instead of leaving an empty gap.
+  - Toolbar height scaling now resizes the toolbar container cleanly and stays intact without being reset by the keyboard.
+
+# 0.7.31-beta.20 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
+
+- **Telegram TinyASR offline streaming**:
+  - Integrated lightweight Telegram TinyASR offline engine (~32 MB multilingual packs, built-in downloader, live streaming, and clearer prompts when a model is not downloaded yet).
+- **1-tap Groq AI text refinement (`✨ AI`) & inline engine picker**:
+  - Added a 1-tap `✨ AI` button right in the voice overlay to polish dictated or selected text via Groq (with automatic active model discovery), replaced blind engine cycling with an inline picker showing offline models (`GigaAM v4`, `GigaAM v4 Dev`, `TinyASR`) and active Cloud ASR APIs.
+- **Smarter voice dictation (Pause flush, adaptive VAD, silence prompt & stability)**:
+  - Pressing Pause now flushes and transcribes buffered speech; added adaptive noise-floor VAD, responsive waveform on quiet microphones, "Are you still there?" prompt after 10s of silence, and protection against zombie recordings when the keyboard hides.
+- **Unified Material 3 look, instant studios & top-bar scaling fixes**:
+  - Unified Material 3 cards, vector icons, and light/dark surfaces across settings screens; Theme Studio, Theme Catalog, and Layout Studio open instantly with smoother sliders and preserved catalog scroll position; fixed uniform candidate bar font scaling, centering, and live toolbar edits.
+- **Broader patch compatibility (`9.13.21.4` & `9.13.22.5`) & leaner prebuilt APKs**:
+  - Updated Flow threshold and iOS emoji patches to resolve targets structurally across both `9.13.21.4` and `9.13.22.5`; prebuilt APKs no longer bundle `GigaAM Ukrainian`, `iOS emoji`, or `iOS key sounds` by default (all three remain optional in `.mpp`).
+
 # 0.7.31-beta.19 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Instant key taps in Layout Studio**:

@@ -144,8 +144,21 @@ public final class ModUiStyle {
         return lp;
     }
 
+    public static int pageBgColor(Context context) {
+        return isDark(context) ? Color.parseColor("#121418") : Color.parseColor("#F8FAFC");
+    }
+
     public static int cardBgColor(Context context) {
-        return isDark(context) ? Color.parseColor("#1F222A") : Color.parseColor("#F4F6F9");
+        return isDark(context) ? Color.parseColor("#1F222A") : Color.parseColor("#FFFFFF");
+    }
+
+    /** Creates a Material 3-style rounded surface card with 1dp border and consistent padding. */
+    public static LinearLayout card(Context context) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(roundedRect(cardBgColor(context), dp(context, 14), dp(context, 1), strokeColor(context)));
+        box.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
+        return box;
     }
 
     public static int secondaryTextColor(Context context) {

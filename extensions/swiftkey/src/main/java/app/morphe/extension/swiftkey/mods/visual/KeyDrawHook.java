@@ -45,7 +45,7 @@ public final class KeyDrawHook {
     private static final Paint glassEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final java.util.WeakHashMap<android.view.View, Integer> baseCandidateHeights =
             new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.TextView, Float> baseCandidateTextSizes =
+    private static final java.util.WeakHashMap<android.view.View, Integer> baseSharedHeaderHeights =
             new java.util.WeakHashMap<>();
     private static java.lang.ref.WeakReference<android.view.View> currentCandidateBar =
             new java.lang.ref.WeakReference<>(null);
@@ -593,7 +593,7 @@ public final class KeyDrawHook {
                         return;
                     }
                     if (isCandidateOrToolbarDrawable(drawable, state)) {
-                        boolean isCandidate = applyTopBarSizingForDrawable(drawable);
+                        applyTopBarSizingForDrawable(drawable);
                         if (glassEnabled && ModSettings.glassStripPills()) {
                             Rect sb = drawable.getBounds();
                             if (sb.width() > 16 && sb.height() > 12) {
@@ -614,21 +614,6 @@ public final class KeyDrawHook {
                                     canvas.drawRoundRect(pill, pr, pr, glassEdgePaint);
                                 }
                             }
-                        }
-                        float candFontScale = ModSettings.candidateFontSizeScale();
-                        if (isCandidate && Math.abs(candFontScale - 1f) > 0.005f
-                                && drawable.getNumberOfLayers() > 1) {
-                            Drawable bgLayer = drawable.getDrawable(0);
-                            if (bgLayer != null) bgLayer.draw(canvas);
-                            Rect cb = drawable.getBounds();
-                            int save = canvas.save();
-                            canvas.scale(candFontScale, candFontScale, cb.exactCenterX(), cb.exactCenterY());
-                            for (int li = 1; li < drawable.getNumberOfLayers(); li++) {
-                                Drawable layer = drawable.getDrawable(li);
-                                if (layer != null) layer.draw(canvas);
-                            }
-                            canvas.restoreToCount(save);
-                            return;
                         }
                     }
                 }
@@ -1504,11 +1489,101 @@ public final class KeyDrawHook {
 
     private static final java.util.WeakHashMap<android.view.View, Boolean> candidateListenersAttached =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, Boolean> ribbonFrameGuardsAttached =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, Boolean> tapTouchForwardersAttached =
+            new java.util.WeakHashMap<>();
+    private static java.lang.ref.WeakReference<android.view.View> currentRibbonTrackingFrame =
+            new java.lang.ref.WeakReference<>(null);
+    private static volatile boolean applyingRibbonGuard = false;
+
+    /** Finds a sibling/descendant view inside {@code root} by resource entry name (R8-safe). */
+    private static android.view.View findViewByResName(android.view.View root, String resName) {
+        if (root == null || resName == null) return null;
+        try {
+            android.content.res.Resources res = root.getResources();
+            String pkg = root.getContext() != null ? root.getContext().getPackageName() : null;
+            if (res == null || pkg == null) return null;
+            int id = res.getIdentifier(resName, "id", pkg);
+            if (id != 0) {
+                android.view.View hit = root.findViewById(id);
+                if (hit != null) return hit;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /**
+     * Locates SwiftKey's {@code ribbon_model_tracking_frame} inside RootConstraintLayout.
+     * In SwiftKey's Pose layout, {@code ribbon_model_tracking_frame} is the vertical slot chained
+     * between {@code toolbar_frame} and {@code keyboard_frame}, while {@code candidates_view} is a
+     * sibling pinned top-to-top and bottom-to-bottom (0dp MATCH_CONSTRAINT) to it.
+     */
+    private static android.view.View resolveRibbonTrackingFrame(android.view.View candidateBar) {
+        android.view.View cached = currentRibbonTrackingFrame.get();
+        if (cached != null && cached.isAttachedToWindow()) {
+            return cached;
+        }
+        android.view.View root = candidateBar != null ? candidateBar.getRootView() : null;
+        android.view.View ribbon = findViewByResName(root, "ribbon_model_tracking_frame");
+        if (ribbon != null) {
+            currentRibbonTrackingFrame = new java.lang.ref.WeakReference<>(ribbon);
+        }
+        return ribbon;
+    }
+
+    private static void ensureRibbonFrameGuard(android.view.View ribbonFrame) {
+        if (ribbonFrame == null || Boolean.TRUE.equals(ribbonFrameGuardsAttached.get(ribbonFrame))) return;
+        ribbonFrameGuardsAttached.put(ribbonFrame, Boolean.TRUE);
+        ribbonFrame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
+            if (applyingRibbonGuard) return;
+            boolean show = ModSettings.showCandidateStrip();
+            float heightScale = ModSettings.candidateStripHeightScale();
+            if (show && Math.abs(heightScale - 1f) < 0.005f) return;
+            Integer base = baseCandidateHeights.get(v);
+            if (base == null || base <= 0) return;
+            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp == null) return;
+            int expectedH = !show ? 0 : Math.max(1, Math.round(base * heightScale));
+            int expectedVis = show ? android.view.View.VISIBLE : android.view.View.GONE;
+            if (lp.height != expectedH || v.getVisibility() != expectedVis) {
+                v.post(() -> {
+                    android.view.View bar = currentCandidateBar.get();
+                    if (bar != null && bar.isAttachedToWindow()) {
+                        applyCandidateBarState(bar, null);
+                    } else if (v.isAttachedToWindow()) {
+                        applyingRibbonGuard = true;
+                        try {
+                            applyStripViewHeight(v, ModSettings.showCandidateStrip(), ModSettings.candidateStripHeightScale());
+                            android.view.View rv = v.getRootView();
+                            if (rv != null) rv.requestLayout();
+                        } finally {
+                            applyingRibbonGuard = false;
+                        }
+                    }
+                });
+            }
+        });
+    }
 
     /** Locates the live candidate strip from the IME root view and applies height/font/visibility. */
     public static void applyCandidateSizingFromRoot(android.view.View root) {
         if (root == null) return;
+        android.view.View ribbon = findViewByResName(root, "ribbon_model_tracking_frame");
+        if (ribbon != null) {
+            currentRibbonTrackingFrame = new java.lang.ref.WeakReference<>(ribbon);
+        }
         android.view.View found = findCandidateBarInTree(root, 0);
+        if (found == null) {
+            found = findViewByResName(root, "candidates_view");
+        }
+        if (found == null) {
+            found = findViewByResName(root, "candidates_tap_view");
+        }
+        if (found == null) {
+            found = findViewByResName(root, "candidates_flow_view");
+        }
         if (found == null) {
             found = findCandidateBarByGeometry(root);
         }
@@ -1516,6 +1591,15 @@ public final class KeyDrawHook {
             currentCandidateBar = new java.lang.ref.WeakReference<>(found);
             ensureCandidateBarListener(found);
             applyCandidateBarState(found, null);
+        } else if (ribbon != null && (!ModSettings.showCandidateStrip() || ModSettings.candidateStripHeightScale() != 1f)) {
+            ensureRibbonFrameGuard(ribbon);
+            applyingRibbonGuard = true;
+            try {
+                applyStripViewHeight(ribbon, ModSettings.showCandidateStrip(), ModSettings.candidateStripHeightScale());
+                root.requestLayout();
+            } finally {
+                applyingRibbonGuard = false;
+            }
         }
     }
 
@@ -1594,8 +1678,9 @@ public final class KeyDrawHook {
             int bottom = loc[1] + h;
             int gapToKb = Math.abs(kbTop - bottom);
             if (bottom <= kbTop + Math.round(12f * GLASS_DP) && gapToKb <= Math.round(24f * GLASS_DP)) {
-                // Prefer the deepest/most specific strip container that sits flush above KeyboardFrame.
-                int score = (1000 - gapToKb) + depth * 10 + (hasTextViewChild(v, 0) ? 200 : 0);
+                // Prefer the outermost candidate-specific strip container sitting flush above KeyboardFrame
+                // (so hiding/resizing it collapses the entire candidate slot instead of only inner text).
+                int score = (1000 - gapToKb) - depth * 10 + (hasTextViewChild(v, 0) ? 200 : 0);
                 if (score > bestScore[0]) {
                     bestScore[0] = score;
                     best[0] = v;
@@ -1647,8 +1732,9 @@ public final class KeyDrawHook {
             vg.setOnHierarchyChangeListener(new android.view.ViewGroup.OnHierarchyChangeListener() {
                 @Override public void onChildViewAdded(android.view.View parent, android.view.View child) {
                     float fontScale = ModSettings.candidateFontSizeScale();
-                    if (fontScale != 1f || candidateSizingApplied) {
-                        applyCandidateTextScaleRecursive(child, fontScale, 0);
+                    float heightScale = ModSettings.candidateStripHeightScale();
+                    if (fontScale != 1f || heightScale != 1f || candidateSizingApplied) {
+                        applyCandidateTextScaleRecursive(child, fontScale, heightScale, 0);
                     }
                 }
                 @Override public void onChildViewRemoved(android.view.View parent, android.view.View child) {}
@@ -1687,32 +1773,93 @@ public final class KeyDrawHook {
         boolean show = ModSettings.showCandidateStrip();
         float heightScale = ModSettings.candidateStripHeightScale();
         float fontScale = ModSettings.candidateFontSizeScale();
-        if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f) {
+        if (!candidateSizingApplied && show && heightScale == 1f && fontScale == 1f
+                && app.morphe.extension.swiftkey.ToolbarHooks.currentToolbarHeightDeltaPx() == 0) {
             return;
         }
 
         try {
-            applyStripViewHeight(candidateBar, show, heightScale);
-            // Propagate to enclosing single-row candidate wrappers (e.g. candidate_container_layout)
-            // without ever touching containers that also hold Toolbar or KeyboardFrame.
             android.view.View root = candidateBar.getRootView();
-            android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
-            android.view.View toolbar = findViewByClassPart(root, "com.touchtype.keyboard.toolbar.Toolbar", 0);
-            float maxSingleStripPx = 120f * GLASS_DP;
-            android.view.ViewParent p = candidateBar.getParent();
-            for (int up = 0; up < 3 && p instanceof android.view.View; up++) {
-                android.view.View pv = (android.view.View) p;
-                if (isAncestorOf(pv, kbFrame) || isAncestorOf(pv, toolbar)) break;
-                int pH = pv.getHeight();
-                if (pH > 0 && pH <= maxSingleStripPx) {
-                    applyStripViewHeight(pv, show, heightScale);
-                }
-                p = pv.getParent();
-            }
+            android.view.View ribbonFrame = resolveRibbonTrackingFrame(candidateBar);
+
+            // Capture and scale candidate text via RenderNode scaleX/Y (independent of strip height).
             if (host instanceof android.widget.TextView) {
-                applyCandidateTextScale((android.widget.TextView) host, fontScale);
+                applyCandidateTextScale((android.widget.TextView) host, fontScale, heightScale);
             }
-            boolean scaledTextViews = applyCandidateTextScaleRecursive(candidateBar, fontScale, 0);
+            boolean scaledTextViews = applyCandidateTextScaleRecursive(candidateBar, fontScale, heightScale, 0);
+
+            int baseCandH = -1;
+            int targetCandH = -1;
+
+            if (ribbonFrame != null && ribbonFrame != candidateBar) {
+                // SwiftKey Pose layout: ribbon_model_tracking_frame controls the real vertical slot
+                // height between toolbar_frame and keyboard_frame, while candidateBar mirrors it
+                // via 0dp MATCH_CONSTRAINT (topToTop / bottomToBottom = ribbon_model_tracking_frame).
+                ensureRibbonFrameGuard(ribbonFrame);
+                applyingRibbonGuard = true;
+                try {
+                    baseCandH = applyStripViewHeight(ribbonFrame, show, heightScale);
+                    targetCandH = !show ? 0 : (baseCandH > 0 ? Math.max(1, Math.round(baseCandH * heightScale)) : -1);
+
+                    // Keep candidateBar constrained to ribbon_model_tracking_frame (0dp MATCH_CONSTRAINT)
+                    // rather than pinning a conflicting pixel lp.height onto it!
+                    int desiredCandVis = show ? android.view.View.VISIBLE : android.view.View.GONE;
+                    if (candidateBar.getVisibility() != desiredCandVis) {
+                        candidateBar.setVisibility(desiredCandVis);
+                    }
+                    android.view.ViewGroup.LayoutParams clp = candidateBar.getLayoutParams();
+                    if (clp != null && clp.getClass().getName().contains("ConstraintLayout")) {
+                        uncapConstraintMaxHeight(candidateBar);
+                        if (clp.height != 0) {
+                            clp.height = 0;
+                            candidateBar.setMinimumHeight(0);
+                            candidateBar.setLayoutParams(clp);
+                        }
+                    }
+
+                    // Lock the inner candidate word row (child inside tap_view_container) to stock
+                    // baseCandH vertically centered inside candidateBar so SwiftKey's KeyDrawable
+                    // text auto-fitting NEVER changes font size when the strip height slider moves!
+                    if (show && baseCandH > 0 && candidateBar instanceof android.view.ViewGroup) {
+                        lockCandidateWordRowToStockHeight((android.view.ViewGroup) candidateBar, baseCandH, targetCandH);
+                    }
+                } finally {
+                    applyingRibbonGuard = false;
+                }
+            } else {
+                // Legacy / floating fallback when ribbon_model_tracking_frame is not present.
+                baseCandH = applyStripViewHeight(candidateBar, show, heightScale);
+                targetCandH = !show ? 0 : (baseCandH > 0 ? Math.max(1, Math.round(baseCandH * heightScale)) : -1);
+                if (show && baseCandH > 0 && candidateBar instanceof android.view.ViewGroup) {
+                    lockCandidateWordRowToStockHeight((android.view.ViewGroup) candidateBar, baseCandH, targetCandH);
+                }
+
+                android.view.View kbFrame = findViewByClassPart(root, "KeyboardFrame", 0);
+                android.view.View toolbar = findViewByClassPart(root, "com.touchtype.keyboard.toolbar.Toolbar", 0);
+                float maxSingleStripPx = 180f * GLASS_DP;
+                android.view.ViewParent p = candidateBar.getParent();
+                for (int up = 0; up < 8 && p instanceof android.view.View; up++) {
+                    android.view.View pv = (android.view.View) p;
+                    if (pv == kbFrame || isAncestorOf(pv, kbFrame)) break;
+                    uncapConstraintMaxHeight(pv);
+                    if (pv == toolbar || isAncestorOf(pv, toolbar)) {
+                        adjustSharedHeaderHeight(pv, baseCandH, targetCandH, show, heightScale);
+                        p = pv.getParent();
+                        continue;
+                    }
+                    int pH = pv.getHeight();
+                    boolean tracked = baseCandidateHeights.containsKey(pv) || pv.getVisibility() == android.view.View.GONE;
+                    if (tracked || (pH > 0 && pH <= maxSingleStripPx)) {
+                        int b = applyStripViewHeight(pv, show, heightScale);
+                        if (baseCandH <= 0 && b > 0) {
+                            baseCandH = b;
+                            targetCandH = !show ? 0 : Math.max(1, Math.round(b * heightScale));
+                        }
+                    }
+                    p = pv.getParent();
+                }
+            }
+
             if (!scaledTextViews && candidateBar instanceof android.view.ViewGroup
                     && (fontScale != 1f || candidateSizingApplied)) {
                 android.view.ViewGroup vg = (android.view.ViewGroup) candidateBar;
@@ -1724,14 +1871,113 @@ public final class KeyDrawHook {
                     }
                 }
             }
+            if (root != null) {
+                root.requestLayout();
+            }
             candidateSizingApplied = !show || heightScale != 1f || fontScale != 1f;
         } catch (Throwable ignored) {
         }
     }
 
-    private static void applyStripViewHeight(android.view.View v, boolean show, float heightScale) {
-        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+    /**
+     * Keeps the inner candidate word row (inside {@code tap_view_container}) vertically centered at
+     * stock {@code baseCandH} height while the outer candidate strip grows/shrinks freely with
+     * {@code ribbon_model_tracking_frame}. Because SwiftKey's candidate {@code KeyDrawable} computes
+     * its font size as a fraction of the button's height, keeping the inner word row at stock height
+     * cleanly decouples strip height from candidate font size. Touches anywhere in the taller outer
+     * strip are forwarded to the centered word row so the full strip height stays clickable.
+     */
+    private static void lockCandidateWordRowToStockHeight(
+            android.view.ViewGroup candidateBar, int baseCandH, int targetCandH) {
+        if (candidateBar == null || baseCandH <= 0) return;
+        disableClippingRecursive(candidateBar, 0);
+        // When shrinking below stock height, clip at candidateBar's outer bounds so candidate
+        // dividers/backgrounds cannot bleed into the toolbar above or the top key row below.
+        boolean clipOuter = targetCandH > 0 && targetCandH < baseCandH;
+        candidateBar.setClipChildren(clipOuter);
+        android.view.View tapContainer = findViewByResName(candidateBar, "tap_view_container");
+        if (tapContainer instanceof android.view.ViewGroup) {
+            android.view.ViewGroup tapVg = (android.view.ViewGroup) tapContainer;
+            tapVg.setClipChildren(clipOuter);
+            if (tapVg.getChildCount() > 0) {
+                final android.view.View wordRow = tapVg.getChildAt(0);
+                if (wordRow != null) {
+                    android.view.ViewGroup.LayoutParams wlp = wordRow.getLayoutParams();
+                    if (wlp instanceof android.widget.FrameLayout.LayoutParams) {
+                        android.widget.FrameLayout.LayoutParams flp = (android.widget.FrameLayout.LayoutParams) wlp;
+                        boolean changed = false;
+                        if (flp.height != baseCandH) {
+                            flp.height = baseCandH;
+                            changed = true;
+                        }
+                        int wantGravity = android.view.Gravity.CENTER_VERTICAL;
+                        if (flp.gravity != wantGravity) {
+                            flp.gravity = wantGravity;
+                            changed = true;
+                        }
+                        if (changed) {
+                            wordRow.setLayoutParams(flp);
+                            wordRow.requestLayout();
+                        }
+                    } else if (wlp != null && wlp.height != baseCandH) {
+                        wlp.height = baseCandH;
+                        wordRow.setLayoutParams(wlp);
+                        wordRow.requestLayout();
+                    }
+                    ensureTapContainerTouchForwarder(tapVg, wordRow);
+                }
+            }
+        }
+    }
+
+    private static void ensureTapContainerTouchForwarder(
+            android.view.ViewGroup tapContainer, android.view.View wordRow) {
+        if (tapContainer == null || wordRow == null) return;
+        if (Boolean.TRUE.equals(tapTouchForwardersAttached.get(tapContainer))) return;
+        tapTouchForwardersAttached.put(tapContainer, Boolean.TRUE);
+        tapContainer.setOnTouchListener((v, ev) -> {
+            if (wordRow.getHeight() <= 0 || v.getHeight() <= wordRow.getHeight()) return false;
+            float y = ev.getY();
+            if (y >= wordRow.getTop() && y <= wordRow.getBottom()) return false;
+            android.view.MotionEvent copy = android.view.MotionEvent.obtain(ev);
+            try {
+                float clampedY = Math.max(1f, Math.min(wordRow.getHeight() - 1f, y - wordRow.getTop()));
+                copy.setLocation(ev.getX() - wordRow.getLeft(), clampedY);
+                return wordRow.dispatchTouchEvent(copy);
+            } finally {
+                copy.recycle();
+            }
+        });
+    }
+
+    /**
+     * Adjusts a shared top-bar container (holding both Toolbar and CandidateBar, but not KeyboardFrame)
+     * if it has a fixed pixel height, so hiding/scaling candidates actually reclaims or adds space.
+     */
+    private static void adjustSharedHeaderHeight(
+            android.view.View shared, int baseCandH, int targetCandH, boolean show, float heightScale) {
+        android.view.ViewGroup.LayoutParams lp = shared.getLayoutParams();
         if (lp == null) return;
+        Integer baseShared = baseSharedHeaderHeights.get(shared);
+        if (baseShared == null) {
+            if (lp.height <= 0) return; // WRAP_CONTENT / MATCH_PARENT already adapts automatically
+            baseShared = lp.height;
+            baseSharedHeaderHeights.put(shared, baseShared);
+        }
+        int candDelta = (baseCandH > 0 && targetCandH >= 0) ? (targetCandH - baseCandH) : 0;
+        int tbDelta = app.morphe.extension.swiftkey.ToolbarHooks.currentToolbarHeightDeltaPx();
+        int desired = Math.max(1, baseShared + candDelta + tbDelta);
+        if (lp.height != desired) {
+            lp.height = desired;
+            shared.setMinimumHeight(0);
+            shared.setLayoutParams(lp);
+            shared.requestLayout();
+        }
+    }
+
+    private static int applyStripViewHeight(android.view.View v, boolean show, float heightScale) {
+        android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return -1;
         Integer base = baseCandidateHeights.get(v);
         if (base == null) {
             int measured = lp.height > 0 ? lp.height : v.getHeight();
@@ -1748,33 +1994,141 @@ public final class KeyDrawHook {
                 v.setLayoutParams(lp);
                 v.requestLayout();
             }
-            return;
+            return base != null ? base : -1;
         }
         if (v.getVisibility() != android.view.View.VISIBLE) {
             v.setVisibility(android.view.View.VISIBLE);
         }
         if ((heightScale != 1f || baseCandidateHeights.containsKey(v)) && base != null && base > 0) {
             int target = Math.max(1, Math.round(base * heightScale));
-            if (lp.height != target) {
+            uncapConstraintMaxHeight(v);
+            if (lp.height != target || v.getMinimumHeight() != target) {
                 lp.height = target;
                 v.setMinimumHeight(target);
                 v.setLayoutParams(lp);
                 v.requestLayout();
             }
         }
+        return base != null ? base : -1;
     }
 
-    private static boolean applyCandidateTextScaleRecursive(android.view.View view, float fontScale, int depth) {
-        if (view == null || depth > 5) return false;
+    /**
+     * Keeps inner candidate strip children (e.g. RecyclerView / candidate slots) symmetrically
+     * centered and matched to the scaled strip height so growing/shrinking never looks lopsided.
+     */
+    private static void syncCandidateInnerChildrenHeight(
+            android.view.ViewGroup parent, int targetCandH, float heightScale, int depth) {
+        if (parent == null || depth > 3) return;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            android.view.View ch = parent.getChildAt(i);
+            if (ch == null || ch.getVisibility() == android.view.View.GONE) continue;
+            android.view.ViewGroup.LayoutParams lp = ch.getLayoutParams();
+            if (lp != null) {
+                uncapConstraintMaxHeight(ch);
+                if (lp instanceof android.widget.FrameLayout.LayoutParams) {
+                    android.widget.FrameLayout.LayoutParams flp = (android.widget.FrameLayout.LayoutParams) lp;
+                    int horiz = flp.gravity & android.view.Gravity.HORIZONTAL_GRAVITY_MASK;
+                    int desiredGravity = (horiz != 0 ? horiz : android.view.Gravity.CENTER_HORIZONTAL)
+                            | android.view.Gravity.CENTER_VERTICAL;
+                    if (flp.gravity != desiredGravity) {
+                        flp.gravity = desiredGravity;
+                        ch.setLayoutParams(flp);
+                    }
+                } else if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+                    android.widget.LinearLayout.LayoutParams llp = (android.widget.LinearLayout.LayoutParams) lp;
+                    if (llp.gravity != android.view.Gravity.CENTER_VERTICAL
+                            && llp.gravity != android.view.Gravity.CENTER) {
+                        llp.gravity = android.view.Gravity.CENTER_VERTICAL;
+                        ch.setLayoutParams(llp);
+                    }
+                }
+                if (lp.height > 0 && !(ch instanceof android.widget.ImageView)) {
+                    Integer baseCh = baseCandidateHeights.get(ch);
+                    if (baseCh == null) {
+                        baseCh = lp.height;
+                        baseCandidateHeights.put(ch, baseCh);
+                    }
+                    int chTarget = Math.max(1, Math.min(targetCandH, Math.round(baseCh * heightScale)));
+                    if (lp.height != chTarget) {
+                        lp.height = chTarget;
+                        ch.setMinimumHeight(chTarget);
+                        ch.setLayoutParams(lp);
+                        ch.requestLayout();
+                    }
+                }
+            }
+            if (ch instanceof android.widget.TextView) {
+                android.widget.TextView tv = (android.widget.TextView) ch;
+                int horiz = tv.getGravity() & android.view.Gravity.HORIZONTAL_GRAVITY_MASK;
+                tv.setGravity((horiz != 0 ? horiz : android.view.Gravity.CENTER_HORIZONTAL)
+                        | android.view.Gravity.CENTER_VERTICAL);
+            }
+            if (ch instanceof android.view.ViewGroup) {
+                syncCandidateInnerChildrenHeight((android.view.ViewGroup) ch, targetCandH, heightScale, depth + 1);
+            }
+        }
+    }
+
+    /** Removes ConstraintLayout maxHeight / matchConstraintMaxHeight caps so >130% height works cleanly. */
+    private static void uncapConstraintMaxHeight(android.view.View v) {
+        if (v == null) return;
+        try {
+            String cls = v.getClass().getName();
+            if (cls.contains("ConstraintLayout")) {
+                java.lang.reflect.Method setMaxH = v.getClass().getMethod("setMaxHeight", int.class);
+                setMaxH.invoke(v, Integer.MAX_VALUE);
+            }
+            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null && lp.getClass().getName().contains("ConstraintLayout")) {
+                java.lang.reflect.Field maxHField = lp.getClass().getField("matchConstraintMaxHeight");
+                if (maxHField.getInt(lp) > 0) {
+                    maxHField.setInt(lp, 0);
+                    v.setLayoutParams(lp);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final java.util.WeakHashMap<android.view.View, Boolean> pivotListenersAttached =
+            new java.util.WeakHashMap<>();
+
+    private static void disableClippingRecursive(android.view.View v, int depth) {
+        if (v == null || depth > 4) return;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            vg.setClipChildren(false);
+            vg.setClipToPadding(false);
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                disableClippingRecursive(vg.getChildAt(i), depth + 1);
+            }
+        }
+    }
+
+    private static boolean applyCandidateTextScaleRecursive(
+            android.view.View view, float fontScale, float heightScale, int depth) {
+        if (view == null || depth > 6) return false;
+        if (depth == 0) {
+            disableClippingRecursive(view, 0);
+        }
         if (view instanceof android.widget.TextView) {
-            applyCandidateTextScale((android.widget.TextView) view, fontScale);
+            // Skip narrow side-action button TextViews (e.g. 96px chevron/expand slots) —
+            // scale only actual candidate word views (inside the wide central strip).
+            android.view.ViewParent vp = view.getParent();
+            if (vp instanceof android.view.View) {
+                int pw = ((android.view.View) vp).getWidth();
+                if (pw > 0 && pw < Math.round(140f * GLASS_DP)) {
+                    return false;
+                }
+            }
+            applyCandidateTextScale((android.widget.TextView) view, fontScale, heightScale);
             return true;
         }
         boolean found = false;
         if (view instanceof android.view.ViewGroup) {
             android.view.ViewGroup vg = (android.view.ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                if (applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, depth + 1)) {
+                if (applyCandidateTextScaleRecursive(vg.getChildAt(i), fontScale, heightScale, depth + 1)) {
                     found = true;
                 }
             }
@@ -1782,22 +2136,28 @@ public final class KeyDrawHook {
         return found;
     }
 
-    private static void applyCandidateTextScale(android.widget.TextView tv, float fontScale) {
+    private static void applyCandidateTextScale(
+            android.widget.TextView tv, float fontScale, float heightScale) {
         if (tv == null) return;
-        if (fontScale == 1f && !baseCandidateTextSizes.containsKey(tv)) return;
-        Float basePx = baseCandidateTextSizes.get(tv);
-        if (basePx == null) {
-            float curPx = tv.getTextSize();
-            if (curPx > 0f) {
-                basePx = curPx;
-                baseCandidateTextSizes.put(tv, basePx);
-            }
+        // Scale via RenderNode View scaleX/scaleY (with centered pivot) instead of mutating
+        // TextView.setTextSize(), because SwiftKey's custom candidate TextView resets its own
+        // textSize on every word bind/measure. View scale is immune to resets and 100% uniform
+        // across all 3 candidate slots (left, center, right).
+        if (!Boolean.TRUE.equals(pivotListenersAttached.get(tv))) {
+            pivotListenersAttached.put(tv, Boolean.TRUE);
+            tv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
+                v.setPivotX((r - l) * 0.5f);
+                v.setPivotY((b - t) * 0.5f);
+            });
         }
-        if (basePx != null && basePx > 0f) {
-            float targetPx = basePx * fontScale;
-            if (Math.abs(tv.getTextSize() - targetPx) > 0.5f) {
-                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, targetPx);
-            }
+        if (tv.getWidth() > 0 && tv.getHeight() > 0) {
+            tv.setPivotX(tv.getWidth() * 0.5f);
+            tv.setPivotY(tv.getHeight() * 0.5f);
+        }
+        if (Math.abs(tv.getScaleX() - fontScale) > 0.005f
+                || Math.abs(tv.getScaleY() - fontScale) > 0.005f) {
+            tv.setScaleX(fontScale);
+            tv.setScaleY(fontScale);
         }
     }
 

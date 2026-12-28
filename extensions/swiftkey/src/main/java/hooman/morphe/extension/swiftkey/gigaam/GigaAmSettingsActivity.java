@@ -33,6 +33,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.GZIPInputStream;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
@@ -53,11 +54,25 @@ public final class GigaAmSettingsActivity extends Activity {
     private static final String[] UK_FILES = {
             "model.int8.onnx", "tokens.txt"
     };
+    private static final String TINYASR_BASE_URL =
+            "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
+    private static final String[][] TINYASR_PACKS = {
+            {"en-ru-uk", "EN / RU / UK (~32 МБ)", "ru"},
+            {"en-es-it-pt", "EN / ES / IT / PT (~31 МБ)", "en"},
+            {"fr-de", "FR / DE (~31 МБ)", "de"},
+            {"pl-cs-sk", "PL / CS / SK (~30 МБ)", "pl"},
+            {"tr-az", "TR / AZ (~31 МБ)", "tr"},
+            {"zh", "ZH (~36 МБ)", "zh"},
+            {"ja", "JA (~37 МБ)", "ja"},
+            {"ko", "KO (~35 МБ)", "ko"}
+    };
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean downloading = new AtomicBoolean(false);
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
+    private ScrollView mainScroll;
+    private TextView engineNotReadyBanner;
     private TextView statusView;
     private TextView ukStatusView;
     private CheckBox ukUseCheck;
@@ -70,11 +85,14 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnCloudKeys;
     private Button btnDeleteOnnx;
     private Button btnDeleteGguf;
+    private Button btnDeleteTinyAsr;
     private Button btnDeleteUk;
     private Button btnMigratePrivate;
     private Button btnCloudLang;
+    private Button btnTinyAsrPack;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
+    private Button btnDownloadTinyAsr;
     private Button btnDownloadUk;
     private Button btnCancel;
 
@@ -132,6 +150,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
+        mainScroll = scroll;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, dp(8), pad, dp(24));
@@ -178,11 +197,15 @@ public final class GigaAmSettingsActivity extends Activity {
         RadioGroup group = new RadioGroup(this);
         RadioButton rbGiga = new RadioButton(this);
         rbGiga.setId(1);
-        rbGiga.setText("GigaAM v4 (ONNX, sherpa-onnx)");
+        rbGiga.setText("GigaAM v4");
 
         RadioButton rbGguf = new RadioButton(this);
         rbGguf.setId(2);
-        rbGguf.setText("GigaAM-Dev (GGUF, transcribe.cpp)");
+        rbGguf.setText("GigaAM v4 Dev");
+
+        RadioButton rbTinyAsr = new RadioButton(this);
+        rbTinyAsr.setId(8);
+        rbTinyAsr.setText(I18n.tr("TinyASR (Telegram, ~32 МБ, 75 языков)", "TinyASR (Telegram, ~32 MB, 75 langs)", "TinyASR (Telegram, ~32 MB, 75 idiomas)"));
 
         RadioButton rbUk = new RadioButton(this);
         rbUk.setId(4);
@@ -206,6 +229,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         group.addView(rbGiga);
         group.addView(rbGguf);
+        group.addView(rbTinyAsr);
         group.addView(rbDeepgram);
         group.addView(rbGroq);
         group.addView(rbEleven);
@@ -213,6 +237,7 @@ public final class GigaAmSettingsActivity extends Activity {
         String cur = GigaAmVoiceConfig.getEngine(this);
         int checkedId = 1;
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(cur)) checkedId = 2;
+        else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(cur)) checkedId = 8;
         else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = -1;
         else if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(cur)) checkedId = 5;
         else if (GigaAmVoiceConfig.ENGINE_GROQ.equals(cur)) checkedId = 6;
@@ -226,6 +251,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 punctuation.setText(punctuationStatus(id));
                 String nextEngine;
                 if (id == 2) nextEngine = GigaAmVoiceConfig.ENGINE_GGUF;
+                else if (id == 8) nextEngine = GigaAmVoiceConfig.ENGINE_TINYASR;
                 else if (id == 5) nextEngine = GigaAmVoiceConfig.ENGINE_DEEPGRAM;
                 else if (id == 6) nextEngine = GigaAmVoiceConfig.ENGINE_GROQ;
                 else if (id == 7) nextEngine = GigaAmVoiceConfig.ENGINE_ELEVENLABS;
@@ -240,6 +266,21 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(group);
         root.addView(punctuation);
 
+        engineNotReadyBanner = new TextView(this);
+        engineNotReadyBanner.setTextSize(13f);
+        engineNotReadyBanner.setPadding(dp(12), dp(10), dp(12), dp(10));
+        engineNotReadyBanner.setVisibility(View.GONE);
+        android.graphics.drawable.GradientDrawable warnBg = new android.graphics.drawable.GradientDrawable();
+        warnBg.setCornerRadius(dp(12));
+        warnBg.setColor(0x28F59E0B);
+        warnBg.setStroke(dp(1), 0xCCF59E0B);
+        engineNotReadyBanner.setBackground(warnBg);
+        engineNotReadyBanner.setOnClickListener(v -> scrollToSelectedEngineAction());
+        LinearLayout.LayoutParams warnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        warnLp.topMargin = dp(8);
+        root.addView(engineNotReadyBanner, warnLp);
+
         TextView cloudHeader = new TextView(this);
         cloudHeader.setText(I18n.tr("Облачные провайдеры (API)", "Cloud providers (API)", "Proveedores en la nube (API)"));
         cloudHeader.setTextSize(16f);
@@ -250,27 +291,21 @@ public final class GigaAmSettingsActivity extends Activity {
         cloudStatusView.setPadding(0, 0, 0, gap / 2);
         root.addView(cloudStatusView);
 
-        LinearLayout.LayoutParams cloudBtnLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cloudBtnLp.topMargin = ModUiStyle.dp(this, 6);
-
         btnCloudKeys = new Button(this);
         btnCloudKeys.setText(I18n.tr(
                 "API-ключи (Deepgram, Groq, ElevenLabs)",
                 "API keys (Deepgram, Groq, ElevenLabs)",
                 "Claves API (Deepgram, Groq, ElevenLabs)"));
-        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12);
+        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.SETTINGS);
+        configureWrapButton(btnCloudKeys, 44);
         btnCloudKeys.setOnClickListener(v -> showCloudKeysDialog());
-        root.addView(btnCloudKeys, cloudBtnLp);
-
-        LinearLayout.LayoutParams cloudLangLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cloudLangLp.topMargin = ModUiStyle.dp(this, 8);
+        root.addView(btnCloudKeys, wrapButtonLp(6, 0));
 
         btnCloudLang = new Button(this);
-        ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12);
+        ModUiStyle.styleSecondaryButton(btnCloudLang, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnCloudLang, 44);
         btnCloudLang.setOnClickListener(v -> showCloudLanguageDialog());
-        root.addView(btnCloudLang, cloudLangLp);
+        root.addView(btnCloudLang, wrapButtonLp(8, 0));
 
         TextView modeHeader = new TextView(this);
         modeHeader.setText(I18n.tr("Режим диктовки", "Dictation mode", "Modo de dictado"));
@@ -414,71 +449,101 @@ public final class GigaAmSettingsActivity extends Activity {
         });
         root.addView(sharedFolderHintView);
 
-        LinearLayout.LayoutParams migLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
-        migLp.topMargin = ModUiStyle.dp(this, 4);
-        migLp.bottomMargin = ModUiStyle.dp(this, 4);
         btnMigratePrivate = new Button(this);
         btnMigratePrivate.setVisibility(View.GONE);
+        configureWrapButton(btnMigratePrivate, 42);
         btnMigratePrivate.setOnClickListener(v -> startPrivateMigration());
-        root.addView(btnMigratePrivate, migLp);
+        root.addView(btnMigratePrivate, wrapButtonLp(4, 4));
 
         statusView = new TextView(this);
         statusView.setPadding(0, gap / 2, 0, gap);
         root.addView(statusView);
 
-        LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp.topMargin = ModUiStyle.dp(this, 8);
+        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setVisibility(View.GONE);
+        root.addView(progressBar);
+
+        progressText = new TextView(this);
+        progressText.setPadding(0, gap / 2, 0, gap / 2);
+        progressText.setVisibility(View.GONE);
+        root.addView(progressText);
+
+        btnCancel = new Button(this);
+        btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
+        ModUiStyle.styleDangerButton(btnCancel, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
+        configureWrapButton(btnCancel, 44);
+        btnCancel.setVisibility(View.GONE);
+        btnCancel.setOnClickListener(v -> cancelled.set(true));
+        root.addView(btnCancel, wrapButtonLp(4, 6));
 
         btnDownloadOnnx = new Button(this);
-        btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
-        ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12);
+        btnDownloadOnnx.setText(I18n.tr("Скачать GigaAM v4 (~247 МБ)", "Download GigaAM v4 (~247 MB)", "Descargar GigaAM v4 (~247 MB)"));
+        ModUiStyle.stylePrimaryButton(btnDownloadOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadOnnx, 44);
         btnDownloadOnnx.setOnClickListener(v -> startOnnxDownload());
-        root.addView(btnDownloadOnnx, dlLp);
+        root.addView(btnDownloadOnnx, wrapButtonLp(8, 0));
 
-        LinearLayout.LayoutParams delOnnxLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-        delOnnxLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteOnnx = new Button(this);
-        btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4 (ONNX)", "Delete GigaAM v4 (ONNX)", "Eliminar GigaAM v4 (ONNX)"));
-        ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12);
+        btnDeleteOnnx.setText(I18n.tr("Удалить GigaAM v4", "Delete GigaAM v4", "Eliminar GigaAM v4"));
+        ModUiStyle.styleDangerButton(btnDeleteOnnx, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteOnnx, 40);
         btnDeleteOnnx.setOnClickListener(v -> confirmDeleteModel(
-                "GigaAM v4 (ONNX)",
+                "GigaAM v4",
                 GigaAmVoiceConfig.findModelDirectory(this),
                 () -> GigaAmVoiceConfig.deleteOnnxModel(this)));
-        root.addView(btnDeleteOnnx, delOnnxLp);
-
-        LinearLayout.LayoutParams dlLp2 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        dlLp2.topMargin = ModUiStyle.dp(this, 10);
+        root.addView(btnDeleteOnnx, wrapButtonLp(6, 0));
 
         btnDownloadGguf = new Button(this);
-        btnDownloadGguf.setText(I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
-        ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12);
+        btnDownloadGguf.setText(I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
+        ModUiStyle.styleSecondaryButton(btnDownloadGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadGguf, 44);
         btnDownloadGguf.setOnClickListener(v -> startGgufDownload());
-        root.addView(btnDownloadGguf, dlLp2);
+        root.addView(btnDownloadGguf, wrapButtonLp(10, 0));
 
-        LinearLayout.LayoutParams delGgufLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-        delGgufLp.topMargin = ModUiStyle.dp(this, 6);
         btnDeleteGguf = new Button(this);
-        btnDeleteGguf.setText(I18n.tr("Удалить GigaAM-Dev (GGUF)", "Delete GigaAM-Dev (GGUF)", "Eliminar GigaAM-Dev (GGUF)"));
-        ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12);
+        btnDeleteGguf.setText(I18n.tr("Удалить GigaAM v4 Dev", "Delete GigaAM v4 Dev", "Eliminar GigaAM v4 Dev"));
+        ModUiStyle.styleDangerButton(btnDeleteGguf, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteGguf, 40);
         btnDeleteGguf.setOnClickListener(v -> confirmDeleteModel(
-                "GigaAM-Dev (GGUF)",
+                "GigaAM v4 Dev",
                 GigaAmVoiceConfig.findGgufModelFile(this),
                 () -> GigaAmVoiceConfig.deleteGgufModel(this)));
-        root.addView(btnDeleteGguf, delGgufLp);
+        root.addView(btnDeleteGguf, wrapButtonLp(6, 0));
+
+        btnTinyAsrPack = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnTinyAsrPack, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnTinyAsrPack, 42);
+        btnTinyAsrPack.setOnClickListener(v -> showTinyAsrPackDialog());
+        root.addView(btnTinyAsrPack, wrapButtonLp(10, 0));
+
+        btnDownloadTinyAsr = new Button(this);
+        btnDownloadTinyAsr.setText(I18n.tr("Скачать TinyASR (~33 МБ)", "Download TinyASR (~33 MB)", "Descargar TinyASR (~33 MB)"));
+        ModUiStyle.styleSecondaryButton(btnDownloadTinyAsr, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadTinyAsr, 44);
+        btnDownloadTinyAsr.setOnClickListener(v -> startTinyAsrDownload());
+        root.addView(btnDownloadTinyAsr, wrapButtonLp(6, 0));
+
+        btnDeleteTinyAsr = new Button(this);
+        btnDeleteTinyAsr.setText(I18n.tr("Удалить TinyASR", "Delete TinyASR", "Eliminar TinyASR"));
+        ModUiStyle.styleDangerButton(btnDeleteTinyAsr, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteTinyAsr, 40);
+        btnDeleteTinyAsr.setOnClickListener(v -> confirmDeleteModel(
+                "TinyASR",
+                GigaAmVoiceConfig.findTinyAsrModelFile(this),
+                () -> GigaAmVoiceConfig.deleteTinyAsrModel(this)));
+        root.addView(btnDeleteTinyAsr, wrapButtonLp(6, 0));
 
         btnDownloadUk = new Button(this);
         btnDownloadUk.setText(I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
-        ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12);
+        ModUiStyle.styleSecondaryButton(btnDownloadUk, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadUk, 44);
         btnDownloadUk.setOnClickListener(v -> startUkrainianDownload());
 
         btnDeleteUk = new Button(this);
         btnDeleteUk.setText(I18n.tr("Удалить GigaAM Ukrainian", "Delete GigaAM Ukrainian", "Eliminar GigaAM Ukrainian"));
-        ModUiStyle.styleDangerButton(btnDeleteUk, this, 12);
+        ModUiStyle.styleDangerButton(btnDeleteUk, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteUk, 40);
         btnDeleteUk.setOnClickListener(v -> confirmDeleteModel(
                 "GigaAM Ukrainian (ONNX)",
                 GigaAmVoiceConfig.findUkrainianModelDirectory(this),
@@ -488,9 +553,8 @@ public final class GigaAmSettingsActivity extends Activity {
             boolean startExpanded = GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur);
             Button ukSpoilerToggle = new Button(this);
             ModUiStyle.styleSecondaryButton(ukSpoilerToggle, this, 12);
-            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 42));
-            spLp.topMargin = ModUiStyle.dp(this, 14);
+            configureWrapButton(ukSpoilerToggle, 42);
+            LinearLayout.LayoutParams spLp = wrapButtonLp(14, 0);
 
             LinearLayout ukSpoilerBody = new LinearLayout(this);
             ukSpoilerBody.setOrientation(LinearLayout.VERTICAL);
@@ -535,40 +599,12 @@ public final class GigaAmSettingsActivity extends Activity {
             ukStatusView.setPadding(0, gap / 2, 0, gap / 2);
             ukSpoilerBody.addView(ukStatusView);
 
-            LinearLayout.LayoutParams dlLp3 = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-            dlLp3.topMargin = ModUiStyle.dp(this, 4);
-            ukSpoilerBody.addView(btnDownloadUk, dlLp3);
-
-            LinearLayout.LayoutParams delUkLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 40));
-            delUkLp.topMargin = ModUiStyle.dp(this, 6);
-            ukSpoilerBody.addView(btnDeleteUk, delUkLp);
+            ukSpoilerBody.addView(btnDownloadUk, wrapButtonLp(4, 0));
+            ukSpoilerBody.addView(btnDeleteUk, wrapButtonLp(6, 0));
 
             root.addView(ukSpoilerToggle, spLp);
             root.addView(ukSpoilerBody);
         }
-
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setMax(100);
-        progressBar.setVisibility(View.GONE);
-        root.addView(progressBar);
-
-        progressText = new TextView(this);
-        progressText.setPadding(0, gap / 2, 0, gap / 2);
-        progressText.setVisibility(View.GONE);
-        root.addView(progressText);
-
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ModUiStyle.dp(this, 44));
-        cancelLp.topMargin = ModUiStyle.dp(this, 8);
-
-        btnCancel = new Button(this);
-        btnCancel.setText(I18n.tr("Отменить загрузку", "Cancel download", "Cancelar descarga"));
-        ModUiStyle.styleDangerButton(btnCancel, this, 12);
-        btnCancel.setVisibility(View.GONE);
-        btnCancel.setOnClickListener(v -> cancelled.set(true));
-        root.addView(btnCancel, cancelLp);
 
         refreshStatus();
         setContentView(outer);
@@ -590,6 +626,21 @@ public final class GigaAmSettingsActivity extends Activity {
         else hint = I18n.tr("сильное шумоподавление", "strong noise gate", "fuerte");
         return I18n.tr("Порог шума микрофона (VAD): ", "Mic noise gate (VAD): ", "Umbral de ruido (VAD): ")
                 + level + "/10 (" + hint + ")";
+    }
+
+    private LinearLayout.LayoutParams wrapButtonLp(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+
+    private void configureWrapButton(Button btn, int minHeightDp) {
+        btn.setSingleLine(false);
+        btn.setMinHeight(dp(minHeightDp));
+        btn.setMinimumHeight(dp(minHeightDp));
+        btn.setPadding(dp(14), dp(9), dp(14), dp(9));
     }
 
     private int dp(int value) {
@@ -665,7 +716,8 @@ public final class GigaAmSettingsActivity extends Activity {
     static String punctuationStatus(int id) {
         switch (id) {
             case 4: return I18n.tr("Пунктуация: недоступна в украинской модели CTC", "Punctuation: unavailable in Ukrainian CTC", "Puntuación: no disponible en CTC ucraniano");
-            case 2: return I18n.tr("Пунктуация: зависит от модели GGUF", "Punctuation: depends on the GGUF model", "Puntuación: depende del modelo GGUF");
+            case 2: return I18n.tr("Пунктуация: автоматическая в GigaAM v4 Dev", "Punctuation: automatic in GigaAM v4 Dev", "Puntuación: automática en GigaAM v4 Dev");
+            case 8: return I18n.tr("TinyASR (Telegram): ~32 МБ, сверхбыстрый офлайн с пунктуацией и Silero VAD", "TinyASR (Telegram): ~32 MB, ultra-fast offline with punctuation & Silero VAD", "TinyASR (Telegram): ~32 MB, ultra rápido sin conexión con puntuación");
             case 5: return I18n.tr("Облако Deepgram Nova-3: 30+ языков, автопунктуация (нужен API-ключ)", "Cloud Deepgram Nova-3: 30+ languages, auto-punctuation (API key required)", "Nube Deepgram Nova-3: 30+ idiomas, puntuación automática (requiere clave API)");
             case 6: return I18n.tr("Облако Groq Whisper v3 Turbo: 90+ языков, очень быстрый (нужен API-ключ)", "Cloud Groq Whisper v3 Turbo: 90+ languages, ultra-fast (API key required)", "Nube Groq Whisper v3 Turbo: 90+ idiomas, muy rápido (requiere clave API)");
             case 7: return I18n.tr("Облако ElevenLabs Scribe v2: 90+ языков, высокая точность (нужен API-ключ)", "Cloud ElevenLabs Scribe v2: 90+ languages, high accuracy (API key required)", "Nube ElevenLabs Scribe v2: 90+ idiomas, alta precisión (requiere clave API)");
@@ -758,7 +810,7 @@ public final class GigaAmSettingsActivity extends Activity {
         pingBtn.setMinHeight(dp(30));
         pingBtn.setMinimumHeight(dp(30));
         pingBtn.setPadding(dp(12), dp(2), dp(12), dp(2));
-        ModUiStyle.styleSecondaryButton(pingBtn, this, 8);
+        ModUiStyle.styleSecondaryButton(pingBtn, this, 8, app.morphe.extension.swiftkey.ModUiIcons.Icon.SEARCH);
         header.addView(pingBtn);
 
         TextView pingStatus = new TextView(this);
@@ -825,6 +877,26 @@ public final class GigaAmSettingsActivity extends Activity {
                 conflictBannerHost.setVisibility(View.VISIBLE);
             }
         }
+        if (engineNotReadyBanner != null) {
+            if (GigaAmVoiceConfig.isCustomEngineSelected(this) && !GigaAmVoiceConfig.isSelectedModelReady(this)) {
+                String eng = GigaAmVoiceConfig.getEngine(this);
+                String name = GigaAmVoiceConfig.getEngineDisplayName(eng);
+                if (GigaAmVoiceConfig.isCloudEngine(eng)) {
+                    engineNotReadyBanner.setText(I18n.tr(
+                            "⚠ Не задан API-ключ " + name + " — нажмите здесь, чтобы указать ключ (пока используется системный ввод)",
+                            "⚠ " + name + " API key not set — tap here to configure (system input used until then)",
+                            "⚠ Falta la clave API de " + name + " — pulsa aquí para configurarla"));
+                } else {
+                    engineNotReadyBanner.setText(I18n.tr(
+                            "⚠ Модель " + name + " не скачана — нажмите здесь, чтобы перейти к загрузке (пока используется системный ввод)",
+                            "⚠ " + name + " model not downloaded — tap here to download (system input used until then)",
+                            "⚠ Modelo " + name + " no descargado — pulsa aquí para descargarlo"));
+                }
+                engineNotReadyBanner.setVisibility(View.VISIBLE);
+            } else {
+                engineNotReadyBanner.setVisibility(View.GONE);
+            }
+        }
         String setLabel = I18n.tr("задан", "set", "configurada");
         String unsetLabel = I18n.tr("не задан", "not set", "sin configurar");
         boolean hasDg = !GigaAmVoiceConfig.getDeepgramApiKey(this).isEmpty();
@@ -863,26 +935,42 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
+        File tinyModel = GigaAmVoiceConfig.isTinyAsrReady(this) ? GigaAmVoiceConfig.findTinyAsrModelFile(this) : null;
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
+        String tinyPack = GigaAmVoiceConfig.getTinyAsrPack(this);
+        String tinyLang = GigaAmVoiceConfig.getTinyAsrLang(this);
         statusView.setText(
-                "ONNX GigaAM v4: " + formatModelStatus(onnxDir)
-                        + "\nGGUF GigaAM-Dev: " + formatModelStatus(ggufFile)
+                "GigaAM v4: " + formatModelStatus(onnxDir)
+                        + "\nGigaAM v4 Dev: " + formatModelStatus(ggufFile)
+                        + "\nTinyASR (" + tinyPack + "): " + formatModelStatus(tinyModel)
         );
+        if (btnTinyAsrPack != null) {
+            btnTinyAsrPack.setText(I18n.tr(
+                    "TinyASR пак/язык: " + tinyPack + " · " + tinyLang.toUpperCase(),
+                    "TinyASR pack/lang: " + tinyPack + " · " + tinyLang.toUpperCase(),
+                    "TinyASR paquete/idioma: " + tinyPack + " · " + tinyLang.toUpperCase()));
+        }
         if (ukStatusView != null) {
             ukStatusView.setText("ONNX GigaAM Ukrainian: " + formatModelStatus(ukDir));
         }
         btnDownloadOnnx.setText(onnxDir != null
-                ? I18n.tr("Переустановить GigaAM v4 (ONNX, ~247 МБ)", "Reinstall GigaAM v4 (ONNX, ~247 MB)", "Reinstalar GigaAM v4 (ONNX, ~247 MB)")
-                : I18n.tr("Скачать GigaAM v4 (ONNX, ~247 МБ)", "Download GigaAM v4 (ONNX, ~247 MB)", "Descargar GigaAM v4 (ONNX, ~247 MB)"));
+                ? I18n.tr("Переустановить GigaAM v4 (~247 МБ)", "Reinstall GigaAM v4 (~247 MB)", "Reinstalar GigaAM v4 (~247 MB)")
+                : I18n.tr("Скачать GigaAM v4 (~247 МБ)", "Download GigaAM v4 (~247 MB)", "Descargar GigaAM v4 (~247 MB)"));
         btnDownloadGguf.setText(ggufFile != null
-                ? I18n.tr("Переустановить GigaAM-Dev (GGUF, ~250 МБ)", "Reinstall GigaAM-Dev (GGUF, ~250 MB)", "Reinstalar GigaAM-Dev (GGUF, ~250 MB)")
-                : I18n.tr("Скачать GigaAM-Dev (GGUF, ~250 МБ)", "Download GigaAM-Dev (GGUF, ~250 MB)", "Descargar GigaAM-Dev (GGUF, ~250 MB)"));
+                ? I18n.tr("Переустановить GigaAM v4 Dev (~250 МБ)", "Reinstall GigaAM v4 Dev (~250 MB)", "Reinstalar GigaAM v4 Dev (~250 MB)")
+                : I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
+        if (btnDownloadTinyAsr != null) {
+            btnDownloadTinyAsr.setText(tinyModel != null
+                    ? I18n.tr("Переустановить TinyASR (" + tinyPack + ", ~33 МБ)", "Reinstall TinyASR (" + tinyPack + ", ~33 MB)", "Reinstalar TinyASR (" + tinyPack + ", ~33 MB)")
+                    : I18n.tr("Скачать TinyASR (" + tinyPack + ", ~33 МБ)", "Download TinyASR (" + tinyPack + ", ~33 MB)", "Descargar TinyASR (" + tinyPack + ", ~33 MB)"));
+        }
         btnDownloadUk.setText(ukDir != null
                 ? I18n.tr("Переустановить GigaAM Ukrainian (ONNX, ~225 МБ)", "Reinstall GigaAM Ukrainian (ONNX, ~225 MB)", "Reinstalar GigaAM Ukrainian (ONNX, ~225 MB)")
                 : I18n.tr("Скачать GigaAM Ukrainian (ONNX, ~225 МБ)", "Download GigaAM Ukrainian (ONNX, ~225 MB)", "Descargar GigaAM Ukrainian (ONNX, ~225 MB)"));
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
+        if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!busy);
         btnDownloadUk.setEnabled(!busy);
         if (btnMigratePrivate != null) {
             boolean showMigrate = sharedOn && hasAccess && GigaAmVoiceConfig.hasPrivateModels(this);
@@ -895,14 +983,15 @@ public final class GigaAmSettingsActivity extends Activity {
                             "Очистить дубль в папке приложения (~" + mb + " МБ)",
                             "Clean duplicate in app folder (~" + mb + " MB)",
                             "Limpiar duplicado en la app (~" + mb + " MB)"));
-                    ModUiStyle.styleDangerButton(btnMigratePrivate, this, 12);
+                    ModUiStyle.styleDangerButton(btnMigratePrivate, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
                 } else {
                     btnMigratePrivate.setText(I18n.tr(
                             "Перенести в Download/GigaAM (~" + mb + " МБ)",
                             "Move to Download/GigaAM (~" + mb + " MB)",
                             "Mover a Download/GigaAM (~" + mb + " MB)"));
-                    ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 12);
+                    ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.ARCHIVE);
                 }
+                configureWrapButton(btnMigratePrivate, 42);
                 btnMigratePrivate.setEnabled(!busy);
             }
         }
@@ -914,11 +1003,38 @@ public final class GigaAmSettingsActivity extends Activity {
             btnDeleteGguf.setVisibility(ggufFile != null ? View.VISIBLE : View.GONE);
             btnDeleteGguf.setEnabled(!busy);
         }
+        if (btnDeleteTinyAsr != null) {
+            btnDeleteTinyAsr.setVisibility(tinyModel != null ? View.VISIBLE : View.GONE);
+            btnDeleteTinyAsr.setEnabled(!busy);
+        }
         if (btnDeleteUk != null) {
             btnDeleteUk.setVisibility(ukDir != null ? View.VISIBLE : View.GONE);
             btnDeleteUk.setEnabled(!busy);
         }
         btnCancel.setVisibility(busy ? View.VISIBLE : View.GONE);
+    }
+
+    private void scrollToSelectedEngineAction() {
+        String eng = GigaAmVoiceConfig.getEngine(this);
+        if (GigaAmVoiceConfig.isCloudEngine(eng)) {
+            showCloudKeysDialog();
+            return;
+        }
+        View target = btnDownloadOnnx;
+        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng) && btnDownloadTinyAsr != null) {
+            target = btnDownloadTinyAsr;
+        } else if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) && btnDownloadGguf != null) {
+            target = btnDownloadGguf;
+        }
+        scrollToView(target);
+    }
+
+    private void scrollToView(View v) {
+        if (mainScroll == null || v == null) return;
+        mainScroll.post(() -> {
+            int y = Math.max(0, v.getTop() - dp(32));
+            mainScroll.smoothScrollTo(0, y);
+        });
     }
 
     private void startPrivateMigration() {
@@ -955,7 +1071,8 @@ public final class GigaAmSettingsActivity extends Activity {
     private void startOnnxDownload() {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
-        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4 (ONNX)...", "Downloading GigaAM v4 (ONNX)...", "Descargando GigaAM v4 (ONNX)..."));
+        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4...", "Downloading GigaAM v4...", "Descargando GigaAM v4..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetOnnxDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -973,7 +1090,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 }
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 100, I18n.tr("GigaAM v4 (ONNX) успешно скачана!", "GigaAM v4 (ONNX) downloaded!", "¡GigaAM v4 (ONNX) descargado!"));
+                    setProgressUi(false, 100, I18n.tr("GigaAM v4 успешно скачана!", "GigaAM v4 downloaded!", "¡GigaAM v4 descargado!"));
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });
@@ -991,7 +1108,8 @@ public final class GigaAmSettingsActivity extends Activity {
     private void startGgufDownload() {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
-        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM-Dev (GGUF)...", "Downloading GigaAM-Dev (GGUF)...", "Descargando GigaAM-Dev (GGUF)..."));
+        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM v4 Dev...", "Downloading GigaAM v4 Dev...", "Descargando GigaAM v4 Dev..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetGgufDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1000,18 +1118,18 @@ public final class GigaAmSettingsActivity extends Activity {
                 downloadUrlToFile(GGUF_URL, outFile, (done, total) -> {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
                     String mb = String.format(I18n.tr("%.1f / %.1f МБ", "%.1f / %.1f MB", "%.1f / %.1f MB"), done / 1048576f, Math.max(total, 1) / 1048576f);
-                    setProgressUi(true, pct, "GGUF: " + GGUF_FILE_NAME + " (" + mb + ")");
+                    setProgressUi(true, pct, "GigaAM v4 Dev: " + GGUF_FILE_NAME + " (" + mb + ")");
                 });
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 100, I18n.tr("GigaAM-Dev (GGUF) успешно скачана!", "GigaAM-Dev (GGUF) downloaded!", "¡GigaAM-Dev (GGUF) descargado!"));
+                    setProgressUi(false, 100, I18n.tr("GigaAM v4 Dev успешно скачана!", "GigaAM v4 Dev downloaded!", "¡GigaAM v4 Dev descargado!"));
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });
             } catch (Throwable t) {
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки GGUF: ", "GGUF download failed: ", "Error al descargar GGUF: ") + t.getMessage());
+                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки GigaAM v4 Dev: ", "GigaAM v4 Dev download failed: ", "Error al descargar GigaAM v4 Dev: ") + t.getMessage());
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });
@@ -1023,6 +1141,7 @@ public final class GigaAmSettingsActivity extends Activity {
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
         setProgressUi(true, 0, I18n.tr("Загрузка GigaAM Ukrainian (ONNX)...", "Downloading GigaAM Ukrainian (ONNX)...", "Descargando GigaAM Ukrainian (ONNX)..."));
+        scrollToView(statusView);
         new Thread(() -> {
             File targetDir = GigaAmVoiceConfig.getTargetUkrainianDir(GigaAmSettingsActivity.this);
             if (!targetDir.exists()) targetDir.mkdirs();
@@ -1055,6 +1174,136 @@ public final class GigaAmSettingsActivity extends Activity {
         }, "gigaam-uk-dl").start();
     }
 
+    private void showTinyAsrPackDialog() {
+        String curPack = GigaAmVoiceConfig.getTinyAsrPack(this);
+        String[] labels = new String[TINYASR_PACKS.length];
+        int checked = 0;
+        for (int i = 0; i < TINYASR_PACKS.length; i++) {
+            labels[i] = TINYASR_PACKS[i][0] + " — " + TINYASR_PACKS[i][1];
+            if (TINYASR_PACKS[i][0].equals(curPack)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Языковой пак TinyASR", "TinyASR language pack", "Paquete de idioma TinyASR"))
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    String pack = TINYASR_PACKS[which][0];
+                    GigaAmVoiceConfig.setTinyAsrPack(this, pack);
+                    d.dismiss();
+                    showTinyAsrLangDialog(pack, TINYASR_PACKS[which][2]);
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showTinyAsrLangDialog(String pack, String defaultLang) {
+        String[] packLangs = pack.split("-");
+        String[] codes = new String[packLangs.length + 1];
+        String[] labels = new String[packLangs.length + 1];
+        codes[0] = "auto";
+        labels[0] = I18n.tr("Авто (по языку раскладки)", "Auto (follow keyboard layout)", "Auto (según teclado)");
+        String curLang = GigaAmVoiceConfig.getTinyAsrLang(this);
+        int checked = "auto".equals(curLang) ? 0 : 1;
+        for (int i = 0; i < packLangs.length; i++) {
+            codes[i + 1] = packLangs[i];
+            labels[i + 1] = packLangs[i].toUpperCase();
+            if (packLangs[i].equalsIgnoreCase(curLang)) checked = i + 1;
+            else if (i == 0 && packLangs[i].equalsIgnoreCase(defaultLang) && !"auto".equals(curLang)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Язык распознавания TinyASR", "TinyASR recognition language", "Idioma TinyASR"))
+                .setSingleChoiceItems(labels, Math.min(checked, codes.length - 1), (d, which) -> {
+                    GigaAmVoiceConfig.setTinyAsrLang(this, codes[which]);
+                    d.dismiss();
+                    refreshStatus();
+                })
+                .setNegativeButton(I18n.tr("Готово", "Done", "Listo"), (d, w) -> refreshStatus())
+                .show();
+    }
+
+    private void startTinyAsrDownload() {
+        if (!downloading.compareAndSet(false, true)) return;
+        cancelled.set(false);
+        final String pack = GigaAmVoiceConfig.getTinyAsrPack(this);
+        setProgressUi(true, 0, I18n.tr("Загрузка TinyASR (" + pack + ")...", "Downloading TinyASR (" + pack + ")...", "Descargando TinyASR (" + pack + ")..."));
+        scrollToView(statusView);
+        new Thread(() -> {
+            File targetDir = GigaAmVoiceConfig.getTargetTinyAsrDir(GigaAmSettingsActivity.this);
+            if (!targetDir.exists()) targetDir.mkdirs();
+            try {
+                File vadFile = new File(targetDir, "silero_vad.onnx");
+                downloadGzipUrlToFile(TINYASR_BASE_URL + "silero_vad.onnx.gz", vadFile, (done, total) -> {
+                    int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                    setProgressUi(true, pct, "TinyASR [1/2] silero_vad.onnx");
+                });
+                File modelFile = new File(targetDir, pack + ".tzf");
+                downloadGzipUrlToFile(TINYASR_BASE_URL + pack + ".tzf.gz", modelFile, (done, total) -> {
+                    int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                    String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);
+                    setProgressUi(true, pct, "TinyASR [2/2] " + pack + ".tzf (" + mb + ")");
+                });
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 100, I18n.tr("TinyASR (" + pack + ") успешно скачана!", "TinyASR (" + pack + ") downloaded!", "¡TinyASR (" + pack + ") descargado!"));
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            } catch (Throwable t) {
+                android.util.Log.w("SwiftKeyGigaAM", "TinyASR download failed", t);
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки TinyASR: ", "TinyASR download failed: ", "Error al descargar TinyASR: ") + t.getMessage());
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            }
+        }, "tinyasr-dl").start();
+    }
+
+    private void downloadGzipUrlToFile(String urlStr, File dest, ProgressCb cb) throws Exception {
+        File tmp = new File(dest.getParentFile(), dest.getName() + ".part");
+        HttpURLConnection conn = openWithRedirects(urlStr, 0);
+        try {
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw new RuntimeException("HTTP " + code);
+            }
+            long totalCompressed = conn.getContentLengthLong();
+            final long[] compressedRead = {0L};
+            long lastUi = 0;
+            InputStream raw = new BufferedInputStream(conn.getInputStream(), 65536) {
+                @Override public int read(byte[] b, int off, int len) throws java.io.IOException {
+                    int r = super.read(b, off, len);
+                    if (r > 0) compressedRead[0] += r;
+                    return r;
+                }
+            };
+            try (GZIPInputStream gz = new GZIPInputStream(raw, 65536);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = gz.read(buf)) != -1) {
+                    if (cancelled.get()) {
+                        tmp.delete();
+                        throw new RuntimeException(I18n.tr("Отменено", "Cancelled", "Cancelado"));
+                    }
+                    out.write(buf, 0, n);
+                    long now = System.currentTimeMillis();
+                    if (now - lastUi >= 200) {
+                        lastUi = now;
+                        cb.onProgress(compressedRead[0], totalCompressed);
+                    }
+                }
+                out.flush();
+            }
+            cb.onProgress(compressedRead[0], totalCompressed);
+            if (dest.exists()) dest.delete();
+            if (!tmp.renameTo(dest)) {
+                throw new RuntimeException(I18n.tr("Не удалось сохранить ", "Could not save ", "No se pudo guardar ") + dest.getName());
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     private void setProgressUi(boolean visible, int pct, String text) {
         mainHandler.post(() -> {
             progressBar.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -1063,6 +1312,7 @@ public final class GigaAmSettingsActivity extends Activity {
             progressText.setText(text);
             btnDownloadOnnx.setEnabled(!downloading.get());
             btnDownloadGguf.setEnabled(!downloading.get());
+            if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!downloading.get());
             btnDownloadUk.setEnabled(!downloading.get());
             btnCancel.setVisibility(downloading.get() ? View.VISIBLE : View.GONE);
         });

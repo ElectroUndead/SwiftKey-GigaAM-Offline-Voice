@@ -63,6 +63,7 @@ public final class ToolbarSettingsActivity extends Activity {
     private Switch toggle;
     private SharedPreferences preferences;
     private SharedPreferences modPreferences;
+    private boolean committedOrReset = false;
 
     static final class Item {
         final int id;
@@ -102,6 +103,17 @@ public final class ToolbarSettingsActivity extends Activity {
         cardColor = ModUiStyle.cardBgColor(this);
         accentColor = ModUiStyle.accentColor(this);
         buildScreen();
+    }
+
+    @Override protected void onDestroy() {
+        if (!committedOrReset && isFinishing()) {
+            ToolbarHooks.clearLivePreview();
+        }
+        super.onDestroy();
+    }
+
+    private void pushLivePreview() {
+        ToolbarHooks.setLivePreview(enabled, selected, maxIcons, overflowOnlySelected);
     }
 
     @Override public void onSaveInstanceState(Bundle state) {
@@ -157,7 +169,10 @@ public final class ToolbarSettingsActivity extends Activity {
         intro.setTextColor(mutedColor); body.addView(intro);
         toggle = new Switch(this); toggle.setText(I18n.tr("Использовать мою панель", "Use my toolbar", "Usar mi barra")); toggle.setTextSize(17);
         toggle.setTextColor(textColor); toggle.setMinHeight(dp(56)); toggle.setChecked(enabled);
-        toggle.setOnCheckedChangeListener((button, checked) -> enabled = checked);
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            enabled = checked;
+            pushLivePreview();
+        });
         body.addView(toggle);
         count = text("", 14, true); body.addView(count);
         capacitySummary = new TextView(this);
@@ -191,6 +206,7 @@ public final class ToolbarSettingsActivity extends Activity {
             maxIcons = Math.max(ToolbarHooks.MIN_MANUAL_ICONS, base - 1);
             toggle.setChecked(true);
             renderRows();
+            pushLivePreview();
         });
         ModUiStyle.styleSecondaryButton(maxIconsMinusBtn, this, 8);
         maxIconsMinusBtn.setMinHeight(0); maxIconsMinusBtn.setMinimumHeight(0);
@@ -204,6 +220,7 @@ public final class ToolbarSettingsActivity extends Activity {
             maxIcons = 0;
             toggle.setChecked(true);
             renderRows();
+            pushLivePreview();
         });
         ModUiStyle.styleSecondaryButton(maxIconsAutoBtn, this, 8);
         maxIconsAutoBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -219,6 +236,7 @@ public final class ToolbarSettingsActivity extends Activity {
             maxIcons = Math.min(ToolbarHooks.MAX_MANUAL_ICONS, base + 1);
             toggle.setChecked(true);
             renderRows();
+            pushLivePreview();
         });
         ModUiStyle.styleSecondaryButton(maxIconsPlusBtn, this, 8);
         maxIconsPlusBtn.setMinHeight(0); maxIconsPlusBtn.setMinimumHeight(0);
@@ -260,6 +278,7 @@ public final class ToolbarSettingsActivity extends Activity {
         overflowOnlySwitch.setOnCheckedChangeListener((btn, checked) -> {
             overflowOnlySelected = checked;
             if (checked) toggle.setChecked(true);
+            pushLivePreview();
         });
         overflowOnlyCard.addView(overflowOnlySwitch, new LinearLayout.LayoutParams(-2, -2));
         View.OnClickListener toggleOverflowOnly = v -> overflowOnlySwitch.performClick();
@@ -295,12 +314,14 @@ public final class ToolbarSettingsActivity extends Activity {
                 "SwiftKey volverá a decidir los elementos de la barra y su orden."))
             .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
             .setPositiveButton(I18n.tr("Сбросить", "Reset", "Restablecer"), (dialog, which) -> {
+                committedOrReset = true;
                 preferences.edit()
                     .remove("order")
                     .remove(ToolbarHooks.PREF_MAX_ICONS)
                     .remove(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED)
                     .putBoolean("enabled", false)
                     .apply();
+                ToolbarHooks.clearLivePreview();
                 ToolbarHooks.refresh(); finish();
             }).show());
         ModUiStyle.styleSecondaryButton(resetBtn, this, 12, ModUiIcons.Icon.RESET);
@@ -411,9 +432,9 @@ public final class ToolbarSettingsActivity extends Activity {
 
         TextView toggleSummary = new TextView(this);
         toggleSummary.setText(I18n.tr(
-            "Скрывает полосу подсказок над клавиатурой, освобождая место на экране.",
-            "Hide the suggestion strip above the keyboard to save screen space.",
-            "Oculta la barra de sugerencias sobre el teclado para ahorrar espacio."));
+            "Если выключить — скрывает полосу подсказок над клавиатурой и освобождает место на экране.",
+            "Turn off to hide the suggestion strip above the keyboard and save screen space.",
+            "Desactívalo para ocultar la barra de sugerencias y ahorrar espacio."));
         toggleSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         toggleSummary.setTextColor(mutedColor);
         toggleText.addView(toggleSummary);
@@ -594,7 +615,7 @@ public final class ToolbarSettingsActivity extends Activity {
                 }
                 selected.remove(Integer.valueOf(item.id));
             }
-            toggle.setChecked(true); renderRows();
+            toggle.setChecked(true); renderRows(); pushLivePreview();
         });
         if (position >= 0) {
             Button up = button("↑", view -> move(position, -1));
@@ -617,15 +638,17 @@ public final class ToolbarSettingsActivity extends Activity {
         int target = position + offset;
         if (target < 0 || target >= selected.size()) return;
         Integer id = selected.remove(position); selected.add(target, id);
-        toggle.setChecked(true); renderRows();
+        toggle.setChecked(true); renderRows(); pushLivePreview();
     }
     private void save() {
+        committedOrReset = true;
         preferences.edit()
             .putString("order", ToolbarSelection.encode(selected))
             .putInt(ToolbarHooks.PREF_MAX_ICONS, maxIcons)
             .putBoolean(ToolbarHooks.PREF_OVERFLOW_ONLY_SELECTED, overflowOnlySelected)
             .putBoolean("enabled", enabled)
             .apply();
+        ToolbarHooks.clearLivePreview();
         ToolbarHooks.refresh(); Toast.makeText(this, I18n.tr("Панель сохранена", "Toolbar saved", "Barra guardada"), Toast.LENGTH_SHORT).show(); finish();
     }
 
