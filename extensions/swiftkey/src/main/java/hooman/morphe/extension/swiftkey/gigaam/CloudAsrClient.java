@@ -289,10 +289,13 @@ public final class CloudAsrClient {
         out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
+    private static volatile String cachedGroqChatKey;
+    private static volatile String cachedGroqChatModel;
+
     /**
-     * Fast AI text cleanup via Groq Chat Completions (llama-3.1-8b-instant, ~150-300ms).
-     * Fixes ASR typos, punctuation, capitalization, and removes filler words while
-     * preserving the original language and meaning.
+     * Fast AI text cleanup via Groq Chat Completions.
+     * Auto-discovers an active chat model from /openai/v1/models for the user's API key
+     * (cached in memory; re-discovers automatically if Groq retires a model with HTTP 404).
      */
     public static String refineTextWithGroq(String apiKey, String rawText) throws Exception {
         if (apiKey == null || apiKey.trim().isEmpty()) {
@@ -301,9 +304,98 @@ public final class CloudAsrClient {
                     "Groq API key is missing",
                     "Falta la clave API de Groq"));
         }
+        String key = apiKey.trim();
         String input = rawText == null ? "" : rawText.trim();
         if (input.isEmpty()) return "";
 
+        String model = resolveGroqChatModel(key, false);
+        try {
+            return callGroqChatCompletion(key, model, input);
+        } catch (IllegalStateException e) {
+            if (e.getMessage() != null && e.getMessage().contains("HTTP 404")) {
+                String refreshed = resolveGroqChatModel(key, true);
+                if (!refreshed.equals(model)) {
+                    return callGroqChatCompletion(key, refreshed, input);
+                }
+            }
+            throw e;
+        }
+    }
+
+    private static String resolveGroqChatModel(String apiKey, boolean forceRefresh) throws Exception {
+        if (!forceRefresh && apiKey.equals(cachedGroqChatKey) && cachedGroqChatModel != null) {
+            return cachedGroqChatModel;
+        }
+        HttpURLConnection conn = (HttpURLConnection) new URL("https://api.groq.com/openai/v1/models").openConnection();
+        try {
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            String resp = readResponse(conn, "Groq Models");
+            String picked = pickGroqChatModel(resp);
+            if (picked == null || picked.isEmpty()) {
+                throw new IllegalStateException(I18n.tr(
+                        "Нет доступных текстовых моделей Groq",
+                        "No active Groq chat models available",
+                        "No hay modelos de chat de Groq disponibles"));
+            }
+            cachedGroqChatKey = apiKey;
+            cachedGroqChatModel = picked;
+            return picked;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    /** Picks the fastest active text chat model from Groq's /openai/v1/models JSON response. */
+    public static String pickGroqChatModel(String modelsJson) throws Exception {
+        if (modelsJson == null || modelsJson.trim().isEmpty()) return null;
+        JSONObject root = new JSONObject(modelsJson);
+        JSONArray data = root.optJSONArray("data");
+        if (data == null || data.length() == 0) return null;
+
+        java.util.ArrayList<String> candidates = new java.util.ArrayList<>();
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject item = data.optJSONObject(i);
+            if (item == null) continue;
+            if (item.has("active") && !item.optBoolean("active", true)) continue;
+            String id = item.optString("id", "").trim();
+            if (id.isEmpty()) continue;
+            String lower = id.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("whisper") || lower.contains("tts") || lower.contains("orpheus")
+                    || lower.contains("playai") || lower.contains("guard") || lower.contains("safeguard")
+                    || lower.contains("compound") || lower.contains("distil-whisper")
+                    || lower.contains("embed") || lower.contains("vision-only")) {
+                continue;
+            }
+            candidates.add(id);
+        }
+        if (candidates.isEmpty()) return null;
+
+        String[] preferred = new String[] {
+                "llama-3.1-8b-instant",
+                "openai/gpt-oss-20b",
+                "meta-llama/llama-4-scout-17b-16e-instruct",
+                "qwen/qwen3-32b",
+                "llama-3.3-70b-versatile",
+                "openai/gpt-oss-120b"
+        };
+        for (String pref : preferred) {
+            for (String c : candidates) {
+                if (c.equalsIgnoreCase(pref)) return c;
+            }
+        }
+        for (String c : candidates) {
+            String lower = c.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("instant") || lower.contains("20b") || lower.contains("8b") || lower.contains("scout")) {
+                return c;
+            }
+        }
+        return candidates.get(0);
+    }
+
+    private static String callGroqChatCompletion(String apiKey, String model, String input) throws Exception {
         JSONObject sysMsg = new JSONObject()
                 .put("role", "system")
                 .put("content",
@@ -317,24 +409,28 @@ public final class CloudAsrClient {
                 .put("content", input);
         JSONArray messages = new JSONArray().put(sysMsg).put(userMsg);
         JSONObject payload = new JSONObject()
-                .put("model", "llama-3.1-8b-instant")
+                .put("model", model)
                 .put("temperature", 0.1)
                 .put("max_tokens", Math.max(128, Math.min(2048, input.length() * 2)))
                 .put("messages", messages);
 
         byte[] bodyBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
         HttpURLConnection conn = (HttpURLConnection) new URL("https://api.groq.com/openai/v1/chat/completions").openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(8000);
-        conn.setReadTimeout(15000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(bodyBytes);
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(15000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(bodyBytes);
+            }
+            String resp = readResponse(conn, "Groq AI (" + model + ")");
+            return parseGroqChatCompletion(resp);
+        } finally {
+            conn.disconnect();
         }
-        String resp = readResponse(conn, "Groq AI");
-        return parseGroqChatCompletion(resp);
     }
 
     public static String parseGroqChatCompletion(String jsonBody) throws Exception {

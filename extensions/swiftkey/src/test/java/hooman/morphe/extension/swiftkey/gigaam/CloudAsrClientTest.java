@@ -79,6 +79,24 @@ public class CloudAsrClientTest {
         assertThrows(IllegalStateException.class, () -> CloudAsrClient.refineTextWithGroq("", "привет"));
     }
 
+    @Test
+    public void pickGroqChatModelSkipsAudioAndGuardAndPicksFastestActive() throws Exception {
+        String modelsJson = "{\"data\":["
+                + "{\"id\":\"whisper-large-v3-turbo\",\"active\":true},"
+                + "{\"id\":\"meta-llama/llama-prompt-guard-2-86m\",\"active\":true},"
+                + "{\"id\":\"llama-3.1-8b-instant\",\"active\":false},"
+                + "{\"id\":\"openai/gpt-oss-20b\",\"active\":true},"
+                + "{\"id\":\"qwen/qwen3-32b\",\"active\":true}"
+                + "]}";
+        assertEquals("openai/gpt-oss-20b", CloudAsrClient.pickGroqChatModel(modelsJson));
+
+        String fallbackJson = "{\"data\":["
+                + "{\"id\":\"canopylabs/orpheus-v1-english\",\"active\":true},"
+                + "{\"id\":\"custom-fast-chat-8b\",\"active\":true}"
+                + "]}";
+        assertEquals("custom-fast-chat-8b", CloudAsrClient.pickGroqChatModel(fallbackJson));
+    }
+
     private static int readIntLE(byte[] b, int off) {
         return (b[off] & 0xFF)
                 | ((b[off + 1] & 0xFF) << 8)
