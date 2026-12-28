@@ -575,7 +575,11 @@ public final class LayoutStudioScreen {
         toolbar.setNavigationOnClickListener(v -> handleClose());
         root.requestApplyInsets();
 
-        loadLayout(currentEntryName);
+        root.post(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                loadLayout(currentEntryName);
+            }
+        });
     }
 
     private LinearLayout buildInlineEditorCard() {

@@ -380,7 +380,11 @@ public final class ThemeCatalogScreen {
 
         updateModeLabel();
         renderFilters();
-        loadCatalog();
+        root.post(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                loadCatalog();
+            }
+        });
     }
 
     private TextView makeTabView(String title) {
