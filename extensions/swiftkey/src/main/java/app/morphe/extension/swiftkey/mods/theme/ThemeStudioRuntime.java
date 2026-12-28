@@ -2844,18 +2844,31 @@ public final class ThemeStudioRuntime {
         }
     }
 
+    private static String cachedPreviewAssetsKey;
+    private static ThemePreviewAssets cachedPreviewAssets;
+
+    public static synchronized void invalidatePreviewAssetsCache() {
+        cachedPreviewAssetsKey = null;
+        cachedPreviewAssets = null;
+    }
+
     public static synchronized ThemePreviewAssets resolvePreviewAssets(Context context, boolean darkMode) {
         try {
             ensureInitialized(context);
             selectActiveThemeOnOpen(context);
             String raw = readSelectedStyle(context);
             if (raw == null || raw.isEmpty()) return null;
+            ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
+            ThemeStudioEngine.ThemeConfig eff = previewConfigFor(cfg);
+            String cacheKey = darkMode + "|" + raw.hashCode() + "|" + raw.length() + "|"
+                    + (eff != null ? ThemeStudioEngine.configToJson(eff) : "");
+            if (cacheKey.equals(cachedPreviewAssetsKey) && cachedPreviewAssets != null) {
+                return cachedPreviewAssets;
+            }
             JSONObject obj = new JSONObject(raw);
             boolean paletteDark = obj.optBoolean("light_dark_theme", true)
                     ? darkMode
                     : "DARK".equalsIgnoreCase(obj.optString("shade"));
-            ThemeStudioEngine.ThemeConfig cfg = loadConfig(context);
-            ThemeStudioEngine.ThemeConfig eff = previewConfigFor(cfg);
             StudioStyle style;
             if (eff != null && eff.enabled && eff.hasStyleJsonOverrides()) {
                 style = new StudioStyle(new JSONObject(ThemeStudioEngine.applyTweaks(raw, eff)));
@@ -2864,7 +2877,10 @@ public final class ThemeStudioRuntime {
             }
             ThemeSlot slot = matchStyle(context, raw);
             StudioDrawable drawables = new StudioDrawable(context, slot == null ? "" : slot.assetDir);
-            return new ThemePreviewAssets(context, style, drawables, paletteDark);
+            ThemePreviewAssets assets = new ThemePreviewAssets(context, style, drawables, paletteDark);
+            cachedPreviewAssetsKey = cacheKey;
+            cachedPreviewAssets = assets;
+            return assets;
         } catch (Throwable t) {
             Log.w(TAG, "Failed to resolve theme preview assets", t);
             return null;

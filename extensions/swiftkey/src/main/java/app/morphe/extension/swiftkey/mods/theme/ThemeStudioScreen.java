@@ -820,6 +820,13 @@ public final class ThemeStudioScreen {
     private final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();
     private String snapshot, saved;
     private boolean dragging, restoring;
+    private boolean previewRenderScheduled;
+    private long lastDragPreviewMs;
+    private final Runnable deferredPreviewRunnable = () -> {
+        previewRenderScheduled = false;
+        lastDragPreviewMs = android.os.SystemClock.uptimeMillis();
+        renderPreviewImmediate();
+    };
     private TextView back, forward;
 
     private String state() {
@@ -1740,6 +1747,24 @@ public final class ThemeStudioScreen {
     }
 
     private void renderPreview() {
+        if (dragging && previewHost != null && previewHost.isAttachedToWindow()) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastDragPreviewMs < 32L) {
+                if (!previewRenderScheduled) {
+                    previewRenderScheduled = true;
+                    previewHost.postDelayed(deferredPreviewRunnable, 32L - (now - lastDragPreviewMs));
+                }
+                return;
+            }
+            lastDragPreviewMs = now;
+        } else if (previewRenderScheduled && previewHost != null) {
+            previewHost.removeCallbacks(deferredPreviewRunnable);
+            previewRenderScheduled = false;
+        }
+        renderPreviewImmediate();
+    }
+
+    private void renderPreviewImmediate() {
         if (dragging && activeMirrorView != null && activeMirrorView.isAttachedToWindow()
                 && activeMirrorPage == previewPage && !liveKeyboardMode && iconPicker == null
                 && ThemeStudioRuntime.currentKeyboardPage() == previewPage
