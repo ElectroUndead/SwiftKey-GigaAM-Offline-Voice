@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T11:15:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.25",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): upgrades the dynamic voice panel editor with Option A Frosted Blur Glass (live Android 12+ RenderEffect blur of only the underlying keyboard view with crisp frosted matte buttons and clean <12 fallback), makes Card & Capsule surfaces 100% opaque to eliminate key ghosting, and replaces all tiny Unicode glyphs and color emoji with unified 2dp monochrome vector icons across both the live voice panel and the in-place editor. Includes GigaAM Multilingual v2 (21 languages, Q4_K_M/Q8_0/ONNX INT8 + manual language selector), Uzbek/CIS TinyASR packs, and full ZIP backup with clipboard images and voice layout.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.25/swiftkey-clipboard-patches-0.7.31-beta.25.mpp",
+  "created_at": "2026-12-29T14:05:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.26",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes accent color swatch clipping in the voice panel editor (single-row quick presets and balanced vertical spacing across Card, Glass, and Capsule), aligns the editor strictly to SwiftKey's touchable IME bounds so header Preview/Close buttons respond on first tap and never overlap host-app toolbars, preserves scroll position in the Blocks tab, and extends Frosted Glass RenderEffect blur to cover SwiftKey's prediction strip while keeping the top toolbar sharp.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.26/swiftkey-clipboard-patches-0.7.31-beta.26.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.25"
+  "version": "0.7.31-beta.26"
 }
