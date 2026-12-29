@@ -12,9 +12,19 @@
   <a href="docs/README.ru.md">🇷🇺 Русский</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/actions/workflows/build.yml"><img src="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/actions/workflows/build.yml/badge.svg" alt="Build &amp; Test" /></a>
+  <a href="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/latest"><img src="https://img.shields.io/github/v/release/ElectroUndead/SwiftKey-GigaAM-Offline-Voice?color=4F86FF&label=Release" alt="Latest Release" /></a>
+  <a href="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases"><img src="https://img.shields.io/github/downloads/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/total?color=2EA043&label=Downloads" alt="Downloads" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPLv3" /></a>
+  <img src="https://img.shields.io/badge/SwiftKey-9.13.21.4%20%7C%20arm64--v8a-3759C8" alt="Target SwiftKey" />
+  <a href="https://t.me/swiftkey_reborn"><img src="https://img.shields.io/badge/Telegram-%40swiftkey__reborn-26A5E4?logo=telegram&logoColor=white" alt="Telegram" /></a>
+  <a href="https://boosty.to/electroundead"><img src="https://img.shields.io/badge/Boosty-Support-F15F2C" alt="Boosty" /></a>
+</p>
+
 # SwiftKey Reborn — Offline Voice (GigaAM & TinyASR) & Mods
 
-**SwiftKey Reborn** is a Morphe patch suite for Microsoft SwiftKey adding offline & cloud voice input (**GigaAM v4 ONNX**, **GigaAM-Dev GGUF**, **Telegram TinyASR**, **GigaAM Ukrainian**, plus **Deepgram / Groq / ElevenLabs** & 1-tap **✨ AI** cleanup), an **in-keyboard dictation panel**, **Theme & Layout Catalog**, **Theme Studio**, **Layout Studio**, **Visual Gesture Zones**, **Liquid Glass v2**, **Keys Cafe 60 FPS**, **76 themes (67 bundled + 9 stock)**, **31 custom layouts**, **Text editing panel**, **iOS emoji**, and **SwiftKey Reborn** branding.
+**SwiftKey Reborn** is a Morphe patch suite for Microsoft SwiftKey adding offline & cloud voice input (**GigaAM v4 ONNX**, **GigaAM-Dev GGUF**, **GigaAM Multilingual v2 (21 languages, Q4_K_M / Q8_0 / ONNX)**, **Telegram TinyASR**, **GigaAM Ukrainian**, plus **Deepgram / Groq / ElevenLabs** & 1-tap **✨ AI** cleanup), an **in-keyboard dictation panel**, **Theme & Layout Catalog**, **Theme Studio**, **Layout Studio**, **Visual Gesture Zones**, **Liquid Glass v2**, **Keys Cafe 60 FPS**, **76 themes (67 bundled + 9 stock)**, **31 custom layouts**, **Text editing panel**, **rootless ZIP backup (settings, themes, layouts & clipboard with images)**, optional **iOS emoji**, and **SwiftKey Reborn** branding.
 
 - **Release (`main` branch, `v0.8.1`)** targets **Microsoft SwiftKey `9.13.21.4`** (`com.touchtype.swiftkey` & clone `com.touchtype.swiftkey.modded`) — **27 public patches** (`swiftkey-reborn-patches-0.8.1.mpp`).
 - **Beta (`beta` branch, `v0.7.31-beta.23`)** targets **Microsoft SwiftKey Beta `9.13.22.5`** (`com.touchtype.swiftkey.beta`).
@@ -70,6 +80,7 @@
 - **Built-in dictation panel inside the keyboard** with live waveform, timer, Pause (flushes buffered speech without losing words), Select / Copy / Clear / Newline, Delete last word, and inline engine switcher;
 - **GigaAM v4 (ONNX)** — offline Russian & English dictation with automatic punctuation (~247 MB, [Dmitriy-yiu](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28) based on [salute-developers/GigaAM](https://github.com/salute-developers/GigaAM));
 - **GigaAM-Dev (GGUF)** — offline technical & mixed RU/EN dictation for terms like `commit`, `Docker`, `API`, `GitHub` (~255 MB, [alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF));
+- **GigaAM Multilingual v2 (21 languages)** — selectable **Q4_K_M** (~445 MiB, optimal for phones), **Q8_0** (~795 MiB), or **ONNX INT8** (~757 MB), with punctuation and auto-detect or manual language picker (all 21 languages including Uzbek, Kazakh, Kyrgyz, Tatar, Russian, English, etc.) for GGUF variants;
 - **Telegram TinyASR** — ultra-lightweight offline streaming engine (~32 MB multilingual packs, 75 languages, Silero VAD, built-in downloader);
 - **Cloud ASR APIs & 1-tap `✨ AI` cleanup** — optional **Deepgram Nova-3**, **Groq Whisper v3 Turbo**, and **ElevenLabs Scribe v2** with live Ping test, plus a 1-tap **`✨ AI`** button (Groq) right in the voice overlay to polish dictated or selected text;
 - **GigaAM Ukrainian (ONNX CTC int8)** — optional patch for offline Ukrainian dictation with RU/EN ↔ UK auto-switching by layout;
@@ -83,7 +94,7 @@
 - **Flow rainbow swipe trail**, key press ripple, and numeric hint watermarks.
 
 ### Studios, Catalog & Material 3 UI
-- **Unified Material 3 Mod Settings** with **EN / RU settings search**, **Quick Start** 1-tap presets (`Tufi 4PDA`, `Liquid Glass`, `Full FX`, `Minimal`), conflict warnings, and ZIP backup/restore;
+- **Unified Material 3 Mod Settings** with **EN / RU settings search**, **Quick Start** 1-tap presets (`Tufi 4PDA`, `Liquid Glass`, `Full FX`, `Minimal`), conflict warnings, and **rootless ZIP backup/restore** (mod & voice settings, themes, custom layouts, clipboard history, pinned clips & clipboard images with automatic package URI rewrite between Beta, Release, and Clone);
 - **Theme & Layout Catalog** — search, grid/list view, live previews for all **76 themes** (67 bundled + 9 stock), "My themes", and My Keyboard import;
 - **Theme Studio** — instant live `style.json` editor: font scaling up to 180%, X/Y offsets, seamless padding, per-key PNG icons & batch icon tinting, layout-to-theme binding, and portable `.zip` export/import;
 - **Layout Studio** — visual 1:1 key & row editor, 4PDA presets, custom native & mod actions on any key, row height presets, undo/redo, and runtime `.json` / `.zip` / JBak2 XML import without rebuilding the APK;
@@ -118,7 +129,7 @@ The detailed guide is in [docs/guides/INSTALL.md](docs/guides/INSTALL.md).
 | **Telegram TinyASR** | Ultra-lightweight, instant offline streaming with punctuation & Silero VAD | ~32 MB | 75 languages (packs, e.g. `en-ru-uk`) |
 | **GigaAM v4 (ONNX)** | High-accuracy everyday Russian & English speech with punctuation | ~247 MB | Russian, English |
 | **GigaAM-Dev (GGUF)** | Development, CLI commands, library names & mixed RU + EN speech | ~255 MB | Russian, English |
-| **GigaAM Multilingual v2** | 21 languages (`auto`), selectable: **Q4_K_M** (~445 MiB) / **Q8_0** (~795 MiB) / **ONNX INT8** (~757 MB) | 445–795 MB | 21 langs (RU, EN, UZ, KK, KY, BE, DE, FR, ES…) |
+| **GigaAM Multilingual v2** | 21 languages (auto or manual language picker for GGUF), selectable **Q4_K_M** (~445 MiB) / **Q8_0** (~795 MiB) / **ONNX INT8** (~757 MB) | 445–795 MB | 21 langs (RU, EN, UZ, KK, KY, BE, DE, FR, ES…) |
 | **GigaAM Ukrainian (ONNX CTC)** | Offline Ukrainian dictation (optional patch, lowercase, no punctuation) | ~225 MB | Ukrainian |
 | **Deepgram / Groq / ElevenLabs** | Cloud ASR via your own API key (plus 1-tap `✨ AI` cleanup via Groq) | 0 MB | Multilingual (Auto) |
 
@@ -135,9 +146,20 @@ Ready-made `v0.8.1` APKs are compact (**~102–103 MB** for `arm64-v8a`):
 - **Compressed native libraries (`extractNativeLibs="true"`):** `lib/arm64-v8a/*.so` (`sherpa-onnx`, `transcribe.cpp`, `tinyasr`) are stored compressed (`DEFLATED`), while `resources.arsc` and stock key sounds `res/raw/fx_*` remain uncompressed (`STORED`) so **Sound & vibration** always opens cleanly.
 - **No heavy optional packs in prebuilt APKs:** `iOS emoji` (~33 MB), `iOS key sounds`, and `GigaAM Ukrainian` are excluded from prebuilt APKs to keep them light, and remain available as optional patches in `swiftkey-reborn-patches-0.8.1.mpp`.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  Stock["Stock SwiftKey APK<br/>(9.13.21.4 / Beta 9.13.22.5)"] --> Morphe["Morphe Patcher<br/>(patches/ + swiftkey.mpe)"]
+  Morphe --> Out["Patched Slim APK<br/>(~103 MB, arm64-v8a)"]
+  Out --> Voice["Voice Runtime<br/>ONNX / GGUF / TinyASR / Cloud + AI"]
+  Out --> Studios["Studios & FX<br/>Theme Studio · Layout Studio · Liquid Glass · Keys Cafe"]
+  Out --> Data["ModBackup (.zip)<br/>Prefs · Voice · Themes · Layouts · Clipboard + Images"]
+```
+
 ## Limitations
 
-- The `main` bundle (`v0.8.1`) targets **SwiftKey `9.13.21.4`**; `beta` targets **SwiftKey Beta `9.13.22.5`**; legacy `9.13.19.3` stays in branch `legacy/swiftkey-9.13.19.3` (`0.6.0`).
+- The `main` bundle (`v0.8.1`) targets **SwiftKey `9.13.21.4`**; `beta` targets **SwiftKey Beta `9.13.22.5`**.
 - Regular `com.touchtype.swiftkey` is signed with a custom key, so the official Play Store version must be uninstalled first (the clone `com.touchtype.swiftkey.modded` installs alongside the original).
 - Clone (`com.touchtype.swiftkey.modded`): Microsoft account sign-in is rejected by Microsoft's server (`redirect_uri` is only registered for the official package name).
 - Two-finger input (Nintype) works on the English layout only.

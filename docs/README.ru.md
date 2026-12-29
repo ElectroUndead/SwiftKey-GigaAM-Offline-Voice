@@ -12,6 +12,15 @@
   <strong>🇷🇺 Русский</strong>
 </p>
 
+<p align="center">
+  <a href="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/actions/workflows/build.yml"><img src="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/actions/workflows/build.yml/badge.svg" alt="Build &amp; Test" /></a>
+  <a href="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/latest"><img src="https://img.shields.io/github/v/release/ElectroUndead/SwiftKey-GigaAM-Offline-Voice?color=4F86FF&label=Release" alt="Latest Release" /></a>
+  <a href="https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases"><img src="https://img.shields.io/github/downloads/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/total?color=2EA043&label=Downloads" alt="Downloads" /></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPLv3" /></a>
+  <a href="https://t.me/swiftkey_reborn"><img src="https://img.shields.io/badge/Telegram-%40swiftkey__reborn-26A5E4?logo=telegram&logoColor=white" alt="Telegram" /></a>
+  <a href="https://boosty.to/electroundead"><img src="https://img.shields.io/badge/Boosty-Поддержать-F15F2C" alt="Boosty" /></a>
+</p>
+
 # SwiftKey Reborn — Офлайн-голос (GigaAM и TinyASR) и моды
 
 **SwiftKey Reborn** — набор патчей Morphe для Microsoft SwiftKey с офлайн- и облачным голосовым вводом (**GigaAM v4 ONNX**, **GigaAM v4 Dev GGUF**, **GigaAM Multilingual v2 (21 язык, Q4_K_M / Q8_0 / ONNX)**, **Telegram TinyASR**, **GigaAM Ukrainian**, а также **Deepgram / Groq / ElevenLabs** и кнопка **✨ AI**), **встроенной панелью диктовки**, **каталогом 76 тем и 31 раскладки**, **Студией тем (Theme Studio)**, **Студией раскладок (Layout Studio)**, **Зонами жестов**, **Жидким стеклом (Liquid Glass v2)**, **Keys Cafe 60 FPS**, **панелью редактирования текста 5×6**, **бесконечным буфером обмена с бэкапом** и фирменным оформлением **SwiftKey Reborn**.
@@ -68,7 +77,7 @@
 | **Telegram TinyASR** | Сверхлёгкий мгновенный офлайн-стриминг с пунктуацией и Silero VAD | ~32–36 МБ / пак | 75 языков (паки `en-ru-uk`, `uz`, `kk-ky`, СНГ и др.) |
 | **GigaAM v4 (ONNX)** | Высокоточная повседневная русская и английская речь с пунктуацией | ~247 МБ | Русский, английский |
 | **GigaAM v4 Dev (GGUF)** | Код, термины, CLI-команды и смешанная RU + EN речь | ~255 МБ | Русский, английский |
-| **GigaAM Multilingual v2** | 21 язык сразу (`auto`), выбор: **Q4_K_M** (~445 МиБ, оптимально) / **Q8_0** (~795 МиБ) / **ONNX INT8** (~757 МБ) | 445–795 МБ | 21 язык (RU, EN, UZ, KK, KY, BE, DE, FR, ES и др.) |
+| **GigaAM Multilingual v2** | 21 язык (авто или выбор языка вручную для GGUF), варианты: **Q4_K_M** (~445 МиБ) / **Q8_0** (~795 МиБ) / **ONNX INT8** (~757 МБ) | 445–795 МБ | 21 язык (RU, EN, UZ, KK, KY, BE, DE, FR, ES и др.) |
 | **GigaAM Ukrainian (ONNX CTC)** | Офлайн-диктовка на украинском (опциональный патч в `.mpp`) | ~225 МБ | Украинский |
 | **Deepgram / Groq / ElevenLabs** | Облачный ASR по вашему API-ключу (+ кнопка `✨ AI` через Groq) | 0 МБ | Мультиязычный (`auto`) |
 
@@ -77,10 +86,23 @@
 В **Настройки мода → Бэкап и сброс → Сохранить бэкап (.zip)** можно в пару нажатий сохранить и восстановить (без рута):
 - **Темы, текстуры и иконки** (Theme Studio)
 - **Раскладки** (Layout Studio)
-- **Буфер обмена (история и закреплённые)** — переносится даже между бетой и релизом
-- **Другие настройки мода**
+- **Буфер обмена (история, закреплённые и картинки буфера)** — переносится даже между бетой, релизом и клоном с автоподстройкой путей
+- **Настройки мода и голоса** (включая выбранный язык и вариант `Multilingual v2`; облачные API-ключи не сохраняются в архив)
+
+## Как устроен мод
+
+```mermaid
+flowchart LR
+  Stock["Стоковый SwiftKey APK<br/>(9.13.21.4 / Beta 9.13.22.5)"] --> Morphe["Morphe Patcher<br/>(patches/ + swiftkey.mpe)"]
+  Morphe --> Out["Компактный APK<br/>(~103 МБ, arm64-v8a)"]
+  Out --> Voice["Голосовые движки<br/>ONNX / GGUF / TinyASR / Cloud + AI"]
+  Out --> Studios["Студии и эффекты<br/>Theme Studio · Layout Studio · Liquid Glass · Keys Cafe"]
+  Out --> Data["ModBackup (.zip)<br/>Настройки · Голос · Темы · Раскладки · Буфер и фото"]
+```
 
 ## Документация и поддержка
+
+- Telegram-канал: [@swiftkey_reborn](https://t.me/swiftkey_reborn)
 
 - [Список изменений (CHANGELOG)](../CHANGELOG.md)
 - [Инструкция по установке](guides/INSTALL.md) и [Голосовые модели](guides/MODELS.md)
