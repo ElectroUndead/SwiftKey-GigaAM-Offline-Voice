@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -99,12 +100,10 @@ final class VoiceOverlayEditor {
             prevLp.rightMargin = dp(d, 6);
             header.addView(previewBtn, prevLp);
 
-            TextView closeBtn = new TextView(ctx);
-            closeBtn.setText("×");
-            closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-            closeBtn.setTextColor(pal.sub);
-            closeBtn.setGravity(Gravity.CENTER);
-            closeBtn.setBackground(makePressBg(Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 16), 0));
+            FrameLayout closeBtn = VoiceOverlayIcons.makeIconButton(ctx,
+                    VoiceOverlayIcons.ICON_CLOSE, 15, 15,
+                    Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 16, 0);
+            closeBtn.setContentDescription(I18n.tr("Закрыть", "Close", "Cerrar"));
             closeBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (callbacks != null) callbacks.onCancel();
@@ -274,7 +273,7 @@ final class VoiceOverlayEditor {
             bar.setBackground(pill(pal.card, pal.accent, dp(d, 10), dp(d, 1)));
 
             TextView name = new TextView(ctx);
-            name.setText(VoiceOverlayLayout.getActionShortLabel(actId));
+            name.setText(VoiceOverlayLayout.getActionLabel(actId));
             name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             name.setTypeface(Typeface.DEFAULT_BOLD);
             name.setTextColor(pal.fg);
@@ -282,7 +281,13 @@ final class VoiceOverlayEditor {
             name.setEllipsize(TextUtils.TruncateAt.END);
             bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            TextView leftBtn = makeMiniBtn(ctx, "←", pal, d, selIdx[0] > 0);
+            boolean canLeft = selIdx[0] > 0;
+            FrameLayout leftBtn = VoiceOverlayIcons.makeIconButton(ctx,
+                    VoiceOverlayIcons.ICON_CHEVRON_LEFT, 15, 15,
+                    pal.bg, pal.stroke, canLeft ? pal.fg : pal.sub, pal.ripple, d, 8, 1);
+            leftBtn.setEnabled(canLeft);
+            leftBtn.setAlpha(canLeft ? 1f : 0.4f);
+            leftBtn.setContentDescription(I18n.tr("Сдвинуть влево", "Move left", "Mover izq."));
             leftBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (working.moveAction(selIsTools[0], selIdx[0], -1)) {
@@ -290,9 +295,15 @@ final class VoiceOverlayEditor {
                     refresh.run();
                 }
             });
-            bar.addView(leftBtn, miniLp(d));
+            bar.addView(leftBtn, miniSquareLp(d));
 
-            TextView rightBtn = makeMiniBtn(ctx, "→", pal, d, selIdx[0] < row.size() - 1);
+            boolean canRight = selIdx[0] < row.size() - 1;
+            FrameLayout rightBtn = VoiceOverlayIcons.makeIconButton(ctx,
+                    VoiceOverlayIcons.ICON_CHEVRON_RIGHT, 15, 15,
+                    pal.bg, pal.stroke, canRight ? pal.fg : pal.sub, pal.ripple, d, 8, 1);
+            rightBtn.setEnabled(canRight);
+            rightBtn.setAlpha(canRight ? 1f : 0.4f);
+            rightBtn.setContentDescription(I18n.tr("Сдвинуть вправо", "Move right", "Mover der."));
             rightBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (working.moveAction(selIsTools[0], selIdx[0], 1)) {
@@ -300,7 +311,7 @@ final class VoiceOverlayEditor {
                     refresh.run();
                 }
             });
-            bar.addView(rightBtn, miniLp(d));
+            bar.addView(rightBtn, miniSquareLp(d));
 
             TextView swapBtn = makeMiniBtn(ctx, I18n.tr("Заменить", "Swap", "Cambiar"), pal, d, true);
             swapBtn.setOnClickListener(v -> {
@@ -310,8 +321,10 @@ final class VoiceOverlayEditor {
             });
             bar.addView(swapBtn, miniLp(d));
 
-            TextView delBtn = makeMiniBtn(ctx, "✕", pal, d, true);
-            delBtn.setTextColor(0xFFEF4444);
+            FrameLayout delBtn = VoiceOverlayIcons.makeIconButton(ctx,
+                    VoiceOverlayIcons.ICON_TRASH, 15, 15,
+                    pal.bg, pal.stroke, 0xFFEF4444, pal.ripple, d, 8, 1);
+            delBtn.setContentDescription(I18n.tr("Удалить", "Remove", "Quitar"));
             delBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 working.removeAction(selIsTools[0], selIdx[0]);
@@ -319,8 +332,7 @@ final class VoiceOverlayEditor {
                 pickerMode[0] = 0;
                 refresh.run();
             });
-            bar.addView(delBtn, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30)));
+            bar.addView(delBtn, new LinearLayout.LayoutParams(dp(d, 32), dp(d, 30)));
 
             LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -381,10 +393,14 @@ final class VoiceOverlayEditor {
                     if (idx < all.size()) {
                         final String actionId = all.get(idx);
                         TextView item = makeChip(ctx, VoiceOverlayLayout.getActionLabel(actionId),
-                                pal.bg, pal.stroke, pal.fg, pal.ripple, d, 10, 4, 6, 8);
+                                pal.bg, pal.stroke, pal.fg, pal.ripple, d, 10, 6, 6, 8);
                         item.setGravity(Gravity.CENTER);
                         item.setSingleLine(true);
                         item.setEllipsize(TextUtils.TruncateAt.END);
+                        int ic = VoiceOverlayIcons.iconForAction(actionId);
+                        if (ic != VoiceOverlayIcons.ICON_NONE) {
+                            VoiceOverlayIcons.setStartIcon(item, ic, 13, pal.fg, 5);
+                        }
                         item.setOnClickListener(v -> {
                             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                             if (pickerMode[0] == 1) {
@@ -475,11 +491,29 @@ final class VoiceOverlayEditor {
             final int idx = i;
             String actId = row.get(i);
             boolean selected = selIdx[0] == idx && selIsTools[0] == isTools;
-            TextView btn = makeChip(ctx, VoiceOverlayLayout.getActionShortLabel(actId),
-                    selected ? pal.accent : pal.card,
-                    selected ? pal.accent : pal.stroke,
-                    selected ? pal.accentFg : pal.fg,
-                    pal.ripple, d, 11, 10, 7, 9);
+            int fill = selected ? pal.accent : pal.card;
+            int stroke = selected ? pal.accent : pal.stroke;
+            int fg = selected ? pal.accentFg : pal.fg;
+            View btn;
+            LinearLayout.LayoutParams blp;
+            if (VoiceOverlayIcons.isIconOnlyAction(actId)) {
+                int ic = VoiceOverlayIcons.iconForAction(actId);
+                int iw = (ic == VoiceOverlayIcons.ICON_BACKSPACE || ic == VoiceOverlayIcons.ICON_ENTER) ? 20 : 16;
+                int ih = (ic == VoiceOverlayIcons.ICON_BACKSPACE || ic == VoiceOverlayIcons.ICON_ENTER) ? 14 : 16;
+                btn = VoiceOverlayIcons.makeIconButton(ctx, ic, iw, ih, fill, stroke, fg, pal.ripple, d, 9, 1);
+                btn.setContentDescription(VoiceOverlayLayout.getActionLabel(actId));
+                blp = new LinearLayout.LayoutParams(dp(d, 40), dp(d, 34));
+            } else {
+                TextView tv = makeChip(ctx, VoiceOverlayLayout.getActionShortLabel(actId),
+                        fill, stroke, fg, pal.ripple, d, 11, 10, 7, 9);
+                tv.setGravity(Gravity.CENTER);
+                int ic = VoiceOverlayIcons.iconForAction(actId);
+                if (ic != VoiceOverlayIcons.ICON_NONE) {
+                    VoiceOverlayIcons.setStartIcon(tv, ic, 13, fg, 4);
+                }
+                btn = tv;
+                blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 34));
+            }
             btn.setAlpha(visible ? 1f : 0.45f);
             btn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -493,20 +527,19 @@ final class VoiceOverlayEditor {
                 }
                 refresh.run();
             });
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 34));
             blp.rightMargin = dp(d, 6);
             chipRow.addView(btn, blp);
         }
 
         if (row.size() < maxItems) {
             boolean addingHere = pickerMode[0] == (isTools ? 1 : 2);
-            TextView addBtn = makeChip(ctx, "+",
+            FrameLayout addBtn = VoiceOverlayIcons.makeIconButton(ctx,
+                    VoiceOverlayIcons.ICON_PLUS, 15, 15,
                     addingHere ? pal.accent : pal.card,
                     pal.accent,
                     addingHere ? pal.accentFg : pal.accent,
-                    pal.ripple, d, 14, 12, 4, 9);
-            addBtn.setGravity(Gravity.CENTER);
+                    pal.ripple, d, 9, 1);
+            addBtn.setContentDescription(I18n.tr("Добавить кнопку", "Add button", "Añadir botón"));
             addBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 pickerMode[0] = addingHere ? 0 : (isTools ? 1 : 2);
@@ -598,12 +631,15 @@ final class VoiceOverlayEditor {
                     final String text = (String) toggles[idx][0];
                     final boolean checked = (Boolean) toggles[idx][1];
                     final Runnable toggleFn = (Runnable) toggles[idx][2];
-                    TextView pill = makeChip(ctx, (checked ? "✓ " : "○ ") + text,
+                    TextView pill = makeChip(ctx, text,
                             checked ? pal.accent : pal.card,
                             checked ? pal.accent : pal.stroke,
                             checked ? pal.accentFg : pal.fg,
-                            pal.ripple, d, 11, 8, 6, 9);
-                    pill.setGravity(Gravity.CENTER_VERTICAL);
+                            pal.ripple, d, 11, 9, 6, 9);
+                    VoiceOverlayIcons.setStartIcon(pill,
+                            checked ? VoiceOverlayIcons.ICON_CHECK : VoiceOverlayIcons.ICON_CIRCLE,
+                            12, checked ? pal.accentFg : pal.sub, 6);
+                    pill.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                     pill.setSingleLine(true);
                     pill.setEllipsize(TextUtils.TruncateAt.END);
                     pill.setOnClickListener(v -> {
@@ -780,6 +816,12 @@ final class VoiceOverlayEditor {
         return lp;
     }
 
+    private static LinearLayout.LayoutParams miniSquareLp(float d) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(d, 32), dp(d, 30));
+        lp.rightMargin = dp(d, 5);
+        return lp;
+    }
+
     private static void copyInto(VoiceOverlayLayout dst, VoiceOverlayLayout src) {
         dst.presetId = src.presetId;
         dst.heightMode = src.heightMode;
@@ -802,9 +844,14 @@ final class VoiceOverlayEditor {
 
     static final class Palette {
         final boolean dark;
+        final boolean glass;
+        final boolean hasBlur;
         final int bg;
+        final int bgTop;
+        final int bgBottom;
         final int card;
         final int stroke;
+        final int rimTop;
         final int fg;
         final int sub;
         final int accent;
@@ -816,15 +863,34 @@ final class VoiceOverlayEditor {
 
         private Palette(boolean dark, VoiceOverlayLayout layout) {
             this.dark = dark;
-            boolean glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
+            this.glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
+            this.hasBlur = Build.VERSION.SDK_INT >= 31;
             if (glass) {
-                this.bg = dark ? 0xE8131926 : 0xECEFF5FF;
-                this.card = dark ? 0x2AFFFFFF : 0xCCFFFFFF;
-                this.stroke = dark ? 0x4CFFFFFF : 0x99FFFFFF;
+                if (hasBlur) {
+                    // Option A: Frosted Blur over RenderEffect-blurred keyboard view (Android 12+)
+                    this.bgTop = dark ? 0x9E161E2E : 0xB8F4F8FF;
+                    this.bgBottom = dark ? 0xBF101622 : 0xD4ECF2FC;
+                    this.bg = dark ? 0xB8141B29 : 0xCCEAF1FB;
+                    this.card = dark ? 0xC8242C3E : 0xE6FFFFFF;
+                    this.stroke = dark ? 0x42FFFFFF : 0x240F172A;
+                    this.rimTop = dark ? 0x62FFFFFF : 0xFFFFFFFF;
+                } else {
+                    // Clean matte frosted fallback on Android <12 without RenderEffect
+                    this.bgTop = dark ? 0xF0182030 : 0xF4F2F6FE;
+                    this.bgBottom = dark ? 0xF8111622 : 0xFAEAEEF8;
+                    this.bg = dark ? 0xF4141A28 : 0xF7EEF3FC;
+                    this.card = dark ? 0xEE242C3E : 0xFAFFFFFF;
+                    this.stroke = dark ? 0x40FFFFFF : 0x260F172A;
+                    this.rimTop = dark ? 0x52FFFFFF : 0xFFFFFFFF;
+                }
             } else {
-                this.bg = dark ? 0xF716181F : 0xF7F4F6FA;
+                // Fully opaque surface (0xFF) so underlying keyboard keys never ghost through
+                this.bg = dark ? 0xFF16181F : 0xFFF4F6FA;
+                this.bgTop = this.bg;
+                this.bgBottom = this.bg;
                 this.card = dark ? 0xFF232631 : 0xFFFFFFFF;
                 this.stroke = dark ? 0xFF313545 : 0xFFD6DCE6;
+                this.rimTop = this.stroke;
             }
             this.fg = dark ? 0xFFF8FAFC : 0xFF111827;
             this.sub = dark ? 0xFF9CA3AF : 0xFF4B5563;
@@ -855,15 +921,20 @@ final class VoiceOverlayEditor {
 
         wrapper.setBackgroundColor((capsule || compact) ? pal.scrim : Color.TRANSPARENT);
 
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(pal.bg);
+        GradientDrawable bg;
+        if (glass) {
+            bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{pal.bgTop, pal.bgBottom});
+        } else {
+            bg = new GradientDrawable();
+            bg.setColor(pal.bg);
+        }
         float r = dp(d, capsule ? 22 : 16);
         if (capsule) {
             bg.setCornerRadius(r);
         } else {
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         }
-        bg.setStroke(dp(d, glass ? 1 : 1), pal.stroke);
+        bg.setStroke(dp(d, 1), glass ? pal.rimTop : pal.stroke);
         card.setBackground(bg);
 
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();

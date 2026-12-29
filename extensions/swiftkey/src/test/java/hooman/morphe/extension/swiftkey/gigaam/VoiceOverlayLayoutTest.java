@@ -143,4 +143,38 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(VoiceOverlayLayout.ACCENT_EMERALD, restored.accentColor);
         assertEquals(VoiceOverlayLayout.ACT_MULTI_LANG, restored.toolsRow.get(0));
     }
+
+    @Test
+    public void cardIsOpaqueAndGlassUsesFrostedMatteButtons() {
+        VoiceOverlayLayout card = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        VoiceOverlayEditor.Palette cardDark = VoiceOverlayEditor.Palette.of(true, card);
+        VoiceOverlayEditor.Palette cardLight = VoiceOverlayEditor.Palette.of(false, card);
+        assertEquals(0xFF, (cardDark.bg >>> 24) & 0xFF);
+        assertEquals(0xFF, (cardLight.bg >>> 24) & 0xFF);
+
+        VoiceOverlayLayout glass = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+        VoiceOverlayEditor.Palette glassDark = VoiceOverlayEditor.Palette.of(true, glass);
+        VoiceOverlayEditor.Palette glassLight = VoiceOverlayEditor.Palette.of(false, glass);
+        assertTrue(glassDark.glass);
+        assertTrue(((glassDark.card >>> 24) & 0xFF) >= 0xC0);
+        assertTrue(((glassLight.card >>> 24) & 0xFF) >= 0xE0);
+    }
+
+    @Test
+    public void actionLabelsAvoidRawUnicodeIconHacksAndMapToVectors() {
+        for (String act : VoiceOverlayLayout.ALL_ACTIONS) {
+            String full = VoiceOverlayLayout.getActionLabel(act);
+            String sh = VoiceOverlayLayout.getActionShortLabel(act);
+            assertFalse("No colored sparkle emoji in " + act, full.contains("✨") || sh.contains("✨"));
+            assertFalse("No tiny unicode enter in " + act, full.contains("↵") || sh.contains("↵"));
+            assertFalse("No tiny unicode backspace in " + act, full.contains("⌫") || sh.contains("⌫"));
+        }
+        assertEquals(VoiceOverlayIcons.ICON_ENTER, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_NEWLINE));
+        assertEquals(VoiceOverlayIcons.ICON_BACKSPACE, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_BACKSPACE_WORD));
+        assertEquals(VoiceOverlayIcons.ICON_SPARKLE, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_AI));
+        assertEquals(VoiceOverlayIcons.ICON_SEND, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_SEND));
+        assertEquals(VoiceOverlayIcons.ICON_UNDO, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_UNDO));
+        assertEquals(VoiceOverlayIcons.ICON_GEAR, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_SETTINGS));
+        assertEquals(VoiceOverlayIcons.ICON_TRASH, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_CLEAR_ALL));
+    }
 }
