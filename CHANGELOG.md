@@ -1,3 +1,12 @@
+# 0.8.2-beta.9 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
+
+- **Non-standard screen & edge-case hardening for Voice Overlay and Text Editing Panel (`GigaAmVoiceOverlay`, `VoiceOverlayEditor`, `VoiceOverlayIndicator`, `VoiceOverlayLayout`, `TextEditOverlay`)**:
+  - Switched voice overlay buttons, header chips, status line, and editor tabs/buttons to DIP-clamped text sizing (`AutoSize` down to `5–6 dp`, `includeFontPadding=false`) so 130–150% system font scale no longer slices status text or truncates labels.
+  - Added dense-slot adaptation for narrow screens (`320 dp`) and One-Hand `68%` with 6 buttons per row (compact labels, tighter gaps, centered icon-only fallback for `AI` and `Clear all`, horizontal top-row chip scroll fade).
+  - Fixed double 3-button navigation bar inset subtraction in both `TextEditOverlay` (swipe-down from spacebar stays aligned with the spacebar) and elevated voice cards (`bottomMarginDp > 0`).
+  - Clamped landscape and `bottomMarginDp` voice cards strictly below the prediction strip with 4-corner rounding, and bounded the overlay editor height to the live `inputArea` and `touchableRegion`.
+  - Added `KeyboardAnchorBounds` so both the voice panel and its editor anchor cleanly to floating (undocked) and SwiftKey native one-hand keyboard frames, with centered icon+label buttons, single-line Preview chip, and scaled right-spacebar hold detection for 800 dp split-tablet and 2.1x tall keyboards.
+
 # 0.8.2-beta.8 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
 
 - **Material 3 symmetry & wording polish for Voice Input (`GigaAmSettingsActivity`, `GigaAmVoiceOverlay`)**:

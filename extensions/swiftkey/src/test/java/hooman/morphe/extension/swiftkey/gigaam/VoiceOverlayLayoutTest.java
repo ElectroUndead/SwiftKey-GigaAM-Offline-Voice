@@ -576,6 +576,150 @@ public final class VoiceOverlayLayoutTest {
         ab.recycle();
     }
 
+    @Test
+    public void floatingAndSwiftKeyOneHandAnchorsTrackRealFrameBounds() {
+        float d = 3.0f;
+        int areaW = Math.round(360f * d);
+        int areaH = Math.round(640f * d);
+        int nav3Btn = Math.round(48f * d);
+
+        // 1. Floating (undocked) SwiftKey hovering 120dp above the bottom
+        int floatW = Math.round(300f * d);
+        int floatH = Math.round(220f * d);
+        int floatLeft = Math.round(30f * d);
+        int floatTop = areaH - Math.round(120f * d) - floatH;
+        GigaAmVoiceOverlay.KeyboardAnchorBounds fl = GigaAmVoiceOverlay.computeAnchorFromFrames(
+                areaW, areaH, nav3Btn, floatLeft, floatTop, floatW, floatH, floatLeft, floatW, floatH, d);
+        assertTrue("Floating keyboard must be detected", fl.isFloating);
+        assertFalse(fl.isSwiftKeyOneHand);
+        assertEquals(floatLeft, fl.leftInArea);
+        assertEquals(floatW, fl.width);
+        assertEquals(floatH, fl.bodyHeight);
+        assertEquals(Math.round(120f * d), fl.floatBottomGap);
+
+        // 2. SwiftKey's own one-handed mode docked to the right (left rail 56dp, keys 304dp)
+        int dockedH = Math.round(250f * d);
+        int dockedTop = areaH - dockedH;
+        int skOneHandLeft = Math.round(56f * d);
+        int skOneHandW = areaW - skOneHandLeft;
+        GigaAmVoiceOverlay.KeyboardAnchorBounds oh = GigaAmVoiceOverlay.computeAnchorFromFrames(
+                areaW, areaH, nav3Btn, 0, dockedTop, areaW, dockedH, skOneHandLeft, skOneHandW, dockedH, d);
+        assertFalse(oh.isFloating);
+        assertTrue("SwiftKey one-handed mode must be detected", oh.isSwiftKeyOneHand);
+        assertEquals(skOneHandLeft, oh.leftInArea);
+        assertEquals(skOneHandW, oh.width);
+        assertEquals(dockedH, oh.bodyHeight);
+
+        // 3. Standard docked full-width keyboard
+        GigaAmVoiceOverlay.KeyboardAnchorBounds std = GigaAmVoiceOverlay.computeAnchorFromFrames(
+                areaW, areaH, nav3Btn, 0, dockedTop, areaW, dockedH, 0, areaW, dockedH, d);
+        assertFalse(std.isFloating);
+        assertFalse(std.isSwiftKeyOneHand);
+        assertEquals(0, std.leftInArea);
+        assertEquals(areaW, std.width);
+        assertEquals(dockedH, std.bodyHeight);
+
+        // 4. Floating VoiceOverlayEditor uses rounded 4-corner card and fixed-dp Preview button (no wrap-content autosize clip)
+        VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        View floatingEditor = VoiceOverlayEditor.build(context, l, 0, 0, false, true, null);
+        TextView previewBtn = findTextViewContaining(floatingEditor, "Просмотр");
+        if (previewBtn == null) previewBtn = findTextViewContaining(floatingEditor, "Preview");
+        assertTrue("Preview button must exist in floating editor", previewBtn != null);
+        assertEquals("WRAP_CONTENT preview button must not use uniform autosize",
+                TextView.AUTO_SIZE_TEXT_TYPE_NONE, previewBtn.getAutoSizeTextType());
+        View card = ((ViewGroup) floatingEditor).getChildAt(0);
+        assertTrue("Floating editor card must have GradientDrawable background",
+                card.getBackground() instanceof android.graphics.drawable.GradientDrawable);
+        float[] radii = ((android.graphics.drawable.GradientDrawable) card.getBackground()).getCornerRadii();
+        assertTrue("Floating editor must use uniform 4-corner radius (not flat bottom)",
+                radii == null || (radii.length == 8 && radii[4] > 0f && radii[6] > 0f));
+    }
+
+    @Test
+    public void editorHeightNeverExceedsInputAreaInLandscapeAndRendersCompactly() {
+        float d = context.getResources().getDisplayMetrics().density;
+        int landscapeAreaH = Math.round(180f * d);
+        int landscapeBodyH = Math.round(150f * d);
+        int navInset = Math.round(0f * d);
+
+        int editorH = GigaAmVoiceOverlay.computeEditorHeightForBounds(
+                landscapeAreaH, landscapeAreaH, landscapeBodyH, navInset, d);
+        assertTrue("Editor height (" + editorH + ") must NEVER exceed inputArea (" + landscapeAreaH + ")",
+                editorH <= landscapeAreaH);
+        assertTrue("Editor height must stay >= body height", editorH >= landscapeBodyH);
+
+        // Render compact landscape editor at 1.5x fontScale without clipping footer
+        context.getResources().getConfiguration().fontScale = 1.5f;
+        try {
+            VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_EDITOR);
+            View editor = VoiceOverlayEditor.build(context, l, navInset, 0, true, null);
+            int wPx = Math.round(720f * d);
+            editor.measure(
+                    View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(editorH, View.MeasureSpec.EXACTLY));
+            editor.layout(0, 0, wPx, editorH);
+            assertEquals(editorH, editor.getHeight());
+            Bitmap bmp = Bitmap.createBitmap(wPx, editorH, Bitmap.Config.ARGB_8888);
+            editor.draw(new Canvas(bmp));
+            bmp.recycle();
+        } finally {
+            context.getResources().getConfiguration().fontScale = 1.0f;
+        }
+    }
+
+    @Test
+    public void bottomMarginClampsInLandscapeNeverPushesOverPredictionsAndAvoidsDoubleInset() {
+        float d = 3.0f;
+        int nav3Btn = Math.round(48f * d);
+        int landscapeBodyH = Math.round(160f * d);
+        int ceilingH = Math.round(220f * d);
+
+        VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        l.setBottomMarginClamped(36);
+        int effLandscape = GigaAmVoiceOverlay.computeEffectiveBottomMarginDp(landscapeBodyH, 0, d, l, false);
+        assertTrue("Landscape effective margin (" + effLandscape + "dp) must clamp <= 18dp", effLandscape <= 18);
+
+        int cardH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(landscapeBodyH, ceilingH, 0, d, l, false);
+        assertTrue("Standard 100% height (" + cardH + ") must NOT climb above keyboardBodyH (" + landscapeBodyH + ")",
+                cardH <= landscapeBodyH);
+
+        // Lifted STYLE_CARD with 3-button nav bar puts bottomInset into margin once, not also into card paddingBottom
+        android.widget.FrameLayout wrapper = new android.widget.FrameLayout(context);
+        android.widget.LinearLayout card = new android.widget.LinearLayout(context);
+        wrapper.addView(card);
+        VoiceOverlayEditor.applySurface(wrapper, card,
+                VoiceOverlayEditor.Palette.of(true, l), l, d, nav3Btn, false, false, 20);
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) card.getLayoutParams();
+        assertEquals(nav3Btn + Math.round(20f * d), lp.bottomMargin);
+        assertTrue("Card paddingBottom (" + card.getPaddingBottom() + ") must not double-count nav inset (" + nav3Btn + ")",
+                card.getPaddingBottom() < nav3Btn);
+    }
+
+    @Test
+    public void denseOneHandLabelsCompactCleanlyAndAutoSizeUsesDipFloor() {
+        String tightCopy = GigaAmVoiceOverlay.resolveActionButtonLabel(
+                context, VoiceOverlayLayout.ACT_COPY, true, true, false);
+        String ultraSelect = GigaAmVoiceOverlay.resolveActionButtonLabel(
+                context, VoiceOverlayLayout.ACT_SELECT, true, true, true);
+        String ultraCancel = GigaAmVoiceOverlay.resolveActionButtonLabel(
+                context, VoiceOverlayLayout.ACT_CANCEL, false, true, true);
+        assertTrue("Tight copy label must stay compact: " + tightCopy, tightCopy.length() <= 6);
+        assertTrue("Ultra-tight select label must stay compact: " + ultraSelect, ultraSelect.length() <= 6);
+        assertTrue("Ultra-tight cancel label must stay compact: " + ultraCancel, ultraCancel.length() <= 6);
+
+        float d = context.getResources().getDisplayMetrics().density;
+        context.getResources().getConfiguration().fontScale = 1.5f;
+        try {
+            TextView tv = new TextView(context);
+            GigaAmVoiceOverlay.applyActionButtonAutoSize(tv, 11f, Math.round(30f * d), d);
+            assertEquals(TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM, tv.getAutoSizeTextType());
+            assertEquals("AutoSize min must stay in DIP (unaffected by 1.5x fontScale)",
+                    Math.round(6f * d), tv.getAutoSizeMinTextSize());
+        } finally {
+            context.getResources().getConfiguration().fontScale = 1.0f;
+        }
+    }
+
     private static TextView findTextViewContaining(View root, String needle) {
         if (root instanceof TextView) {
             CharSequence t = ((TextView) root).getText();

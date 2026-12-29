@@ -50,12 +50,36 @@ final class VoiceOverlayEditor {
     }
 
     static View build(Context ctx, VoiceOverlayLayout initial, int bottomInset, int initialTab, Callbacks callbacks) {
+        return build(ctx, initial, bottomInset, initialTab, false, callbacks);
+    }
+
+    static View build(
+            Context ctx,
+            VoiceOverlayLayout initial,
+            int bottomInset,
+            int initialTab,
+            boolean compactHeight,
+            Callbacks callbacks) {
+        return build(ctx, initial, bottomInset, initialTab, compactHeight, false, callbacks);
+    }
+
+    static View build(
+            Context ctx,
+            VoiceOverlayLayout initial,
+            int bottomInset,
+            int initialTab,
+            boolean compactHeight,
+            boolean isFloating,
+            Callbacks callbacks) {
         final VoiceOverlayLayout working = initial != null
                 ? initial.copy()
                 : VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
         final boolean dark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         final float d = ctx.getResources().getDisplayMetrics().density;
+        final int hdrBtnDp = compactHeight ? 24 : 26;
+        final int tabHdp = compactHeight ? 25 : 28;
+        final int footerBtnDp = compactHeight ? 28 : 32;
 
         final int clampedTab = (initialTab >= 0 && initialTab <= 2) ? initialTab : 0;
         final int[] activeTab = {clampedTab}; // 0=Buttons, 1=Blocks, 2=Style
@@ -84,7 +108,7 @@ final class VoiceOverlayEditor {
             }
             root.removeAllViews();
             Palette pal = Palette.of(dark, working);
-            applySurface(wrapper, root, pal, working, d, bottomInset, true);
+            applySurface(wrapper, root, pal, working, d, bottomInset, true, isFloating, 0);
 
             // 1. Header: title | Preview | Close
             LinearLayout header = new LinearLayout(ctx);
@@ -93,7 +117,8 @@ final class VoiceOverlayEditor {
 
             TextView title = new TextView(ctx);
             title.setText(I18n.tr("Редактор панели", "Panel editor", "Editor del panel"));
-            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, compactHeight ? 12.5f : 13.5f, 1.12f));
+            title.setIncludeFontPadding(false);
             title.setTypeface(Typeface.DEFAULT_BOLD);
             title.setTextColor(pal.fg);
             title.setSingleLine(true);
@@ -101,8 +126,12 @@ final class VoiceOverlayEditor {
             header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView previewBtn = makeChip(ctx, I18n.tr("Просмотр", "Preview", "Vista previa"),
-                    pal.card, pal.accent, pal.accent, pal.ripple, d, 11, 10, 0, 12);
+                    pal.card, pal.accent, pal.accent, pal.ripple, d, 11, 12, 0, 12);
             previewBtn.setGravity(Gravity.CENTER);
+            previewBtn.setSingleLine(true);
+            previewBtn.setMaxLines(1);
+            previewBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
+            previewBtn.setIncludeFontPadding(false);
             previewBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (callbacks != null) {
@@ -110,7 +139,7 @@ final class VoiceOverlayEditor {
                 }
             });
             LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 26));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, hdrBtnDp));
             prevLp.rightMargin = dp(d, 6);
             header.addView(previewBtn, prevLp);
 
@@ -122,7 +151,7 @@ final class VoiceOverlayEditor {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (callbacks != null) callbacks.onCancel();
             });
-            header.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, 26), dp(d, 26)));
+            header.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, hdrBtnDp), dp(d, hdrBtnDp)));
 
             LinearLayout.LayoutParams hdrLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -137,6 +166,7 @@ final class VoiceOverlayEditor {
                     I18n.tr("Блоки и размер", "Blocks & size", "Bloques"),
                     I18n.tr("Стиль и пресеты", "Style & presets", "Estilo")
             };
+            float[] tabWeights = {0.82f, 1.09f, 1.09f};
             for (int i = 0; i < tabLabels.length; i++) {
                 final int idx = i;
                 boolean active = activeTab[0] == idx;
@@ -144,10 +174,12 @@ final class VoiceOverlayEditor {
                         active ? pal.accent : pal.card,
                         active ? pal.accent : pal.stroke,
                         active ? pal.accentFg : pal.fg,
-                        pal.ripple, d, 11, 6, 0, 9);
+                        pal.ripple, d, 11, 4, 0, 9);
                 tab.setGravity(Gravity.CENTER);
                 tab.setSingleLine(true);
+                tab.setMaxLines(1);
                 tab.setEllipsize(TextUtils.TruncateAt.END);
+                applyChipAutoSize(tab, 7, 11);
                 tab.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (activeScroll[0] != null) {
@@ -158,8 +190,8 @@ final class VoiceOverlayEditor {
                     pickerMode[0] = 0;
                     renderAll[0].run();
                 });
-                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(d, 28), 1f);
-                if (i < tabLabels.length - 1) tlp.rightMargin = dp(d, 6);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(d, tabHdp), tabWeights[i]);
+                if (i < tabLabels.length - 1) tlp.rightMargin = dp(d, 5);
                 tabs.addView(tab, tlp);
             }
             LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(
@@ -242,8 +274,11 @@ final class VoiceOverlayEditor {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
             TextView resetBtn = makeChip(ctx, I18n.tr("Сброс", "Reset", "Reset"),
-                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 8, 0, 9);
+                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 6, 0, 9);
             resetBtn.setGravity(Gravity.CENTER);
+            resetBtn.setSingleLine(true);
+            resetBtn.setMaxLines(1);
+            applyChipAutoSize(resetBtn, 8, 12);
             resetBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 copyInto(working, VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD));
@@ -256,29 +291,35 @@ final class VoiceOverlayEditor {
                 if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
                 renderAll[0].run();
             });
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(d, 32), 0.85f);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 0.85f);
             rlp.rightMargin = dp(d, 6);
             footer.addView(resetBtn, rlp);
 
             TextView cancelBtn = makeChip(ctx, I18n.tr("Отмена", "Cancel", "Cancelar"),
-                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 8, 0, 9);
+                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 6, 0, 9);
             cancelBtn.setGravity(Gravity.CENTER);
+            cancelBtn.setSingleLine(true);
+            cancelBtn.setMaxLines(1);
+            applyChipAutoSize(cancelBtn, 8, 12);
             cancelBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (callbacks != null) callbacks.onCancel();
             });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(d, 32), 0.95f);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 0.95f);
             clp.rightMargin = dp(d, 6);
             footer.addView(cancelBtn, clp);
 
             TextView saveBtn = makeChip(ctx, I18n.tr("Сохранить", "Save", "Guardar"),
-                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 12, 8, 0, 9);
+                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 12, 6, 0, 9);
             saveBtn.setGravity(Gravity.CENTER);
+            saveBtn.setSingleLine(true);
+            saveBtn.setMaxLines(1);
+            applyChipAutoSize(saveBtn, 8, 12);
             saveBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 if (callbacks != null) callbacks.onSave(working.copy());
             });
-            footer.addView(saveBtn, new LinearLayout.LayoutParams(0, dp(d, 32), 1.2f));
+            footer.addView(saveBtn, new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 1.2f));
 
             root.addView(footer, footLp);
         };
@@ -455,10 +496,12 @@ final class VoiceOverlayEditor {
                     if (idx < all.size()) {
                         final String actionId = all.get(idx);
                         TextView item = makeChip(ctx, VoiceOverlayLayout.getActionLabel(actionId),
-                                pal.bg, pal.stroke, pal.fg, pal.ripple, d, 10, 6, 6, 8);
+                                pal.bg, pal.stroke, pal.fg, pal.ripple, d, 10, 5, 0, 8);
                         item.setGravity(Gravity.CENTER);
                         item.setSingleLine(true);
+                        item.setMaxLines(1);
                         item.setEllipsize(TextUtils.TruncateAt.END);
+                        applyChipAutoSize(item, 7, 10);
                         int ic = VoiceOverlayIcons.iconForAction(actionId);
                         if (ic != VoiceOverlayIcons.ICON_NONE) {
                             VoiceOverlayIcons.setStartIcon(item, ic, 13, pal.fg, 5);
@@ -520,7 +563,8 @@ final class VoiceOverlayEditor {
 
         TextView lbl = new TextView(ctx);
         lbl.setText(label + " (" + row.size() + "/" + maxItems + ")");
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
+        lbl.setIncludeFontPadding(false);
         lbl.setTypeface(Typeface.DEFAULT_BOLD);
         lbl.setTextColor(pal.sub);
         hdr.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -530,7 +574,7 @@ final class VoiceOverlayEditor {
                 visible ? pal.card : Color.TRANSPARENT,
                 visible ? pal.accent : pal.stroke,
                 visible ? pal.accent : pal.sub,
-                pal.ripple, d, 10, 8, 2, 8);
+                pal.ripple, d, 10, 8, 3, 8);
         visChip.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             onToggleVisibility.run();
@@ -792,13 +836,15 @@ final class VoiceOverlayEditor {
                             checked ? pal.accent : pal.card,
                             checked ? pal.accent : pal.stroke,
                             checked ? pal.accentFg : pal.fg,
-                            pal.ripple, d, 11, 9, 6, 9);
+                            pal.ripple, d, 11, 8, 0, 9);
                     VoiceOverlayIcons.setStartIcon(pill,
                             checked ? VoiceOverlayIcons.ICON_CHECK : VoiceOverlayIcons.ICON_CIRCLE,
-                            12, checked ? pal.accentFg : pal.sub, 6);
+                            12, checked ? pal.accentFg : pal.sub, 5);
                     pill.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                     pill.setSingleLine(true);
+                    pill.setMaxLines(1);
                     pill.setEllipsize(TextUtils.TruncateAt.END);
+                    applyChipAutoSize(pill, 7, 11);
                     pill.setOnClickListener(v -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         toggleFn.run();
@@ -951,7 +997,7 @@ final class VoiceOverlayEditor {
 
         TextView lbl = new TextView(ctx);
         lbl.setText(label);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
         lbl.setIncludeFontPadding(false);
         lbl.setTypeface(Typeface.DEFAULT_BOLD);
         lbl.setTextColor(pal.sub);
@@ -959,7 +1005,7 @@ final class VoiceOverlayEditor {
 
         final TextView valTv = new TextView(ctx);
         valTv.setText(currentValue + suffix);
-        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
         valTv.setIncludeFontPadding(false);
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(pal.accent);
@@ -1054,10 +1100,12 @@ final class VoiceOverlayEditor {
                     active ? pal.accent : pal.card,
                     active ? pal.accent : pal.stroke,
                     active ? pal.accentFg : pal.fg,
-                    pal.ripple, d, 11, 6, 0, 9);
+                    pal.ripple, d, 11, 5, 0, 9);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
+            chip.setMaxLines(1);
             chip.setEllipsize(TextUtils.TruncateAt.END);
+            applyChipAutoSize(chip, 7, 11);
             chip.setOnClickListener(view -> {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 onPick.accept(v);
@@ -1075,7 +1123,7 @@ final class VoiceOverlayEditor {
     private static void addSectionTitle(Context ctx, LinearLayout parent, String text, Palette pal, float d) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
         tv.setIncludeFontPadding(false);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setTextColor(pal.sub);
@@ -1205,10 +1253,26 @@ final class VoiceOverlayEditor {
             float d,
             int bottomInset,
             boolean isEditor) {
+        applySurface(wrapper, card, pal, layout, d, bottomInset, isEditor, false,
+                isEditor ? 0 : layout.bottomMarginDp);
+    }
+
+    static void applySurface(
+            FrameLayout wrapper,
+            LinearLayout card,
+            Palette pal,
+            VoiceOverlayLayout layout,
+            float d,
+            int bottomInset,
+            boolean isEditor,
+            boolean isFloating,
+            int effectiveBottomMarginDp) {
         boolean capsule = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
         boolean glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
         boolean oneHand = !isEditor && layout.isOneHandActive();
-        int extraBottom = isEditor ? 0 : dp(d, layout.bottomMarginDp);
+        int extraBottom = isEditor ? 0 : dp(d, Math.max(0, effectiveBottomMarginDp));
+        boolean liftedCard = isFloating || (!isEditor && extraBottom > 0);
+        int effectiveInset = isFloating ? 0 : bottomInset;
 
         // Never draw a dimmed scrim band above or beside the panel card
         wrapper.setBackgroundColor(Color.TRANSPARENT);
@@ -1221,7 +1285,7 @@ final class VoiceOverlayEditor {
             bg.setColor(pal.bg);
         }
         float r = dp(d, capsule ? 22 : 16);
-        if (capsule) {
+        if (capsule || liftedCard) {
             bg.setCornerRadius(r);
         } else {
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
@@ -1239,16 +1303,47 @@ final class VoiceOverlayEditor {
             lp.leftMargin = hm;
             lp.rightMargin = hm;
             lp.topMargin = dp(d, isEditor ? 2 : 3);
-            lp.bottomMargin = dp(d, isEditor ? 5 : 6) + bottomInset + extraBottom;
+            lp.bottomMargin = dp(d, isEditor ? 5 : 6) + effectiveInset + extraBottom;
             card.setPadding(dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 7), dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 7));
+        } else if (liftedCard) {
+            int hm = isFloating ? 0 : dp(d, 4);
+            lp.leftMargin = hm;
+            lp.rightMargin = hm;
+            lp.topMargin = 0;
+            lp.bottomMargin = effectiveInset + extraBottom;
+            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8));
         } else {
             lp.leftMargin = 0;
             lp.rightMargin = 0;
             lp.topMargin = 0;
-            lp.bottomMargin = extraBottom;
-            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8) + bottomInset);
+            lp.bottomMargin = 0;
+            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8) + effectiveInset);
         }
         card.setLayoutParams(lp);
+    }
+
+    static float clampedTextDp(Context ctx, float baseSp, float maxScale) {
+        float fs = 1f;
+        try {
+            if (ctx != null && ctx.getResources() != null && ctx.getResources().getConfiguration() != null) {
+                fs = ctx.getResources().getConfiguration().fontScale;
+            }
+        } catch (Throwable ignored) {}
+        float clamped = Math.max(0.88f, Math.min(maxScale, fs > 0f ? fs : 1f));
+        return baseSp * clamped;
+    }
+
+    static void applyChipAutoSize(TextView tv, int minDp, int maxDp) {
+        if (tv == null) return;
+        tv.setIncludeFontPadding(false);
+        int maxInt = Math.max(7, maxDp);
+        int minInt = Math.min(maxInt, Math.max(6, minDp));
+        if (Build.VERSION.SDK_INT >= 26 && maxInt > minInt) {
+            tv.setAutoSizeTextTypeUniformWithConfiguration(
+                    minInt, maxInt, 1, TypedValue.COMPLEX_UNIT_DIP);
+        } else {
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, maxInt);
+        }
     }
 
     static TextView makeChip(
@@ -1265,7 +1360,8 @@ final class VoiceOverlayEditor {
             int radiusDp) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, textSp, 1.12f));
+        tv.setIncludeFontPadding(false);
         tv.setTextColor(fg);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setPadding(dp(d, padH), dp(d, padV), dp(d, padH), dp(d, padV));

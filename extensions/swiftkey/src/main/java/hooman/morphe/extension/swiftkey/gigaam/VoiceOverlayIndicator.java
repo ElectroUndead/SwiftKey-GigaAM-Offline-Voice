@@ -383,24 +383,25 @@ final class VoiceOverlayIndicator {
             strokePaint.setColor(withAlpha(liveCol, rimAlpha));
             canvas.drawRoundRect(boxRect, radius, radius, strokePaint);
 
-            // Left pulsing status dot
+            // Left pulsing status dot (scales safely on ultra-compact heights)
             float cy = h / 2f;
-            float dotX = boxRect.left + 15f * d;
-            float dotR = (pausedState ? 3.5f : (3.4f + 0.9f * pulse)) * d;
+            float dotX = boxRect.left + Math.min(15f * d, h * 0.42f);
+            float baseDotR = (pausedState ? 3.5f : (3.4f + 0.9f * pulse)) * d;
+            float dotR = Math.min(baseDotR, Math.max(2.2f * d, h * 0.145f));
             if (!pausedState) {
                 dotPaint.setColor(withAlpha(liveCol, Math.round(70 + 60 * pulse)));
-                canvas.drawCircle(dotX, cy, dotR * 2.15f, dotPaint);
+                canvas.drawCircle(dotX, cy, Math.min(dotR * 2.15f, h * 0.34f), dotPaint);
             }
             dotPaint.setColor(liveCol);
             canvas.drawCircle(dotX, cy, dotR, dotPaint);
 
-            // Right subtle tap-to-pause hint (auto-compact on narrow one-hand panels)
-            boolean compactRight = w < 225f * d;
+            // Right subtle tap-to-pause hint (auto-compact on narrow one-hand or compact-height panels)
+            boolean compactRight = w < 225f * d || h < 28f * d;
             float rightReserve;
             if (compactRight) {
-                rightReserve = 30f * d;
-                float ix = boxRect.right - 15f * d;
-                drawMiniPlayPauseGlyph(canvas, ix, cy, 9.5f * d, withAlpha(fgCol, 155), pausedState);
+                rightReserve = Math.min(30f * d, h * 0.92f);
+                float ix = boxRect.right - rightReserve * 0.5f;
+                drawMiniPlayPauseGlyph(canvas, ix, cy, Math.min(9.5f * d, h * 0.34f), withAlpha(fgCol, 155), pausedState);
             } else {
                 String hint = pausedState
                         ? I18n.tr("старт", "resume", "seguir")
@@ -442,22 +443,22 @@ final class VoiceOverlayIndicator {
             int dotCol = pausedState ? pausedCol : accentCol;
 
             // Left status tag: [● Запись] / [● Пауза]
-            float dotX = boxRect.left + 13f * d;
-            float dotR = 3.5f * d;
+            float dotX = boxRect.left + Math.min(13f * d, h * 0.38f);
+            float dotR = Math.min(3.5f * d, Math.max(2.2f * d, h * 0.14f));
             if (!pausedState) {
                 dotPaint.setColor(withAlpha(dotCol, Math.round(55 + 55 * pulse)));
-                canvas.drawCircle(dotX, cy, dotR * 2.0f, dotPaint);
+                canvas.drawCircle(dotX, cy, Math.min(dotR * 2.0f, h * 0.32f), dotPaint);
             }
             dotPaint.setColor(dotCol);
             canvas.drawCircle(dotX, cy, dotR, dotPaint);
 
-            boolean ultraNarrow = w < 215f * d;
+            boolean ultraNarrow = w < 215f * d || h < 26f * d;
             float leftEnd = dotX + 10f * d;
             if (!ultraNarrow) {
                 String tag = pausedState
                         ? I18n.tr("Пауза", "Paused", "Pausa")
                         : I18n.tr("Запись", "Rec", "Grab.");
-                textPaint.setTextSize(10.8f * d);
+                textPaint.setTextSize(Math.min(10.8f * d, h * 0.34f));
                 textPaint.setColor(dark ? 0xFFF4F4F5 : 0xFF18181B);
                 textPaint.setTextAlign(Paint.Align.LEFT);
                 Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -468,8 +469,8 @@ final class VoiceOverlayIndicator {
             }
 
             // Right embedded mini pause/play square button (scales cleanly on compact heights)
-            float btnSide = Math.max(18f * d, Math.min(26f * d, h - 8f * d));
-            float btnRight = boxRect.right - 7f * d;
+            float btnSide = Math.max(14f * d, Math.min(26f * d, h - 6f * d));
+            float btnRight = boxRect.right - Math.min(7f * d, Math.max(3f * d, (h - btnSide) * 0.5f));
             miniBtnRect.set(btnRight - btnSide, cy - btnSide / 2f, btnRight, cy + btnSide / 2f);
             bgPaint.setColor(dark ? 0xFF27272A : 0xFFF4F4F5);
             canvas.drawRoundRect(miniBtnRect, 7f * d, 7f * d, bgPaint);

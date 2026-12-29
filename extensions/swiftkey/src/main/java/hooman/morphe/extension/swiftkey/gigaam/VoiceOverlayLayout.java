@@ -628,6 +628,18 @@ public final class VoiceOverlayLayout {
         return actionId != null ? actionId : "";
     }
 
+    /** Ultra-compact labels for dense rows on narrow screens or one-handed mode. */
+    public static String getActionCompactLabel(String actionId) {
+        if (ACT_SELECT.equals(actionId)) return I18n.tr("Выдел", "Sel", "Sel");
+        if (ACT_COPY.equals(actionId)) return I18n.tr("Копир", "Copy", "Cop");
+        if (ACT_PASTE.equals(actionId)) return I18n.tr("Встав", "Paste", "Peg");
+        if (ACT_CLEAR.equals(actionId)) return I18n.tr("Стер", "Clear", "Borr");
+        if (ACT_CLEAR_ALL.equals(actionId)) return I18n.tr("Всё", "All", "Todo");
+        if (ACT_CANCEL.equals(actionId)) return I18n.tr("Отмена", "Cancel", "Canc");
+        if (ACT_SPACE.equals(actionId)) return I18n.tr("Проб", "Spc", "Esp");
+        return getActionShortLabel(actionId);
+    }
+
     private static String sanitizePreset(String p) {
         if (PRESET_MINIMAL.equals(p) || PRESET_EDITOR.equals(p)
                 || PRESET_ONE_HAND.equals(p) || PRESET_CUSTOM.equals(p)) {

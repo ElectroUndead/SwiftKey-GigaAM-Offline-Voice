@@ -107,10 +107,12 @@ public final class TextEditOverlay {
                 float ry = ev.getRawY() - loc[1];
                 int w = keyFrame.getWidth();
                 int h = keyFrame.getHeight();
-                int bottomInset = resolveBottomInset(keyFrame);
+                // keyFrame already sits above the 3-button / gesture nav bar on Android 15+;
+                // subtracting navigationBars().bottom here shifts the spacebar hit zone up onto the ZXCV row.
+                int bottomInset = keyFrame.getPaddingBottom();
                 float kbdBottom = Math.max(0f, h - bottomInset);
-                float spaceRowHeight = 56f * density;
-                float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.78f);
+                float spaceRowHeight = Math.max(44f * density, Math.min(116f * density, kbdBottom * 0.25f));
+                float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.75f);
                 boolean inSpaceX = rx >= w * 0.34f && rx <= w * 0.66f;
                 boolean inSpaceY = ry >= spaceTop && ry <= kbdBottom;
                 if (inSpaceX && inSpaceY) {
@@ -174,16 +176,28 @@ public final class TextEditOverlay {
         return false;
     }
 
-    private static int resolveBottomInset(View inputArea) {
-        int inset = inputArea.getPaddingBottom();
+    private static int resolveBottomInset(View view) {
+        int inset = view.getPaddingBottom();
         try {
-            WindowInsets wi = inputArea.getRootWindowInsets();
+            WindowInsets wi = view.getRootWindowInsets();
             if (wi != null) {
                 int navBottom = Build.VERSION.SDK_INT >= 30
                         ? wi.getInsets(WindowInsets.Type.navigationBars()).bottom
                         : wi.getSystemWindowInsetBottom();
                 if (navBottom > inset) {
-                    inset = navBottom;
+                    View rootView = view.getRootView();
+                    if (rootView != null && rootView.getHeight() > 0 && view.getHeight() > 0) {
+                        int[] rootLoc = new int[2];
+                        int[] viewLoc = new int[2];
+                        rootView.getLocationInWindow(rootLoc);
+                        view.getLocationInWindow(viewLoc);
+                        int viewBottomInRoot = (viewLoc[1] - rootLoc[1]) + view.getHeight();
+                        int navTopInRoot = rootView.getHeight() - navBottom;
+                        int actualOverlap = Math.max(0, viewBottomInRoot - navTopInRoot);
+                        if (actualOverlap > inset) inset = actualOverlap;
+                    } else {
+                        inset = navBottom;
+                    }
                 }
             }
         } catch (Throwable ignored) {
