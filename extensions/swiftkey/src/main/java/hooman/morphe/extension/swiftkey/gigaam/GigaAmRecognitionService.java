@@ -71,7 +71,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
             android.inputmethodservice.InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
             if (ims != null && !GigaAmVoiceOverlay.isVisible() && GigaAmVoiceOverlay.start(ims)) {
                 Log.i(TAG, "Redirected RecognitionService.onStartListening -> GigaAmVoiceOverlay");
-                safeError(listener, SpeechRecognizer.ERROR_NO_MATCH);
+                safeEmptyResults(listener);
                 return;
             }
         }
@@ -683,6 +683,14 @@ public final class GigaAmRecognitionService extends RecognitionService {
             list.add(text);
             b.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, list);
             l.partialResults(b);
+        } catch (RemoteException ignored) {}
+    }
+
+    private static void safeEmptyResults(Callback l) {
+        try {
+            Bundle b = new Bundle();
+            b.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(0));
+            l.results(b);
         } catch (RemoteException ignored) {}
     }
 

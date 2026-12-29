@@ -46,6 +46,7 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(VoiceOverlayLayout.ACCENT_RED, def.accentColor);
         assertEquals(VoiceOverlayLayout.ALIGN_CENTER, def.pauseAlign);
         assertEquals(VoiceOverlayLayout.PAUSE_M, def.pauseSize);
+        assertEquals(VoiceOverlayLayout.SIDE_FULL, def.panelSide);
         assertTrue(def.showTopBar);
         assertTrue(def.showToolsRow);
         assertTrue(def.showBottomRow);
@@ -87,6 +88,7 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(VoiceOverlayLayout.ACCENT_VIOLET, restored.accentColor);
         assertEquals(VoiceOverlayLayout.ALIGN_LEFT, restored.pauseAlign);
         assertEquals(VoiceOverlayLayout.PAUSE_L, restored.pauseSize);
+        assertEquals(VoiceOverlayLayout.SIDE_RIGHT, restored.panelSide);
         assertFalse(restored.showTimer);
         assertFalse(restored.showModePill);
         assertEquals(custom.toolsRow, restored.toolsRow);
@@ -276,6 +278,59 @@ public final class VoiceOverlayLayoutTest {
             Bitmap bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
             editor.draw(new Canvas(bmp));
             bmp.recycle();
+        }
+    }
+
+    @Test
+    public void oneHandPresetAnchorsRightAndWrapperNeverDrawsScrimShadow() {
+        VoiceOverlayLayout oneHand = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+        assertEquals(VoiceOverlayLayout.SIDE_RIGHT, oneHand.panelSide);
+        assertEquals(VoiceOverlayLayout.ALIGN_RIGHT, oneHand.pauseAlign);
+
+        String[] styles = {
+                VoiceOverlayLayout.STYLE_CARD,
+                VoiceOverlayLayout.STYLE_GLASS,
+                VoiceOverlayLayout.STYLE_CAPSULE
+        };
+        String[] heights = {
+                VoiceOverlayLayout.HEIGHT_COMPACT,
+                VoiceOverlayLayout.HEIGHT_STANDARD,
+                VoiceOverlayLayout.HEIGHT_TALL
+        };
+        float d = context.getResources().getDisplayMetrics().density;
+        for (String style : styles) {
+            for (String h : heights) {
+                VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+                l.surfaceStyle = style;
+                l.heightMode = h;
+                android.widget.FrameLayout wrapper = new android.widget.FrameLayout(context);
+                android.widget.LinearLayout card = new android.widget.LinearLayout(context);
+                wrapper.addView(card);
+                VoiceOverlayEditor.applySurface(wrapper, card,
+                        VoiceOverlayEditor.Palette.of(true, l), l, d, Math.round(18 * d), false);
+                android.graphics.drawable.ColorDrawable bg =
+                        (android.graphics.drawable.ColorDrawable) wrapper.getBackground();
+                assertEquals("Wrapper must stay transparent (no dark scrim shadow) for " + style + "/" + h,
+                        android.graphics.Color.TRANSPARENT, bg.getColor());
+            }
+        }
+    }
+
+    @Test
+    public void liveCardHeightNeverExceedsKeyboardFrameCeiling() {
+        float d = context.getResources().getDisplayMetrics().density;
+        int bottomInset = Math.round(18f * d);
+        int kfBodyH = Math.round(252f * d) + bottomInset;
+        for (String h : new String[]{
+                VoiceOverlayLayout.HEIGHT_COMPACT,
+                VoiceOverlayLayout.HEIGHT_STANDARD,
+                VoiceOverlayLayout.HEIGHT_TALL}) {
+            VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+            l.heightMode = h;
+            int liveH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, bottomInset, d, l, false);
+            int previewH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, bottomInset, d, l, true);
+            assertTrue("Live height must never exceed keyboard_frame top in " + h, liveH <= kfBodyH);
+            assertTrue("Preview height must never exceed keyboard_frame top in " + h, previewH <= kfBodyH);
         }
     }
 

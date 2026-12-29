@@ -37,6 +37,7 @@ final class VoiceOverlayIcons {
     static final int ICON_ARROW_LEFT = 15;
     static final int ICON_CHECK = 16;
     static final int ICON_CIRCLE = 17;
+    static final int ICON_EXPAND = 18;
 
     private VoiceOverlayIcons() {}
 
@@ -351,6 +352,22 @@ final class VoiceOverlayIcons {
                 paint.setStrokeWidth(Math.max(1.5f, Math.min(boxW, boxH) * 0.125f));
                 float r = Math.min(boxW, boxH) * 0.34f;
                 canvas.drawCircle(cx, cy, r, paint);
+                break;
+            }
+            case ICON_EXPAND: {
+                paint.setStrokeWidth(Math.max(1.8f, Math.min(boxW, boxH) * 0.135f));
+                float hw = boxW * 0.42f;
+                float hh = boxH * 0.28f;
+                canvas.drawLine(cx - hw, cy, cx + hw, cy, paint);
+                path.moveTo(cx - hw + hh, cy - hh);
+                path.lineTo(cx - hw, cy);
+                path.lineTo(cx - hw + hh, cy + hh);
+                canvas.drawPath(path, paint);
+                path.reset();
+                path.moveTo(cx + hw - hh, cy - hh);
+                path.lineTo(cx + hw, cy);
+                path.lineTo(cx + hw - hh, cy + hh);
+                canvas.drawPath(path, paint);
                 break;
             }
             default:

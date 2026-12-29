@@ -32,6 +32,7 @@ public final class GigaAmVoiceHook {
     private static volatile int hookedWindowHash = 0;
     private static volatile boolean holdActive = false;
     private static volatile long holdDownMs = 0L;
+    private static volatile boolean interceptedMicTap = false;
     private static volatile SpeechRecognizer activeCustomRecognizer;
     private static volatile Activity activeCustomActivity;
     private static volatile boolean customRecognizerFinished = true;
@@ -119,12 +120,18 @@ public final class GigaAmVoiceHook {
                                 } else if (holdActive && action == MotionEvent.ACTION_MOVE) {
                                     return true;
                                 }
+                            } else if (interceptedMicTap) {
+                                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                                    interceptedMicTap = false;
+                                }
+                                return true;
                             } else if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims)
                                     && !GigaAmVoiceOverlay.isVisible()
                                     && action == MotionEvent.ACTION_DOWN) {
                                 View mic = findMicViewAt(win.getDecorView(), ev.getRawX(), ev.getRawY());
                                 if (mic != null) {
                                     if (GigaAmVoiceOverlay.start(ims)) {
+                                        interceptedMicTap = true;
                                         Log.i(TAG, "Toolbar mic tap intercepted -> GigaAmVoiceOverlay");
                                         return true;
                                     }

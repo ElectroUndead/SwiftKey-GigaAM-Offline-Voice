@@ -57,6 +57,11 @@ public final class VoiceOverlayLayout {
     public static final String PAUSE_M = "m";
     public static final String PAUSE_L = "l";
 
+    // One-handed panel width & horizontal anchoring
+    public static final String SIDE_FULL = "full";
+    public static final String SIDE_LEFT = "left";
+    public static final String SIDE_RIGHT = "right";
+
     // Action IDs
     public static final String ACT_SELECT = "select";
     public static final String ACT_COPY = "copy";
@@ -113,6 +118,7 @@ public final class VoiceOverlayLayout {
     public String accentColor = ACCENT_RED;
     public String pauseAlign = ALIGN_CENTER;
     public String pauseSize = PAUSE_M;
+    public String panelSide = SIDE_FULL;
 
     public boolean showTopBar = true;
     public boolean showModePill = true;
@@ -179,6 +185,7 @@ public final class VoiceOverlayLayout {
             l.accentColor = ACCENT_EMERALD;
             l.pauseAlign = ALIGN_RIGHT;
             l.pauseSize = PAUSE_L;
+            l.panelSide = SIDE_RIGHT;
             l.showTopBar = true;
             l.showModePill = false;
             l.showTimer = true;
@@ -204,6 +211,7 @@ public final class VoiceOverlayLayout {
         c.accentColor = this.accentColor;
         c.pauseAlign = this.pauseAlign;
         c.pauseSize = this.pauseSize;
+        c.panelSide = this.panelSide;
         c.showTopBar = this.showTopBar;
         c.showModePill = this.showModePill;
         c.showTimer = this.showTimer;
@@ -306,6 +314,7 @@ public final class VoiceOverlayLayout {
             obj.put("accent", accentColor);
             obj.put("pauseAlign", pauseAlign);
             obj.put("pauseSize", pauseSize);
+            obj.put("panelSide", panelSide);
             obj.put("showTopBar", showTopBar);
             obj.put("showModePill", showModePill);
             obj.put("showTimer", showTimer);
@@ -333,6 +342,7 @@ public final class VoiceOverlayLayout {
             l.accentColor = sanitizeAccent(obj.optString("accent", ACCENT_RED));
             l.pauseAlign = sanitizeAlign(obj.optString("pauseAlign", ALIGN_CENTER));
             l.pauseSize = sanitizePauseSize(obj.optString("pauseSize", PAUSE_M));
+            l.panelSide = sanitizeSide(obj.optString("panelSide", SIDE_FULL));
             l.showTopBar = obj.optBoolean("showTopBar", true);
             l.showModePill = obj.optBoolean("showModePill", true);
             l.showTimer = obj.optBoolean("showTimer", true);
@@ -421,6 +431,12 @@ public final class VoiceOverlayLayout {
         return I18n.tr("Центр", "Center", "Centro");
     }
 
+    public static String getSideLabel(String side) {
+        if (SIDE_LEFT.equals(side)) return I18n.tr("Слева", "Left", "Izq.");
+        if (SIDE_RIGHT.equals(side)) return I18n.tr("Справа", "Right", "Der.");
+        return I18n.tr("На всю", "Full", "Ancho");
+    }
+
     public static String getActionLabel(String actionId) {
         if (ACT_SELECT.equals(actionId)) return I18n.tr("Выделить", "Select", "Selec.");
         if (ACT_COPY.equals(actionId)) return I18n.tr("Копировать", "Copy", "Copiar");
@@ -495,5 +511,10 @@ public final class VoiceOverlayLayout {
     private static String sanitizePauseSize(String s) {
         if (PAUSE_S.equals(s) || PAUSE_L.equals(s)) return s;
         return PAUSE_M;
+    }
+
+    private static String sanitizeSide(String s) {
+        if (SIDE_LEFT.equals(s) || SIDE_RIGHT.equals(s)) return s;
+        return SIDE_FULL;
     }
 }

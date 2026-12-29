@@ -603,6 +603,25 @@ final class VoiceOverlayEditor {
                     onChanged.run();
                 });
 
+        // Panel width & side (one-handed anchoring)
+        addSectionTitle(ctx, body, I18n.tr("Ширина и сторона (одна рука)", "Width & side (one-hand)", "Ancho y lado"), pal, d);
+        String[] sides = {
+                VoiceOverlayLayout.SIDE_FULL,
+                VoiceOverlayLayout.SIDE_LEFT,
+                VoiceOverlayLayout.SIDE_RIGHT
+        };
+        addSegmentedRow(ctx, body, sides,
+                new String[]{
+                        VoiceOverlayLayout.getSideLabel(sides[0]),
+                        VoiceOverlayLayout.getSideLabel(sides[1]),
+                        VoiceOverlayLayout.getSideLabel(sides[2])
+                },
+                working.panelSide, pal, d, val -> {
+                    working.panelSide = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
         // Pause alignment
         addSectionTitle(ctx, body, I18n.tr("Позиция кнопки паузы", "Pause button position", "Posición de pausa"), pal, d);
         String[] aligns = {
@@ -858,6 +877,7 @@ final class VoiceOverlayEditor {
         dst.accentColor = src.accentColor;
         dst.pauseAlign = src.pauseAlign;
         dst.pauseSize = src.pauseSize;
+        dst.panelSide = src.panelSide;
         dst.showTopBar = src.showTopBar;
         dst.showModePill = src.showModePill;
         dst.showTimer = src.showTimer;
@@ -946,9 +966,10 @@ final class VoiceOverlayEditor {
             boolean isEditor) {
         boolean capsule = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
         boolean glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
-        boolean compact = !isEditor && VoiceOverlayLayout.HEIGHT_COMPACT.equals(layout.heightMode);
+        boolean oneHand = !isEditor && !VoiceOverlayLayout.SIDE_FULL.equals(layout.panelSide);
 
-        wrapper.setBackgroundColor((capsule || compact) ? pal.scrim : Color.TRANSPARENT);
+        // Never draw a dimmed scrim band above or beside the panel card
+        wrapper.setBackgroundColor(Color.TRANSPARENT);
 
         GradientDrawable bg;
         if (glass) {
@@ -972,18 +993,18 @@ final class VoiceOverlayEditor {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
         if (capsule) {
-            int hm = dp(d, 8);
+            int hm = dp(d, oneHand ? 6 : 8);
             lp.leftMargin = hm;
             lp.rightMargin = hm;
             lp.topMargin = dp(d, isEditor ? 2 : 4);
             lp.bottomMargin = dp(d, isEditor ? 5 : 8) + bottomInset;
-            card.setPadding(dp(d, 12), dp(d, isEditor ? 5 : 8), dp(d, 12), dp(d, isEditor ? 5 : 8));
+            card.setPadding(dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 8));
         } else {
             lp.leftMargin = 0;
             lp.rightMargin = 0;
             lp.topMargin = 0;
             lp.bottomMargin = 0;
-            card.setPadding(dp(d, 14), dp(d, isEditor ? 5 : 10), dp(d, 14), dp(d, isEditor ? 5 : 10) + bottomInset);
+            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 10), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 10) + bottomInset);
         }
         card.setLayoutParams(lp);
     }

@@ -1036,8 +1036,17 @@ public final class GigaAmVoiceOverlay {
             // above the live panel razor-sharp.
             float radiusPx = Math.max(12f, 12f * density);
             RenderEffect blur = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP);
-            boolean coversHeader = isEditor || VoiceOverlayLayout.HEIGHT_TALL.equals(layout.heightMode);
-            if (!coversHeader && coveredH > 0 && inputArea.getHeight() > 0) {
+            // In live mode the overlay stays strictly within keyboard_frame (never covers predictions),
+            // so blur only keyboard_frame and keep predictions + toolbar razor-sharp.
+            if (!isEditor) {
+                View keyFrame = ims != null ? findKeyboardFrame(ims, inputArea) : null;
+                if (keyFrame != null) {
+                    keyFrame.setRenderEffect(blur);
+                    BLURRED_BACKDROP_VIEWS.add(new WeakReference<>(keyFrame));
+                    return;
+                }
+            }
+            if (coveredH > 0 && inputArea.getHeight() > 0) {
                 int[] iaLoc = new int[2];
                 inputArea.getLocationInWindow(iaLoc);
                 int overlayTopWin = iaLoc[1] + inputArea.getHeight() - coveredH;
@@ -1179,10 +1188,36 @@ public final class GigaAmVoiceOverlay {
         if (inputArea == null) return;
         int bottomInset = resolveBottomInset(inputArea);
         int baseH = computeKeyboardBodyHeight(ims, inputArea, bottomInset);
-        int containerH = computeOverlayContainerHeight(ims, inputArea, baseH, bottomInset, layout, false);
-        int cardH = computeLiveCardHeight(ims, baseH, containerH, bottomInset, layout, isPreview);
-        View panel = buildPanel(ims, layout, cardH, bottomInset, isPreview, previewBackFn, previewSaveFn);
-        mountOverlayView(ims, panel, containerH, cardH, layout, false);
+        int cardH = computeLiveCardHeight(ims, baseH, baseH, bottomInset, layout, isPreview);
+        int availW = inputArea.getWidth();
+        View panel = buildPanel(ims, layout, cardH, availW, bottomInset, isPreview, previewBackFn, previewSaveFn);
+        mountOverlayView(ims, panel, cardH, cardH, layout, false);
+        dismissNativeVoiceBar(ims, inputArea);
+        HANDLER.postDelayed(() -> dismissNativeVoiceBar(ims, inputArea), 90L);
+    }
+
+    private static void dismissNativeVoiceBar(InputMethodService ims, ViewGroup inputArea) {
+        if (ims == null || inputArea == null) return;
+        try {
+            String pkg = ims.getPackageName();
+            int statusId = ims.getResources().getIdentifier("voice_status", "id", pkg);
+            if (statusId == 0) return;
+            View status = inputArea.findViewById(statusId);
+            if (status == null || !status.isShown()) return;
+            int backId = ims.getResources().getIdentifier("back_button", "id", pkg);
+            if (backId == 0) return;
+            View backBtn = null;
+            if (status.getParent() instanceof View) {
+                backBtn = ((View) status.getParent()).findViewById(backId);
+            }
+            if (backBtn == null) {
+                backBtn = inputArea.findViewById(backId);
+            }
+            if (backBtn != null && backBtn.isShown()) {
+                backBtn.performClick();
+                Log.i(TAG, "Dismissed SwiftKey native voice bar cleanly");
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void openLayoutEditor(InputMethodService ims, VoiceOverlayLayout initialOverride) {
@@ -1265,6 +1300,7 @@ public final class GigaAmVoiceOverlay {
             InputMethodService ims,
             VoiceOverlayLayout layout,
             int cardH,
+            int availW,
             int bottomInset,
             boolean isPreview,
             Runnable previewBackFn,
@@ -1273,6 +1309,8 @@ public final class GigaAmVoiceOverlay {
                 == Configuration.UI_MODE_NIGHT_YES;
         float d = ims.getResources().getDisplayMetrics().density;
         VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(dark, layout);
+        boolean isOneHand = !VoiceOverlayLayout.SIDE_FULL.equals(layout.panelSide);
+        boolean isOneHandLeft = VoiceOverlayLayout.SIDE_LEFT.equals(layout.panelSide);
 
         FrameLayout wrapper = new FrameLayout(ims);
         wrapper.setClickable(true);
@@ -1290,11 +1328,75 @@ public final class GigaAmVoiceOverlay {
             });
         }
 
+        int cardW = ViewGroup.LayoutParams.MATCH_PARENT;
+        int cardGravity = Gravity.BOTTOM;
+        if (isOneHand && availW > 0) {
+            int narrowed = Math.max(dp(d, 268), Math.round(availW * 0.78f));
+            if (narrowed < availW - dp(d, 44)) {
+                cardW = narrowed;
+                cardGravity = Gravity.BOTTOM | (isOneHandLeft ? Gravity.LEFT : Gravity.RIGHT);
+            } else {
+                isOneHand = false;
+            }
+        }
+
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, cardH);
-        cardLp.gravity = Gravity.BOTTOM;
+                cardW, ViewGroup.LayoutParams.MATCH_PARENT);
+        cardLp.gravity = cardGravity;
         wrapper.addView(root, cardLp);
         VoiceOverlayEditor.applySurface(wrapper, root, pal, layout, d, bottomInset, false);
+
+        // One-handed side rail on the open margin: flip left/right + expand full width
+        if (isOneHand && cardW > 0) {
+            int railW = Math.max(dp(d, 44), availW - cardW);
+            LinearLayout rail = new LinearLayout(ims);
+            rail.setOrientation(LinearLayout.VERTICAL);
+            rail.setGravity(Gravity.CENTER);
+            rail.setPadding(0, 0, 0, bottomInset);
+
+            FrameLayout flipBtn = VoiceOverlayIcons.makeIconButton(ims,
+                    isOneHandLeft ? VoiceOverlayIcons.ICON_CHEVRON_RIGHT : VoiceOverlayIcons.ICON_CHEVRON_LEFT,
+                    18, 18, pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 1);
+            flipBtn.setContentDescription(isOneHandLeft
+                    ? I18n.tr("Перенести вправо", "Move to right", "Mover a la derecha")
+                    : I18n.tr("Перенести влево", "Move to left", "Mover a la izquierda"));
+            flipBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                VoiceOverlayLayout next = layout.copy();
+                next.panelSide = isOneHandLeft ? VoiceOverlayLayout.SIDE_RIGHT : VoiceOverlayLayout.SIDE_LEFT;
+                next.pauseAlign = isOneHandLeft ? VoiceOverlayLayout.ALIGN_RIGHT : VoiceOverlayLayout.ALIGN_LEFT;
+                if (!isPreview) {
+                    VoiceOverlayLayout.save(ims, next);
+                    activeLayout = next;
+                }
+                mountLivePanel(ims, next, isPreview, previewBackFn, previewSaveFn);
+            });
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(dp(d, 40), dp(d, 40));
+            flp.bottomMargin = dp(d, 10);
+            rail.addView(flipBtn, flp);
+
+            FrameLayout expandBtn = VoiceOverlayIcons.makeIconButton(ims,
+                    VoiceOverlayIcons.ICON_EXPAND,
+                    18, 18, pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 1);
+            expandBtn.setContentDescription(I18n.tr("На всю ширину", "Full width", "Ancho completo"));
+            expandBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                VoiceOverlayLayout next = layout.copy();
+                next.panelSide = VoiceOverlayLayout.SIDE_FULL;
+                next.markCustom();
+                if (!isPreview) {
+                    VoiceOverlayLayout.save(ims, next);
+                    activeLayout = next;
+                }
+                mountLivePanel(ims, next, isPreview, previewBackFn, previewSaveFn);
+            });
+            rail.addView(expandBtn, new LinearLayout.LayoutParams(dp(d, 40), dp(d, 40)));
+
+            FrameLayout.LayoutParams railLp = new FrameLayout.LayoutParams(
+                    railW, ViewGroup.LayoutParams.MATCH_PARENT);
+            railLp.gravity = Gravity.BOTTOM | (isOneHandLeft ? Gravity.RIGHT : Gravity.LEFT);
+            wrapper.addView(rail, railLp);
+        }
 
         // Preview header bar when inspecting live layout from editor
         if (isPreview) {
@@ -2111,22 +2213,36 @@ public final class GigaAmVoiceOverlay {
         int areaH = inputArea != null ? inputArea.getHeight() : 0;
         int touchH = computeTouchableImeHeight(ims);
         if (isEditor) {
-            // Stay strictly inside SwiftKey's touchable IME bounds so header buttons ("Preview", "X")
-            // and tabs always receive taps and never overlap unblurred host-app toolbars.
-            if (touchH >= dp(d, 256) + bottomInset) {
-                return touchH;
+            // Keep editor inside keyboard_frame when tall enough so predictions stay visible;
+            // otherwise stay strictly inside SwiftKey's touchable IME bounds so header buttons respond on first tap.
+            int minComfortableEditor = dp(d, 268) + bottomInset;
+            if (baseBodyH >= minComfortableEditor) {
+                return baseBodyH;
             }
-            int desired = dp(d, 304) + bottomInset;
-            int minEd = Math.max(baseBodyH, dp(d, 286) + bottomInset);
+            if (touchH >= dp(d, 256) + bottomInset) {
+                return Math.min(touchH, Math.max(baseBodyH, dp(d, 286) + bottomInset));
+            }
+            int desired = dp(d, 286) + bottomInset;
+            int minEd = Math.max(baseBodyH, dp(d, 268) + bottomInset);
             return areaH > 0 ? Math.max(minEd, Math.min(desired, areaH)) : desired;
         }
-        if (VoiceOverlayLayout.HEIGHT_TALL.equals(layout.heightMode)) {
-            int tall = baseBodyH + dp(d, 48);
-            int cap = touchH > 0 ? Math.max(baseBodyH, touchH)
-                    : (areaH > 0 ? Math.max(baseBodyH, areaH) : (dp(d, 380) + bottomInset));
-            return Math.min(tall, cap);
-        }
+        // Live panel NEVER climbs above keyboard_frame (never covers the prediction strip)
         return baseBodyH;
+    }
+
+    static int computeLiveCardHeightForBounds(
+            int keyboardBodyH,
+            int bottomInset,
+            float d,
+            VoiceOverlayLayout layout,
+            boolean isPreview) {
+        if (VoiceOverlayLayout.HEIGHT_COMPACT.equals(layout.heightMode)) {
+            int extra = isPreview ? dp(d, 34) : 0;
+            int compact = dp(d, layout.showToolsRow ? 214 : 176) + bottomInset + extra;
+            return Math.min(keyboardBodyH, compact);
+        }
+        // Both STANDARD and TALL strictly cap at keyboardBodyH (top of keyboard_frame / number row)
+        return keyboardBodyH;
     }
 
     private static int computeLiveCardHeight(
@@ -2137,12 +2253,8 @@ public final class GigaAmVoiceOverlay {
             VoiceOverlayLayout layout,
             boolean isPreview) {
         float d = ims.getResources().getDisplayMetrics().density;
-        if (VoiceOverlayLayout.HEIGHT_COMPACT.equals(layout.heightMode)) {
-            int extra = isPreview ? dp(d, 36) : 0;
-            int compact = dp(d, layout.showToolsRow ? 214 : 176) + bottomInset + extra;
-            return Math.min(containerH, compact);
-        }
-        return containerH;
+        int cappedBase = Math.min(baseBodyH, containerH);
+        return computeLiveCardHeightForBounds(cappedBase, bottomInset, d, layout, isPreview);
     }
 
     private static void selectDictatedOrAll(InputMethodService ims, boolean forceAll) {
@@ -2552,8 +2664,25 @@ public final class GigaAmVoiceOverlay {
 
     private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea, int bottomInset) {
         float d = ims.getResources().getDisplayMetrics().density;
+        int areaH = inputArea != null ? inputArea.getHeight() : 0;
         View kf = findKeyboardFrame(ims, inputArea);
-        int h = (kf != null && kf.getHeight() > 0) ? (kf.getHeight() + bottomInset) : inputArea.getHeight();
+        if (kf != null && kf.getHeight() > 0) {
+            if (areaH > 0) {
+                int[] iaLoc = new int[2];
+                int[] kfLoc = new int[2];
+                inputArea.getLocationInWindow(iaLoc);
+                kf.getLocationInWindow(kfLoc);
+                int kfTopInArea = kfLoc[1] - iaLoc[1];
+                if (kfTopInArea >= 0 && kfTopInArea < areaH) {
+                    // Exact height from top of keyboard_frame (number row / top keys) to bottom of inputArea:
+                    // strictly never extends 1px above keyboard_frame into the prediction strip.
+                    return areaH - kfTopInArea;
+                }
+            }
+            int exact = kf.getHeight() + bottomInset;
+            return areaH > 0 ? Math.min(exact, areaH) : exact;
+        }
+        int h = areaH;
         int minH = dp(d, 228) + bottomInset;
         int maxH = dp(d, 340) + bottomInset;
         if (h < minH) h = Math.max(minH, dp(d, 250) + bottomInset);
