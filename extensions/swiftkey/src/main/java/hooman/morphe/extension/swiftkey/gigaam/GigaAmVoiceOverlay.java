@@ -2363,7 +2363,7 @@ public final class GigaAmVoiceOverlay {
         final TextView localStatusTv = new TextView(ims);
         String initialStatus;
         if (isPreview) {
-            initialStatus = I18n.tr("Предпросмотр раскладки…", "Layout preview…", "Vista previa…");
+            initialStatus = formatPreviewStatus(layout, effectiveBottomMarginDp);
         } else if (paused.get()) {
             initialStatus = I18n.tr("На паузе", "Paused", "En pausa");
         } else if (showOnboardingHintThisSession) {
@@ -2381,7 +2381,7 @@ public final class GigaAmVoiceOverlay {
         localStatusTv.setTextColor(isClassicBtn ? pal.fg : pal.sub);
         localStatusTv.setGravity(Gravity.CENTER);
         localStatusTv.setSingleLine(true);
-        localStatusTv.setEllipsize(TextUtils.TruncateAt.START);
+        localStatusTv.setEllipsize(isPreview ? TextUtils.TruncateAt.END : TextUtils.TruncateAt.START);
         localStatusTv.setPadding(dp(d, 8), 0, dp(d, 8), 0);
         final LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, vmNormal.statusPx));
@@ -2522,12 +2522,13 @@ public final class GigaAmVoiceOverlay {
 
         int effectiveCardPx = cardW > 0 ? cardW : (availW > 0 ? availW : dp(d, 360));
         int outerHorizPx = (isCapsuleSurface ? dp(d, isOneHandFinal ? 12 : 16) : (liftedCard && !isFloating ? dp(d, 8) : 0));
+        float cardWidthDp = Math.max(180f, (effectiveCardPx - outerHorizPx) / Math.max(0.5f, d));
         float rowAvailDp = Math.max(160f, (effectiveCardPx - outerHorizPx - padH * 2) / Math.max(0.5f, d));
 
         boolean hasTools = false;
         if (layout.showToolsRow && !layout.toolsRow.isEmpty()) {
             hasTools = populateActionRow(ims, toolsBar, layout.toolsRow, true, layout, pal, d,
-                    vmNormal.toolsBtnPx, vmNormal.toolsTextSp, rowAvailDp, isPreview, toggleMultiLangPicker);
+                    vmNormal.toolsBtnPx, vmNormal.toolsTextSp, cardWidthDp, rowAvailDp, isPreview, toggleMultiLangPicker);
         }
         if (hasTools) {
             root.addView(toolsBar, toolsLp);
@@ -2540,7 +2541,7 @@ public final class GigaAmVoiceOverlay {
         boolean hasBottom = false;
         if (layout.showBottomRow && !layout.bottomRow.isEmpty()) {
             hasBottom = populateActionRow(ims, bottomBar, layout.bottomRow, false, layout, pal, d,
-                    vmNormal.bottomBtnPx, vmNormal.bottomTextSp, rowAvailDp, isPreview, toggleMultiLangPicker);
+                    vmNormal.bottomBtnPx, vmNormal.bottomTextSp, cardWidthDp, rowAvailDp, isPreview, toggleMultiLangPicker);
         }
         if (hasBottom) {
             root.addView(bottomBar, new LinearLayout.LayoutParams(
@@ -2764,6 +2765,24 @@ public final class GigaAmVoiceOverlay {
         return n;
     }
 
+    static String formatPreviewStatus(VoiceOverlayLayout layout, int effectiveBottomMarginDp) {
+        int effW = (layout != null && layout.isOneHandActive()) ? layout.widthPercent : 100;
+        int effH = layout != null ? layout.heightPercent : 100;
+        int effMargin = Math.max(0, effectiveBottomMarginDp);
+        String dims = effW + "%\u00d7" + effH + "%"
+                + (effMargin > 0 ? " +" + effMargin + "dp" : "");
+        String style = layout != null ? VoiceOverlayLayout.getStyleLabel(layout.surfaceStyle) : "";
+        String tail = style.isEmpty() ? "" : (" \u00b7 " + style);
+        return I18n.tr(
+                "\u041f\u0440\u0435\u0432\u044c\u044e \u00b7 " + dims + tail,
+                "Preview \u00b7 " + dims + tail,
+                "Vista \u00b7 " + dims + tail);
+    }
+
+    static boolean isNarrowCardWidthDp(float cardWidthDp) {
+        return cardWidthDp <= 340f;
+    }
+
     private static boolean populateActionRow(
             InputMethodService ims,
             LinearLayout rowView,
@@ -2774,6 +2793,7 @@ public final class GigaAmVoiceOverlay {
             float d,
             int btnH,
             float textSp,
+            float cardWidthDp,
             float rowAvailDp,
             boolean isPreview,
             Runnable toggleMultiLangPicker) {
@@ -2792,7 +2812,7 @@ public final class GigaAmVoiceOverlay {
 
         int count = visibleActions.size();
         float avgSlotDp = rowAvailDp / Math.max(1, count);
-        boolean narrow = layout.isOneHandActive() || rowAvailDp < 290f;
+        boolean narrow = isNarrowCardWidthDp(cardWidthDp);
         boolean tightRow = avgSlotDp < 62f;
         boolean ultraTightRow = avgSlotDp < 46f;
 

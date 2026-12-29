@@ -848,6 +848,61 @@ public final class VoiceOverlayLayoutTest {
         assertTrue("Header Preview button must stay mounted in-place", previewBefore == previewAfter);
         assertTrue("Footer Save button must stay mounted in-place", saveBefore == saveAfter);
         assertEquals("Scroll position must remain pinned immediately after toggle", targetScrollY, scrollAfter.getScrollY());
+
+        View topFade = editor.findViewWithTag("editor_top_fade");
+        assertTrue("Top scroll fade view must exist in editor", topFade != null);
+        assertEquals("Top fade must be visible when scrolled down", View.VISIBLE, topFade.getVisibility());
+
+        TextView resetBtn = findTextViewContaining(editor, "Сброс");
+        if (resetBtn == null) resetBtn = findTextViewContaining(editor, "Reset");
+        assertTrue("Reset button must exist", resetBtn != null);
+        resetBtn.performClick();
+        assertEquals("Top fade must hide after reset scrolls to top", View.INVISIBLE, topFade.getVisibility());
+    }
+
+    @Test
+    public void previewDimsSheetBackdropAndRealDpWidthAutoModeMatchGboardBeta11() {
+        // 1. Exact dimensions in preview status (with and without bottom offset)
+        VoiceOverlayLayout full = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        String fullStatus = GigaAmVoiceOverlay.formatPreviewStatus(full, 0);
+        assertTrue("Full preview status must include 100%x100%: " + fullStatus,
+                fullStatus.contains("100%\u00d7100%") && !fullStatus.contains("dp"));
+
+        VoiceOverlayLayout oneHand = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+        oneHand.setWidthPercentClamped(78);
+        oneHand.setHeightPercentClamped(115);
+        oneHand.setBottomMarginClamped(24);
+        String oneHandStatus = GigaAmVoiceOverlay.formatPreviewStatus(oneHand, 24);
+        assertTrue("One-hand preview status must include exact dims + offset: " + oneHandStatus,
+                oneHandStatus.contains("78%\u00d7115% +24dp"));
+
+        // 2. Narrow threshold uses real card width in dp (landscape one-hand stays text in Auto)
+        assertTrue("Portrait one-hand 281dp is narrow", GigaAmVoiceOverlay.isNarrowCardWidthDp(281f));
+        assertTrue("Compact 320dp phone is narrow", GigaAmVoiceOverlay.isNarrowCardWidthDp(320f));
+        assertFalse("Portrait full-width 360dp is not narrow", GigaAmVoiceOverlay.isNarrowCardWidthDp(360f));
+        assertFalse("Landscape one-hand 608dp is not narrow", GigaAmVoiceOverlay.isNarrowCardWidthDp(608f));
+
+        // 3. Narrowed card with zero bottom offset gets solid sheet backdrop; lifted/floating/full stay transparent
+        float d = context.getResources().getDisplayMetrics().density;
+        android.widget.FrameLayout wNarrow = new android.widget.FrameLayout(context);
+        android.widget.LinearLayout cNarrow = new android.widget.LinearLayout(context);
+        wNarrow.addView(cNarrow);
+        VoiceOverlayLayout narrowZero = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+        narrowZero.setBottomMarginClamped(0);
+        VoiceOverlayEditor.applySurface(wNarrow, cNarrow,
+                VoiceOverlayEditor.Palette.of(true, narrowZero), narrowZero, d, Math.round(18 * d), false, false, 0);
+        assertTrue("Narrowed zero-offset card must draw solid sheet backdrop",
+                wNarrow.getBackground() instanceof android.graphics.drawable.GradientDrawable);
+
+        android.widget.FrameLayout wLifted = new android.widget.FrameLayout(context);
+        android.widget.LinearLayout cLifted = new android.widget.LinearLayout(context);
+        wLifted.addView(cLifted);
+        VoiceOverlayEditor.applySurface(wLifted, cLifted,
+                VoiceOverlayEditor.Palette.of(true, narrowZero), narrowZero, d, Math.round(18 * d), false, false, 20);
+        assertTrue("Lifted card must keep transparent wrapper",
+                wLifted.getBackground() instanceof android.graphics.drawable.ColorDrawable
+                        && ((android.graphics.drawable.ColorDrawable) wLifted.getBackground()).getColor()
+                        == android.graphics.Color.TRANSPARENT);
     }
 
     private static TextView findTextViewContaining(View root, String needle) {

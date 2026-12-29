@@ -207,15 +207,22 @@ final class VoiceOverlayEditor {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setClipChildren(false);
         body.setClipToPadding(false);
+        body.setPadding(0, 0, 0, dp(d, 8));
         scroll.addView(body, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
-            if (!suppressScrollCapture[0]) {
-                savedScrollY[activeTab[0]] = scroll.getScrollY();
-            }
-        });
         scrollHost.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final View topFade = new View(ctx);
+        topFade.setTag("editor_top_fade");
+        topFade.setClickable(false);
+        topFade.setFocusable(false);
+        topFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        topFade.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams topFadeLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 10));
+        topFadeLp.gravity = Gravity.TOP;
+        scrollHost.addView(topFade, topFadeLp);
 
         final View bottomFade = new View(ctx);
         bottomFade.setClickable(false);
@@ -225,6 +232,14 @@ final class VoiceOverlayEditor {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 12));
         fadeLp.gravity = Gravity.BOTTOM;
         scrollHost.addView(bottomFade, fadeLp);
+
+        scroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            if (!suppressScrollCapture[0]) {
+                int sy = scroll.getScrollY();
+                savedScrollY[activeTab[0]] = sy;
+                topFade.setVisibility(sy > 0 ? View.VISIBLE : View.INVISIBLE);
+            }
+        });
 
         root.addView(scrollHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -258,6 +273,7 @@ final class VoiceOverlayEditor {
             selIdx[0] = -1;
             pickerMode[0] = 0;
             scroll.scrollTo(0, 0);
+            topFade.setVisibility(View.INVISIBLE);
             if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
             refreshBodyAndChrome[0].run();
         });
@@ -312,6 +328,12 @@ final class VoiceOverlayEditor {
                         pal.ripple, dp(d, 9), dp(d, 1)));
             }
 
+            int fadeTopBase = pal.glass ? pal.bgTop : pal.bg;
+            int fadeTopTransparent = fadeTopBase & 0x00FFFFFF;
+            topFade.setBackground(new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fadeTopBase, fadeTopTransparent}));
+            topFade.setVisibility(scroll.getScrollY() > 0 ? View.VISIBLE : View.INVISIBLE);
+
             int fadeBase = pal.glass ? pal.bgBottom : pal.bg;
             int fadeTransparent = fadeBase & 0x00FFFFFF;
             bottomFade.setBackground(new GradientDrawable(
@@ -356,10 +378,13 @@ final class VoiceOverlayEditor {
             updateChrome.run();
             populateActiveTabBody.run();
             scroll.scrollTo(0, curScrollY);
+            topFade.setVisibility(curScrollY > 0 ? View.VISIBLE : View.INVISIBLE);
             scroll.post(() -> {
                 if (activeTab[0] == curTab) {
                     scroll.scrollTo(0, curScrollY);
-                    savedScrollY[curTab] = scroll.getScrollY();
+                    int actualY = scroll.getScrollY();
+                    savedScrollY[curTab] = actualY;
+                    topFade.setVisibility(actualY > 0 ? View.VISIBLE : View.INVISIBLE);
                 }
                 suppressScrollCapture[0] = false;
             });
@@ -393,10 +418,13 @@ final class VoiceOverlayEditor {
             } catch (Throwable ignored) {}
             populateActiveTabBody.run();
             scroll.scrollTo(0, targetScrollY);
+            topFade.setVisibility(targetScrollY > 0 ? View.VISIBLE : View.INVISIBLE);
             scroll.post(() -> {
                 if (activeTab[0] == targetTab) {
                     scroll.scrollTo(0, targetScrollY);
-                    savedScrollY[targetTab] = scroll.getScrollY();
+                    int actualY = scroll.getScrollY();
+                    savedScrollY[targetTab] = actualY;
+                    topFade.setVisibility(actualY > 0 ? View.VISIBLE : View.INVISIBLE);
                 }
                 suppressScrollCapture[0] = false;
             });
@@ -1383,8 +1411,18 @@ final class VoiceOverlayEditor {
         boolean liftedCard = isFloating || (!isEditor && extraBottom > 0);
         int effectiveInset = isFloating ? 0 : bottomInset;
 
-        // Never draw a dimmed scrim band above or beside the panel card
-        wrapper.setBackgroundColor(Color.TRANSPARENT);
+        boolean sheetBackdropToBottom = !isEditor && !isFloating && extraBottom == 0
+                && (oneHand || layout.widthPercent < 99);
+        if (sheetBackdropToBottom) {
+            GradientDrawable sheetBg = new GradientDrawable();
+            sheetBg.setColor(pal.dark ? 0xFF101218 : 0xFFE9EDF5);
+            float sr = dp(d, capsule ? 22 : 16);
+            sheetBg.setCornerRadii(new float[]{sr, sr, sr, sr, 0, 0, 0, 0});
+            wrapper.setBackground(sheetBg);
+        } else {
+            // Never draw a dimmed scrim band above or beside full-width, lifted, or floating cards
+            wrapper.setBackgroundColor(Color.TRANSPARENT);
+        }
 
         GradientDrawable bg;
         if (glass) {
