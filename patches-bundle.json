@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T14:22:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.6",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.6 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds hybrid auto-language for TinyASR (real spoken language detection via built-in TinyLID ~3.7 MB in both streaming and after-stop modes + instant follow-layout mode via SwiftKey spacebar hook, 1-tap switching in overlay and settings), proportional action button weights with AutoSize text (7-11 sp) so labels never ellipsize on wide custom fonts, and a clean divider + bottom fade above the voice overlay editor footer.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.6/swiftkey-reborn-patches-0.8.2-beta.6.mpp",
+  "created_at": "2026-12-29T14:40:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.7",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.7 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): complete compact redesign of the Voice Input settings screen with a top active-engine status card, Offline / Cloud / System tabs, expandable per-model cards (purpose, status badge, pack/format/language, download and delete all inside each model's card), and clearly scoped sections for dictation behavior, overlay panel, and microphone noise cleanup.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.7/swiftkey-reborn-patches-0.8.2-beta.7.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.6"
+  "version": "0.8.2-beta.7"
 }

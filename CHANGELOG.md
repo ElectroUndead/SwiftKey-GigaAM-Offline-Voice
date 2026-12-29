@@ -1,3 +1,11 @@
+# 0.8.2-beta.7 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
+
+- **Compact grouped Voice Input settings redesign (`GigaAmSettingsActivity`)**:
+  - Added a top **Active engine** summary card with live status badge (`Ready` / `Not downloaded` / `Key needed` / `No TinyLID`) and 1-tap jump straight to the active model or key setup.
+  - Replaced the flat radio list + 14 bottom buttons with **Offline / Cloud / System** category tabs and expandable per-model cards: each model now shows its purpose, size, status badge, pack/format/language pickers, and Download/Delete buttons in one place.
+  - Split TinyASR's pack and language pickers into two clear 1-tap rows (`Language pack` and `Recognition language`).
+  - Grouped remaining settings into three clearly scoped cards (**Dictation behavior**, **Dictation panel**, **Microphone & cleanup**) and dynamically hid controls that do not apply to the active mode (e.g., silence auto-stop only appears in Streaming mode; panel presets hide when built-in panel is disabled; shared folder storage lives strictly under the Offline tab).
+
 # 0.8.2-beta.6 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
 
 - **Hybrid Auto-Language for TinyASR (Voice TinyLID + Active SwiftKey Layout)**:
