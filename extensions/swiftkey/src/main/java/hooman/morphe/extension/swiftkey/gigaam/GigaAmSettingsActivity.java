@@ -500,8 +500,9 @@ public final class GigaAmSettingsActivity extends Activity {
         btnQuickStartTiny.setAllCaps(false);
         btnQuickStartTiny.setSingleLine(false);
         btnQuickStartTiny.setMaxLines(2);
-        btnQuickStartTiny.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        btnQuickStartTiny.setPadding(dp(10), dp(6), dp(10), dp(6));
+        btnQuickStartTiny.setIncludeFontPadding(false);
+        btnQuickStartTiny.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        btnQuickStartTiny.setPadding(dp(6), dp(6), dp(6), dp(6));
         btnQuickStartTiny.setOnClickListener(v -> {
             if (downloading.get()) return;
             GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_TINYASR);
@@ -513,20 +514,21 @@ public final class GigaAmSettingsActivity extends Activity {
             refreshStatus();
             startTinyAsrDownload();
         });
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(58), 1f);
         tlp.setMarginEnd(dp(8));
         btnRow.addView(btnQuickStartTiny, tlp);
 
         btnQuickStartGiga = makeM3Button(BTN_TONE_SECONDARY, null);
         btnQuickStartGiga.setText(I18n.tr(
-                "Точный RU · ~247 МБ\nGigaAM (офлайн)",
-                "Accurate RU · ~247 MB\nGigaAM (offline)",
-                "Preciso RU · ~247 MB\nGigaAM (offline)"));
+                "Точный · ~247 МБ\nGigaAM (RU)",
+                "Accurate · ~247 MB\nGigaAM (RU)",
+                "Preciso · ~247 MB\nGigaAM (RU)"));
         btnQuickStartGiga.setAllCaps(false);
         btnQuickStartGiga.setSingleLine(false);
         btnQuickStartGiga.setMaxLines(2);
-        btnQuickStartGiga.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        btnQuickStartGiga.setPadding(dp(10), dp(6), dp(10), dp(6));
+        btnQuickStartGiga.setIncludeFontPadding(false);
+        btnQuickStartGiga.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        btnQuickStartGiga.setPadding(dp(6), dp(6), dp(6), dp(6));
         btnQuickStartGiga.setOnClickListener(v -> {
             if (downloading.get()) return;
             GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_GIGAAM);
@@ -536,7 +538,7 @@ public final class GigaAmSettingsActivity extends Activity {
             refreshStatus();
             startOnnxDownload();
         });
-        btnRow.addView(btnQuickStartGiga, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        btnRow.addView(btnQuickStartGiga, new LinearLayout.LayoutParams(0, dp(58), 1f));
 
         quickStartCard.addView(btnRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

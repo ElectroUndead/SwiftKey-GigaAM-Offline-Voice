@@ -86,4 +86,14 @@ public class TinyAsrNativeTest {
         assertEquals("uz", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("Oʻzbek"));
         org.junit.Assert.assertNull(GigaAmVoiceHook.mapKeyboardLabelToIsoLang("SwiftKey"));
     }
+
+    @Test
+    public void shouldAcceptLidResultRejectsLowConfidenceSilenceAndNoise() {
+        assertFalse(TinyAsrNative.shouldAcceptLidResult("uk", 0.0441f));
+        assertFalse(TinyAsrNative.shouldAcceptLidResult("en", 0.44f));
+        assertFalse(TinyAsrNative.shouldAcceptLidResult("", 0.99f));
+        assertFalse(TinyAsrNative.shouldAcceptLidResult(null, 0.99f));
+        assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.45f));
+        assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.7851f));
+    }
 }

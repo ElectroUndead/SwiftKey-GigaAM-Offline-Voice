@@ -9,8 +9,14 @@ import org.json.JSONObject;
  */
 public final class TinyAsrNative {
     public static volatile int loadState;
+    public static final float MIN_LID_CONFIDENCE = 0.45f;
 
     private TinyAsrNative() {}
+
+    /** Rejects low-confidence TinyLID guesses caused by silence or background noise. */
+    public static boolean shouldAcceptLidResult(String lang, float probability) {
+        return lang != null && !lang.trim().isEmpty() && probability >= MIN_LID_CONFIDENCE;
+    }
 
     public static boolean ensureLoaded() {
         int state = loadState;

@@ -23,6 +23,10 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -33,6 +37,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
@@ -360,6 +365,7 @@ public final class GigaAmVoiceOverlay {
                 View prev = overlayRef.get();
                 if (prev != null && prev.getParent() instanceof ViewGroup) {
                     ViewGroup parent = (ViewGroup) prev.getParent();
+                    try { TransitionManager.endTransitions(parent); } catch (Throwable ignored) {}
                     parent.removeView(prev);
                     clearBackdropBlur(ims, parent);
                 }
@@ -538,6 +544,7 @@ public final class GigaAmVoiceOverlay {
         ByteArrayOutputStream tinyPendingPcm = new ByteArrayOutputStream(TINYASR_PUSH_BYTES * 2);
         // Accessed exclusively on single-threaded PARTIAL_EXEC
         final long[] tinySessionHandle = {0L};
+        final String[] tinySessionLang = {null};
         final AtomicBoolean tinySessionActive = new AtomicBoolean(false);
         final AtomicBoolean tinySessionFailed = new AtomicBoolean(false);
         final boolean[] tinyLidPending = {
@@ -584,8 +591,13 @@ public final class GigaAmVoiceOverlay {
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
                     tinyPendingPcm.reset();
+                    tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
+                            && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
                     if (tinySessionActive.getAndSet(false)) {
-                        PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
+                        PARTIAL_EXEC.execute(() -> {
+                            closeTinySessionQuietly(tinySessionHandle);
+                            tinySessionLang[0] = null;
+                        });
                     }
                     speechStarted = false;
                     voiceFramesStreak = 0;
@@ -598,8 +610,13 @@ public final class GigaAmVoiceOverlay {
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
                     tinyPendingPcm.reset();
+                    tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
+                            && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
                     if (tinySessionActive.getAndSet(false)) {
-                        PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
+                        PARTIAL_EXEC.execute(() -> {
+                            closeTinySessionQuietly(tinySessionHandle);
+                            tinySessionLang[0] = null;
+                        });
                     }
                     speechStarted = false;
                     voiceFramesStreak = 0;
@@ -749,9 +766,14 @@ public final class GigaAmVoiceOverlay {
                     if (useTinyNativeStream) {
                         tinyPendingPcm.write(chunk, 0, read);
                         boolean lidWaiting = tinyLidPending[0] && tinySessionHandle[0] == 0L;
+                        if (lidWaiting && !speechStarted && tinyPendingPcm.size() > TINYASR_LID_MAX_BYTES) {
+                            byte[] all = tinyPendingPcm.toByteArray();
+                            int keepBytes = Math.min(all.length, 16000); // keep ~0.5s pre-roll while waiting for speech
+                            tinyPendingPcm.reset();
+                            tinyPendingPcm.write(all, all.length - keepBytes, keepBytes);
+                        }
                         boolean readyToPush = lidWaiting
-                                ? ((speechStarted && tinyPendingPcm.size() >= TINYASR_LID_SPEECH_BYTES)
-                                        || tinyPendingPcm.size() >= TINYASR_LID_MAX_BYTES)
+                                ? (speechStarted && tinyPendingPcm.size() >= TINYASR_LID_SPEECH_BYTES)
                                 : (tinyPendingPcm.size() >= TINYASR_PUSH_BYTES);
                         if (readyToPush) {
                             final boolean runLidNow = lidWaiting;
@@ -765,22 +787,31 @@ public final class GigaAmVoiceOverlay {
                                 float[] samples = GigaAmRecognitionService.pcm16ToFloatStatic(pushBytes);
                                 if (tinySessionHandle[0] == 0L) {
                                     long h;
+                                    String resolvedLang = finalLang;
                                     if (runLidNow) {
                                         String detectedLang = GigaAmRecognitionService.detectTinyAsrVoiceLang(ctx, samples, finalLang);
+                                        resolvedLang = detectedLang;
                                         h = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, detectedLang);
                                         if (h != 0L && detectedLang != null && !detectedLang.isEmpty()) {
                                             detectedTinyAsrLang = detectedLang;
                                             refreshLiveHeader(ctx);
                                         }
                                     } else {
+                                        String cfgLang = GigaAmVoiceConfig.getTinyAsrLang(ctx);
+                                        if (!GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(cfgLang)
+                                                && !GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(cfgLang)) {
+                                            resolvedLang = cfgLang;
+                                        }
                                         h = GigaAmRecognitionService.openTinyAsrSession(ctx, finalLang);
                                     }
                                     if (h == 0L) {
                                         tinySessionFailed.set(true);
                                         tinySessionActive.set(false);
+                                        tinySessionLang[0] = null;
                                         return;
                                     }
                                     tinySessionHandle[0] = h;
+                                    tinySessionLang[0] = resolvedLang;
                                 }
                                 String evJson = TinyAsrNative.nativeSessionPush(tinySessionHandle[0], samples);
                                 applyTinySessionUpdate(ctx, TinyAsrNative.parseSessionEvents(evJson),
@@ -1288,6 +1319,33 @@ public final class GigaAmVoiceOverlay {
         activeLayoutChangeListener = listener;
     }
 
+    private static TransitionSet makeSmoothTransition(long boundsMs, long fadeInMs, long fadeOutMs) {
+        TransitionSet set = new TransitionSet();
+        set.setOrdering(TransitionSet.ORDERING_TOGETHER);
+        PathInterpolator interp = new PathInterpolator(0.2f, 0f, 0f, 1f);
+        ChangeBounds cb = new ChangeBounds();
+        cb.setDuration(boundsMs);
+        cb.setInterpolator(interp);
+        Fade fadeOut = new Fade(Fade.OUT);
+        fadeOut.setDuration(fadeOutMs);
+        fadeOut.setInterpolator(interp);
+        Fade fadeIn = new Fade(Fade.IN);
+        fadeIn.setDuration(fadeInMs);
+        fadeIn.setInterpolator(interp);
+        set.addTransition(cb);
+        set.addTransition(fadeOut);
+        set.addTransition(fadeIn);
+        return set;
+    }
+
+    private static void beginSwitcherTransition(ViewGroup container) {
+        if (container == null || !container.isLaidOut()) return;
+        try {
+            TransitionManager.endTransitions(container);
+            TransitionManager.beginDelayedTransition(container, makeSmoothTransition(150L, 120L, 80L));
+        } catch (Throwable ignored) {}
+    }
+
     private static void mountOverlayView(
             InputMethodService ims,
             View panel,
@@ -1301,7 +1359,15 @@ public final class GigaAmVoiceOverlay {
         ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
         if (inputArea == null) return;
 
+        float d = ims.getResources().getDisplayMetrics().density;
         View existing = inputArea.findViewWithTag(OVERLAY_TAG);
+        boolean replacing = existing != null;
+        if (replacing && !draggingHandle && inputArea.isLaidOut()) {
+            try {
+                TransitionManager.endTransitions(inputArea);
+                TransitionManager.beginDelayedTransition(inputArea, makeSmoothTransition(170L, 130L, 80L));
+            } catch (Throwable ignored) {}
+        }
         if (existing != null) inputArea.removeView(existing);
 
         panel.setTag(OVERLAY_TAG);
@@ -1335,9 +1401,18 @@ public final class GigaAmVoiceOverlay {
         lp.leftMargin = leftMargin;
         lp.bottomMargin = bottomMargin;
         inputArea.addView(panel, lp);
+        if (!replacing) {
+            panel.setAlpha(0f);
+            panel.setTranslationY(dp(d, 18));
+            panel.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(170L)
+                    .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f))
+                    .start();
+        }
         overlayRef = new WeakReference<>(panel);
         visible = true;
-        float d = ims.getResources().getDisplayMetrics().density;
         updateBackdropBlur(ims, inputArea, layout, isEditor, blurCoverH, d);
         attachLayoutChangeListener(ims, inputArea, d);
     }
@@ -2011,6 +2086,9 @@ public final class GigaAmVoiceOverlay {
                         cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         GigaAmVoiceConfig.setTinyAsrLang(ims, code);
                         detectedTinyAsrLang = "";
+                        if (recording.get()) {
+                            resetCurrentPhraseBuffer();
+                        }
                         TextView ep = enginePillTv;
                         if (ep != null) {
                             ep.setText(formatEngineLabel(ims));
@@ -2025,6 +2103,7 @@ public final class GigaAmVoiceOverlay {
                                     "Download TinyLID (~3.7 MB) in voice settings — using layout auto for now",
                                     "Descarga TinyLID (~3.7 MB) en ajustes"));
                         }
+                        beginSwitcherTransition(root);
                         multiLangScroll.setVisibility(View.GONE);
                         if (applyCompactMode[0] != null) applyCompactMode[0].run();
                     });
@@ -2082,6 +2161,7 @@ public final class GigaAmVoiceOverlay {
 
         final Runnable toggleMultiLangPicker = () -> {
             if (isPreview) return;
+            beginSwitcherTransition(root);
             if (multiLangScroll.getVisibility() == View.VISIBLE) {
                 multiLangScroll.setVisibility(View.GONE);
                 if (enginePickerScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
@@ -2118,6 +2198,7 @@ public final class GigaAmVoiceOverlay {
             if (!isPreview) {
                 epTv.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    beginSwitcherTransition(root);
                     if (enginePickerScroll.getVisibility() == View.VISIBLE) {
                         enginePickerScroll.setVisibility(View.GONE);
                         epTv.setText(formatEngineLabel(ims));

@@ -536,10 +536,13 @@ public final class GigaAmRecognitionService extends RecognitionService {
             String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
             String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
             TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
-            if (lid != null && !lid.lang.isEmpty()) {
+            if (lid != null && TinyAsrNative.shouldAcceptLidResult(lid.lang, lid.probability)) {
                 String picked = TinyAsrNative.pickSupportedLang(cands, lid.lang);
                 Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability + " -> " + picked);
                 return picked;
+            }
+            if (lid != null && !lid.lang.isEmpty()) {
+                Log.i(TAG, "TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability + " -> fallback=" + fallbackResolved);
             }
             return fallbackResolved;
         }

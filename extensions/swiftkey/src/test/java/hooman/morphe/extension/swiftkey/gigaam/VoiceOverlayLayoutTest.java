@@ -807,6 +807,49 @@ public final class VoiceOverlayLayoutTest {
         assertFalse(GigaAmVoiceConfig.isPanelHintSeen(context));
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    public void editorKeepsShellMountedInPlaceAndPreservesScrollPositionAcrossEdits() {
+        float d = context.getResources().getDisplayMetrics().density;
+        int wPx = Math.round(360f * d);
+        int hPx = Math.round(287f * d);
+
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        View editor = VoiceOverlayEditor.build(context, layout, Math.round(18f * d), 1, null);
+        editor.measure(
+                View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY));
+        editor.layout(0, 0, wPx, hPx);
+
+        ScrollView scrollBefore = findFirstViewOfType(editor, ScrollView.class);
+        TextView previewBefore = findTextViewContaining(editor, "Просмотр");
+        if (previewBefore == null) previewBefore = findTextViewContaining(editor, "Preview");
+        TextView saveBefore = findTextViewContaining(editor, "Сохранить");
+        if (saveBefore == null) saveBefore = findTextViewContaining(editor, "Save");
+        assertTrue(scrollBefore != null && previewBefore != null && saveBefore != null);
+
+        // Scroll Blocks tab down and toggle "Match keyboard" -> shell & scrollY must stay identical
+        int targetScrollY = 120;
+        scrollBefore.scrollTo(0, targetScrollY);
+        assertEquals(targetScrollY, scrollBefore.getScrollY());
+
+        TextView matchChip = findTextViewContaining(editor, "По высоте клав.");
+        if (matchChip == null) matchChip = findTextViewContaining(editor, "Match keyboard");
+        assertTrue("Match keyboard chip must exist in Blocks tab", matchChip != null);
+        matchChip.performClick();
+
+        ScrollView scrollAfter = findFirstViewOfType(editor, ScrollView.class);
+        TextView previewAfter = findTextViewContaining(editor, "Просмотр");
+        if (previewAfter == null) previewAfter = findTextViewContaining(editor, "Preview");
+        TextView saveAfter = findTextViewContaining(editor, "Сохранить");
+        if (saveAfter == null) saveAfter = findTextViewContaining(editor, "Save");
+
+        assertTrue("ScrollView instance must stay mounted in-place", scrollBefore == scrollAfter);
+        assertTrue("Header Preview button must stay mounted in-place", previewBefore == previewAfter);
+        assertTrue("Footer Save button must stay mounted in-place", saveBefore == saveAfter);
+        assertEquals("Scroll position must remain pinned immediately after toggle", targetScrollY, scrollAfter.getScrollY());
+    }
+
     private static TextView findTextViewContaining(View root, String needle) {
         if (root instanceof TextView) {
             CharSequence t = ((TextView) root).getText();

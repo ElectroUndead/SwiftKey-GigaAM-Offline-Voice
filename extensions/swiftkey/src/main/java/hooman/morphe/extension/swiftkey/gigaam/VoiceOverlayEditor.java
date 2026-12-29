@@ -14,11 +14,16 @@ import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.TextUtils;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -84,7 +89,7 @@ final class VoiceOverlayEditor {
         final int clampedTab = (initialTab >= 0 && initialTab <= 2) ? initialTab : 0;
         final int[] activeTab = {clampedTab}; // 0=Buttons, 1=Blocks, 2=Style
         final int[] savedScrollY = {0, 0, 0};
-        final ScrollView[] activeScroll = {null};
+        final boolean[] suppressScrollCapture = {false};
         final boolean[] selIsTools = {true};
         final int[] selIdx = {-1};
         // pickerMode: 0 = hidden, 1 = add to toolsRow, 2 = add to bottomRow, 3 = replace selected
@@ -101,129 +106,236 @@ final class VoiceOverlayEditor {
         wrapper.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        final Runnable[] renderAll = new Runnable[1];
-        renderAll[0] = () -> {
-            if (activeScroll[0] != null) {
-                savedScrollY[activeTab[0]] = activeScroll[0].getScrollY();
+        final Palette initPal = Palette.of(dark, working);
+        applySurface(wrapper, root, initPal, working, d, bottomInset, true, isFloating, 0);
+
+        final Runnable[] refreshBodyAndChrome = new Runnable[1];
+        final Runnable[] animateTabRefresh = new Runnable[1];
+
+        // 1. Persistent Header: title | Preview | Close (stays mounted across all option edits)
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        final TextView title = new TextView(ctx);
+        title.setText(I18n.tr("Редактор панели", "Panel editor", "Editor del panel"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, compactHeight ? 12.5f : 13.5f, 1.12f));
+        title.setIncludeFontPadding(false);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(initPal.fg);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView previewBtn = makeChip(ctx, I18n.tr("Просмотр", "Preview", "Vista previa"),
+                initPal.card, initPal.accent, initPal.accent, initPal.ripple, d, 11, 12, 0, 12);
+        previewBtn.setGravity(Gravity.CENTER);
+        previewBtn.setSingleLine(true);
+        previewBtn.setMaxLines(1);
+        previewBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
+        previewBtn.setIncludeFontPadding(false);
+        previewBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (callbacks != null) {
+                callbacks.onPreviewRequested(working.copy(), () -> refreshBodyAndChrome[0].run());
             }
-            root.removeAllViews();
+        });
+        LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, hdrBtnDp));
+        prevLp.rightMargin = dp(d, 6);
+        header.addView(previewBtn, prevLp);
+
+        final FrameLayout closeBtn = VoiceOverlayIcons.makeIconButton(ctx,
+                VoiceOverlayIcons.ICON_CLOSE, 13, 13,
+                Color.TRANSPARENT, Color.TRANSPARENT, initPal.sub, initPal.ripple, d, 13, 0);
+        closeBtn.setContentDescription(I18n.tr("Закрыть", "Close", "Cerrar"));
+        closeBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (callbacks != null) callbacks.onCancel();
+        });
+        header.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, hdrBtnDp), dp(d, hdrBtnDp)));
+
+        LinearLayout.LayoutParams hdrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hdrLp.bottomMargin = dp(d, 3);
+        root.addView(header, hdrLp);
+
+        // 2. Persistent Tab bar: Buttons | Blocks | Style
+        LinearLayout tabs = new LinearLayout(ctx);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        String[] tabLabels = {
+                I18n.tr("Кнопки", "Buttons", "Botones"),
+                I18n.tr("Блоки и размер", "Blocks & size", "Bloques"),
+                I18n.tr("Стиль и пресеты", "Style & presets", "Estilo")
+        };
+        float[] tabWeights = {0.82f, 1.09f, 1.09f};
+        final TextView[] tabViews = new TextView[tabLabels.length];
+        for (int i = 0; i < tabLabels.length; i++) {
+            final int idx = i;
+            boolean active = activeTab[0] == idx;
+            TextView tab = makeChip(ctx, tabLabels[i],
+                    active ? initPal.accent : initPal.card,
+                    active ? initPal.accent : initPal.stroke,
+                    active ? initPal.accentFg : initPal.fg,
+                    initPal.ripple, d, 11, 4, 0, 9);
+            tab.setGravity(Gravity.CENTER);
+            tab.setSingleLine(true);
+            tab.setMaxLines(1);
+            tab.setEllipsize(TextUtils.TruncateAt.END);
+            applyChipAutoSize(tab, 7, 11);
+            tabViews[i] = tab;
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(d, tabHdp), tabWeights[i]);
+            if (i < tabLabels.length - 1) tlp.rightMargin = dp(d, 5);
+            tabs.addView(tab, tlp);
+        }
+        LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tabsLp.bottomMargin = dp(d, 4);
+        root.addView(tabs, tabsLp);
+
+        // 3. Persistent ScrollView + body wrapped with a soft bottom fade (never torn down on option toggle)
+        final FrameLayout scrollHost = new FrameLayout(ctx);
+        final ScrollView scroll = new ScrollView(ctx);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(d, 12));
+        scroll.setClipToPadding(true);
+        scroll.setPadding(0, 0, 0, dp(d, 2));
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setFillViewport(true);
+        final LinearLayout body = new LinearLayout(ctx);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setClipChildren(false);
+        body.setClipToPadding(false);
+        scroll.addView(body, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            if (!suppressScrollCapture[0]) {
+                savedScrollY[activeTab[0]] = scroll.getScrollY();
+            }
+        });
+        scrollHost.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final View bottomFade = new View(ctx);
+        bottomFade.setClickable(false);
+        bottomFade.setFocusable(false);
+        bottomFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams fadeLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 12));
+        fadeLp.gravity = Gravity.BOTTOM;
+        scrollHost.addView(bottomFade, fadeLp);
+
+        root.addView(scrollHost, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // 4. Persistent divider + pinned bottom bar: Reset | Cancel | Save
+        final View footerDivider = new View(ctx);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(d, 1)));
+        divLp.topMargin = dp(d, 1);
+        divLp.bottomMargin = dp(d, 3);
+        root.addView(footerDivider, divLp);
+
+        LinearLayout footer = new LinearLayout(ctx);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+
+        final TextView resetBtn = makeChip(ctx, I18n.tr("Сброс", "Reset", "Reset"),
+                initPal.card, initPal.stroke, initPal.sub, initPal.ripple, d, 12, 6, 0, 9);
+        resetBtn.setGravity(Gravity.CENTER);
+        resetBtn.setSingleLine(true);
+        resetBtn.setMaxLines(1);
+        applyChipAutoSize(resetBtn, 8, 12);
+        resetBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            copyInto(working, VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD));
+            savedScrollY[0] = 0;
+            savedScrollY[1] = 0;
+            savedScrollY[2] = 0;
+            selIdx[0] = -1;
+            pickerMode[0] = 0;
+            scroll.scrollTo(0, 0);
+            if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
+            refreshBodyAndChrome[0].run();
+        });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 0.85f);
+        rlp.rightMargin = dp(d, 6);
+        footer.addView(resetBtn, rlp);
+
+        final TextView cancelBtn = makeChip(ctx, I18n.tr("Отмена", "Cancel", "Cancelar"),
+                initPal.card, initPal.stroke, initPal.fg, initPal.ripple, d, 12, 6, 0, 9);
+        cancelBtn.setGravity(Gravity.CENTER);
+        cancelBtn.setSingleLine(true);
+        cancelBtn.setMaxLines(1);
+        applyChipAutoSize(cancelBtn, 8, 12);
+        cancelBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (callbacks != null) callbacks.onCancel();
+        });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 0.95f);
+        clp.rightMargin = dp(d, 6);
+        footer.addView(cancelBtn, clp);
+
+        final TextView saveBtn = makeChip(ctx, I18n.tr("Сохранить", "Save", "Guardar"),
+                initPal.done, initPal.done, initPal.doneFg, initPal.ripple, d, 12, 6, 0, 9);
+        saveBtn.setGravity(Gravity.CENTER);
+        saveBtn.setSingleLine(true);
+        saveBtn.setMaxLines(1);
+        applyChipAutoSize(saveBtn, 8, 12);
+        saveBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (callbacks != null) callbacks.onSave(working.copy());
+        });
+        footer.addView(saveBtn, new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 1.2f));
+        root.addView(footer, footLp);
+
+        final Runnable updateChrome = () -> {
             Palette pal = Palette.of(dark, working);
             applySurface(wrapper, root, pal, working, d, bottomInset, true, isFloating, 0);
 
-            // 1. Header: title | Preview | Close
-            LinearLayout header = new LinearLayout(ctx);
-            header.setOrientation(LinearLayout.HORIZONTAL);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-
-            TextView title = new TextView(ctx);
-            title.setText(I18n.tr("Редактор панели", "Panel editor", "Editor del panel"));
-            title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, compactHeight ? 12.5f : 13.5f, 1.12f));
-            title.setIncludeFontPadding(false);
-            title.setTypeface(Typeface.DEFAULT_BOLD);
             title.setTextColor(pal.fg);
-            title.setSingleLine(true);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            previewBtn.setTextColor(pal.accent);
+            previewBtn.setBackground(makePressBg(pal.card, pal.accent, pal.ripple, dp(d, 12), dp(d, 1)));
+            closeBtn.setBackground(makePressBg(Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 13), 0));
 
-            TextView previewBtn = makeChip(ctx, I18n.tr("Просмотр", "Preview", "Vista previa"),
-                    pal.card, pal.accent, pal.accent, pal.ripple, d, 11, 12, 0, 12);
-            previewBtn.setGravity(Gravity.CENTER);
-            previewBtn.setSingleLine(true);
-            previewBtn.setMaxLines(1);
-            previewBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, clampedTextDp(ctx, 11f, 1.12f));
-            previewBtn.setIncludeFontPadding(false);
-            previewBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (callbacks != null) {
-                    callbacks.onPreviewRequested(working.copy(), () -> renderAll[0].run());
-                }
-            });
-            LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, hdrBtnDp));
-            prevLp.rightMargin = dp(d, 6);
-            header.addView(previewBtn, prevLp);
-
-            FrameLayout closeBtn = VoiceOverlayIcons.makeIconButton(ctx,
-                    VoiceOverlayIcons.ICON_CLOSE, 13, 13,
-                    Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 13, 0);
-            closeBtn.setContentDescription(I18n.tr("Закрыть", "Close", "Cerrar"));
-            closeBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (callbacks != null) callbacks.onCancel();
-            });
-            header.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, hdrBtnDp), dp(d, hdrBtnDp)));
-
-            LinearLayout.LayoutParams hdrLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hdrLp.bottomMargin = dp(d, 3);
-            root.addView(header, hdrLp);
-
-            // 2. Three compact tabs: Buttons | Blocks | Style
-            LinearLayout tabs = new LinearLayout(ctx);
-            tabs.setOrientation(LinearLayout.HORIZONTAL);
-            String[] tabLabels = {
-                    I18n.tr("Кнопки", "Buttons", "Botones"),
-                    I18n.tr("Блоки и размер", "Blocks & size", "Bloques"),
-                    I18n.tr("Стиль и пресеты", "Style & presets", "Estilo")
-            };
-            float[] tabWeights = {0.82f, 1.09f, 1.09f};
-            for (int i = 0; i < tabLabels.length; i++) {
-                final int idx = i;
-                boolean active = activeTab[0] == idx;
-                TextView tab = makeChip(ctx, tabLabels[i],
+            for (int i = 0; i < tabViews.length; i++) {
+                TextView tab = tabViews[i];
+                if (tab == null) continue;
+                boolean active = activeTab[0] == i;
+                tab.setTextColor(active ? pal.accentFg : pal.fg);
+                tab.setBackground(makePressBg(
                         active ? pal.accent : pal.card,
                         active ? pal.accent : pal.stroke,
-                        active ? pal.accentFg : pal.fg,
-                        pal.ripple, d, 11, 4, 0, 9);
-                tab.setGravity(Gravity.CENTER);
-                tab.setSingleLine(true);
-                tab.setMaxLines(1);
-                tab.setEllipsize(TextUtils.TruncateAt.END);
-                applyChipAutoSize(tab, 7, 11);
-                tab.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    if (activeScroll[0] != null) {
-                        savedScrollY[activeTab[0]] = activeScroll[0].getScrollY();
-                        activeScroll[0] = null;
-                    }
-                    activeTab[0] = idx;
-                    pickerMode[0] = 0;
-                    renderAll[0].run();
-                });
-                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(d, tabHdp), tabWeights[i]);
-                if (i < tabLabels.length - 1) tlp.rightMargin = dp(d, 5);
-                tabs.addView(tab, tlp);
+                        pal.ripple, dp(d, 9), dp(d, 1)));
             }
-            LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tabsLp.bottomMargin = dp(d, 4);
-            root.addView(tabs, tabsLp);
 
-            // 3. Scrollable body wrapped with a soft bottom fade so scrolled content never looks sheared
-            FrameLayout scrollHost = new FrameLayout(ctx);
-            ScrollView scroll = new ScrollView(ctx);
-            scroll.setVerticalScrollBarEnabled(false);
-            scroll.setVerticalFadingEdgeEnabled(true);
-            scroll.setFadingEdgeLength(dp(d, 12));
-            scroll.setClipToPadding(true);
-            scroll.setPadding(0, 0, 0, dp(d, 2));
-            scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-            scroll.setFillViewport(true);
-            activeScroll[0] = scroll;
-            LinearLayout body = new LinearLayout(ctx);
-            body.setOrientation(LinearLayout.VERTICAL);
-            body.setClipChildren(false);
-            body.setClipToPadding(false);
-            scroll.addView(body, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            int fadeBase = pal.glass ? pal.bgBottom : pal.bg;
+            int fadeTransparent = fadeBase & 0x00FFFFFF;
+            bottomFade.setBackground(new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fadeTransparent, fadeBase}));
+            footerDivider.setBackgroundColor(VoiceOverlayIndicator.withAlpha(pal.stroke, pal.dark ? 160 : 190));
 
+            resetBtn.setTextColor(pal.sub);
+            resetBtn.setBackground(makePressBg(pal.card, pal.stroke, pal.ripple, dp(d, 9), dp(d, 1)));
+            cancelBtn.setTextColor(pal.fg);
+            cancelBtn.setBackground(makePressBg(pal.card, pal.stroke, pal.ripple, dp(d, 9), dp(d, 1)));
+            saveBtn.setTextColor(pal.doneFg);
+            saveBtn.setBackground(makePressBg(pal.done, pal.done, pal.ripple, dp(d, 9), dp(d, 1)));
+        };
+
+        final Runnable populateActiveTabBody = () -> {
+            Palette pal = Palette.of(dark, working);
+            body.removeAllViews();
             if (activeTab[0] == 0) {
-                buildButtonsTab(ctx, body, working, pal, d, selIsTools, selIdx, pickerMode, renderAll[0]);
+                buildButtonsTab(ctx, body, working, pal, d, selIsTools, selIdx, pickerMode, refreshBodyAndChrome[0]);
             } else if (activeTab[0] == 1) {
                 buildBlocksTab(ctx, body, working, pal, d,
                         () -> {
                             if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
-                            renderAll[0].run();
+                            refreshBodyAndChrome[0].run();
                         },
                         () -> {
                             if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
@@ -231,100 +343,79 @@ final class VoiceOverlayEditor {
             } else {
                 buildStyleTab(ctx, body, working, pal, d, () -> {
                     if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
-                    renderAll[0].run();
+                    refreshBodyAndChrome[0].run();
                 });
             }
-
-            scrollHost.addView(scroll, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-            int fadeBase = pal.glass ? pal.bgBottom : pal.bg;
-            int fadeTransparent = fadeBase & 0x00FFFFFF;
-            View bottomFade = new View(ctx);
-            bottomFade.setClickable(false);
-            bottomFade.setFocusable(false);
-            bottomFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            bottomFade.setBackground(new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fadeTransparent, fadeBase}));
-            FrameLayout.LayoutParams fadeLp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 12));
-            fadeLp.gravity = Gravity.BOTTOM;
-            scrollHost.addView(bottomFade, fadeLp);
-
-            root.addView(scrollHost, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-            final int restoreY = savedScrollY[activeTab[0]];
-            if (restoreY > 0) {
-                scroll.post(() -> scroll.scrollTo(0, restoreY));
-            }
-
-            // 4. Subtle divider + pinned bottom bar: Reset | Cancel | Save
-            View footerDivider = new View(ctx);
-            footerDivider.setBackgroundColor(VoiceOverlayIndicator.withAlpha(pal.stroke, pal.dark ? 160 : 190));
-            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(d, 1)));
-            divLp.topMargin = dp(d, 1);
-            divLp.bottomMargin = dp(d, 3);
-            root.addView(footerDivider, divLp);
-
-            LinearLayout footer = new LinearLayout(ctx);
-            footer.setOrientation(LinearLayout.HORIZONTAL);
-            footer.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-
-            TextView resetBtn = makeChip(ctx, I18n.tr("Сброс", "Reset", "Reset"),
-                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 6, 0, 9);
-            resetBtn.setGravity(Gravity.CENTER);
-            resetBtn.setSingleLine(true);
-            resetBtn.setMaxLines(1);
-            applyChipAutoSize(resetBtn, 8, 12);
-            resetBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                copyInto(working, VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD));
-                savedScrollY[0] = 0;
-                savedScrollY[1] = 0;
-                savedScrollY[2] = 0;
-                activeScroll[0] = null;
-                selIdx[0] = -1;
-                pickerMode[0] = 0;
-                if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
-                renderAll[0].run();
-            });
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 0.85f);
-            rlp.rightMargin = dp(d, 6);
-            footer.addView(resetBtn, rlp);
-
-            TextView cancelBtn = makeChip(ctx, I18n.tr("Отмена", "Cancel", "Cancelar"),
-                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 6, 0, 9);
-            cancelBtn.setGravity(Gravity.CENTER);
-            cancelBtn.setSingleLine(true);
-            cancelBtn.setMaxLines(1);
-            applyChipAutoSize(cancelBtn, 8, 12);
-            cancelBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (callbacks != null) callbacks.onCancel();
-            });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 0.95f);
-            clp.rightMargin = dp(d, 6);
-            footer.addView(cancelBtn, clp);
-
-            TextView saveBtn = makeChip(ctx, I18n.tr("Сохранить", "Save", "Guardar"),
-                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 12, 6, 0, 9);
-            saveBtn.setGravity(Gravity.CENTER);
-            saveBtn.setSingleLine(true);
-            saveBtn.setMaxLines(1);
-            applyChipAutoSize(saveBtn, 8, 12);
-            saveBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (callbacks != null) callbacks.onSave(working.copy());
-            });
-            footer.addView(saveBtn, new LinearLayout.LayoutParams(0, dp(d, footerBtnDp), 1.2f));
-
-            root.addView(footer, footLp);
         };
 
-        renderAll[0].run();
+        refreshBodyAndChrome[0] = () -> {
+            final int curTab = activeTab[0];
+            final int curScrollY = scroll.getScrollY();
+            savedScrollY[curTab] = curScrollY;
+            suppressScrollCapture[0] = true;
+            updateChrome.run();
+            populateActiveTabBody.run();
+            scroll.scrollTo(0, curScrollY);
+            scroll.post(() -> {
+                if (activeTab[0] == curTab) {
+                    scroll.scrollTo(0, curScrollY);
+                    savedScrollY[curTab] = scroll.getScrollY();
+                }
+                suppressScrollCapture[0] = false;
+            });
+        };
+
+        animateTabRefresh[0] = () -> {
+            final int targetTab = activeTab[0];
+            final int targetScrollY = savedScrollY[targetTab];
+            suppressScrollCapture[0] = true;
+            updateChrome.run();
+            try {
+                if (scrollHost.isLaidOut()) {
+                    TransitionSet set = new TransitionSet();
+                    set.setOrdering(TransitionSet.ORDERING_TOGETHER);
+                    PathInterpolator interp = new PathInterpolator(0.2f, 0f, 0f, 1f);
+                    ChangeBounds cb = new ChangeBounds();
+                    cb.setDuration(150L);
+                    cb.setInterpolator(interp);
+                    Fade fadeOut = new Fade(Fade.OUT);
+                    fadeOut.setDuration(80L);
+                    fadeOut.setInterpolator(interp);
+                    Fade fadeIn = new Fade(Fade.IN);
+                    fadeIn.setDuration(140L);
+                    fadeIn.setInterpolator(interp);
+                    set.addTransition(cb);
+                    set.addTransition(fadeOut);
+                    set.addTransition(fadeIn);
+                    TransitionManager.endTransitions(scrollHost);
+                    TransitionManager.beginDelayedTransition(scrollHost, set);
+                }
+            } catch (Throwable ignored) {}
+            populateActiveTabBody.run();
+            scroll.scrollTo(0, targetScrollY);
+            scroll.post(() -> {
+                if (activeTab[0] == targetTab) {
+                    scroll.scrollTo(0, targetScrollY);
+                    savedScrollY[targetTab] = scroll.getScrollY();
+                }
+                suppressScrollCapture[0] = false;
+            });
+        };
+
+        for (int i = 0; i < tabViews.length; i++) {
+            final int idx = i;
+            tabViews[i].setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (activeTab[0] == idx) return;
+                savedScrollY[activeTab[0]] = scroll.getScrollY();
+                activeTab[0] = idx;
+                pickerMode[0] = 0;
+                animateTabRefresh[0].run();
+            });
+        }
+
+        updateChrome.run();
+        populateActiveTabBody.run();
         return wrapper;
     }
 
