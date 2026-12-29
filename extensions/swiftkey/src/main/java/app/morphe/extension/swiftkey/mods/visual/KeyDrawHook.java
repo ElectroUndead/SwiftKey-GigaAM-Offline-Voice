@@ -113,6 +113,7 @@ public final class KeyDrawHook {
         boolean functional;
         boolean numberPad;
         boolean nonKeyStyle;
+        boolean candidateWordStyle;
         Bitmap customIcon;
         ThemeStudioRuntime.KeyIconRule customIconRule;
         int langTextColor;
@@ -442,6 +443,7 @@ public final class KeyDrawHook {
                 || upper.contains("RIBBON")
                 || upper.contains("CLIPBOARD")
                 || upper.contains("COMPLETION");
+        boolean candidateWord = isCandidateWordStyleName(upper);
         boolean space = !nonKey && ("SPACE".equals(upper) || "LSSB".equals(upper)
                 || "EMPTY_SPACE".equals(upper) || upper.contains("SPACEBAR"));
         boolean functional = !space && (upper.contains("FUNCTION")
@@ -455,15 +457,29 @@ public final class KeyDrawHook {
                 || upper.contains("SYMBOL")
                 || upper.contains("EMOJI")
                 || upper.contains("ALT"));
-        if (space || functional || numberPad || nonKey) {
+        if (space || functional || numberPad || nonKey || candidateWord) {
             State state = stateOf(key, true);
             if (state != null) {
                 state.space = space;
                 state.functional = functional;
                 state.numberPad = numberPad;
                 if (nonKey) state.nonKeyStyle = true;
+                if (candidateWord) state.candidateWordStyle = true;
             }
         }
+    }
+
+    /**
+     * Returns true for SwiftKey style enums that represent individual candidate word buttons
+     * (excluding strip containers like {@code CANDIDATE_BAR} or toggle icons like
+     * {@code EXPANDED_CANDIDATES_TOGGLE}).
+     */
+    static boolean isCandidateWordStyleName(String upperStyleName) {
+        if (upperStyleName == null || upperStyleName.isEmpty()) return false;
+        return "CANDIDATE".equals(upperStyleName)
+                || "TOP_CANDIDATE".equals(upperStyleName)
+                || "EXPANDED_CANDIDATE".equals(upperStyleName)
+                || "EDITOR_CANDIDATE".equals(upperStyleName);
     }
 
     /** Where the theme visibly paints inside a drawable's bounds. Insets are in px. */
@@ -594,8 +610,9 @@ public final class KeyDrawHook {
                     }
                     if (isCandidateOrToolbarDrawable(drawable, state)) {
                         boolean isCand = applyTopBarSizingForDrawable(drawable);
-                        if (isCand && isCandidateWordHost(drawable)) {
-                            drawCandidateWordDrawable(drawable, canvas, glassEnabled);
+                        if (isCandidateWordDrawable(drawable, state)
+                                || (isCand && isCandidateWordHost(drawable))) {
+                            drawCandidateWordDrawable(drawable, state, canvas, glassEnabled);
                             return;
                         }
                         if (glassEnabled && ModSettings.glassStripPills()) {
@@ -1488,6 +1505,8 @@ public final class KeyDrawHook {
     private static final java.util.WeakHashMap<android.view.View, CandidateProbeCache> candidateProbeCaches =
             new java.util.WeakHashMap<>();
     private static final LabelTextProbe candTextProbe = new LabelTextProbe();
+    private static final RectF candBgRect = new RectF();
+    private static final float[] candBgRadii = new float[8];
     private static final android.graphics.Paint candidateMeasurePaint = new android.graphics.Paint();
     static {
         candidateMeasurePaint.setTextSize(50f);
@@ -1526,6 +1545,17 @@ public final class KeyDrawHook {
         }
     }
 
+    /**
+     * Returns true when this {@link LayerDrawable} is a SwiftKey candidate word drawable
+     * (either marked via {@link #markKey} with a candidate word style enum — which works even when
+     * SwiftKey's {@code CandidateButton} draws the drawable directly with {@code callback == null} —
+     * or hosted by a candidate {@code TextView}).
+     */
+    private static boolean isCandidateWordDrawable(LayerDrawable drawable, State state) {
+        if (drawable == null || drawable.getNumberOfLayers() < 2) return false;
+        return state != null && state.candidateWordStyle;
+    }
+
     /** Returns true only for actual candidate word buttons inside the central candidate row. */
     private static boolean isCandidateWordHost(LayerDrawable drawable) {
         if (drawable == null || drawable.getNumberOfLayers() < 2) return false;
@@ -1546,13 +1576,17 @@ public final class KeyDrawHook {
      * the user's real theme/custom font.
      */
     private static void drawCandidateWordDrawable(
-            LayerDrawable drawable, Canvas canvas, boolean glassEnabled) {
+            LayerDrawable drawable, State state, Canvas canvas, boolean glassEnabled) {
         int layers = drawable.getNumberOfLayers();
         Rect sb = drawable.getBounds();
         // 1. Background layer (pill/highlight) ALWAYS drawn at exact 1.0x slot bounds.
         Drawable bg = layers > 0 ? drawable.getDrawable(0) : null;
         if (bg != null) {
             bg.draw(canvas);
+            if (state != null) {
+                state.backgroundDrawable = bg;
+                state.background.set(bg.getBounds());
+            }
         }
         if (glassEnabled && ModSettings.glassStripPills()) {
             drawCandidateGlassPill(drawable, canvas);
@@ -1566,13 +1600,16 @@ public final class KeyDrawHook {
         String word = extractCandidateWord(host);
         long seq = ThemeStudioRuntime.themeSwitchSeq();
         CandidateProbeCache cache = host != null ? candidateProbeCaches.get(host) : null;
-        boolean needProbe = cache == null
+        boolean needProbe = host == null
+                || cache == null
                 || cache.boundsW != sb.width()
                 || cache.boundsH != sb.height()
                 || cache.themeSeq != seq
                 || !word.equals(cache.word);
 
         float prevProbedW = (cache != null && cache.valid) ? (cache.right - cache.left) : -1f;
+        boolean probeValid;
+        float probeLeft, probeRight, probeTop, probeBottom;
         if (needProbe) {
             candTextProbe.reset();
             try {
@@ -1582,33 +1619,46 @@ public final class KeyDrawHook {
                 }
             } catch (Throwable ignored) {
             }
-            if (cache == null) {
-                cache = new CandidateProbeCache();
-                if (host != null) candidateProbeCaches.put(host, cache);
-            }
-            cache.word = word;
-            cache.boundsW = sb.width();
-            cache.boundsH = sb.height();
-            cache.themeSeq = seq;
-            cache.valid = candTextProbe.hasPos && (candTextProbe.drawRight - candTextProbe.drawLeft) > 1f;
-            cache.left = candTextProbe.drawLeft;
-            cache.right = candTextProbe.drawRight;
-            cache.top = candTextProbe.drawTop;
-            cache.bottom = candTextProbe.drawBottom;
+            probeValid = candTextProbe.hasPos && (candTextProbe.drawRight - candTextProbe.drawLeft) > 1f;
+            probeLeft = candTextProbe.drawLeft;
+            probeRight = candTextProbe.drawRight;
+            probeTop = candTextProbe.drawTop;
+            probeBottom = candTextProbe.drawBottom;
+            if (host != null) {
+                if (cache == null) {
+                    cache = new CandidateProbeCache();
+                    candidateProbeCaches.put(host, cache);
+                }
+                cache.word = word;
+                cache.boundsW = sb.width();
+                cache.boundsH = sb.height();
+                cache.themeSeq = seq;
+                cache.valid = probeValid;
+                cache.left = probeLeft;
+                cache.right = probeRight;
+                cache.top = probeTop;
+                cache.bottom = probeBottom;
 
-            // If real custom-font ink width differs noticeably from prior estimate, trigger a
-            // one-shot adaptive rebalance on the candidate row so long words can borrow width.
-            if (cache.valid && host != null && host.getParent() instanceof android.widget.LinearLayout) {
-                float newW = cache.right - cache.left;
-                if (prevProbedW <= 0f || Math.abs(newW - prevProbedW) > 12f) {
-                    android.widget.LinearLayout wordRow = (android.widget.LinearLayout) host.getParent();
-                    android.view.View bar = currentCandidateBar.get();
-                    if (bar instanceof android.view.ViewGroup) {
-                        lastAdaptiveSignature.remove(wordRow);
-                        wordRow.post(() -> applyAdaptiveCandidateLayout((android.view.ViewGroup) bar, wordRow));
+                // If real custom-font ink width differs noticeably from prior estimate, trigger a
+                // one-shot adaptive rebalance on the candidate row so long words can borrow width.
+                if (cache.valid && host.getParent() instanceof android.widget.LinearLayout) {
+                    float newW = cache.right - cache.left;
+                    if (prevProbedW <= 0f || Math.abs(newW - prevProbedW) > 12f) {
+                        android.widget.LinearLayout wordRow = (android.widget.LinearLayout) host.getParent();
+                        android.view.View bar = currentCandidateBar.get();
+                        if (bar instanceof android.view.ViewGroup) {
+                            lastAdaptiveSignature.remove(wordRow);
+                            wordRow.post(() -> applyAdaptiveCandidateLayout((android.view.ViewGroup) bar, wordRow));
+                        }
                     }
                 }
             }
+        } else {
+            probeValid = cache.valid;
+            probeLeft = cache.left;
+            probeRight = cache.right;
+            probeTop = cache.top;
+            probeBottom = cache.bottom;
         }
 
         float visibleSlotH = sb.height();
@@ -1620,39 +1670,57 @@ public final class KeyDrawHook {
                     visibleSlotH = containerH;
                 }
             }
+        } else {
+            android.view.View bar = currentCandidateBar.get();
+            if (bar != null && bar.isAttachedToWindow()) {
+                int barH = bar.getHeight();
+                if (barH > 4 && barH < visibleSlotH) {
+                    visibleSlotH = barH;
+                }
+            }
         }
 
-        float reqScale = ModSettings.candidateFontSizeScale();
-        float drawnW = (cache != null && cache.valid) ? (cache.right - cache.left) : 0f;
-        float drawnH = (cache != null && cache.valid) ? (cache.bottom - cache.top) : 0f;
-        float safeScale = computeSafeCandidateTextScale(
-                reqScale, sb.width(), visibleSlotH, drawnW, drawnH, GLASS_DP);
+        float fitLeft = sb.left;
+        float fitTop = sb.exactCenterY() - visibleSlotH * 0.5f;
+        float fitRight = sb.right;
+        float fitBottom = sb.exactCenterY() + visibleSlotH * 0.5f;
+        if (state != null && drawnBackground(state, candBgRect, candBgRadii, 0f)
+                && candBgRect.width() > 16f && candBgRect.height() > 16f) {
+            fitLeft = Math.max(fitLeft, candBgRect.left);
+            fitRight = Math.min(fitRight, candBgRect.right);
+            fitTop = Math.max(fitTop, candBgRect.top);
+            fitBottom = Math.min(fitBottom, candBgRect.bottom);
+        }
+        float fitW = Math.max(1f, fitRight - fitLeft);
+        float fitH = Math.max(1f, fitBottom - fitTop);
 
-        float textCx = (cache != null && cache.valid)
-                ? (cache.left + cache.right) * 0.5f : sb.exactCenterX();
-        float textCy = (cache != null && cache.valid)
-                ? (cache.top + cache.bottom) * 0.5f : sb.exactCenterY();
+        float reqScale = ModSettings.candidateFontSizeScale();
+        float drawnW = probeValid ? (probeRight - probeLeft) : 0f;
+        float drawnH = probeValid ? (probeBottom - probeTop) : 0f;
+        float safeScale = computeSafeCandidateTextScale(
+                reqScale, fitW, fitH, drawnW, drawnH, GLASS_DP);
+
+        float textCx = probeValid ? (probeLeft + probeRight) * 0.5f : (fitLeft + fitRight) * 0.5f;
+        float textCy = probeValid ? (probeTop + probeBottom) * 0.5f : (fitTop + fitBottom) * 0.5f;
         float dx = 0f;
         float dy = 0f;
-        if (cache != null && cache.valid) {
-            float halfMarginX = Math.max(5f * GLASS_DP, sb.width() * 0.025f);
+        if (probeValid) {
+            float halfMarginX = Math.max(7f * GLASS_DP, fitW * 0.06f);
             float halfScaledW = drawnW * safeScale * 0.5f;
-            float minCx = sb.left + halfMarginX + halfScaledW;
-            float maxCx = sb.right - halfMarginX - halfScaledW;
+            float minCx = fitLeft + halfMarginX + halfScaledW;
+            float maxCx = fitRight - halfMarginX - halfScaledW;
             float targetCx = (minCx <= maxCx)
                     ? Math.max(minCx, Math.min(maxCx, textCx))
-                    : sb.exactCenterX();
+                    : (fitLeft + fitRight) * 0.5f;
             dx = targetCx - textCx;
 
-            float halfMarginY = Math.max(2f * GLASS_DP, visibleSlotH * 0.03f);
-            float visTop = sb.exactCenterY() - visibleSlotH * 0.5f;
-            float visBot = sb.exactCenterY() + visibleSlotH * 0.5f;
+            float halfMarginY = Math.max(3f * GLASS_DP, fitH * 0.07f);
             float halfScaledH = drawnH * safeScale * 0.5f;
-            float minCy = visTop + halfMarginY + halfScaledH;
-            float maxCy = visBot - halfMarginY - halfScaledH;
+            float minCy = fitTop + halfMarginY + halfScaledH;
+            float maxCy = fitBottom - halfMarginY - halfScaledH;
             float targetCy = (minCy <= maxCy)
                     ? Math.max(minCy, Math.min(maxCy, textCy))
-                    : sb.exactCenterY();
+                    : (fitTop + fitBottom) * 0.5f;
             dy = targetCy - textCy;
         }
 
@@ -2124,15 +2192,14 @@ public final class KeyDrawHook {
     }
 
     private static void invalidateCandidateWordRow(android.view.View candidateBar) {
-        if (!(candidateBar instanceof android.view.ViewGroup)) return;
-        android.widget.LinearLayout wordRow = findCandidateWordRow((android.view.ViewGroup) candidateBar);
-        if (wordRow == null) return;
-        lastAdaptiveSignature.remove(wordRow);
-        for (int i = 0; i < wordRow.getChildCount(); i++) {
-            android.view.View ch = wordRow.getChildAt(i);
-            if (ch != null) ch.invalidate();
+        if (candidateBar == null) return;
+        if (candidateBar instanceof android.view.ViewGroup) {
+            android.widget.LinearLayout wordRow = findCandidateWordRow((android.view.ViewGroup) candidateBar);
+            if (wordRow != null) {
+                lastAdaptiveSignature.remove(wordRow);
+            }
         }
-        wordRow.invalidate();
+        invalidateViewTree(candidateBar);
     }
 
     private static void applyCandidateBarState(android.view.View candidateBar, android.view.View host) {
@@ -3046,7 +3113,7 @@ public final class KeyDrawHook {
         float safeScale = requestedFontScale;
         float safeDp = Math.max(1f, dp);
         if (drawnTextWidthPx > 1f) {
-            float marginX = Math.max(10f * safeDp, slotWidthPx * 0.05f);
+            float marginX = Math.max(14f * safeDp, slotWidthPx * 0.12f);
             float availW = Math.max(1f, slotWidthPx - marginX);
             float maxScaleX = availW / drawnTextWidthPx;
             if (safeScale > maxScaleX) {
@@ -3054,7 +3121,7 @@ public final class KeyDrawHook {
             }
         }
         if (drawnTextHeightPx > 1f) {
-            float marginY = Math.max(4f * safeDp, visibleSlotHeightPx * 0.06f);
+            float marginY = Math.max(6f * safeDp, visibleSlotHeightPx * 0.14f);
             float availH = Math.max(1f, visibleSlotHeightPx - marginY);
             float maxScaleY = availH / drawnTextHeightPx;
             if (safeScale > maxScaleY) {

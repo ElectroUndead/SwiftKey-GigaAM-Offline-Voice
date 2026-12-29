@@ -1,3 +1,11 @@
+# 0.8.2-beta.5 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` branch)
+
+- **Fixed suggestion font size scaling (`70%–150%`)**:
+  - Restored live scaling of suggestion words on the prediction bar in SwiftKey `9.13.22.5` while keeping pill backgrounds at exact `1.0x` size so pills never distort, clip, or touch the toolbar chevron.
+  - Adjusting the "Candidate font size" slider now redraws the entire suggestion strip immediately.
+- **Fixed clipped "Panel height" slider thumb in the voice overlay editor**:
+  - Adjusted spacing and moved the resize tip below the controls on the "Blocks & size" tab so the circular thumb of the "Panel height" slider always sits cleanly above the bottom action bar without being sliced off.
+
 # 0.8.2-beta.4 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` branch)
 
 - **Restored full voice overlay flexibility & live edge resizing**:

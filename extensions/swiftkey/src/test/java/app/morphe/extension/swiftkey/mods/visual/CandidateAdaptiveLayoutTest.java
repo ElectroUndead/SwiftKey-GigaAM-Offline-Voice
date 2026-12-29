@@ -105,4 +105,16 @@ public class CandidateAdaptiveLayoutTest {
         float shrunkStripFit = KeyDrawHook.computeSafeCandidateTextScale(1.5f, 310f, 68f, 120f, 52f, 2.8f);
         assertTrue("Shrunk strip must clamp vertical scale below 1.2, got " + shrunkStripFit, shrunkStripFit < 1.2f);
     }
+
+    @Test
+    public void candidateWordStyleMatcherAcceptsWordButtonsAndRejectsBarContainers() {
+        assertTrue(KeyDrawHook.isCandidateWordStyleName("CANDIDATE"));
+        assertTrue(KeyDrawHook.isCandidateWordStyleName("TOP_CANDIDATE"));
+        assertTrue(KeyDrawHook.isCandidateWordStyleName("EXPANDED_CANDIDATE"));
+        assertTrue(KeyDrawHook.isCandidateWordStyleName("EDITOR_CANDIDATE"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isCandidateWordStyleName("CANDIDATE_BAR"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isCandidateWordStyleName("EXPANDED_CANDIDATES_TOGGLE"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isCandidateWordStyleName("BASE"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isCandidateWordStyleName("SPACE"));
+    }
 }

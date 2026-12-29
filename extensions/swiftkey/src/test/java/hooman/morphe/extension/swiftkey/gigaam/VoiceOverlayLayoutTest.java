@@ -421,6 +421,48 @@ public final class VoiceOverlayLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    public void blocksTabHeightSliderThumbIsNeverClippedAboveFooter() {
+        float d = context.getResources().getDisplayMetrics().density;
+        int widthPx = Math.round(360f * d);
+        int bottomInsetPx = Math.round(18f * d);
+        int[] heightsDp = {265, 287};
+        String[] styles = {
+                VoiceOverlayLayout.STYLE_CARD,
+                VoiceOverlayLayout.STYLE_GLASS,
+                VoiceOverlayLayout.STYLE_CAPSULE
+        };
+        for (int hDp : heightsDp) {
+            int heightPx = Math.round(hDp * d);
+            for (String style : styles) {
+                VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+                l.surfaceStyle = style;
+                l.setHeightPercentClamped(124);
+                View editor = VoiceOverlayEditor.build(context, l, bottomInsetPx, 1, null);
+                editor.measure(
+                        View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY));
+                editor.layout(0, 0, widthPx, heightPx);
+
+                ScrollView scroll = findFirstViewOfType(editor, ScrollView.class);
+                assertTrue("ScrollView must exist", scroll != null);
+                List<android.widget.SeekBar> bars = new ArrayList<>();
+                collectViewsOfType(scroll, android.widget.SeekBar.class, bars);
+                assertEquals(3, bars.size());
+                int usableScrollBottom = scroll.getHeight() - scroll.getPaddingBottom();
+                int widthSliderBottom = relativeBottom(bars.get(0), scroll);
+                int heightSliderBottom = relativeBottom(bars.get(1), scroll);
+                assertTrue("Width slider (" + widthSliderBottom + ") must fit above footer ("
+                                + usableScrollBottom + ") in " + style + " @" + hDp + "dp",
+                        widthSliderBottom <= usableScrollBottom);
+                assertTrue("Height slider (" + heightSliderBottom + ") must fit completely unclipped above footer ("
+                                + usableScrollBottom + ") in " + style + " @" + hDp + "dp",
+                        heightSliderBottom <= usableScrollBottom);
+            }
+        }
+    }
+
+    @Test
     public void boundedCenterLayoutPreventsClippingEvenWhenSqueezedByModelPicker() {
         float d = 2.8125f;
         GigaAmVoiceOverlay.BoundedCenterLayout center = new GigaAmVoiceOverlay.BoundedCenterLayout(context, d);

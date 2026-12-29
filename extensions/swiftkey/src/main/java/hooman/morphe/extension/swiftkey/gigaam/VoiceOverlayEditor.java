@@ -170,6 +170,10 @@ final class VoiceOverlayEditor {
             // 3. Scrollable body
             ScrollView scroll = new ScrollView(ctx);
             scroll.setVerticalScrollBarEnabled(false);
+            scroll.setVerticalFadingEdgeEnabled(true);
+            scroll.setFadingEdgeLength(dp(d, 10));
+            scroll.setClipToPadding(false);
+            scroll.setPadding(0, 0, 0, dp(d, 4));
             scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             scroll.setFillViewport(true);
             activeScroll[0] = scroll;
@@ -597,18 +601,6 @@ final class VoiceOverlayEditor {
             float d,
             Runnable onChanged,
             Runnable onLivePreviewOnly) {
-        TextView dragHint = new TextView(ctx);
-        dragHint.setText(I18n.tr(
-                "Можно тянуть верхнюю ручку панели вверх/вниз или внутренний край в режиме одной руки.",
-                "Drag the top handle up/down or the inner edge in one-hand mode to resize live.",
-                "Arrastra el borde superior o lateral en modo una mano para redimensionar."));
-        dragHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        dragHint.setTextColor(pal.sub);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.bottomMargin = dp(d, 5);
-        body.addView(dragHint, hintLp);
-
         // Panel width & side (one-handed anchoring)
         addSectionTitle(ctx, body, I18n.tr("Режим одной руки", "One-hand mode", "Una mano"), pal, d);
         String[] sides = {
@@ -795,6 +787,19 @@ final class VoiceOverlayEditor {
             rlp.bottomMargin = dp(d, 5);
             body.addView(row, rlp);
         }
+
+        TextView dragHint = new TextView(ctx);
+        dragHint.setText(I18n.tr(
+                "Совет: панель можно тянуть за верхнюю ручку вверх/вниз или за внутренний край в режиме одной руки.",
+                "Tip: drag the top handle up/down or the inner edge in one-hand mode to resize live.",
+                "Consejo: arrastra el borde superior o lateral en modo una mano para redimensionar."));
+        dragHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        dragHint.setTextColor(pal.sub);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintLp.topMargin = dp(d, 2);
+        hintLp.bottomMargin = dp(d, 2);
+        body.addView(dragHint, hintLp);
     }
 
     private static void buildStyleTab(
@@ -941,7 +946,7 @@ final class VoiceOverlayEditor {
                 Math.round((float) (currentValue - minValue) / Math.max(1, step))));
         sb.setMax(maxProgress);
         sb.setProgress(initProgress);
-        sb.setPadding(dp(d, 10), dp(d, 4), dp(d, 10), dp(d, 4));
+        sb.setPadding(dp(d, 10), dp(d, 2), dp(d, 10), dp(d, 2));
         sb.setSplitTrack(false);
         try {
             int trackH = Math.max(dp(d, 4), Math.round(4f * d));
@@ -967,14 +972,14 @@ final class VoiceOverlayEditor {
             layers.setLayerGravity(1, Gravity.CENTER_VERTICAL);
             sb.setProgressDrawable(layers);
 
-            int thumbSz = dp(d, 16);
+            int thumbSz = dp(d, 15);
             GradientDrawable thumb = new GradientDrawable();
             thumb.setShape(GradientDrawable.OVAL);
             thumb.setSize(thumbSz, thumbSz);
             thumb.setColor(pal.accent);
             thumb.setStroke(dp(d, 2), pal.dark ? 0xFFF8FAFC : 0xFFFFFFFF);
             sb.setThumb(thumb);
-            sb.setThumbOffset(dp(d, 8));
+            sb.setThumbOffset(dp(d, 7));
         } catch (Throwable ignored) {}
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -996,8 +1001,8 @@ final class VoiceOverlayEditor {
             }
         });
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 28));
-        slp.bottomMargin = dp(d, 4);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 26));
+        slp.bottomMargin = dp(d, 3);
         parent.addView(sb, slp);
     }
 
