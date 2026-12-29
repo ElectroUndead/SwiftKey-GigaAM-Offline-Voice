@@ -2460,11 +2460,19 @@ public final class ModsSettingsScreen {
                     if (fallback == null) throw sec;
                 }
                 ModJournal.record(ModJournal.Event.BACKUP_SAVED);
-                activity.runOnUiThread(() -> Toast.makeText(activity,
-                        I18n.tr("Бэкап сохранён (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + ")",
-                                "Backup saved (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + ")",
-                                "Copia guardada (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + ")"),
-                        Toast.LENGTH_LONG).show());
+                activity.runOnUiThread(() -> {
+                    String clipSuffixRu = summary.clipboard > 0 || summary.clipboardImages > 0
+                            ? (", буфер: " + summary.clipboard + (summary.clipboardImages > 0 ? " (фото: " + summary.clipboardImages + ")" : "")) : "";
+                    String clipSuffixEn = summary.clipboard > 0 || summary.clipboardImages > 0
+                            ? (", clipboard: " + summary.clipboard + (summary.clipboardImages > 0 ? " (images: " + summary.clipboardImages + ")" : "")) : "";
+                    String clipSuffixEs = summary.clipboard > 0 || summary.clipboardImages > 0
+                            ? (", portapapeles: " + summary.clipboard + (summary.clipboardImages > 0 ? " (imágenes: " + summary.clipboardImages + ")" : "")) : "";
+                    Toast.makeText(activity,
+                            I18n.tr("Бэкап сохранён (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + clipSuffixRu + ")",
+                                    "Backup saved (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + clipSuffixEn + ")",
+                                    "Copia guardada (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + clipSuffixEs + ")"),
+                            Toast.LENGTH_LONG).show();
+                });
             } catch (Throwable t) {
                 ModJournal.record(ModJournal.Event.BACKUP_ERROR);
                 activity.runOnUiThread(() -> Toast.makeText(activity,
@@ -2480,7 +2488,7 @@ public final class ModsSettingsScreen {
                 byte[] bytes;
                 try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
                     if (in == null) throw new IllegalStateException("Input stream unavailable");
-                    bytes = readStreamBytes(in, 24 * 1024 * 1024);
+                    bytes = readStreamBytes(in, ModBackup.MAX_BACKUP_BYTES);
                 }
                 if (bytes == null || !isZipArchive(bytes)) {
                     ModJournal.record(ModJournal.Event.BACKUP_ERROR);
@@ -2499,18 +2507,22 @@ public final class ModsSettingsScreen {
                     } else {
                         build();
                     }
-                    String clipSuffixRu = summary.clipboard > 0 ? (", буфер: " + summary.clipboard) : "";
-                    String clipSuffixEn = summary.clipboard > 0 ? (", clipboard: " + summary.clipboard) : "";
-                    String clipSuffixEs = summary.clipboard > 0 ? (", portapapeles: " + summary.clipboard) : "";
-                    String tailRu = summary.clipboard > 0 ? "). Перезапуск клавиатуры для применения буфера..." : "). Переоткройте клавиатуру.";
-                    String tailEn = summary.clipboard > 0 ? "). Restarting keyboard to apply clipboard..." : "). Reopen keyboard.";
-                    String tailEs = summary.clipboard > 0 ? "). Reiniciando teclado para aplicar el portapapeles..." : "). Reabre el teclado.";
+                    boolean hasClip = summary.clipboard > 0 || summary.clipboardImages > 0;
+                    String clipSuffixRu = hasClip
+                            ? (", буфер: " + summary.clipboard + (summary.clipboardImages > 0 ? " (фото: " + summary.clipboardImages + ")" : "")) : "";
+                    String clipSuffixEn = hasClip
+                            ? (", clipboard: " + summary.clipboard + (summary.clipboardImages > 0 ? " (images: " + summary.clipboardImages + ")" : "")) : "";
+                    String clipSuffixEs = hasClip
+                            ? (", portapapeles: " + summary.clipboard + (summary.clipboardImages > 0 ? " (imágenes: " + summary.clipboardImages + ")" : "")) : "";
+                    String tailRu = hasClip ? "). Перезапуск клавиатуры для применения буфера..." : "). Переоткройте клавиатуру.";
+                    String tailEn = hasClip ? "). Restarting keyboard to apply clipboard..." : "). Reopen keyboard.";
+                    String tailEs = hasClip ? "). Reiniciando teclado para aplicar el portapapeles..." : "). Reabre el teclado.";
                     Toast.makeText(activity,
                             I18n.tr("Восстановлено (настроек: " + summary.prefs + ", раскладок: " + summary.layouts + ", тем: " + summary.themeFiles + clipSuffixRu + tailRu,
                                     "Restored (prefs: " + summary.prefs + ", layouts: " + summary.layouts + ", theme files: " + summary.themeFiles + clipSuffixEn + tailEn,
                                     "Restaurado (ajustes: " + summary.prefs + ", diseños: " + summary.layouts + ", temas: " + summary.themeFiles + clipSuffixEs + tailEs),
                             Toast.LENGTH_LONG).show();
-                    if (summary.clipboard > 0) {
+                    if (hasClip) {
                         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
                                 () -> android.os.Process.killProcess(android.os.Process.myPid()), 1500);
                     }

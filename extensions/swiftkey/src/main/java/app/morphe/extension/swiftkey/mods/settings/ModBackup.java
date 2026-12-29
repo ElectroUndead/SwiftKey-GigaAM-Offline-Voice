@@ -37,31 +37,38 @@ public final class ModBackup {
     private static final String ENTRY_MANIFEST = "manifest.json";
     private static final String ENTRY_PREFS = "prefs.json";
     private static final String ENTRY_CLIPBOARD = "sk_clipboard.json";
+    private static final String DIR_CLIPBOARD_IMAGES = "clipboard_images/";
     private static final String DIR_LAYOUTS = "custom_layouts/";
     private static final String DIR_THEME = "theme_studio/";
     private static final String SKIP_THEME_FILE = "last_raw_style.json";
-    private static final int MAX_BACKUP_BYTES = 24 * 1024 * 1024;
-    private static final int MAX_ENTRY_BYTES = 4 * 1024 * 1024;
+    static final int MAX_BACKUP_BYTES = 64 * 1024 * 1024;
+    private static final int MAX_ENTRY_BYTES = 8 * 1024 * 1024;
 
     public static final class Summary {
         public final int prefs;
         public final int layouts;
         public final int themeFiles;
         public final int clipboard;
+        public final int clipboardImages;
 
         public Summary(int prefs, int layouts, int themeFiles) {
-            this(prefs, layouts, themeFiles, 0);
+            this(prefs, layouts, themeFiles, 0, 0);
         }
 
         public Summary(int prefs, int layouts, int themeFiles, int clipboard) {
+            this(prefs, layouts, themeFiles, clipboard, 0);
+        }
+
+        public Summary(int prefs, int layouts, int themeFiles, int clipboard, int clipboardImages) {
             this.prefs = prefs;
             this.layouts = layouts;
             this.themeFiles = themeFiles;
             this.clipboard = clipboard;
+            this.clipboardImages = clipboardImages;
         }
 
         public boolean isEmpty() {
-            return prefs == 0 && layouts == 0 && themeFiles == 0 && clipboard == 0;
+            return prefs == 0 && layouts == 0 && themeFiles == 0 && clipboard == 0 && clipboardImages == 0;
         }
     }
 
@@ -77,6 +84,7 @@ public final class ModBackup {
         int layoutCount = 0;
         int themeCount = 0;
         int clipboardCount = 0;
+        int clipboardImageCount = 0;
 
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
             if ((sections & SETTINGS) != 0) {
@@ -110,7 +118,7 @@ public final class ModBackup {
                 }
             }
 
-            // 4. SwiftKey local clipboard history & pinned items (sk_clipboard.json).
+            // 4. SwiftKey local clipboard history, pinned items (sk_clipboard.json), and clipboard images.
             if ((sections & CLIPBOARD) != 0) {
                 File clipFile = findClipboardFile(context, false);
                 if (clipFile != null && clipFile.isFile() && clipFile.length() > 0) {
@@ -120,21 +128,29 @@ public final class ModBackup {
                         clipboardCount = Math.max(1, countClipboardEntries(data));
                     }
                 }
+                File clipImagesDir = findClipboardImagesDir(context, false);
+                if (clipImagesDir != null && clipImagesDir.isDirectory()) {
+                    clipboardImageCount += addDirectoryToZip(zos, clipImagesDir, "", DIR_CLIPBOARD_IMAGES);
+                }
             }
 
             // 5. Manifest metadata.
             JSONObject manifest = new JSONObject();
             manifest.put("version", 1);
             manifest.put("createdAt", System.currentTimeMillis());
+            if (context != null && context.getPackageName() != null) {
+                manifest.put("sourcePackage", context.getPackageName());
+            }
             manifest.put("prefs", prefCount);
             manifest.put("layouts", layoutCount);
             manifest.put("themeFiles", themeCount);
             manifest.put("clipboard", clipboardCount);
+            manifest.put("clipboardImages", clipboardImageCount);
             writeZipText(zos, ENTRY_MANIFEST, manifest.toString(2));
             zos.flush();
         }
-        Log.i(TAG, "Backup exported: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount + " clipboard=" + clipboardCount);
-        return new Summary(prefCount, layoutCount, themeCount, clipboardCount);
+        Log.i(TAG, "Backup exported: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount + " clipboard=" + clipboardCount + " clipboardImages=" + clipboardImageCount);
+        return new Summary(prefCount, layoutCount, themeCount, clipboardCount, clipboardImageCount);
     }
 
     private static JSONObject encodePrefs(Map<String, ?> all) throws Exception {
@@ -171,10 +187,14 @@ public final class ModBackup {
         int layoutCount = 0;
         int themeCount = 0;
         int clipboardCount = 0;
+        int clipboardImageCount = 0;
         boolean sawAnyBackupEntry = false;
+        String sourcePackage = null;
+        byte[] pendingClipboardBytes = null;
 
         File layoutsDir = CustomLayoutsRuntime.getOverridesDir(context);
         File studioDir = ThemeStudioRuntime.getStudioDir(context);
+        File clipImagesDir = findClipboardImagesDir(context, true);
 
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry entry;
@@ -190,6 +210,14 @@ public final class ModBackup {
                 }
 
                 if (ENTRY_MANIFEST.equals(name)) {
+                    byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
+                    if (data != null && data.length > 0) {
+                        try {
+                            JSONObject manifest = new JSONObject(new String(data, StandardCharsets.UTF_8));
+                            String pkg = manifest.optString("sourcePackage", "");
+                            if (!pkg.isEmpty()) sourcePackage = pkg;
+                        } catch (Throwable ignored) {}
+                    }
                     sawAnyBackupEntry = true;
                 } else if (ENTRY_PREFS.equals(name)) {
                     byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
@@ -200,10 +228,19 @@ public final class ModBackup {
                 } else if (ENTRY_CLIPBOARD.equals(name)) {
                     byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
                     if (data != null && data.length > 0 && isValidJsonBytes(data)) {
-                        File clipTarget = findClipboardFile(context, true);
-                        if (clipTarget != null && writeFileAtomic(clipTarget, data)) {
-                            clipboardCount = Math.max(1, countClipboardEntries(data));
-                            sawAnyBackupEntry = true;
+                        pendingClipboardBytes = data;
+                        sawAnyBackupEntry = true;
+                    }
+                } else if (name.startsWith(DIR_CLIPBOARD_IMAGES)) {
+                    String rel = name.substring(DIR_CLIPBOARD_IMAGES.length());
+                    if (!rel.isEmpty() && clipImagesDir != null) {
+                        byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
+                        if (data != null && data.length > 0) {
+                            File target = new File(clipImagesDir, rel);
+                            if (writeFileAtomic(target, data)) {
+                                clipboardImageCount++;
+                                sawAnyBackupEntry = true;
+                            }
                         }
                     }
                 } else if (name.startsWith(DIR_LAYOUTS) && name.endsWith(".json")) {
@@ -235,6 +272,15 @@ public final class ModBackup {
             }
         }
 
+        if (pendingClipboardBytes != null) {
+            String targetPkg = context != null ? context.getPackageName() : null;
+            byte[] rewritten = rewriteClipboardPackage(pendingClipboardBytes, sourcePackage, targetPkg);
+            File clipTarget = findClipboardFile(context, true);
+            if (clipTarget != null && writeFileAtomic(clipTarget, rewritten)) {
+                clipboardCount = Math.max(1, countClipboardEntries(rewritten));
+            }
+        }
+
         if (!sawAnyBackupEntry) {
             throw new IllegalArgumentException("Archive is not a SwiftKey mod backup");
         }
@@ -245,8 +291,8 @@ public final class ModBackup {
         if (themeCount > 0) {
             ThemeStudioRuntime.reloadFromDisk(context);
         }
-        Log.i(TAG, "Backup restored: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount + " clipboard=" + clipboardCount);
-        return new Summary(prefCount, layoutCount, themeCount, clipboardCount);
+        Log.i(TAG, "Backup restored: prefs=" + prefCount + " layouts=" + layoutCount + " themeFiles=" + themeCount + " clipboard=" + clipboardCount + " clipboardImages=" + clipboardImageCount);
+        return new Summary(prefCount, layoutCount, themeCount, clipboardCount, clipboardImageCount);
     }
 
     private static int restorePrefs(Context context, String json) throws Exception {
@@ -308,6 +354,36 @@ public final class ModBackup {
             }
         }
         return count;
+    }
+
+    static File findClipboardImagesDir(Context context, boolean forWrite) {
+        if (context == null) return null;
+        File filesDir = context.getFilesDir();
+        if (filesDir == null) return null;
+        File dir = new File(filesDir, "clipboard_images");
+        if (dir.isDirectory()) return dir;
+        return forWrite ? dir : null;
+    }
+
+    static byte[] rewriteClipboardPackage(byte[] data, String sourcePackage, String targetPackage) {
+        if (data == null || targetPackage == null || targetPackage.isEmpty()) return data;
+        String json = new String(data, StandardCharsets.UTF_8);
+        String updated = json
+                .replaceAll("content://com\\.touchtype\\.swiftkey(?:\\.[a-zA-Z0-9_]+)*\\.fileprovider/",
+                        "content://" + targetPackage + ".fileprovider/")
+                .replaceAll("content:\\\\/\\\\/com\\.touchtype\\.swiftkey(?:\\.[a-zA-Z0-9_]+)*\\.fileprovider\\\\/",
+                        "content:\\\\/\\\\/" + targetPackage + ".fileprovider\\\\/")
+                .replaceAll("(/data/(?:user/\\d+|data)/)com\\.touchtype\\.swiftkey(?:\\.[a-zA-Z0-9_]+)*(/files/clipboard_images/)",
+                        "$1" + targetPackage + "$2")
+                .replaceAll("(\\\\/data\\\\/(?:user\\\\/\\d+|data)\\\\/)com\\.touchtype\\.swiftkey(?:\\.[a-zA-Z0-9_]+)*(\\\\/files\\\\/clipboard_images\\\\/)",
+                        "$1" + targetPackage + "$2");
+        if (sourcePackage != null && !sourcePackage.isEmpty() && !sourcePackage.equals(targetPackage)) {
+            updated = updated
+                    .replace(sourcePackage + ".fileprovider", targetPackage + ".fileprovider")
+                    .replace("/" + sourcePackage + "/files/clipboard_images", "/" + targetPackage + "/files/clipboard_images")
+                    .replace("\\/" + sourcePackage + "\\/files\\/clipboard_images", "\\/" + targetPackage + "\\/files\\/clipboard_images");
+        }
+        return updated.equals(json) ? data : updated.getBytes(StandardCharsets.UTF_8);
     }
 
     static File findClipboardFile(Context context, boolean forWrite) {
