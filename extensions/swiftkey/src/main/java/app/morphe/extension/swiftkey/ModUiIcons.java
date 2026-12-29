@@ -62,7 +62,9 @@ public final class ModUiIcons {
         HIDE_KEYBOARD,
         EXPORT,
         IMPORT,
-        LOG
+        LOG,
+        TRASH,
+        KEY
     }
 
     private ModUiIcons() {}
@@ -433,6 +435,21 @@ public final class ModUiIcons {
                 c.drawLine(8.5f, 8.5f, 15.5f, 8.5f, p);
                 c.drawLine(8.5f, 12.2f, 15.5f, 12.2f, p);
                 c.drawLine(8.5f, 16, 13, 16, p);
+                break;
+            case TRASH:
+                c.drawLine(4.5f, 6.5f, 19.5f, 6.5f, p);
+                c.drawRoundRect(new RectF(9, 3.5f, 15, 6.5f), 1.2f, 1.2f, p);
+                path.moveTo(6.5f, 6.5f); path.lineTo(7.5f, 19.5f);
+                path.lineTo(16.5f, 19.5f); path.lineTo(17.5f, 6.5f);
+                c.drawPath(path, p);
+                c.drawLine(10, 10, 10, 16.5f, p);
+                c.drawLine(14, 10, 14, 16.5f, p);
+                break;
+            case KEY:
+                c.drawCircle(8.5f, 12, 4.2f, p);
+                c.drawLine(12.7f, 12, 20.5f, 12, p);
+                c.drawLine(17, 12, 17, 15.2f, p);
+                c.drawLine(20, 12, 20, 14.5f, p);
                 break;
         }
     }

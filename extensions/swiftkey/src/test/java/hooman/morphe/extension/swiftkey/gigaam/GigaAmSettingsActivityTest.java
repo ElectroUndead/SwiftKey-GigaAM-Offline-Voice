@@ -2,6 +2,7 @@ package hooman.morphe.extension.swiftkey.gigaam;
 
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -13,7 +14,11 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.util.ReflectionHelpers;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -90,5 +95,59 @@ public final class GigaAmSettingsActivityTest {
         assertEquals(GigaAmSettingsActivity.TAB_SYSTEM, GigaAmSettingsActivity.tabForEngine(GigaAmVoiceConfig.ENGINE_SYSTEM));
         assertNotNull(GigaAmSettingsActivity.punctuationStatus(8));
         assertTrue(GigaAmSettingsActivity.punctuationStatus(1).contains("RU/EN"));
+    }
+
+    @Test
+    public void material3ButtonsAreSymmetricalAndCopyIsUpdated() {
+        GigaAmSettingsActivity act = Robolectric.buildActivity(GigaAmSettingsActivity.class).setup().get();
+
+        // Dictation mode label replaced "После стопа" -> "После записи" / "After recording"
+        TextView segOnStopBtn = ReflectionHelpers.getField(act, "segOnStopBtn");
+        String modeLabel = segOnStopBtn.getText().toString();
+        assertFalse("Old wording must be gone", modeLabel.contains("После стопа") || modeLabel.contains("After stop"));
+        assertTrue("Expected updated recording wording, got: " + modeLabel,
+                modeLabel.contains("После записи") || modeLabel.contains("After recording") || modeLabel.contains("Al terminar"));
+
+        // Action buttons share uniform Material 3 44dp height and 50/50 paired weight
+        Button btnDownloadTiny = ReflectionHelpers.getField(act, "btnDownloadTinyAsr");
+        Button btnDeleteTiny = ReflectionHelpers.getField(act, "btnDeleteTinyAsr");
+        Button btnCloudKeys = ReflectionHelpers.getField(act, "btnCloudKeys");
+        Button btnSelectSystem = ReflectionHelpers.getField(act, "btnSelectSystem");
+
+        LinearLayout.LayoutParams dlLp = (LinearLayout.LayoutParams) btnDownloadTiny.getLayoutParams();
+        LinearLayout.LayoutParams delLp = (LinearLayout.LayoutParams) btnDeleteTiny.getLayoutParams();
+        LinearLayout.LayoutParams cloudLp = (LinearLayout.LayoutParams) btnCloudKeys.getLayoutParams();
+        LinearLayout.LayoutParams sysLp = (LinearLayout.LayoutParams) btnSelectSystem.getLayoutParams();
+
+        assertEquals(dlLp.height, delLp.height);
+        assertEquals(dlLp.height, cloudLp.height);
+        assertEquals(dlLp.height, sysLp.height);
+        assertEquals(1f, dlLp.weight, 0.001f);
+        assertEquals(1f, delLp.weight, 0.001f);
+
+        // Filler filter subtitle includes sensitivity warning
+        List<String> allTexts = new ArrayList<>();
+        collectTexts(act.getWindow().getDecorView(), allTexts);
+        boolean foundSensitivityWarning = false;
+        for (String t : allTexts) {
+            if (t.contains("чувствительность") || t.contains("sensitivity") || t.contains("sensibilidad")) {
+                foundSensitivityWarning = true;
+                break;
+            }
+        }
+        assertTrue("Sensitivity warning must be visible under silence hallucination filter", foundSensitivityWarning);
+    }
+
+    private static void collectTexts(View v, List<String> out) {
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            if (cs != null) out.add(cs.toString());
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                collectTexts(vg.getChildAt(i), out);
+            }
+        }
     }
 }

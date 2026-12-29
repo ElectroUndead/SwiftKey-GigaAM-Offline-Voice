@@ -1,3 +1,11 @@
+# 0.8.2-beta.8 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
+
+- **Material 3 symmetry & wording polish for Voice Input (`GigaAmSettingsActivity`, `GigaAmVoiceOverlay`)**:
+  - Unified every action button across the voice settings screen to a consistent Material 3 `44 dp` full-pill style (`22 dp` radius, single-line medium text, crisp `18 dp` vector icons including new `TRASH` and `KEY` icons) and balanced paired model action rows (`Reinstall` / `Delete`) at exact `50/50` symmetry.
+  - Standardized all cards (`18 dp` radius, uniform padding), segmented controls (`44 dp` full-pill tracks), status badges (`24 dp` pills), `48 dp` interactive rows, custom Material 3 radio indicators, and vector chevrons.
+  - Renamed the after-stop dictation mode label from «После стопа» to «После записи» (`After recording`) in both Voice Input settings and the on-keyboard dictation panel.
+  - Added a clear note under the silence hallucination filter explaining that it may reduce sensitivity to quiet speech.
+
 # 0.8.2-beta.7 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
 
 - **Compact grouped Voice Input settings redesign (`GigaAmSettingsActivity`)**:

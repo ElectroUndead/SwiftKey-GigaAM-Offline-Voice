@@ -4,7 +4,9 @@ import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -14,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
@@ -24,6 +27,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -117,6 +121,18 @@ public final class GigaAmSettingsActivity extends Activity {
     static final int TAB_CLOUD = 1;
     static final int TAB_SYSTEM = 2;
 
+    static final int M3_CARD_RADIUS_DP = 18;
+    static final int M3_BTN_HEIGHT_DP = 44;
+    static final int M3_BTN_RADIUS_DP = 22;
+    static final int M3_SEG_HEIGHT_DP = 44;
+    static final int M3_SEG_RADIUS_DP = 22;
+    static final int M3_BADGE_HEIGHT_DP = 24;
+    static final int M3_BADGE_RADIUS_DP = 12;
+
+    private static final int BTN_TONE_PRIMARY = 0;
+    private static final int BTN_TONE_SECONDARY = 1;
+    private static final int BTN_TONE_DANGER = 2;
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean downloading = new AtomicBoolean(false);
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
@@ -208,16 +224,51 @@ public final class GigaAmSettingsActivity extends Activity {
 
     private static final class EngineCardHolder {
         LinearLayout card;
-        View radioDot;
+        RadioDotView radioDot;
         TextView badge;
-        TextView chevron;
+        ImageView chevron;
         LinearLayout details;
     }
 
     private static final class CloudRowHolder {
         LinearLayout row;
-        View radioDot;
+        RadioDotView radioDot;
         TextView badge;
+    }
+
+    /** Crisp Material 3 radio circle (2dp ring + 10dp centered inner dot when selected). */
+    private static final class RadioDotView extends View {
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean selected;
+
+        RadioDotView(Activity ctx) {
+            super(ctx);
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(ctx.getResources().getDisplayMetrics().density * 2f);
+            dotPaint.setStyle(Paint.Style.FILL);
+        }
+
+        void setCheckedState(boolean checked, int accentColor, int outlineColor) {
+            this.selected = checked;
+            ringPaint.setColor(checked ? accentColor : outlineColor);
+            dotPaint.setColor(accentColor);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() * 0.5f;
+            float cy = getHeight() * 0.5f;
+            float stroke = ringPaint.getStrokeWidth();
+            float r = Math.min(cx, cy) - stroke * 0.5f - 1f;
+            if (r <= 0f) return;
+            canvas.drawCircle(cx, cy, r, ringPaint);
+            if (selected) {
+                canvas.drawCircle(cx, cy, r * 0.54f, dotPaint);
+            }
+        }
     }
 
     private boolean maybeRouteModScreen() {
@@ -268,7 +319,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(6), dp(14), dp(28));
+        root.setPadding(dp(16), dp(8), dp(16), dp(28));
         scroll.addView(root);
 
         Toolbar toolbar = new Toolbar(this);
@@ -363,7 +414,7 @@ public final class GigaAmSettingsActivity extends Activity {
     // -------------------------------------------------------------------------
 
     private void buildHeroCard(LinearLayout root) {
-        heroCard = ModUiStyle.card(this);
+        heroCard = makeM3Card();
         heroCard.setClickable(true);
         heroCard.setFocusable(true);
         heroCard.setOnClickListener(v -> focusSelectedEngine());
@@ -373,7 +424,7 @@ public final class GigaAmSettingsActivity extends Activity {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         View iconBadge = ModUiIcons.badge(this, ModUiIcons.Icon.MIC, ModUiStyle.accentColor(this));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(40), dp(40));
         ilp.setMarginEnd(dp(12));
         topRow.addView(iconBadge, ilp);
 
@@ -388,7 +439,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         heroEngineTitle = new TextView(this);
         heroEngineTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        heroEngineTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        heroEngineTitle.setTypeface(mediumTypeface());
         heroEngineTitle.setTextColor(ModUiStyle.primaryTextColor(this));
         titleCol.addView(heroEngineTitle);
 
@@ -396,7 +447,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         heroBadge = makeBadgeView();
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(M3_BADGE_HEIGHT_DP));
         blp.setMarginStart(dp(8));
         topRow.addView(heroBadge, blp);
 
@@ -413,7 +464,7 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private void buildProgressCard(LinearLayout root) {
-        progressCard = ModUiStyle.card(this);
+        progressCard = makeM3Card();
         progressCard.setVisibility(View.GONE);
 
         LinearLayout row = new LinearLayout(this);
@@ -427,18 +478,20 @@ public final class GigaAmSettingsActivity extends Activity {
 
         btnCancel = new Button(this);
         btnCancel.setText(I18n.tr("Отмена", "Cancel", "Cancelar"));
-        ModUiStyle.styleDangerButton(btnCancel, this, 10);
-        btnCancel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        ModUiStyle.styleDangerButton(btnCancel, this, 18);
+        btnCancel.setSingleLine(true);
+        btnCancel.setTypeface(mediumTypeface());
+        btnCancel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         btnCancel.setMinWidth(0);
         btnCancel.setMinimumWidth(0);
-        btnCancel.setMinHeight(dp(32));
-        btnCancel.setMinimumHeight(dp(32));
-        btnCancel.setPadding(dp(12), dp(4), dp(12), dp(4));
+        btnCancel.setMinHeight(dp(36));
+        btnCancel.setMinimumHeight(dp(36));
+        btnCancel.setPadding(dp(14), 0, dp(14), 0);
         btnCancel.setVisibility(View.GONE);
         btnCancel.setOnClickListener(v -> cancelled.set(true));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMarginStart(dp(8));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        clp.setMarginStart(dp(10));
         row.addView(btnCancel, clp);
 
         progressCard.addView(row);
@@ -448,7 +501,7 @@ public final class GigaAmSettingsActivity extends Activity {
         progressBar.setVisibility(View.GONE);
         LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pblp.topMargin = dp(8);
+        pblp.topMargin = dp(10);
         progressCard.addView(progressBar, pblp);
 
         progressCard.setOnClickListener(v -> {
@@ -481,12 +534,12 @@ public final class GigaAmSettingsActivity extends Activity {
             activeTab = TAB_SYSTEM;
             refreshTabVisibility();
         });
-        tabTrack.addView(tabOfflineBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        tabTrack.addView(tabCloudBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        tabTrack.addView(tabSystemBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tabTrack.addView(tabOfflineBtn, segmentItemLp());
+        tabTrack.addView(tabCloudBtn, segmentItemLp());
+        tabTrack.addView(tabSystemBtn, segmentItemLp());
 
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(M3_SEG_HEIGHT_DP));
         tlp.bottomMargin = dp(10);
         root.addView(tabTrack, tlp);
 
@@ -654,7 +707,7 @@ public final class GigaAmSettingsActivity extends Activity {
         }
 
         // Storage location footer card (applies strictly to offline models!)
-        LinearLayout storageCard = ModUiStyle.card(this);
+        LinearLayout storageCard = makeM3Card();
         LinearLayout sharedRow = makeSwitchRowWithRef(
                 I18n.tr("Общая папка (Download/GigaAM)",
                         "Shared folder (Download/GigaAM)",
@@ -684,22 +737,22 @@ public final class GigaAmSettingsActivity extends Activity {
         });
         storageCard.addView(sharedFolderHintView);
 
-        btnMigratePrivate = new Button(this);
+        btnMigratePrivate = makeM3Button(BTN_TONE_SECONDARY, ModUiIcons.Icon.ARCHIVE);
         btnMigratePrivate.setVisibility(View.GONE);
-        configureWrapButton(btnMigratePrivate, 40);
         btnMigratePrivate.setOnClickListener(v -> startPrivateMigration());
-        storageCard.addView(btnMigratePrivate, wrapButtonLp(8, 0));
+        storageCard.addView(btnMigratePrivate, m3ButtonLp(10, 0));
 
         parent.addView(storageCard, cardMarginLp(2, 0));
     }
 
     private EngineCardHolder createOfflineEngineCard(String engineId, String name, String subtitle) {
         EngineCardHolder h = new EngineCardHolder();
-        h.card = ModUiStyle.card(this);
+        h.card = makeM3Card();
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(44));
         header.setClickable(true);
         header.setFocusable(true);
         header.setOnClickListener(v -> {
@@ -710,7 +763,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         h.radioDot = makeRadioIndicator();
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(20), dp(20));
-        rlp.setMarginEnd(dp(10));
+        rlp.setMarginEnd(dp(12));
         header.addView(h.radioDot, rlp);
 
         LinearLayout textCol = new LinearLayout(this);
@@ -718,14 +771,14 @@ public final class GigaAmSettingsActivity extends Activity {
 
         TextView titleTv = new TextView(this);
         titleTv.setText(name);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setTypeface(mediumTypeface());
         titleTv.setTextColor(ModUiStyle.primaryTextColor(this));
         textCol.addView(titleTv);
 
         TextView subTv = new TextView(this);
         subTv.setText(subtitle);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         subTv.setTextColor(ModUiStyle.secondaryTextColor(this));
         subTv.setPadding(0, dp(2), 0, 0);
         textCol.addView(subTv);
@@ -734,15 +787,16 @@ public final class GigaAmSettingsActivity extends Activity {
 
         h.badge = makeBadgeView();
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.setMarginStart(dp(6));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(M3_BADGE_HEIGHT_DP));
+        blp.setMarginStart(dp(8));
         header.addView(h.badge, blp);
 
-        h.chevron = new TextView(this);
-        h.chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        h.chevron.setTextColor(ModUiStyle.secondaryTextColor(this));
-        h.chevron.setPadding(dp(6), 0, 0, 0);
-        header.addView(h.chevron);
+        h.chevron = new ImageView(this);
+        h.chevron.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        h.chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        clp.setMarginStart(dp(6));
+        header.addView(h.chevron, clp);
 
         h.card.addView(header);
 
@@ -757,15 +811,15 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private void buildCloudPanel(LinearLayout parent) {
-        LinearLayout providersCard = ModUiStyle.card(this);
+        LinearLayout providersCard = makeM3Card();
 
         TextView note = new TextView(this);
         note.setText(I18n.tr("Распознавание через интернет. Нужен ваш собственный API-ключ выбранного сервиса.",
                 "Online recognition via your own API key. No model download needed.",
                 "Reconocimiento online con tu clave API. Sin descargas."));
-        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         note.setTextColor(ModUiStyle.secondaryTextColor(this));
-        note.setPadding(0, 0, 0, dp(8));
+        note.setPadding(0, 0, 0, dp(10));
         providersCard.addView(note);
 
         providersCard.addView(makeHairline());
@@ -797,12 +851,10 @@ public final class GigaAmSettingsActivity extends Activity {
                 this::showCloudLanguageDialog);
         providersCard.addView(cloudLangRow);
 
-        btnCloudKeys = new Button(this);
+        btnCloudKeys = makeM3Button(BTN_TONE_PRIMARY, ModUiIcons.Icon.KEY);
         btnCloudKeys.setText(I18n.tr("API-ключи и проверка связи", "API keys & connection test", "Claves API y prueba"));
-        ModUiStyle.stylePrimaryButton(btnCloudKeys, this, 12, ModUiIcons.Icon.SETTINGS);
-        configureWrapButton(btnCloudKeys, 42);
         btnCloudKeys.setOnClickListener(v -> showCloudKeysDialog());
-        providersCard.addView(btnCloudKeys, wrapButtonLp(8, 0));
+        providersCard.addView(btnCloudKeys, m3ButtonLp(10, 0));
 
         parent.addView(providersCard);
     }
@@ -812,6 +864,7 @@ public final class GigaAmSettingsActivity extends Activity {
         h.row = new LinearLayout(this);
         h.row.setOrientation(LinearLayout.HORIZONTAL);
         h.row.setGravity(Gravity.CENTER_VERTICAL);
+        h.row.setMinimumHeight(dp(56));
         h.row.setPadding(0, dp(10), 0, dp(10));
         h.row.setClickable(true);
         h.row.setFocusable(true);
@@ -822,7 +875,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         h.radioDot = makeRadioIndicator();
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(20), dp(20));
-        rlp.setMarginEnd(dp(10));
+        rlp.setMarginEnd(dp(12));
         h.row.addView(h.radioDot, rlp);
 
         LinearLayout textCol = new LinearLayout(this);
@@ -830,14 +883,14 @@ public final class GigaAmSettingsActivity extends Activity {
 
         TextView titleTv = new TextView(this);
         titleTv.setText(name);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        titleTv.setTypeface(mediumTypeface());
         titleTv.setTextColor(ModUiStyle.primaryTextColor(this));
         textCol.addView(titleTv);
 
         TextView subTv = new TextView(this);
         subTv.setText(subtitle);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         subTv.setTextColor(ModUiStyle.secondaryTextColor(this));
         subTv.setPadding(0, dp(2), 0, 0);
         textCol.addView(subTv);
@@ -846,7 +899,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         h.badge = makeBadgeView();
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(M3_BADGE_HEIGHT_DP));
         blp.setMarginStart(dp(8));
         h.row.addView(h.badge, blp);
 
@@ -855,7 +908,7 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private void buildSystemPanel(LinearLayout parent) {
-        LinearLayout card = ModUiStyle.card(this);
+        LinearLayout card = makeM3Card();
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -863,13 +916,14 @@ public final class GigaAmSettingsActivity extends Activity {
 
         TextView titleTv = new TextView(this);
         titleTv.setText(I18n.tr("Встроенный SwiftKey / Google", "Built-in SwiftKey / Google", "Integrado SwiftKey / Google"));
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setTypeface(mediumTypeface());
         titleTv.setTextColor(ModUiStyle.primaryTextColor(this));
         top.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         systemBadge = makeBadgeView();
-        top.addView(systemBadge);
+        top.addView(systemBadge, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(M3_BADGE_HEIGHT_DP)));
         card.addView(top);
 
         TextView desc = new TextView(this);
@@ -879,18 +933,16 @@ public final class GigaAmSettingsActivity extends Activity {
                 "No requiere descargas ni claves API. Depende del servicio de voz del sistema."));
         desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         desc.setTextColor(ModUiStyle.secondaryTextColor(this));
-        desc.setPadding(0, dp(6), 0, dp(10));
+        desc.setPadding(0, dp(8), 0, dp(2));
         card.addView(desc);
 
-        btnSelectSystem = new Button(this);
+        btnSelectSystem = makeM3Button(BTN_TONE_PRIMARY, ModUiIcons.Icon.MIC);
         btnSelectSystem.setText(I18n.tr("Выбрать системный движок", "Use system engine", "Usar motor del sistema"));
-        ModUiStyle.stylePrimaryButton(btnSelectSystem, this, 12);
-        configureWrapButton(btnSelectSystem, 40);
         btnSelectSystem.setOnClickListener(v -> {
             GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_SYSTEM);
             refreshStatus();
         });
-        card.addView(btnSelectSystem, wrapButtonLp(0, 0));
+        card.addView(btnSelectSystem, m3ButtonLp(10, 0));
 
         parent.addView(card);
     }
@@ -900,7 +952,7 @@ public final class GigaAmSettingsActivity extends Activity {
     // -------------------------------------------------------------------------
 
     private void buildBehaviorCard(LinearLayout root) {
-        LinearLayout card = ModUiStyle.card(this);
+        LinearLayout card = makeM3Card();
 
         TextView modeTitle = makeRowLabel(I18n.tr("Вывод текста", "Text output mode", "Modo de texto"));
         card.addView(modeTitle);
@@ -910,24 +962,24 @@ public final class GigaAmSettingsActivity extends Activity {
             GigaAmVoiceConfig.setDictationMode(this, GigaAmVoiceConfig.MODE_STREAMING);
             refreshBehaviorControls();
         });
-        segOnStopBtn = makeSegmentButton(I18n.tr("После стопа", "After stop", "Al parar"), () -> {
+        segOnStopBtn = makeSegmentButton(I18n.tr("После записи", "After recording", "Al terminar"), () -> {
             GigaAmVoiceConfig.setDictationMode(this, GigaAmVoiceConfig.MODE_ON_STOP);
             refreshBehaviorControls();
         });
-        modeTrack.addView(segStreamBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        modeTrack.addView(segOnStopBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(modeTrack, wrapButtonLp(6, 0));
+        modeTrack.addView(segStreamBtn, segmentItemLp());
+        modeTrack.addView(segOnStopBtn, segmentItemLp());
+        card.addView(modeTrack, segmentTrackLp(8, 0));
 
         modeHintView = new TextView(this);
-        modeHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        modeHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         modeHintView.setTextColor(ModUiStyle.secondaryTextColor(this));
-        modeHintView.setPadding(0, dp(5), 0, dp(2));
+        modeHintView.setPadding(0, dp(6), 0, dp(2));
         card.addView(modeHintView);
 
         // Auto-stop timeout (shown ONLY in streaming mode so scope is crystal clear)
         silenceSection = new LinearLayout(this);
         silenceSection.setOrientation(LinearLayout.VERTICAL);
-        silenceSection.setPadding(0, dp(10), 0, dp(2));
+        silenceSection.setPadding(0, dp(12), 0, dp(2));
 
         TextView silTitle = makeRowLabel(I18n.tr(
                 "Автостоп по тишине (только для стриминга)",
@@ -948,16 +1000,16 @@ public final class GigaAmSettingsActivity extends Activity {
             GigaAmVoiceConfig.setSilenceTimeoutMs(this, 5000L);
             refreshBehaviorControls();
         });
-        silTrack.addView(segSilNeverBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        silTrack.addView(segSil3sBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        silTrack.addView(segSil5sBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        silenceSection.addView(silTrack, wrapButtonLp(6, 0));
+        silTrack.addView(segSilNeverBtn, segmentItemLp());
+        silTrack.addView(segSil3sBtn, segmentItemLp());
+        silTrack.addView(segSil5sBtn, segmentItemLp());
+        silenceSection.addView(silTrack, segmentTrackLp(8, 0));
 
         card.addView(silenceSection);
 
         LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        divLp.topMargin = dp(10);
+        divLp.topMargin = dp(12);
         divLp.bottomMargin = dp(2);
         card.addView(makeHairline(), divLp);
 
@@ -987,7 +1039,7 @@ public final class GigaAmSettingsActivity extends Activity {
     // -------------------------------------------------------------------------
 
     private void buildOverlayCard(LinearLayout root) {
-        LinearLayout card = ModUiStyle.card(this);
+        LinearLayout card = makeM3Card();
 
         card.addView(makeSwitchRow(
                 I18n.tr("Встроенная панель диктовки", "Built-in dictation panel", "Panel integrado de dictado"),
@@ -1012,19 +1064,16 @@ public final class GigaAmSettingsActivity extends Activity {
 
         TextView editorTip = new TextView(this);
         editorTip.setText(I18n.tr(
-                "Размер, кнопки и стиль можно менять вживую по иконке ✎ на самой панели диктовки.",
-                "Resize, reorder buttons, and change styles live via the ✎ icon on the dictation panel.",
-                "Puedes editar tamaño, botones y estilo desde el icono ✎ del propio panel."));
-        editorTip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                "Размер, кнопки и стиль можно менять вживую по кнопке редактирования на самой панели диктовки.",
+                "Resize, reorder buttons, and change styles live via the edit button on the dictation panel.",
+                "Puedes editar tamaño, botones y estilo desde el botón de edición del propio panel."));
+        editorTip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         editorTip.setTextColor(ModUiStyle.secondaryTextColor(this));
-        editorTip.setPadding(0, 0, 0, dp(8));
+        editorTip.setPadding(0, dp(2), 0, dp(2));
         overlayDetailsBox.addView(editorTip);
 
-        Button btnReset = new Button(this);
+        Button btnReset = makeM3Button(BTN_TONE_DANGER, ModUiIcons.Icon.RESET);
         btnReset.setText(I18n.tr("Сбросить панель к стандарту", "Reset panel to standard", "Restablecer panel"));
-        ModUiStyle.styleDangerButton(btnReset, this, 10, ModUiIcons.Icon.RESET);
-        configureWrapButton(btnReset, 38);
-        btnReset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         btnReset.setOnClickListener(v -> {
             VoiceOverlayLayout.reset(this);
             refreshStatus();
@@ -1033,7 +1082,7 @@ public final class GigaAmSettingsActivity extends Activity {
                     "Dictation panel reset to Standard",
                     "Panel restablecido al estándar"), Toast.LENGTH_SHORT).show();
         });
-        overlayDetailsBox.addView(btnReset, wrapButtonLp(2, 0));
+        overlayDetailsBox.addView(btnReset, m3ButtonLp(10, 0));
 
         card.addView(overlayDetailsBox);
         root.addView(card);
@@ -1044,13 +1093,13 @@ public final class GigaAmSettingsActivity extends Activity {
     // -------------------------------------------------------------------------
 
     private void buildAudioCleanupCard(LinearLayout root) {
-        LinearLayout card = ModUiStyle.card(this);
+        LinearLayout card = makeM3Card();
 
         card.addView(makeSwitchRow(
                 I18n.tr("Фильтр слов-паразитов в тишине", "Silence hallucination filter", "Filtro de palabras en silencio"),
-                I18n.tr("Убирает случайные «Mm-hmm», «Ohhh», «Hmm» на паузах",
-                        "Drops stray 'Mm-hmm', 'Ohhh', 'Hmm' artifacts during pauses",
-                        "Elimina 'Mm-hmm', 'Ohhh', 'Hmm' en las pausas"),
+                I18n.tr("Убирает случайные «Mm-hmm», «Ohhh», «Hmm» на паузах. Может снижать чувствительность к тихому голосу.",
+                        "Drops stray 'Mm-hmm', 'Ohhh', 'Hmm' during pauses. May reduce sensitivity to quiet speech.",
+                        "Elimina 'Mm-hmm', 'Ohhh', 'Hmm' en pausas. Puede reducir la sensibilidad a voz baja."),
                 GigaAmVoiceConfig.isSilenceHallucinationFilterEnabled(this),
                 checked -> GigaAmVoiceConfig.setSilenceHallucinationFilterEnabled(this, checked)));
 
@@ -1059,13 +1108,14 @@ public final class GigaAmSettingsActivity extends Activity {
         LinearLayout vadHeader = new LinearLayout(this);
         vadHeader.setOrientation(LinearLayout.HORIZONTAL);
         vadHeader.setGravity(Gravity.CENTER_VERTICAL);
-        vadHeader.setPadding(0, dp(10), 0, dp(4));
+        vadHeader.setPadding(0, dp(12), 0, dp(4));
 
         TextView vadTitle = makeRowLabel(I18n.tr("Порог шума микрофона (VAD)", "Mic noise gate (VAD)", "Umbral de ruido (VAD)"));
         vadHeader.addView(vadTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         vadBadge = makeBadgeView();
-        vadHeader.addView(vadBadge);
+        vadHeader.addView(vadBadge, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(M3_BADGE_HEIGHT_DP)));
         card.addView(vadHeader);
 
         int curVad = GigaAmVoiceConfig.getVadNoiseGateLevel(this);
@@ -1152,9 +1202,9 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         if (btnDownloadOnnx != null) {
             btnDownloadOnnx.setText(onnxDir != null
-                    ? I18n.tr("Переустановить (~247 МБ)", "Reinstall (~247 MB)", "Reinstalar (~247 MB)")
-                    : I18n.tr("Скачать (~247 МБ)", "Download (~247 MB)", "Descargar (~247 MB)"));
-            styleActionButtonTone(btnDownloadOnnx, onnxDir == null, ModUiIcons.Icon.IMPORT);
+                    ? I18n.tr("Переустановить", "Reinstall", "Reinstalar")
+                    : I18n.tr("Скачать · ~247 МБ", "Download · ~247 MB", "Descargar · ~247 MB"));
+            applyM3ButtonStyle(btnDownloadOnnx, onnxDir == null ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, ModUiIcons.Icon.IMPORT);
             btnDownloadOnnx.setEnabled(!busy);
         }
         if (btnDeleteOnnx != null) {
@@ -1191,10 +1241,10 @@ public final class GigaAmSettingsActivity extends Activity {
             boolean needPrimary = (tinyModel == null || !tinyLidReady);
             btnDownloadTinyAsr.setText(tinyModel != null
                     ? (tinyLidReady
-                    ? I18n.tr("Переустановить (" + tinyPack + ", ~37 МБ)", "Reinstall (" + tinyPack + ", ~37 MB)", "Reinstalar (~37 MB)")
-                    : I18n.tr("Докачать авто-язык TinyLID (~3.7 МБ)", "Download TinyLID (~3.7 MB)", "Descargar TinyLID (~3.7 MB)"))
-                    : I18n.tr("Скачать TinyASR + TinyLID (~37 МБ)", "Download TinyASR + TinyLID (~37 MB)", "Descargar TinyASR + TinyLID (~37 MB)"));
-            styleActionButtonTone(btnDownloadTinyAsr, needPrimary, ModUiIcons.Icon.IMPORT);
+                    ? I18n.tr("Переустановить", "Reinstall", "Reinstalar")
+                    : I18n.tr("Докачать TinyLID", "Get TinyLID", "Bajar TinyLID"))
+                    : I18n.tr("Скачать · ~37 МБ", "Download · ~37 MB", "Descargar · ~37 MB"));
+            applyM3ButtonStyle(btnDownloadTinyAsr, needPrimary ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, ModUiIcons.Icon.IMPORT);
             btnDownloadTinyAsr.setEnabled(!busy);
         }
         if (btnDeleteTinyAsr != null) {
@@ -1212,9 +1262,9 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         if (btnDownloadGguf != null) {
             btnDownloadGguf.setText(ggufFile != null
-                    ? I18n.tr("Переустановить (~250 МБ)", "Reinstall (~250 MB)", "Reinstalar (~250 MB)")
-                    : I18n.tr("Скачать (~250 МБ)", "Download (~250 MB)", "Descargar (~250 MB)"));
-            styleActionButtonTone(btnDownloadGguf, ggufFile == null, ModUiIcons.Icon.IMPORT);
+                    ? I18n.tr("Переустановить", "Reinstall", "Reinstalar")
+                    : I18n.tr("Скачать · ~250 МБ", "Download · ~250 MB", "Descargar · ~250 MB"));
+            applyM3ButtonStyle(btnDownloadGguf, ggufFile == null ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, ModUiIcons.Icon.IMPORT);
             btnDownloadGguf.setEnabled(!busy);
         }
         if (btnDeleteGguf != null) {
@@ -1247,9 +1297,9 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         if (btnDownloadMultilingual != null) {
             btnDownloadMultilingual.setText(multiLoc != null
-                    ? I18n.tr("Переустановить " + multiLabel + " (" + multiSizeHint + ")", "Reinstall " + multiLabel, "Reinstalar " + multiLabel)
-                    : I18n.tr("Скачать " + multiLabel + " (" + multiSizeHint + ")", "Download " + multiLabel + " (" + multiSizeHint + ")", "Descargar " + multiLabel));
-            styleActionButtonTone(btnDownloadMultilingual, multiLoc == null, ModUiIcons.Icon.IMPORT);
+                    ? I18n.tr("Переустановить", "Reinstall", "Reinstalar")
+                    : I18n.tr("Скачать " + multiLabel + " · " + multiSizeHint, "Download " + multiLabel + " · " + multiSizeHint, "Descargar " + multiLabel));
+            applyM3ButtonStyle(btnDownloadMultilingual, multiLoc == null ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, ModUiIcons.Icon.IMPORT);
             btnDownloadMultilingual.setEnabled(!busy);
         }
         if (btnDeleteMultilingual != null) {
@@ -1267,9 +1317,9 @@ public final class GigaAmSettingsActivity extends Activity {
             }
             if (btnDownloadUk != null) {
                 btnDownloadUk.setText(ukDir != null
-                        ? I18n.tr("Переустановить (~225 МБ)", "Reinstall (~225 MB)", "Reinstalar (~225 MB)")
-                        : I18n.tr("Скачать (~225 МБ)", "Download (~225 MB)", "Descargar (~225 MB)"));
-                styleActionButtonTone(btnDownloadUk, ukDir == null, ModUiIcons.Icon.IMPORT);
+                        ? I18n.tr("Переустановить", "Reinstall", "Reinstalar")
+                        : I18n.tr("Скачать · ~225 МБ", "Download · ~225 MB", "Descargar · ~225 MB"));
+                applyM3ButtonStyle(btnDownloadUk, ukDir == null ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, ModUiIcons.Icon.IMPORT);
                 btnDownloadUk.setEnabled(!busy);
             }
             if (btnDeleteUk != null) {
@@ -1310,18 +1360,17 @@ public final class GigaAmSettingsActivity extends Activity {
                 boolean dupOnly = GigaAmVoiceConfig.allPrivateModelsExistInShared(this);
                 if (dupOnly) {
                     btnMigratePrivate.setText(I18n.tr(
-                            "Очистить дубль в папке приложения (~" + mb + " МБ)",
-                            "Clean duplicate in app folder (~" + mb + " MB)",
-                            "Limpiar duplicado (~" + mb + " MB)"));
-                    ModUiStyle.styleDangerButton(btnMigratePrivate, this, 10, ModUiIcons.Icon.DELETE);
+                            "Очистить дубль · ~" + mb + " МБ",
+                            "Clean duplicate · ~" + mb + " MB",
+                            "Limpiar duplicado · ~" + mb + " MB"));
+                    applyM3ButtonStyle(btnMigratePrivate, BTN_TONE_DANGER, ModUiIcons.Icon.TRASH);
                 } else {
                     btnMigratePrivate.setText(I18n.tr(
-                            "Перенести модели в Download/GigaAM (~" + mb + " МБ)",
-                            "Move models to Download/GigaAM (~" + mb + " MB)",
-                            "Mover a Download/GigaAM (~" + mb + " MB)"));
-                    ModUiStyle.styleSecondaryButton(btnMigratePrivate, this, 10, ModUiIcons.Icon.ARCHIVE);
+                            "Перенести в Download/GigaAM · ~" + mb + " МБ",
+                            "Move to Download/GigaAM · ~" + mb + " MB",
+                            "Mover a Download/GigaAM · ~" + mb + " MB"));
+                    applyM3ButtonStyle(btnMigratePrivate, BTN_TONE_SECONDARY, ModUiIcons.Icon.ARCHIVE);
                 }
-                configureWrapButton(btnMigratePrivate, 38);
                 btnMigratePrivate.setEnabled(!busy);
             }
         }
@@ -1340,7 +1389,7 @@ public final class GigaAmSettingsActivity extends Activity {
             systemBadge.setText(sysSelected
                     ? I18n.tr("Выбран", "Selected", "Activo")
                     : I18n.tr("Доступен", "Available", "Disponible"));
-            ModUiStyle.styleBadge(systemBadge, this, sysSelected ? ModUiStyle.BADGE_OK : ModUiStyle.BADGE_NEUTRAL);
+            applyBadgeStyle(systemBadge, sysSelected ? ModUiStyle.BADGE_OK : ModUiStyle.BADGE_NEUTRAL);
         }
         if (btnSelectSystem != null) {
             btnSelectSystem.setVisibility(sysSelected ? View.GONE : View.VISIBLE);
@@ -1371,7 +1420,7 @@ public final class GigaAmSettingsActivity extends Activity {
             heroBadge.setText(cloud
                     ? I18n.tr("Нужен ключ", "Key needed", "Falta clave")
                     : I18n.tr("Не скачана", "Not downloaded", "Sin modelo"));
-            ModUiStyle.styleBadge(heroBadge, this, ModUiStyle.BADGE_WARN);
+            applyBadgeStyle(heroBadge, ModUiStyle.BADGE_WARN);
             heroSummary.setText(cloud
                     ? I18n.tr("Нажмите здесь, чтобы добавить API-ключ. Пока работает системный ввод.",
                             "Tap here to add your API key. System voice input is used until then.",
@@ -1380,22 +1429,22 @@ public final class GigaAmSettingsActivity extends Activity {
                             "Tap here to download the model. System voice input is used until then.",
                             "Pulsa aquí para descargar el modelo."));
             heroCard.setBackground(ModUiStyle.roundedRect(
-                    dark ? 0xFF2B2314 : 0xFFFFF8E1, dp(14), dp(1), dark ? 0xFF6B4F1D : 0xFFFFD54F));
+                    dark ? 0xFF2B2314 : 0xFFFFF8E1, dp(M3_CARD_RADIUS_DP), dp(1), dark ? 0xFF6B4F1D : 0xFFFFD54F));
         } else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(curEngine) && !tinyLidReady
                 && GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(tinyLang)) {
             heroBadge.setText(I18n.tr("Без TinyLID", "No TinyLID", "Sin TinyLID"));
-            ModUiStyle.styleBadge(heroBadge, this, ModUiStyle.BADGE_WARN);
+            applyBadgeStyle(heroBadge, ModUiStyle.BADGE_WARN);
             heroSummary.setText(I18n.tr("Модель готова, но для авто-языка по голосу докачайте TinyLID (~3.7 МБ).",
                     "Model ready, download TinyLID (~3.7 MB) for voice auto-language.",
                     "Modelo listo; descarga TinyLID (~3.7 MB) para auto-idioma por voz."));
             heroCard.setBackground(ModUiStyle.roundedRect(
-                    ModUiStyle.cardBgColor(this), dp(14), dp(1), ModUiStyle.strokeColor(this)));
+                    ModUiStyle.cardBgColor(this), dp(M3_CARD_RADIUS_DP), dp(1), ModUiStyle.strokeColor(this)));
         } else {
             heroBadge.setText(I18n.tr("Готов", "Ready", "Listo"));
-            ModUiStyle.styleBadge(heroBadge, this, ModUiStyle.BADGE_OK);
+            applyBadgeStyle(heroBadge, ModUiStyle.BADGE_OK);
             heroSummary.setText(punctuationStatus(engineToLegacyId(curEngine)));
             heroCard.setBackground(ModUiStyle.roundedRect(
-                    ModUiStyle.cardBgColor(this), dp(14), dp(1), ModUiStyle.strokeColor(this)));
+                    ModUiStyle.cardBgColor(this), dp(M3_CARD_RADIUS_DP), dp(1), ModUiStyle.strokeColor(this)));
         }
     }
 
@@ -1415,12 +1464,16 @@ public final class GigaAmSettingsActivity extends Activity {
         boolean expanded = engineId.equals(expandedOfflineEngine);
         styleRadioIndicator(h.radioDot, selected);
         h.badge.setText(badgeText);
-        ModUiStyle.styleBadge(h.badge, this, badgeTone);
-        h.chevron.setText(expanded ? "▾" : "▸");
+        applyBadgeStyle(h.badge, badgeTone);
+        h.chevron.setImageDrawable(ModUiIcons.drawable(
+                this,
+                expanded ? ModUiIcons.Icon.ARROW_DOWN : ModUiIcons.Icon.ARROW_RIGHT,
+                18,
+                ModUiStyle.secondaryTextColor(this)));
         h.details.setVisibility(expanded ? View.VISIBLE : View.GONE);
         int border = selected ? ModUiStyle.accentColor(this) : ModUiStyle.strokeColor(this);
-        int strokeW = selected ? dp(2) : dp(1);
-        h.card.setBackground(ModUiStyle.roundedRect(ModUiStyle.cardBgColor(this), dp(14), strokeW, border));
+        int strokeW = selected ? Math.max(2, dp(2)) : dp(1);
+        h.card.setBackground(ModUiStyle.roundedRect(ModUiStyle.cardBgColor(this), dp(M3_CARD_RADIUS_DP), strokeW, border));
     }
 
     private void updateCloudRow(String engineId, String curEngine, boolean hasKey) {
@@ -1430,7 +1483,7 @@ public final class GigaAmSettingsActivity extends Activity {
         h.badge.setText(hasKey
                 ? I18n.tr("Ключ есть", "Key set", "Clave OK")
                 : I18n.tr("Нет ключа", "No key", "Sin clave"));
-        ModUiStyle.styleBadge(h.badge, this, hasKey ? ModUiStyle.BADGE_OK : ModUiStyle.BADGE_WARN);
+        applyBadgeStyle(h.badge, hasKey ? ModUiStyle.BADGE_OK : ModUiStyle.BADGE_WARN);
     }
 
     private void refreshBehaviorControls() {
@@ -1515,19 +1568,31 @@ public final class GigaAmSettingsActivity extends Activity {
             tone = ModUiStyle.BADGE_WARN;
         }
         vadBadge.setText(text);
-        ModUiStyle.styleBadge(vadBadge, this, tone);
+        applyBadgeStyle(vadBadge, tone);
     }
 
     // -------------------------------------------------------------------------
-    // UI Primitive Builders
+    // Material 3 UI Primitive Builders
     // -------------------------------------------------------------------------
+
+    private Typeface mediumTypeface() {
+        return Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    }
+
+    private LinearLayout makeM3Card() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(ModUiStyle.roundedRect(
+                ModUiStyle.cardBgColor(this), dp(M3_CARD_RADIUS_DP), dp(1), ModUiStyle.strokeColor(this)));
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return box;
+    }
 
     private void addSectionHeader(LinearLayout root, String title, String subtitle, int topDp) {
         TextView tv = new TextView(this);
-        tv.setText(title.toUpperCase());
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setLetterSpacing(0.05f);
+        tv.setText(title);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tv.setTypeface(mediumTypeface());
         tv.setTextColor(ModUiStyle.accentColor(this));
         tv.setPadding(dp(4), dp(topDp), dp(4), dp(2));
         root.addView(tv);
@@ -1535,9 +1600,9 @@ public final class GigaAmSettingsActivity extends Activity {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView sub = new TextView(this);
             sub.setText(subtitle);
-            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             sub.setTextColor(ModUiStyle.secondaryTextColor(this));
-            sub.setPadding(dp(4), 0, dp(4), dp(8));
+            sub.setPadding(dp(4), 0, dp(4), dp(10));
             root.addView(sub);
         }
     }
@@ -1545,10 +1610,23 @@ public final class GigaAmSettingsActivity extends Activity {
     private LinearLayout makeSegmentTrack() {
         LinearLayout track = new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setGravity(Gravity.CENTER_VERTICAL);
         track.setBackground(ModUiStyle.roundedRect(
-                ModUiStyle.secondaryBgColor(this), dp(12), dp(1), ModUiStyle.strokeColor(this)));
+                ModUiStyle.secondaryBgColor(this), dp(M3_SEG_RADIUS_DP), dp(1), ModUiStyle.strokeColor(this)));
         track.setPadding(dp(3), dp(3), dp(3), dp(3));
         return track;
+    }
+
+    private LinearLayout.LayoutParams segmentTrackLp(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(M3_SEG_HEIGHT_DP));
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams segmentItemLp() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
     }
 
     private TextView makeSegmentButton(String text, Runnable onClick) {
@@ -1556,8 +1634,9 @@ public final class GigaAmSettingsActivity extends Activity {
         tv.setText(text);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        tv.setPadding(dp(8), dp(8), dp(8), dp(8));
+        tv.setPadding(dp(8), 0, dp(8), 0);
         tv.setClickable(true);
         tv.setFocusable(true);
         tv.setOnClickListener(v -> onClick.run());
@@ -1568,9 +1647,9 @@ public final class GigaAmSettingsActivity extends Activity {
         if (tv == null) return;
         if (active) {
             int accent = ModUiStyle.accentColor(this);
-            tv.setBackground(ModUiStyle.roundedRect(accent, dp(9), 0, 0));
+            tv.setBackground(ModUiStyle.roundedRect(accent, dp(M3_SEG_RADIUS_DP - 3), 0, 0));
             tv.setTextColor(ModUiStyle.onColor(accent));
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(mediumTypeface());
         } else {
             tv.setBackground(null);
             tv.setTextColor(ModUiStyle.secondaryTextColor(this));
@@ -1578,49 +1657,60 @@ public final class GigaAmSettingsActivity extends Activity {
         }
     }
 
-    private View makeRadioIndicator() {
-        View v = new View(this);
+    private RadioDotView makeRadioIndicator() {
+        RadioDotView v = new RadioDotView(this);
         styleRadioIndicator(v, false);
         return v;
     }
 
-    private void styleRadioIndicator(View dot, boolean selected) {
+    private void styleRadioIndicator(RadioDotView dot, boolean selected) {
         if (dot == null) return;
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        if (selected) {
-            int accent = ModUiStyle.accentColor(this);
-            d.setColor(accent);
-            d.setStroke(dp(3), (accent & 0x00FFFFFF) | 0x44000000);
-        } else {
-            d.setColor(Color.TRANSPARENT);
-            d.setStroke(dp(2), ModUiStyle.strokeColor(this));
-        }
-        dot.setBackground(d);
+        dot.setCheckedState(selected, ModUiStyle.accentColor(this), ModUiStyle.strokeColor(this));
     }
 
     private TextView makeBadgeView() {
         TextView tv = new TextView(this);
         tv.setSingleLine(true);
+        tv.setGravity(Gravity.CENTER);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(8), dp(3), dp(8), dp(3));
+        tv.setTypeface(mediumTypeface());
+        tv.setMinHeight(dp(M3_BADGE_HEIGHT_DP));
+        tv.setPadding(dp(10), 0, dp(10), 0);
         return tv;
+    }
+
+    private void applyBadgeStyle(TextView badgeView, int tone) {
+        if (badgeView == null) return;
+        boolean dark = ModUiStyle.isDark(this);
+        int bg;
+        int fg;
+        if (tone == ModUiStyle.BADGE_OK) {
+            bg = dark ? Color.parseColor("#16362B") : Color.parseColor("#DCFCE7");
+            fg = dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#166534");
+        } else if (tone == ModUiStyle.BADGE_WARN) {
+            bg = dark ? Color.parseColor("#3A2D16") : Color.parseColor("#FEF3C7");
+            fg = dark ? Color.parseColor("#FDE68A") : Color.parseColor("#92400E");
+        } else {
+            bg = dark ? Color.parseColor("#2A2D37") : Color.parseColor("#E2E8F0");
+            fg = dark ? Color.parseColor("#CBD5E1") : Color.parseColor("#475569");
+        }
+        badgeView.setTextColor(fg);
+        badgeView.setBackground(ModUiStyle.roundedRect(bg, dp(M3_BADGE_RADIUS_DP), 0, 0));
     }
 
     private TextView makeDetailHint() {
         TextView tv = new TextView(this);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTextColor(ModUiStyle.secondaryTextColor(this));
-        tv.setPadding(0, dp(8), 0, dp(6));
+        tv.setPadding(0, dp(10), 0, dp(6));
         return tv;
     }
 
     private TextView makeRowLabel(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        tv.setTypeface(mediumTypeface());
         tv.setTextColor(ModUiStyle.primaryTextColor(this));
         return tv;
     }
@@ -1649,30 +1739,31 @@ public final class GigaAmSettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(9), 0, dp(9));
+        row.setMinimumHeight(dp(48));
+        row.setPadding(0, dp(8), 0, dp(8));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(v -> onClick.run());
 
         TextView lbl = new TextView(this);
         lbl.setText(label);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         lbl.setTextColor(ModUiStyle.primaryTextColor(this));
         row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView val = new TextView(this);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         val.setTextColor(ModUiStyle.accentColor(this));
-        val.setTypeface(Typeface.DEFAULT_BOLD);
+        val.setTypeface(mediumTypeface());
         val.setPadding(dp(8), 0, dp(4), 0);
         row.addView(val);
         if (valueOut != null) valueOut.accept(val);
 
-        TextView chev = new TextView(this);
-        chev.setText("›");
-        chev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-        chev.setTextColor(ModUiStyle.secondaryTextColor(this));
-        row.addView(chev);
+        ImageView chev = new ImageView(this);
+        chev.setImageDrawable(ModUiIcons.drawable(this, ModUiIcons.Icon.ARROW_RIGHT, 18, ModUiStyle.secondaryTextColor(this)));
+        chev.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(chev, new LinearLayout.LayoutParams(dp(18), dp(18)));
 
         return row;
     }
@@ -1686,7 +1777,8 @@ public final class GigaAmSettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(8));
+        row.setMinimumHeight(dp(48));
+        row.setPadding(0, dp(10), 0, dp(10));
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1694,13 +1786,14 @@ public final class GigaAmSettingsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(title);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        tv.setTypeface(mediumTypeface());
         tv.setTextColor(ModUiStyle.primaryTextColor(this));
         col.addView(tv);
 
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView sub = new TextView(this);
             sub.setText(subtitle);
-            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             sub.setTextColor(ModUiStyle.secondaryTextColor(this));
             sub.setPadding(0, dp(2), 0, 0);
             col.addView(sub);
@@ -1721,32 +1814,39 @@ public final class GigaAmSettingsActivity extends Activity {
         return row;
     }
 
-    private Button makeCompactActionButton(boolean primary, ModUiIcons.Icon icon) {
+    private Button makeM3Button(int tone, ModUiIcons.Icon icon) {
         Button b = new Button(this);
-        styleActionButtonTone(b, primary, icon);
-        configureWrapButton(b, 40);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        applyM3ButtonStyle(b, tone, icon);
         return b;
     }
 
-    private void styleActionButtonTone(Button b, boolean primary, ModUiIcons.Icon icon) {
-        if (primary) {
-            ModUiStyle.stylePrimaryButton(b, this, 10, icon);
+    private void applyM3ButtonStyle(Button b, int tone, ModUiIcons.Icon icon) {
+        if (tone == BTN_TONE_PRIMARY) {
+            ModUiStyle.stylePrimaryButton(b, this, M3_BTN_RADIUS_DP, icon);
+        } else if (tone == BTN_TONE_DANGER) {
+            ModUiStyle.styleDangerButton(b, this, M3_BTN_RADIUS_DP, icon);
         } else {
-            ModUiStyle.styleSecondaryButton(b, this, 10, icon);
+            ModUiStyle.styleSecondaryButton(b, this, M3_BTN_RADIUS_DP, icon);
         }
+        b.setSingleLine(true);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setTypeface(mediumTypeface());
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(dp(M3_BTN_HEIGHT_DP));
+        b.setMinimumHeight(dp(M3_BTN_HEIGHT_DP));
+        b.setPadding(dp(14), 0, dp(14), 0);
+        b.setCompoundDrawablePadding(dp(8));
+    }
+
+    private Button makeCompactActionButton(boolean primary, ModUiIcons.Icon icon) {
+        return makeM3Button(primary ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, icon);
     }
 
     private Button makeCompactDeleteButton() {
-        Button b = new Button(this);
+        Button b = makeM3Button(BTN_TONE_DANGER, ModUiIcons.Icon.TRASH);
         b.setText(I18n.tr("Удалить", "Delete", "Eliminar"));
-        ModUiStyle.styleDangerButton(b, this, 10, ModUiIcons.Icon.DELETE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(dp(40));
-        b.setMinimumHeight(dp(40));
-        b.setPadding(dp(12), dp(6), dp(12), dp(6));
         return b;
     }
 
@@ -1756,15 +1856,22 @@ public final class GigaAmSettingsActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = dp(8);
+        rlp.topMargin = dp(10);
         row.setLayoutParams(rlp);
 
-        row.addView(primaryBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.setMarginStart(dp(8));
+        row.addView(primaryBtn, new LinearLayout.LayoutParams(0, dp(M3_BTN_HEIGHT_DP), 1f));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(M3_BTN_HEIGHT_DP), 1f);
+        dlp.setMarginStart(dp(10));
         row.addView(deleteBtn, dlp);
         return row;
+    }
+
+    private LinearLayout.LayoutParams m3ButtonLp(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(M3_BTN_HEIGHT_DP));
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
     }
 
     private LinearLayout.LayoutParams cardMarginLp(int topDp, int bottomDp) {

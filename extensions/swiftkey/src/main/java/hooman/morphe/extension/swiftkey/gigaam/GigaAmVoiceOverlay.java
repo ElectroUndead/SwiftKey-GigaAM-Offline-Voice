@@ -3443,7 +3443,7 @@ public final class GigaAmVoiceOverlay {
         boolean stream = GigaAmVoiceConfig.isStreamingMode(ctx);
         return stream
                 ? I18n.tr("Стриминг", "Streaming", "Directo")
-                : I18n.tr("После стопа", "After stop", "Al parar");
+                : I18n.tr("После записи", "After recording", "Al terminar");
     }
 
     private static GradientDrawable pill(int fill, int stroke, int radius, int strokeW) {

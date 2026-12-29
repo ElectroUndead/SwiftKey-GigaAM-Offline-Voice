@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T14:40:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.7",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.7 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): complete compact redesign of the Voice Input settings screen with a top active-engine status card, Offline / Cloud / System tabs, expandable per-model cards (purpose, status badge, pack/format/language, download and delete all inside each model's card), and clearly scoped sections for dictation behavior, overlay panel, and microphone noise cleanup.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.7/swiftkey-reborn-patches-0.8.2-beta.7.mpp",
+  "created_at": "2026-12-29T15:00:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.8",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.8 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): Material 3 symmetrical redesign polish for Voice Input settings (unified 44dp pill buttons, equal 50/50 paired action rows, unified 44dp segmented controls, 18dp cards, crisp vector chevrons/radio/trash/key icons), renamed 'После стопа' to 'После записи', and added sensitivity warning under the silence hallucination filter.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.8/swiftkey-reborn-patches-0.8.2-beta.8.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.7"
+  "version": "0.8.2-beta.8"
 }
