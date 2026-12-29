@@ -7,8 +7,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.TextUtils;
@@ -21,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.List;
@@ -43,6 +46,10 @@ final class VoiceOverlayEditor {
     private VoiceOverlayEditor() {}
 
     static View build(Context ctx, VoiceOverlayLayout initial, int bottomInset, Callbacks callbacks) {
+        return build(ctx, initial, bottomInset, 0, callbacks);
+    }
+
+    static View build(Context ctx, VoiceOverlayLayout initial, int bottomInset, int initialTab, Callbacks callbacks) {
         final VoiceOverlayLayout working = initial != null
                 ? initial.copy()
                 : VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
@@ -50,7 +57,8 @@ final class VoiceOverlayEditor {
                 == Configuration.UI_MODE_NIGHT_YES;
         final float d = ctx.getResources().getDisplayMetrics().density;
 
-        final int[] activeTab = {0}; // 0=Buttons, 1=Blocks, 2=Style
+        final int clampedTab = (initialTab >= 0 && initialTab <= 2) ? initialTab : 0;
+        final int[] activeTab = {clampedTab}; // 0=Buttons, 1=Blocks, 2=Style
         final int[] savedScrollY = {0, 0, 0};
         final ScrollView[] activeScroll = {null};
         final boolean[] selIsTools = {true};
@@ -175,10 +183,14 @@ final class VoiceOverlayEditor {
             if (activeTab[0] == 0) {
                 buildButtonsTab(ctx, body, working, pal, d, selIsTools, selIdx, pickerMode, renderAll[0]);
             } else if (activeTab[0] == 1) {
-                buildBlocksTab(ctx, body, working, pal, d, () -> {
-                    if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
-                    renderAll[0].run();
-                });
+                buildBlocksTab(ctx, body, working, pal, d,
+                        () -> {
+                            if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
+                            renderAll[0].run();
+                        },
+                        () -> {
+                            if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
+                        });
             } else {
                 buildStyleTab(ctx, body, working, pal, d, () -> {
                     if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
@@ -583,28 +595,22 @@ final class VoiceOverlayEditor {
             VoiceOverlayLayout working,
             Palette pal,
             float d,
-            Runnable onChanged) {
-        // Height mode
-        addSectionTitle(ctx, body, I18n.tr("Высота панели", "Panel height", "Altura del panel"), pal, d);
-        String[] heights = {
-                VoiceOverlayLayout.HEIGHT_COMPACT,
-                VoiceOverlayLayout.HEIGHT_STANDARD,
-                VoiceOverlayLayout.HEIGHT_TALL
-        };
-        addSegmentedRow(ctx, body, heights,
-                new String[]{
-                        VoiceOverlayLayout.getHeightLabel(heights[0]),
-                        VoiceOverlayLayout.getHeightLabel(heights[1]),
-                        VoiceOverlayLayout.getHeightLabel(heights[2])
-                },
-                working.heightMode, pal, d, val -> {
-                    working.heightMode = val;
-                    working.markCustom();
-                    onChanged.run();
-                });
+            Runnable onChanged,
+            Runnable onLivePreviewOnly) {
+        TextView dragHint = new TextView(ctx);
+        dragHint.setText(I18n.tr(
+                "Можно тянуть верхнюю ручку панели вверх/вниз или внутренний край в режиме одной руки.",
+                "Drag the top handle up/down or the inner edge in one-hand mode to resize live.",
+                "Arrastra el borde superior o lateral en modo una mano para redimensionar."));
+        dragHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        dragHint.setTextColor(pal.sub);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintLp.bottomMargin = dp(d, 5);
+        body.addView(dragHint, hintLp);
 
         // Panel width & side (one-handed anchoring)
-        addSectionTitle(ctx, body, I18n.tr("Ширина и сторона (одна рука)", "Width & side (one-hand)", "Ancho y lado"), pal, d);
+        addSectionTitle(ctx, body, I18n.tr("Режим одной руки", "One-hand mode", "Una mano"), pal, d);
         String[] sides = {
                 VoiceOverlayLayout.SIDE_FULL,
                 VoiceOverlayLayout.SIDE_LEFT,
@@ -617,10 +623,70 @@ final class VoiceOverlayEditor {
                         VoiceOverlayLayout.getSideLabel(sides[2])
                 },
                 working.panelSide, pal, d, val -> {
-                    working.panelSide = val;
-                    working.markCustom();
+                    working.setPanelSideWithWidth(val);
                     onChanged.run();
                 });
+
+        // Continuous width slider (68..100%)
+        addSliderRow(ctx, body,
+                I18n.tr("Ширина панели", "Panel width", "Ancho del panel"),
+                working.widthPercent,
+                VoiceOverlayLayout.MIN_WIDTH_PERCENT,
+                VoiceOverlayLayout.MAX_WIDTH_PERCENT,
+                2,
+                "%",
+                pal, d,
+                val -> {
+                    working.setWidthPercentClamped(val);
+                    if (onLivePreviewOnly != null) onLivePreviewOnly.run();
+                },
+                onChanged);
+
+        // Continuous height slider (75..135%) + quick presets
+        addSliderRow(ctx, body,
+                I18n.tr("Высота панели", "Panel height", "Altura del panel"),
+                working.heightPercent,
+                VoiceOverlayLayout.MIN_HEIGHT_PERCENT,
+                VoiceOverlayLayout.MAX_HEIGHT_PERCENT,
+                5,
+                "%",
+                pal, d,
+                val -> {
+                    working.setHeightPercentClamped(val);
+                    if (onLivePreviewOnly != null) onLivePreviewOnly.run();
+                },
+                onChanged);
+
+        String[] heights = {
+                VoiceOverlayLayout.HEIGHT_COMPACT,
+                VoiceOverlayLayout.HEIGHT_STANDARD,
+                VoiceOverlayLayout.HEIGHT_TALL
+        };
+        addSegmentedRow(ctx, body, heights,
+                new String[]{
+                        VoiceOverlayLayout.getHeightLabel(heights[0]),
+                        VoiceOverlayLayout.getHeightLabel(heights[1]),
+                        VoiceOverlayLayout.getHeightLabel(heights[2])
+                },
+                working.heightMode, pal, d, val -> {
+                    working.setHeightModePreset(val);
+                    onChanged.run();
+                });
+
+        // Bottom margin / lift (0..48 dp)
+        addSliderRow(ctx, body,
+                I18n.tr("Отступ снизу", "Bottom offset", "Margen inferior"),
+                working.bottomMarginDp,
+                VoiceOverlayLayout.MIN_BOTTOM_MARGIN_DP,
+                VoiceOverlayLayout.MAX_BOTTOM_MARGIN_DP,
+                4,
+                " dp",
+                pal, d,
+                val -> {
+                    working.setBottomMarginClamped(val);
+                    if (onLivePreviewOnly != null) onLivePreviewOnly.run();
+                },
+                onChanged);
 
         // Recording indicator style (Capsule Glow, shadcn Minimal, Aurora Edge, Classic Button)
         addSectionTitle(ctx, body, I18n.tr("Индикатор записи", "Recording indicator", "Indicador"), pal, d);
@@ -638,7 +704,28 @@ final class VoiceOverlayEditor {
                     onChanged.run();
                 });
 
-        // Pause alignment & size (only when classic circular Play/Pause button is active)
+        // Indicator / pause button size — always available for every indicator style
+        addSectionTitle(ctx, body,
+                VoiceOverlayLayout.IND_BUTTON.equals(working.indicatorStyle)
+                        ? I18n.tr("Размер кнопки паузы", "Pause button size", "Tamaño de pausa")
+                        : I18n.tr("Размер индикатора", "Indicator size", "Tamaño indicador"),
+                pal, d);
+        String[] sizes = {VoiceOverlayLayout.PAUSE_S, VoiceOverlayLayout.PAUSE_M, VoiceOverlayLayout.PAUSE_L};
+        String[] sizeLabels = VoiceOverlayLayout.IND_BUTTON.equals(working.indicatorStyle)
+                ? new String[]{"S (38dp)", "M (46dp)", "L (54dp)"}
+                : new String[]{
+                        I18n.tr("S · Компакт", "S · Compact", "S"),
+                        I18n.tr("M · Средний", "M · Medium", "M"),
+                        I18n.tr("L · Крупный", "L · Large", "L")
+                };
+        addSegmentedRow(ctx, body, sizes, sizeLabels,
+                working.pauseSize, pal, d, val -> {
+                    working.pauseSize = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
+        // Pause alignment (classic circular Play/Pause button)
         if (VoiceOverlayLayout.IND_BUTTON.equals(working.indicatorStyle)) {
             addSectionTitle(ctx, body, I18n.tr("Позиция кнопки паузы", "Pause button position", "Posición de pausa"), pal, d);
             String[] aligns = {
@@ -654,16 +741,6 @@ final class VoiceOverlayEditor {
                     },
                     working.pauseAlign, pal, d, val -> {
                         working.pauseAlign = val;
-                        working.markCustom();
-                        onChanged.run();
-                    });
-
-            addSectionTitle(ctx, body, I18n.tr("Размер кнопки паузы", "Pause button size", "Tamaño de pausa"), pal, d);
-            String[] sizes = {VoiceOverlayLayout.PAUSE_S, VoiceOverlayLayout.PAUSE_M, VoiceOverlayLayout.PAUSE_L};
-            addSegmentedRow(ctx, body, sizes,
-                    new String[]{"S (40dp)", "M (48dp)", "L (58dp)"},
-                    working.pauseSize, pal, d, val -> {
-                        working.pauseSize = val;
                         working.markCustom();
                         onChanged.run();
                     });
@@ -816,6 +893,114 @@ final class VoiceOverlayEditor {
         void accept(String value);
     }
 
+    private interface IntConsumer {
+        void accept(int value);
+    }
+
+    private static void addSliderRow(
+            Context ctx,
+            LinearLayout parent,
+            String label,
+            int currentValue,
+            int minValue,
+            int maxValue,
+            int step,
+            String suffix,
+            Palette pal,
+            float d,
+            IntConsumer onProgress,
+            Runnable onStop) {
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView lbl = new TextView(ctx);
+        lbl.setText(label);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        lbl.setIncludeFontPadding(false);
+        lbl.setTypeface(Typeface.DEFAULT_BOLD);
+        lbl.setTextColor(pal.sub);
+        hdr.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView valTv = new TextView(ctx);
+        valTv.setText(currentValue + suffix);
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        valTv.setIncludeFontPadding(false);
+        valTv.setTypeface(Typeface.DEFAULT_BOLD);
+        valTv.setTextColor(pal.accent);
+        hdr.addView(valTv);
+
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = dp(d, 1);
+        parent.addView(hdr, hlp);
+
+        SeekBar sb = new SeekBar(ctx);
+        int maxProgress = Math.max(1, (maxValue - minValue) / Math.max(1, step));
+        int initProgress = Math.max(0, Math.min(maxProgress,
+                Math.round((float) (currentValue - minValue) / Math.max(1, step))));
+        sb.setMax(maxProgress);
+        sb.setProgress(initProgress);
+        sb.setPadding(dp(d, 10), dp(d, 4), dp(d, 10), dp(d, 4));
+        sb.setSplitTrack(false);
+        try {
+            int trackH = Math.max(dp(d, 4), Math.round(4f * d));
+            GradientDrawable bgTrack = new GradientDrawable();
+            bgTrack.setShape(GradientDrawable.RECTANGLE);
+            bgTrack.setCornerRadius(trackH / 2f);
+            bgTrack.setColor(pal.stroke);
+            bgTrack.setSize(-1, trackH);
+
+            GradientDrawable fgTrack = new GradientDrawable();
+            fgTrack.setShape(GradientDrawable.RECTANGLE);
+            fgTrack.setCornerRadius(trackH / 2f);
+            fgTrack.setColor(pal.accent);
+            fgTrack.setSize(-1, trackH);
+
+            ClipDrawable progressClip = new ClipDrawable(fgTrack, Gravity.START, ClipDrawable.HORIZONTAL);
+            LayerDrawable layers = new LayerDrawable(new Drawable[]{bgTrack, progressClip});
+            layers.setId(0, android.R.id.background);
+            layers.setId(1, android.R.id.progress);
+            layers.setLayerHeight(0, trackH);
+            layers.setLayerGravity(0, Gravity.CENTER_VERTICAL);
+            layers.setLayerHeight(1, trackH);
+            layers.setLayerGravity(1, Gravity.CENTER_VERTICAL);
+            sb.setProgressDrawable(layers);
+
+            int thumbSz = dp(d, 16);
+            GradientDrawable thumb = new GradientDrawable();
+            thumb.setShape(GradientDrawable.OVAL);
+            thumb.setSize(thumbSz, thumbSz);
+            thumb.setColor(pal.accent);
+            thumb.setStroke(dp(d, 2), pal.dark ? 0xFFF8FAFC : 0xFFFFFFFF);
+            sb.setThumb(thumb);
+            sb.setThumbOffset(dp(d, 8));
+        } catch (Throwable ignored) {}
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int v = minValue + progress * Math.max(1, step);
+                if (v > maxValue) v = maxValue;
+                valTv.setText(v + suffix);
+                if (fromUser && onProgress != null) {
+                    onProgress.accept(v);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                if (onStop != null) onStop.run();
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 28));
+        slp.bottomMargin = dp(d, 4);
+        parent.addView(sb, slp);
+    }
+
     private static void addSegmentedRow(
             Context ctx,
             LinearLayout parent,
@@ -890,11 +1075,14 @@ final class VoiceOverlayEditor {
     private static void copyInto(VoiceOverlayLayout dst, VoiceOverlayLayout src) {
         dst.presetId = src.presetId;
         dst.heightMode = src.heightMode;
+        dst.heightPercent = src.heightPercent;
         dst.surfaceStyle = src.surfaceStyle;
         dst.accentColor = src.accentColor;
         dst.pauseAlign = src.pauseAlign;
         dst.pauseSize = src.pauseSize;
         dst.panelSide = src.panelSide;
+        dst.widthPercent = src.widthPercent;
+        dst.bottomMarginDp = src.bottomMarginDp;
         dst.indicatorStyle = src.indicatorStyle;
         dst.showTopBar = src.showTopBar;
         dst.showModePill = src.showModePill;
@@ -984,7 +1172,8 @@ final class VoiceOverlayEditor {
             boolean isEditor) {
         boolean capsule = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
         boolean glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
-        boolean oneHand = !isEditor && !VoiceOverlayLayout.SIDE_FULL.equals(layout.panelSide);
+        boolean oneHand = !isEditor && layout.isOneHandActive();
+        int extraBottom = isEditor ? 0 : dp(d, layout.bottomMarginDp);
 
         // Never draw a dimmed scrim band above or beside the panel card
         wrapper.setBackgroundColor(Color.TRANSPARENT);
@@ -1014,15 +1203,15 @@ final class VoiceOverlayEditor {
             int hm = dp(d, oneHand ? 6 : 8);
             lp.leftMargin = hm;
             lp.rightMargin = hm;
-            lp.topMargin = dp(d, isEditor ? 2 : 4);
-            lp.bottomMargin = dp(d, isEditor ? 5 : 8) + bottomInset;
-            card.setPadding(dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 8));
+            lp.topMargin = dp(d, isEditor ? 2 : 3);
+            lp.bottomMargin = dp(d, isEditor ? 5 : 6) + bottomInset + extraBottom;
+            card.setPadding(dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 7), dp(d, oneHand ? 10 : 12), dp(d, isEditor ? 5 : 7));
         } else {
             lp.leftMargin = 0;
             lp.rightMargin = 0;
             lp.topMargin = 0;
-            lp.bottomMargin = 0;
-            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 10), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 10) + bottomInset);
+            lp.bottomMargin = extraBottom;
+            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8) + bottomInset);
         }
         card.setLayoutParams(lp);
     }

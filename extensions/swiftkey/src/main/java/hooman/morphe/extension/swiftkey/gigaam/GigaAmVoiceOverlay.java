@@ -251,6 +251,10 @@ public final class GigaAmVoiceOverlay {
             if (aur != null) {
                 aur.setPaused(isPaused);
             }
+            WaveformView wv = waveformView;
+            if (wv != null) {
+                wv.setPaused(isPaused);
+            }
             TextView st = statusTv;
             if (st != null) {
                 st.setText(isPaused
@@ -645,7 +649,8 @@ public final class GigaAmVoiceOverlay {
                     long now = System.currentTimeMillis();
                     if (now - lastWaveMs >= 40L) {
                         lastWaveMs = now;
-                        final float level = Math.max(0f, Math.min(1f, rms / 18f));
+                        float norm = Math.max(0f, Math.min(1f, (rms - 1.2f) / 10.5f));
+                        final float level = (float) Math.pow(norm, 0.72);
                         HANDLER.post(() -> {
                             WaveformView wv = waveformView;
                             if (wv != null) wv.pushLevel(level);
@@ -1052,13 +1057,14 @@ public final class GigaAmVoiceOverlay {
         if (!VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle)) return;
         try {
             // Option A: Frosted Blur — blur every SwiftKey child view that lies under the glass panel
-            // (both keyboard_frame AND the prediction strip when covered), while keeping the toolbar
-            // above the live panel razor-sharp.
+            // (both keyboard_frame AND the prediction strip when covered), while keeping uncovered
+            // toolbar/predictions razor-sharp.
             float radiusPx = Math.max(12f, 12f * density);
             RenderEffect blur = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP);
-            // In live mode the overlay stays strictly within keyboard_frame (never covers predictions),
-            // so blur only keyboard_frame and keep predictions + toolbar razor-sharp.
-            if (!isEditor) {
+            int bottomInset = resolveBottomInset(inputArea);
+            int kfBodyH = ims != null ? computeKeyboardBodyHeight(ims, inputArea, bottomInset) : 0;
+            boolean strictlyInsideKf = !isEditor && kfBodyH > 0 && coveredH <= kfBodyH + dp(density, 4);
+            if (strictlyInsideKf) {
                 View keyFrame = ims != null ? findKeyboardFrame(ims, inputArea) : null;
                 if (keyFrame != null) {
                     keyFrame.setRenderEffect(blur);
@@ -1206,11 +1212,14 @@ public final class GigaAmVoiceOverlay {
         if (dlg == null || dlg.getWindow() == null) return;
         ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
         if (inputArea == null) return;
+        float d = ims.getResources().getDisplayMetrics().density;
         int bottomInset = resolveBottomInset(inputArea);
         int baseH = computeKeyboardBodyHeight(ims, inputArea, bottomInset);
-        int cardH = computeLiveCardHeight(ims, baseH, baseH, bottomInset, layout, isPreview);
+        int maxCeilingH = computeLiveMaxCeilingHeight(ims, inputArea, baseH, bottomInset, d);
+        int cardH = computeLiveCardHeightForBounds(baseH, maxCeilingH, bottomInset, d, layout, isPreview);
         int availW = inputArea.getWidth();
-        View panel = buildPanel(ims, layout, cardH, availW, bottomInset, isPreview, previewBackFn, previewSaveFn);
+        View panel = buildPanel(ims, inputArea, layout, cardH, baseH, maxCeilingH, availW, bottomInset,
+                isPreview, previewBackFn, previewSaveFn);
         mountOverlayView(ims, panel, cardH, cardH, layout, false);
         dismissNativeVoiceBar(ims, inputArea);
         HANDLER.postDelayed(() -> dismissNativeVoiceBar(ims, inputArea), 90L);
@@ -1241,6 +1250,10 @@ public final class GigaAmVoiceOverlay {
     }
 
     private static void openLayoutEditor(InputMethodService ims, VoiceOverlayLayout initialOverride) {
+        openLayoutEditor(ims, initialOverride, 0);
+    }
+
+    private static void openLayoutEditor(InputMethodService ims, VoiceOverlayLayout initialOverride, int initialTab) {
         if (ims == null) return;
         if (recording.get() && !paused.get()) {
             togglePause();
@@ -1268,7 +1281,7 @@ public final class GigaAmVoiceOverlay {
         VoiceOverlayLayout startLayout = initialOverride != null ? initialOverride.copy() : VoiceOverlayLayout.load(ims);
         int editorH = computeOverlayContainerHeight(ims, inputArea, baseH, bottomInset, startLayout, true);
 
-        View editorView = VoiceOverlayEditor.build(ims, startLayout, bottomInset, new VoiceOverlayEditor.Callbacks() {
+        View editorView = VoiceOverlayEditor.build(ims, startLayout, bottomInset, initialTab, new VoiceOverlayEditor.Callbacks() {
             @Override
             public void onSave(VoiceOverlayLayout saved) {
                 VoiceOverlayLayout.save(ims, saved);
@@ -1295,7 +1308,7 @@ public final class GigaAmVoiceOverlay {
             public void onPreviewRequested(VoiceOverlayLayout working, Runnable unusedReturn) {
                 previewingLayout = true;
                 mountLivePanel(ims, working, true,
-                        () -> openLayoutEditor(ims, working),
+                        () -> openLayoutEditor(ims, working, initialTab),
                         () -> {
                             VoiceOverlayLayout.save(ims, working);
                             activeLayout = working;
@@ -1320,8 +1333,11 @@ public final class GigaAmVoiceOverlay {
 
     private static View buildPanel(
             InputMethodService ims,
+            ViewGroup inputArea,
             VoiceOverlayLayout layout,
             int cardH,
+            int baseBodyH,
+            int maxCeilingH,
             int availW,
             int bottomInset,
             boolean isPreview,
@@ -1331,8 +1347,20 @@ public final class GigaAmVoiceOverlay {
                 == Configuration.UI_MODE_NIGHT_YES;
         float d = ims.getResources().getDisplayMetrics().density;
         VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(dark, layout);
-        boolean isOneHand = !VoiceOverlayLayout.SIDE_FULL.equals(layout.panelSide);
+        boolean isOneHand = layout.isOneHandActive();
         boolean isOneHandLeft = VoiceOverlayLayout.SIDE_LEFT.equals(layout.panelSide);
+        boolean isCapsuleSurface = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
+
+        boolean groqEmpty = GigaAmVoiceConfig.getGroqApiKey(ims).isEmpty();
+        boolean willHaveTools = layout.showToolsRow
+                && countVisibleActions(layout.toolsRow, layout, isPreview, groqEmpty) > 0;
+        boolean willHaveBottom = layout.showBottomRow
+                && countVisibleActions(layout.bottomRow, layout, isPreview, groqEmpty) > 0;
+
+        final VerticalMetrics vmNormal = computeVerticalMetrics(
+                cardH, bottomInset, d, layout, willHaveTools, willHaveBottom, false, isPreview);
+        final VerticalMetrics vmPicker = computeVerticalMetrics(
+                cardH, bottomInset, d, layout, willHaveTools, willHaveBottom, true, isPreview);
 
         FrameLayout wrapper = new FrameLayout(ims);
         wrapper.setClickable(true);
@@ -1353,33 +1381,42 @@ public final class GigaAmVoiceOverlay {
         int cardW = ViewGroup.LayoutParams.MATCH_PARENT;
         int cardGravity = Gravity.BOTTOM;
         if (isOneHand && availW > 0) {
-            int narrowed = Math.max(dp(d, 268), Math.round(availW * 0.78f));
-            if (narrowed < availW - dp(d, 44)) {
+            int minW = dp(d, 236);
+            int maxW = Math.max(minW, availW - dp(d, 44));
+            int desiredW = Math.round(availW * (layout.widthPercent / 100f));
+            int narrowed = Math.max(minW, Math.min(maxW, desiredW));
+            if (narrowed < availW - dp(d, 40)) {
                 cardW = narrowed;
                 cardGravity = Gravity.BOTTOM | (isOneHandLeft ? Gravity.LEFT : Gravity.RIGHT);
             } else {
                 isOneHand = false;
             }
         }
+        final boolean isOneHandFinal = isOneHand;
+        final int cardWFinal = cardW;
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+        final FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                 cardW, ViewGroup.LayoutParams.MATCH_PARENT);
         cardLp.gravity = cardGravity;
         wrapper.addView(root, cardLp);
         VoiceOverlayEditor.applySurface(wrapper, root, pal, layout, d, bottomInset, false);
+
+        final int padH = dp(d, isCapsuleSurface ? (isOneHand ? 10 : 12) : (isOneHand ? 10 : 14));
+        root.setPadding(padH, vmNormal.padTopPx, padH,
+                vmNormal.padBotPx + (isCapsuleSurface ? 0 : bottomInset));
 
         // Optional Apple-Intelligence style top edge glow for Aurora indicator mode
         if (VoiceOverlayLayout.IND_AURORA.equals(layout.indicatorStyle)) {
             VoiceOverlayIndicator.AuroraEdgeView localAurora =
                     new VoiceOverlayIndicator.AuroraEdgeView(ims, pal.accent, dark, isPreview);
             localAurora.setPaused(!isPreview && paused.get());
-            FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(cardW, dp(d, 26));
+            FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(cardW, dp(d, 22));
             alp.gravity = Gravity.TOP | (isOneHand ? (isOneHandLeft ? Gravity.LEFT : Gravity.RIGHT) : 0);
-            if (VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle)) {
+            if (isCapsuleSurface) {
                 int hm = dp(d, isOneHand ? 6 : 8);
                 alp.leftMargin = hm;
                 alp.rightMargin = hm;
-                alp.topMargin = dp(d, 4);
+                alp.topMargin = dp(d, 3);
             }
             wrapper.addView(localAurora, alp);
             if (!isPreview) auroraEdgeView = localAurora;
@@ -1387,17 +1424,40 @@ public final class GigaAmVoiceOverlay {
             auroraEdgeView = null;
         }
 
-        // One-handed side rail on the open margin: flip left/right + expand full width
+        // One-handed side rail on the open margin: flip left/right + expand full width + quick size
         if (isOneHand && cardW > 0) {
             int railW = Math.max(dp(d, 44), availW - cardW);
+            int availRailH = Math.max(dp(d, 100), cardH - bottomInset - dp(d, layout.bottomMarginDp));
+            int railBtnDp = availRailH >= dp(d, 162) ? 38 : (availRailH >= dp(d, 134) ? 34 : 30);
+            int railGapDp = availRailH >= dp(d, 162) ? 8 : 5;
+            int railIconDp = railBtnDp >= 36 ? 17 : 15;
+
             LinearLayout rail = new LinearLayout(ims);
             rail.setOrientation(LinearLayout.VERTICAL);
             rail.setGravity(Gravity.CENTER);
-            rail.setPadding(0, 0, 0, bottomInset);
+            rail.setPadding(0, 0, 0, bottomInset + dp(d, layout.bottomMarginDp));
+
+            FrameLayout expandBtn = VoiceOverlayIcons.makeIconButton(ims,
+                    VoiceOverlayIcons.ICON_EXPAND,
+                    railIconDp, railIconDp, pal.card, pal.stroke, pal.fg, pal.ripple, d, 11, 1);
+            expandBtn.setContentDescription(I18n.tr("На всю ширину", "Full width", "Ancho completo"));
+            expandBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                VoiceOverlayLayout next = layout.copy();
+                next.setPanelSideWithWidth(VoiceOverlayLayout.SIDE_FULL);
+                if (!isPreview) {
+                    VoiceOverlayLayout.save(ims, next);
+                    activeLayout = next;
+                }
+                mountLivePanel(ims, next, isPreview, previewBackFn, previewSaveFn);
+            });
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(d, railBtnDp), dp(d, railBtnDp));
+            elp.bottomMargin = dp(d, railGapDp);
+            rail.addView(expandBtn, elp);
 
             FrameLayout flipBtn = VoiceOverlayIcons.makeIconButton(ims,
                     isOneHandLeft ? VoiceOverlayIcons.ICON_CHEVRON_RIGHT : VoiceOverlayIcons.ICON_CHEVRON_LEFT,
-                    18, 18, pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 1);
+                    railIconDp, railIconDp, pal.card, pal.stroke, pal.fg, pal.ripple, d, 11, 1);
             flipBtn.setContentDescription(isOneHandLeft
                     ? I18n.tr("Перенести вправо", "Move to right", "Mover a la derecha")
                     : I18n.tr("Перенести влево", "Move to left", "Mover a la izquierda"));
@@ -1412,31 +1472,212 @@ public final class GigaAmVoiceOverlay {
                 }
                 mountLivePanel(ims, next, isPreview, previewBackFn, previewSaveFn);
             });
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(dp(d, 40), dp(d, 40));
-            flp.bottomMargin = dp(d, 10);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(dp(d, railBtnDp), dp(d, railBtnDp));
+            if (!isPreview) flp.bottomMargin = dp(d, railGapDp);
             rail.addView(flipBtn, flp);
 
-            FrameLayout expandBtn = VoiceOverlayIcons.makeIconButton(ims,
-                    VoiceOverlayIcons.ICON_EXPAND,
-                    18, 18, pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 1);
-            expandBtn.setContentDescription(I18n.tr("На всю ширину", "Full width", "Ancho completo"));
-            expandBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                VoiceOverlayLayout next = layout.copy();
-                next.panelSide = VoiceOverlayLayout.SIDE_FULL;
-                next.markCustom();
-                if (!isPreview) {
-                    VoiceOverlayLayout.save(ims, next);
-                    activeLayout = next;
-                }
-                mountLivePanel(ims, next, isPreview, previewBackFn, previewSaveFn);
-            });
-            rail.addView(expandBtn, new LinearLayout.LayoutParams(dp(d, 40), dp(d, 40)));
+            if (!isPreview) {
+                FrameLayout sizeBtn = VoiceOverlayIcons.makeIconButton(ims,
+                        VoiceOverlayIcons.ICON_RESIZE_V,
+                        railIconDp, railIconDp, pal.card, pal.stroke, pal.accent, pal.ripple, d, 11, 1);
+                sizeBtn.setContentDescription(I18n.tr("Размер и блоки", "Size & blocks", "Tamaño"));
+                sizeBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    openLayoutEditor(ims, null, 1);
+                });
+                rail.addView(sizeBtn, new LinearLayout.LayoutParams(dp(d, railBtnDp), dp(d, railBtnDp)));
+            }
 
             FrameLayout.LayoutParams railLp = new FrameLayout.LayoutParams(
                     railW, ViewGroup.LayoutParams.MATCH_PARENT);
             railLp.gravity = Gravity.BOTTOM | (isOneHandLeft ? Gravity.RIGHT : Gravity.LEFT);
             wrapper.addView(rail, railLp);
+        }
+
+        final IntCallback[] liveHeightApply = new IntCallback[1];
+        final IntCallback[] liveWidthApply = new IntCallback[1];
+
+        // Top live-resize drag handle (visual pill in root + comfortable 22dp centered touch zone on wrapper)
+        final FrameLayout topHandleStrip;
+        if (!isPreview && vmNormal.dragHandlePx > 0) {
+            topHandleStrip = new FrameLayout(ims);
+            View handlePill = new View(ims);
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor(VoiceOverlayIndicator.withAlpha(pal.sub, dark ? 135 : 110));
+            pillBg.setCornerRadius(dp(d, 3));
+            handlePill.setBackground(pillBg);
+            FrameLayout.LayoutParams hpLp = new FrameLayout.LayoutParams(dp(d, 40), Math.max(dp(d, 3), Math.round(3.2f * d)));
+            hpLp.gravity = Gravity.CENTER;
+            topHandleStrip.addView(handlePill, hpLp);
+            root.addView(topHandleStrip, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, vmNormal.dragHandlePx));
+
+            final FrameLayout topDragHit = new FrameLayout(ims);
+            topDragHit.setContentDescription(I18n.tr(
+                    "Потяните вверх или вниз для изменения высоты",
+                    "Drag up or down to resize height",
+                    "Arrastra para cambiar la altura"));
+            final int extraMarginPx = dp(d, layout.bottomMarginDp);
+            final int baseContentH = Math.max(dp(d, 130), baseBodyH - bottomInset);
+            final int minDragH = Math.min(maxCeilingH,
+                    Math.max(dp(d, willHaveTools ? 148 : 118), Math.round(baseContentH * (VoiceOverlayLayout.MIN_HEIGHT_PERCENT / 100f)))
+                            + bottomInset + extraMarginPx);
+            final float[] dragState = new float[3]; // [0]=startRawY, [1]=startH, [2]=lastPct
+            final boolean[] dragMoved = {false};
+            topDragHit.setOnTouchListener((v, ev) -> {
+                int act = ev.getActionMasked();
+                if (act == MotionEvent.ACTION_DOWN) {
+                    dragState[0] = ev.getRawY();
+                    dragState[1] = wrapper.getHeight() > 0 ? wrapper.getHeight() : cardH;
+                    dragState[2] = layout.heightPercent;
+                    dragMoved[0] = false;
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    return true;
+                }
+                if (act == MotionEvent.ACTION_MOVE) {
+                    float dy = dragState[0] - ev.getRawY();
+                    if (!dragMoved[0] && Math.abs(dy) >= 4f * d) {
+                        dragMoved[0] = true;
+                    }
+                    if (dragMoved[0]) {
+                        int targetH = Math.max(minDragH, Math.min(maxCeilingH, Math.round(dragState[1] + dy)));
+                        ViewGroup.LayoutParams wlp = wrapper.getLayoutParams();
+                        if (wlp != null && wlp.height != targetH) {
+                            wlp.height = targetH;
+                            wrapper.setLayoutParams(wlp);
+                        }
+                        if (liveHeightApply[0] != null) {
+                            liveHeightApply[0].accept(targetH);
+                        }
+                        int targetContentH = Math.max(1, targetH - bottomInset - extraMarginPx);
+                        int pct = Math.max(VoiceOverlayLayout.MIN_HEIGHT_PERCENT,
+                                Math.min(VoiceOverlayLayout.MAX_HEIGHT_PERCENT,
+                                        Math.round(targetContentH * 100f / baseContentH)));
+                        dragState[2] = pct;
+                        TextView st = statusTv;
+                        if (st != null) {
+                            st.setText(I18n.tr("Высота · ", "Height · ", "Altura · ") + pct + "%");
+                        }
+                        updateBackdropBlur(ims, inputArea, layout, false, targetH, d);
+                    }
+                    return true;
+                }
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    if (dragMoved[0]) {
+                        int newPct = Math.round(dragState[2]);
+                        VoiceOverlayLayout next = layout.copy();
+                        next.setHeightPercentClamped(newPct);
+                        VoiceOverlayLayout.save(ims, next);
+                        activeLayout = next;
+                        mountLivePanel(ims, next, false, null, null);
+                    }
+                    return true;
+                }
+                return false;
+            });
+
+            int hitW = (isOneHandFinal && cardWFinal > 0)
+                    ? Math.max(dp(d, 110), Math.round(cardWFinal * 0.48f))
+                    : dp(d, 156);
+            FrameLayout.LayoutParams hitLp = new FrameLayout.LayoutParams(hitW, dp(d, 22));
+            if (isOneHandFinal && cardWFinal > 0) {
+                hitLp.gravity = Gravity.TOP | (isOneHandLeft ? Gravity.LEFT : Gravity.RIGHT);
+                int sidePad = Math.max(0, (cardWFinal - hitW) / 2);
+                if (isOneHandLeft) hitLp.leftMargin = sidePad;
+                else hitLp.rightMargin = sidePad;
+            } else {
+                hitLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            }
+            wrapper.addView(topDragHit, hitLp);
+        } else {
+            topHandleStrip = null;
+        }
+
+        // Inner-edge live-resize drag handle for one-hand width adjustment
+        if (!isPreview && isOneHand && availW > 0 && cardW > 0) {
+            FrameLayout sideHandle = new FrameLayout(ims);
+            sideHandle.setContentDescription(I18n.tr(
+                    "Потяните край для изменения ширины",
+                    "Drag edge to resize width",
+                    "Arrastra para cambiar el ancho"));
+            View sidePill = new View(ims);
+            GradientDrawable spBg = new GradientDrawable();
+            spBg.setColor(VoiceOverlayIndicator.withAlpha(pal.accent, dark ? 175 : 155));
+            spBg.setCornerRadius(dp(d, 3));
+            sidePill.setBackground(spBg);
+            FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(Math.max(dp(d, 3), Math.round(3.2f * d)), dp(d, 34));
+            spLp.gravity = Gravity.CENTER;
+            sideHandle.addView(sidePill, spLp);
+
+            final int minCardW = dp(d, 236);
+            final float[] wState = new float[3]; // [0]=startRawX, [1]=startW, [2]=lastPct
+            final boolean[] wMoved = {false};
+            sideHandle.setOnTouchListener((v, ev) -> {
+                int act = ev.getActionMasked();
+                if (act == MotionEvent.ACTION_DOWN) {
+                    wState[0] = ev.getRawX();
+                    wState[1] = root.getWidth() > 0 ? root.getWidth() : cardWFinal;
+                    wState[2] = layout.widthPercent;
+                    wMoved[0] = false;
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    return true;
+                }
+                if (act == MotionEvent.ACTION_MOVE) {
+                    float dx = isOneHandLeft ? (ev.getRawX() - wState[0]) : (wState[0] - ev.getRawX());
+                    if (!wMoved[0] && Math.abs(dx) >= 4f * d) {
+                        wMoved[0] = true;
+                    }
+                    if (wMoved[0]) {
+                        int targetW = Math.max(minCardW, Math.min(availW, Math.round(wState[1] + dx)));
+                        cardLp.width = targetW;
+                        root.setLayoutParams(cardLp);
+                        if (liveWidthApply[0] != null) {
+                            liveWidthApply[0].accept(targetW);
+                        }
+                        FrameLayout.LayoutParams curShLp = (FrameLayout.LayoutParams) sideHandle.getLayoutParams();
+                        if (curShLp != null) {
+                            int newEdge = Math.max(0, targetW - dp(d, 8));
+                            if (isOneHandLeft) curShLp.leftMargin = newEdge;
+                            else curShLp.rightMargin = newEdge;
+                            sideHandle.setLayoutParams(curShLp);
+                        }
+                        int pct = Math.max(VoiceOverlayLayout.MIN_WIDTH_PERCENT,
+                                Math.min(VoiceOverlayLayout.MAX_WIDTH_PERCENT,
+                                        Math.round(targetW * 100f / availW)));
+                        wState[2] = pct;
+                        TextView st = statusTv;
+                        if (st != null) {
+                            st.setText(pct >= 96
+                                    ? I18n.tr("Ширина · На всю (100%)", "Width · Full (100%)", "Ancho · 100%")
+                                    : (I18n.tr("Ширина · ", "Width · ", "Ancho · ") + pct + "%"));
+                        }
+                    }
+                    return true;
+                }
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    if (wMoved[0]) {
+                        int newPct = Math.round(wState[2]);
+                        VoiceOverlayLayout next = layout.copy();
+                        next.setWidthPercentClamped(newPct);
+                        VoiceOverlayLayout.save(ims, next);
+                        activeLayout = next;
+                        mountLivePanel(ims, next, false, null, null);
+                    }
+                    return true;
+                }
+                return false;
+            });
+
+            FrameLayout.LayoutParams shLp = new FrameLayout.LayoutParams(dp(d, 16), dp(d, 64));
+            shLp.gravity = Gravity.CENTER_VERTICAL | (isOneHandLeft ? Gravity.LEFT : Gravity.RIGHT);
+            int edgeOffset = Math.max(0, cardW - dp(d, 8));
+            if (isOneHandLeft) {
+                shLp.leftMargin = edgeOffset;
+            } else {
+                shLp.rightMargin = edgeOffset;
+            }
+            shLp.bottomMargin = bottomInset / 2;
+            wrapper.addView(sideHandle, shLp);
         }
 
         // Preview header bar when inspecting live layout from editor
@@ -1447,7 +1688,7 @@ public final class GigaAmVoiceOverlay {
 
             TextView prevBack = VoiceOverlayEditor.makeChip(ims,
                     I18n.tr("В редактор", "Back to editor", "Al editor"),
-                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 11, 10, 5, 10);
+                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 11, 10, 4, 10);
             VoiceOverlayIcons.setStartIcon(prevBack, VoiceOverlayIcons.ICON_ARROW_LEFT, 13, pal.fg, 5);
             prevBack.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1459,7 +1700,7 @@ public final class GigaAmVoiceOverlay {
 
             TextView prevSave = VoiceOverlayEditor.makeChip(ims,
                     I18n.tr("Сохранить", "Save", "Guardar"),
-                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 11, 10, 5, 10);
+                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 11, 10, 4, 10);
             VoiceOverlayIcons.setStartIcon(prevSave, VoiceOverlayIcons.ICON_CHECK, 13, pal.doneFg, 5);
             prevSave.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1469,7 +1710,7 @@ public final class GigaAmVoiceOverlay {
 
             LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pbLp.bottomMargin = dp(d, 6);
+            pbLp.bottomMargin = dp(d, 4);
             root.addView(prevBar, pbLp);
         }
 
@@ -1480,7 +1721,7 @@ public final class GigaAmVoiceOverlay {
         final LinearLayout enginePickerRow = new LinearLayout(ims);
         enginePickerRow.setOrientation(LinearLayout.HORIZONTAL);
         enginePickerRow.setGravity(Gravity.CENTER_VERTICAL);
-        enginePickerRow.setPadding(0, dp(d, 4), 0, dp(d, 2));
+        enginePickerRow.setPadding(0, dp(d, 3), 0, dp(d, 2));
         enginePickerScroll.addView(enginePickerRow);
 
         final android.widget.HorizontalScrollView multiLangScroll = new android.widget.HorizontalScrollView(ims);
@@ -1489,7 +1730,7 @@ public final class GigaAmVoiceOverlay {
         final LinearLayout multiLangRow = new LinearLayout(ims);
         multiLangRow.setOrientation(LinearLayout.HORIZONTAL);
         multiLangRow.setGravity(Gravity.CENTER_VERTICAL);
-        multiLangRow.setPadding(0, dp(d, 4), 0, dp(d, 2));
+        multiLangRow.setPadding(0, dp(d, 3), 0, dp(d, 2));
         multiLangScroll.addView(multiLangRow);
 
         final Runnable[] applyCompactMode = new Runnable[2]; // [0] = normal, [1] = compact (picker open)
@@ -1504,7 +1745,7 @@ public final class GigaAmVoiceOverlay {
                         selected ? pal.accent : pal.card,
                         selected ? pal.accent : pal.stroke,
                         selected ? pal.accentFg : pal.fg,
-                        pal.ripple, d, 12, 10, 5, 12);
+                        pal.ripple, d, 11, 9, 4, 10);
                 chip.setOnClickListener(cv -> {
                     cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     GigaAmVoiceConfig.setEngine(ims, eng);
@@ -1521,12 +1762,12 @@ public final class GigaAmVoiceOverlay {
                 });
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                clp.rightMargin = dp(d, 6);
+                clp.rightMargin = dp(d, 5);
                 enginePickerRow.addView(chip, clp);
             }
             TextView gearChip = VoiceOverlayEditor.makeChip(ims,
                     I18n.tr("API / модели", "API / models", "API / modelos"),
-                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 11, 9, 5, 12);
+                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 11, 8, 4, 10);
             VoiceOverlayIcons.setStartIcon(gearChip, VoiceOverlayIcons.ICON_GEAR, 13, pal.sub, 5);
             gearChip.setOnClickListener(cv -> {
                 cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1604,13 +1845,17 @@ public final class GigaAmVoiceOverlay {
         };
 
         // 1. Top bar (optional; when hidden, show a subtle top-right corner edit+close cluster)
+        final View[] topBarRef = {null};
         if (layout.showTopBar) {
             LinearLayout topBar = new LinearLayout(ims);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
             topBar.setGravity(Gravity.CENTER_VERTICAL);
+            int chipPadH = isOneHandFinal ? 7 : 9;
+            int chipPadV = vmNormal.topChipPadVDp;
+            int topBtnPx = Math.max(dp(d, 24), Math.min(dp(d, 32), vmNormal.topBarPx));
 
             TextView epTv = VoiceOverlayEditor.makeChip(ims, formatEngineLabel(ims),
-                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 10, 5, 12);
+                    pal.card, pal.stroke, pal.fg, pal.ripple, d, isOneHandFinal ? 11 : 12, chipPadH, chipPadV, 11);
             VoiceOverlayIcons.setEndIcon(epTv, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
             epTv.setSingleLine(true);
             epTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -1640,15 +1885,25 @@ public final class GigaAmVoiceOverlay {
                 });
                 enginePillTv = epTv;
             }
+            android.widget.HorizontalScrollView pillsScroll = new android.widget.HorizontalScrollView(ims);
+            pillsScroll.setHorizontalScrollBarEnabled(false);
+            pillsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            LinearLayout pillsRow = new LinearLayout(ims);
+            pillsRow.setOrientation(LinearLayout.HORIZONTAL);
+            pillsRow.setGravity(Gravity.CENTER_VERTICAL);
+            pillsScroll.addView(pillsRow, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
             LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            epLp.rightMargin = dp(d, 6);
-            topBar.addView(epTv, epLp);
+            epLp.rightMargin = dp(d, 5);
+            pillsRow.addView(epTv, epLp);
 
             if (layout.showModePill) {
                 TextView mpTv = VoiceOverlayEditor.makeChip(ims, formatModeOnlyLabel(ims),
-                        pal.card, pal.stroke, pal.sub, pal.ripple, d, 11, 9, 5, 12);
+                        pal.card, pal.stroke, pal.sub, pal.ripple, d, isOneHandFinal ? 10 : 11, chipPadH - 1, chipPadV, 11);
                 mpTv.setSingleLine(true);
+                mpTv.setEllipsize(TextUtils.TruncateAt.END);
                 if (!isPreview) {
                     mpTv.setOnClickListener(v -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1661,21 +1916,24 @@ public final class GigaAmVoiceOverlay {
                     });
                     modePillTv = mpTv;
                 }
-                topBar.addView(mpTv, new LinearLayout.LayoutParams(
+                pillsRow.addView(mpTv, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             } else if (!isPreview) {
                 modePillTv = null;
             }
 
-            topBar.addView(new View(ims), new LinearLayout.LayoutParams(0, 1, 1f));
+            LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            psLp.rightMargin = dp(d, 4);
+            topBar.addView(pillsScroll, psLp);
 
             if (layout.showTimer) {
                 TextView tmTv = new TextView(ims);
                 tmTv.setText(isPreview ? "00:12" : formatCurrentTimer());
-                tmTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                tmTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isOneHandFinal ? 12 : 13);
                 tmTv.setTextColor(paused.get() && !isPreview ? pal.sub : pal.accent);
                 tmTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-                tmTv.setPadding(dp(d, 6), 0, dp(d, 6), 0);
+                tmTv.setPadding(dp(d, 5), 0, dp(d, 5), 0);
                 if (!isPreview) timerTv = tmTv;
                 topBar.addView(tmTv);
             } else if (!isPreview) {
@@ -1684,19 +1942,19 @@ public final class GigaAmVoiceOverlay {
 
             if (!isPreview) {
                 FrameLayout editBtn = VoiceOverlayIcons.makeIconButton(ims,
-                        VoiceOverlayIcons.ICON_EDIT, 16, 16,
-                        Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 16, 0);
+                        VoiceOverlayIcons.ICON_EDIT, 15, 15,
+                        Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 14, 0);
                 editBtn.setContentDescription(I18n.tr("Редактировать панель", "Edit panel", "Editar panel"));
                 editBtn.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     openLayoutEditor(ims, null);
                 });
-                topBar.addView(editBtn, new LinearLayout.LayoutParams(dp(d, 32), dp(d, 32)));
+                topBar.addView(editBtn, new LinearLayout.LayoutParams(topBtnPx, topBtnPx));
             }
 
             FrameLayout closeBtn = VoiceOverlayIcons.makeIconButton(ims,
-                    VoiceOverlayIcons.ICON_CLOSE, 15, 15,
-                    Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 16, 0);
+                    VoiceOverlayIcons.ICON_CLOSE, 14, 14,
+                    Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 14, 0);
             closeBtn.setContentDescription(I18n.tr("Закрыть", "Close", "Cerrar"));
             if (!isPreview) {
                 closeBtn.setOnClickListener(v -> {
@@ -1704,10 +1962,11 @@ public final class GigaAmVoiceOverlay {
                     cancelAndHide();
                 });
             }
-            topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, 32), dp(d, 32)));
+            topBar.addView(closeBtn, new LinearLayout.LayoutParams(topBtnPx, topBtnPx));
 
             root.addView(topBar, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    ViewGroup.LayoutParams.MATCH_PARENT, vmNormal.topBarPx));
+            topBarRef[0] = topBar;
         } else {
             if (!isPreview) {
                 enginePillTv = null;
@@ -1717,29 +1976,31 @@ public final class GigaAmVoiceOverlay {
                 LinearLayout corner = new LinearLayout(ims);
                 corner.setOrientation(LinearLayout.HORIZONTAL);
                 corner.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                int cornerBtnPx = Math.max(dp(d, 22), Math.min(dp(d, 28), vmNormal.topBarPx));
 
                 FrameLayout editBtn = VoiceOverlayIcons.makeIconButton(ims,
-                        VoiceOverlayIcons.ICON_EDIT, 15, 15,
-                        Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 14, 0);
+                        VoiceOverlayIcons.ICON_EDIT, 14, 14,
+                        Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 13, 0);
                 editBtn.setContentDescription(I18n.tr("Редактировать панель", "Edit panel", "Editar panel"));
                 editBtn.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     openLayoutEditor(ims, null);
                 });
-                corner.addView(editBtn, new LinearLayout.LayoutParams(dp(d, 28), dp(d, 28)));
+                corner.addView(editBtn, new LinearLayout.LayoutParams(cornerBtnPx, cornerBtnPx));
 
                 FrameLayout closeBtn = VoiceOverlayIcons.makeIconButton(ims,
-                        VoiceOverlayIcons.ICON_CLOSE, 14, 14,
-                        Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 14, 0);
+                        VoiceOverlayIcons.ICON_CLOSE, 13, 13,
+                        Color.TRANSPARENT, Color.TRANSPARENT, pal.sub, pal.ripple, d, 13, 0);
                 closeBtn.setContentDescription(I18n.tr("Закрыть", "Close", "Cerrar"));
                 closeBtn.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     cancelAndHide();
                 });
-                corner.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, 28), dp(d, 28)));
+                corner.addView(closeBtn, new LinearLayout.LayoutParams(cornerBtnPx, cornerBtnPx));
 
                 root.addView(corner, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        ViewGroup.LayoutParams.MATCH_PARENT, vmNormal.topBarPx));
+                topBarRef[0] = corner;
             }
         }
 
@@ -1749,7 +2010,9 @@ public final class GigaAmVoiceOverlay {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 2. Center: status + modern Glow indicator (or strictly bounded classic Play/Pause button)
-        LinearLayout center = new LinearLayout(ims);
+        // BoundedCenterLayout guarantees at measure-time that the indicator / circular Play button
+        // NEVER clips or overlaps buttons even when model picker opens or font scale is increased.
+        final BoundedCenterLayout center = new BoundedCenterLayout(ims, d);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER);
         center.setClipChildren(true);
@@ -1762,16 +2025,18 @@ public final class GigaAmVoiceOverlay {
                 : (paused.get()
                         ? I18n.tr("На паузе", "Paused", "En pausa")
                         : I18n.tr("Говорите…", "Speak now…", "Habla ahora…")));
-        localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isClassicBtn ? 14 : 12.5f);
+        localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, vmNormal.statusTextSp);
+        localStatusTv.setIncludeFontPadding(false);
         localStatusTv.setTextColor(isClassicBtn ? pal.fg : pal.sub);
         localStatusTv.setGravity(Gravity.CENTER);
         localStatusTv.setSingleLine(true);
         localStatusTv.setEllipsize(TextUtils.TruncateAt.START);
         localStatusTv.setPadding(dp(d, 8), 0, dp(d, 8), 0);
         final LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, isClassicBtn ? 20 : 18));
-        stLp.bottomMargin = dp(d, isClassicBtn ? 4 : 3);
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, vmNormal.statusPx));
+        stLp.bottomMargin = vmNormal.statusGapPx;
         if (layout.showStatus) {
+            localStatusTv.setVisibility(vmNormal.showStatusEffective ? View.VISIBLE : View.GONE);
             center.addView(localStatusTv, stLp);
             if (!isPreview) statusTv = localStatusTv;
         } else if (!isPreview) {
@@ -1785,10 +2050,6 @@ public final class GigaAmVoiceOverlay {
         final LinearLayout.LayoutParams[] waveLpHolder = new LinearLayout.LayoutParams[1];
         final FrameLayout[] pauseBoxHolder = new FrameLayout[1];
         final LinearLayout.LayoutParams[] pauseLpHolder = new LinearLayout.LayoutParams[1];
-        final int expandedIndDp = VoiceOverlayLayout.IND_CAPSULE.equals(layout.indicatorStyle) ? 44
-                : (VoiceOverlayLayout.IND_MINIMAL.equals(layout.indicatorStyle) ? 40 : 38);
-        final int compactIndDp = VoiceOverlayLayout.IND_CAPSULE.equals(layout.indicatorStyle) ? 36
-                : (VoiceOverlayLayout.IND_MINIMAL.equals(layout.indicatorStyle) ? 34 : 30);
 
         if (!isClassicBtn) {
             VoiceOverlayIndicator.LiveIndicatorView localInd =
@@ -1808,9 +2069,9 @@ public final class GigaAmVoiceOverlay {
                 waveformView = null;
             }
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(d, expandedIndDp));
-            ilp.leftMargin = dp(d, isOneHand ? 2 : 6);
-            ilp.rightMargin = dp(d, isOneHand ? 2 : 6);
+                    ViewGroup.LayoutParams.MATCH_PARENT, vmNormal.indicatorPx);
+            ilp.leftMargin = dp(d, isOneHandFinal ? 2 : 6);
+            ilp.rightMargin = dp(d, isOneHandFinal ? 2 : 6);
             center.addView(localInd, ilp);
             indHolder[0] = localInd;
             indLpHolder[0] = ilp;
@@ -1830,22 +2091,23 @@ public final class GigaAmVoiceOverlay {
             int waveCol = VoiceOverlayLayout.ACCENT_RED.equals(layout.accentColor)
                     ? (dark ? 0xFF60A5FA : 0xFF2563EB) : pal.accent;
             final WaveformView localWave = new WaveformView(ims, waveCol);
+            localWave.setPaused(isPausedNow);
             if (isPreview) localWave.setPreviewBars();
             final LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                    dp(d, isOneHand ? 96 : 120), dp(d, 34));
+                    dp(d, isOneHandFinal ? 92 : 118), Math.min(dp(d, 34), Math.max(dp(d, 20), vmNormal.indicatorPx - dp(d, 4))));
 
-            int basePauseDp = Math.min(layout.resolvePauseDp(isOneHand), isOneHand ? 44 : 52);
+            final int initialPausePx = vmNormal.indicatorPx;
             final FrameLayout localPauseBox = new FrameLayout(ims) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     int wSize = MeasureSpec.getSize(widthMeasureSpec);
                     int hSize = MeasureSpec.getSize(heightMeasureSpec);
                     int hMode = MeasureSpec.getMode(heightMeasureSpec);
-                    int side = wSize > 0 ? wSize : dp(d, basePauseDp);
+                    int side = wSize > 0 ? wSize : initialPausePx;
                     if (hMode != MeasureSpec.UNSPECIFIED && hSize > 0) {
-                        side = Math.min(side, Math.max(dp(d, 28), hSize - dp(d, 2)));
+                        side = Math.min(side, Math.max(dp(d, 20), hSize - dp(d, 2)));
                     }
-                    side = Math.max(dp(d, 28), side);
+                    side = Math.max(dp(d, 20), side);
                     int exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY);
                     super.onMeasure(exact, exact);
                 }
@@ -1868,11 +2130,11 @@ public final class GigaAmVoiceOverlay {
                 liveIndicatorView = null;
             }
             final LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(
-                    dp(d, basePauseDp), dp(d, basePauseDp));
+                    initialPausePx, initialPausePx);
 
             if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
                 if (layout.showWaveform) {
-                    pauseLp.rightMargin = dp(d, 12);
+                    pauseLp.rightMargin = dp(d, 10);
                     waveRow.addView(localPauseBox, pauseLp);
                     waveRow.addView(localWave, wlp);
                 } else {
@@ -1880,103 +2142,203 @@ public final class GigaAmVoiceOverlay {
                 }
             } else {
                 if (layout.showWaveform) {
-                    wlp.rightMargin = dp(d, 12);
+                    wlp.rightMargin = dp(d, 10);
                     waveRow.addView(localWave, wlp);
                 }
                 waveRow.addView(localPauseBox, pauseLp);
             }
 
             center.addView(waveRow, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                    ViewGroup.LayoutParams.MATCH_PARENT, vmNormal.indicatorPx));
             waveHolder[0] = localWave;
             waveLpHolder[0] = wlp;
             pauseBoxHolder[0] = localPauseBox;
             pauseLpHolder[0] = pauseLp;
         }
 
-        LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(
+        final LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        centerLp.bottomMargin = dp(d, 4);
+        centerLp.bottomMargin = vmNormal.centerGapPx;
         root.addView(center, centerLp);
 
         // 3. Dynamic Row 1 (Tools)
-        LinearLayout toolsBar = new LinearLayout(ims);
+        final LinearLayout toolsBar = new LinearLayout(ims);
         toolsBar.setOrientation(LinearLayout.HORIZONTAL);
         toolsBar.setGravity(Gravity.CENTER_VERTICAL);
         final LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        toolsLp.bottomMargin = dp(d, 7);
+        toolsLp.bottomMargin = vmNormal.toolsGapPx;
 
         boolean hasTools = false;
         if (layout.showToolsRow && !layout.toolsRow.isEmpty()) {
-            hasTools = populateActionRow(ims, toolsBar, layout.toolsRow, true, layout, pal, d, isPreview, toggleMultiLangPicker);
+            hasTools = populateActionRow(ims, toolsBar, layout.toolsRow, true, layout, pal, d,
+                    vmNormal.toolsBtnPx, vmNormal.toolsTextSp, isPreview, toggleMultiLangPicker);
         }
         if (hasTools) {
             root.addView(toolsBar, toolsLp);
         }
 
         // 4. Dynamic Row 2 (Bottom bar)
-        LinearLayout bottomBar = new LinearLayout(ims);
+        final LinearLayout bottomBar = new LinearLayout(ims);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
         boolean hasBottom = false;
         if (layout.showBottomRow && !layout.bottomRow.isEmpty()) {
-            hasBottom = populateActionRow(ims, bottomBar, layout.bottomRow, false, layout, pal, d, isPreview, toggleMultiLangPicker);
+            hasBottom = populateActionRow(ims, bottomBar, layout.bottomRow, false, layout, pal, d,
+                    vmNormal.bottomBtnPx, vmNormal.bottomTextSp, isPreview, toggleMultiLangPicker);
         }
         if (hasBottom) {
             root.addView(bottomBar, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        final int expandedPausePx = dp(d, Math.min(layout.resolvePauseDp(isOneHand), isOneHand ? 44 : 52));
-        final int compactPausePx = dp(d, Math.min(layout.resolvePauseDp(true), 38));
         final boolean hasToolsFinal = hasTools;
-        applyCompactMode[0] = () -> {
-            stLp.height = dp(d, isClassicBtn ? 20 : 18);
-            stLp.bottomMargin = dp(d, isClassicBtn ? 4 : 3);
-            if (layout.showStatus) localStatusTv.setLayoutParams(stLp);
+        final boolean hasBottomFinal = hasBottom;
+        final int[] currentCardHRef = {cardH};
+        final boolean[] pickerOpenRef = {false};
+
+        final MetricsApplier applyMetrics = (VerticalMetrics m, boolean keepHandleVisible) -> {
+            root.setPadding(padH, m.padTopPx, padH,
+                    m.padBotPx + (isCapsuleSurface ? 0 : bottomInset));
+            if (topHandleStrip != null) {
+                boolean showHandle = keepHandleVisible || m.dragHandlePx > 0;
+                topHandleStrip.setVisibility(showHandle ? View.VISIBLE : View.GONE);
+                int hh = m.dragHandlePx > 0 ? m.dragHandlePx : dp(d, 7);
+                if (showHandle) {
+                    ViewGroup.LayoutParams hlp = topHandleStrip.getLayoutParams();
+                    if (hlp != null && hlp.height != hh) {
+                        hlp.height = hh;
+                        topHandleStrip.setLayoutParams(hlp);
+                    }
+                }
+            }
+            if (topBarRef[0] != null) {
+                ViewGroup.LayoutParams tlp = topBarRef[0].getLayoutParams();
+                if (tlp != null && tlp.height != m.topBarPx) {
+                    tlp.height = m.topBarPx;
+                    topBarRef[0].setLayoutParams(tlp);
+                }
+            }
+            if (layout.showStatus) {
+                localStatusTv.setVisibility(m.showStatusEffective ? View.VISIBLE : View.GONE);
+                localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, m.statusTextSp);
+                stLp.height = Math.max(1, m.statusPx);
+                stLp.bottomMargin = m.statusGapPx;
+                localStatusTv.setLayoutParams(stLp);
+            }
             if (indHolder[0] != null && indLpHolder[0] != null) {
-                indLpHolder[0].height = dp(d, expandedIndDp);
+                indLpHolder[0].height = m.indicatorPx;
                 indHolder[0].setLayoutParams(indLpHolder[0]);
             }
             if (waveHolder[0] != null && waveLpHolder[0] != null && layout.showWaveform) {
-                waveLpHolder[0].height = dp(d, 34);
+                waveLpHolder[0].height = Math.min(dp(d, 34), Math.max(dp(d, 20), m.indicatorPx - dp(d, 4)));
                 waveHolder[0].setLayoutParams(waveLpHolder[0]);
             }
             if (pauseBoxHolder[0] != null && pauseLpHolder[0] != null) {
-                pauseLpHolder[0].width = expandedPausePx;
-                pauseLpHolder[0].height = expandedPausePx;
+                pauseLpHolder[0].width = m.indicatorPx;
+                pauseLpHolder[0].height = m.indicatorPx;
                 pauseBoxHolder[0].setLayoutParams(pauseLpHolder[0]);
+                if (pauseBoxHolder[0].getParent() instanceof View) {
+                    View wr = (View) pauseBoxHolder[0].getParent();
+                    ViewGroup.LayoutParams wrLp = wr.getLayoutParams();
+                    if (wrLp != null) {
+                        wrLp.height = m.indicatorPx;
+                        wr.setLayoutParams(wrLp);
+                    }
+                }
             }
+            centerLp.bottomMargin = m.centerGapPx;
+            center.setLayoutParams(centerLp);
             if (hasToolsFinal) {
-                toolsLp.bottomMargin = dp(d, 7);
+                toolsLp.bottomMargin = m.toolsGapPx;
                 toolsBar.setLayoutParams(toolsLp);
+                resizeActionRow(toolsBar, m.toolsBtnPx, m.toolsTextSp);
             }
-        };
-        applyCompactMode[1] = () -> {
-            stLp.height = dp(d, 16);
-            stLp.bottomMargin = dp(d, 2);
-            if (layout.showStatus) localStatusTv.setLayoutParams(stLp);
-            if (indHolder[0] != null && indLpHolder[0] != null) {
-                indLpHolder[0].height = dp(d, compactIndDp);
-                indHolder[0].setLayoutParams(indLpHolder[0]);
-            }
-            if (waveHolder[0] != null && waveLpHolder[0] != null && layout.showWaveform) {
-                waveLpHolder[0].height = dp(d, 26);
-                waveHolder[0].setLayoutParams(waveLpHolder[0]);
-            }
-            if (pauseBoxHolder[0] != null && pauseLpHolder[0] != null) {
-                pauseLpHolder[0].width = compactPausePx;
-                pauseLpHolder[0].height = compactPausePx;
-                pauseBoxHolder[0].setLayoutParams(pauseLpHolder[0]);
-            }
-            if (hasToolsFinal) {
-                toolsLp.bottomMargin = dp(d, 4);
-                toolsBar.setLayoutParams(toolsLp);
+            if (hasBottomFinal) {
+                resizeActionRow(bottomBar, m.bottomBtnPx, m.bottomTextSp);
             }
         };
 
+        applyCompactMode[0] = () -> {
+            pickerOpenRef[0] = false;
+            VerticalMetrics m = computeVerticalMetrics(
+                    currentCardHRef[0], bottomInset, d, layout, hasToolsFinal, hasBottomFinal, false, isPreview);
+            applyMetrics.apply(m, false);
+        };
+        applyCompactMode[1] = () -> {
+            pickerOpenRef[0] = true;
+            VerticalMetrics m = computeVerticalMetrics(
+                    currentCardHRef[0], bottomInset, d, layout, hasToolsFinal, hasBottomFinal, true, isPreview);
+            applyMetrics.apply(m, false);
+        };
+        liveHeightApply[0] = newH -> {
+            currentCardHRef[0] = newH;
+            VerticalMetrics m = computeVerticalMetrics(
+                    newH, bottomInset, d, layout, hasToolsFinal, hasBottomFinal, pickerOpenRef[0], false);
+            applyMetrics.apply(m, true);
+        };
+        liveWidthApply[0] = newW -> {
+            boolean narrow = newW < dp(d, 265);
+            float tSp = narrow ? 9.5f : vmNormal.toolsTextSp;
+            float bSp = narrow ? 11.0f : vmNormal.bottomTextSp;
+            if (hasToolsFinal) adaptActionRowText(toolsBar, tSp, dp(d, narrow ? 3 : 5));
+            if (hasBottomFinal) adaptActionRowText(bottomBar, bSp, dp(d, narrow ? 4 : 5));
+        };
+
         return wrapper;
+    }
+
+    private interface IntCallback {
+        void accept(int value);
+    }
+
+    private interface MetricsApplier {
+        void apply(VerticalMetrics m, boolean keepHandleVisible);
+    }
+
+    private static void resizeActionRow(LinearLayout row, int btnHeightPx, float textSp) {
+        if (row == null || btnHeightPx <= 0) return;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp != null && lp.height != btnHeightPx) {
+                lp.height = btnHeightPx;
+                child.setLayoutParams(lp);
+            }
+            if (child instanceof TextView && textSp > 0f) {
+                ((TextView) child).setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+            }
+        }
+    }
+
+    private static void adaptActionRowText(LinearLayout row, float textSp, int padHPx) {
+        if (row == null) return;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child instanceof TextView) {
+                TextView tv = (TextView) child;
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+                tv.setPadding(padHPx, 0, padHPx, 0);
+            }
+        }
+    }
+
+    private static int countVisibleActions(
+            java.util.List<String> actions,
+            VoiceOverlayLayout layout,
+            boolean isPreview,
+            boolean groqEmpty) {
+        if (actions == null || actions.isEmpty()) return 0;
+        int n = 0;
+        for (String act : actions) {
+            if (!isPreview && VoiceOverlayLayout.ACT_AI.equals(act)
+                    && VoiceOverlayLayout.PRESET_STANDARD.equals(layout.presetId)
+                    && groqEmpty) {
+                continue;
+            }
+            n++;
+        }
+        return n;
     }
 
     private static boolean populateActionRow(
@@ -1987,6 +2349,8 @@ public final class GigaAmVoiceOverlay {
             VoiceOverlayLayout layout,
             VoiceOverlayEditor.Palette pal,
             float d,
+            int btnH,
+            float textSp,
             boolean isPreview,
             Runnable toggleMultiLangPicker) {
         java.util.ArrayList<String> visibleActions = new java.util.ArrayList<>();
@@ -2002,11 +2366,10 @@ public final class GigaAmVoiceOverlay {
         }
         if (visibleActions.isEmpty()) return false;
 
-        int btnH = dp(d, isToolsRow ? 34 : 40);
-        int gap = dp(d, isToolsRow ? 6 : 8);
+        int gap = dp(d, isToolsRow ? 5 : 7);
         int radius = dp(d, isToolsRow ? 8 : 10);
         boolean dense = visibleActions.size() >= 5;
-        int iconW = dp(d, isToolsRow ? (dense ? 42 : 48) : (dense ? 46 : 54));
+        int iconW = dp(d, isToolsRow ? (dense ? 40 : 46) : (dense ? 44 : 52));
 
         boolean allIconOnly = true;
         for (String act : visibleActions) {
@@ -2018,7 +2381,7 @@ public final class GigaAmVoiceOverlay {
 
         for (int i = 0; i < visibleActions.size(); i++) {
             final String act = visibleActions.get(i);
-            View btn = buildActionButton(ims, act, isToolsRow, pal, d, radius, isPreview, toggleMultiLangPicker);
+            View btn = buildActionButton(ims, act, isToolsRow, pal, d, radius, textSp, isPreview, toggleMultiLangPicker);
             boolean fixedIcon = isCompactIconAction(act) && !allIconOnly;
             LinearLayout.LayoutParams lp = fixedIcon
                     ? new LinearLayout.LayoutParams(iconW, btnH)
@@ -2040,6 +2403,7 @@ public final class GigaAmVoiceOverlay {
             VoiceOverlayEditor.Palette pal,
             float d,
             int radiusPx,
+            float textSp,
             boolean isPreview,
             Runnable toggleMultiLangPicker) {
         if (isCompactIconAction(act)) {
@@ -2050,8 +2414,8 @@ public final class GigaAmVoiceOverlay {
             int iconCol = isSend ? pal.doneFg : pal.fg;
             box.setBackground(VoiceOverlayEditor.makePressBg(fill, stroke, pal.ripple, radiusPx, dp(d, 1)));
             int iconId = VoiceOverlayIcons.iconForAction(act);
-            int iw = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 21 : 17;
-            int ih = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 15 : 17;
+            int iw = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 20 : 16;
+            int ih = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 14 : 16;
             View icon = VoiceOverlayIcons.iconView(ims, iconId, iw, ih, iconCol);
             box.addView(icon, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2081,16 +2445,16 @@ public final class GigaAmVoiceOverlay {
 
         TextView tv = new TextView(ims);
         tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isToolsRow ? 11 : 13);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
         tv.setTextColor(fg);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setPadding(dp(d, 6), 0, dp(d, 6), 0);
+        tv.setPadding(dp(d, 5), 0, dp(d, 5), 0);
         int startIcon = VoiceOverlayIcons.iconForAction(act);
         if (startIcon != VoiceOverlayIcons.ICON_NONE) {
-            VoiceOverlayIcons.setStartIcon(tv, startIcon, isToolsRow ? 13 : 15, fg, 5);
+            VoiceOverlayIcons.setStartIcon(tv, startIcon, isToolsRow ? 12 : 14, fg, 4);
         }
         tv.setBackground(VoiceOverlayEditor.makePressBg(fill, stroke, pal.ripple, radiusPx, dp(d, 1)));
         if (VoiceOverlayLayout.ACT_MULTI_LANG.equals(act) && !isPreview) {
@@ -2333,31 +2697,256 @@ public final class GigaAmVoiceOverlay {
         return baseBodyH;
     }
 
+    private static int computeLiveMaxCeilingHeight(
+            InputMethodService ims,
+            ViewGroup inputArea,
+            int baseBodyH,
+            int bottomInset,
+            float d) {
+        int touchH = computeTouchableImeHeight(ims);
+        int areaH = inputArea != null ? inputArea.getHeight() : 0;
+        if (touchH > 0) {
+            return Math.max(baseBodyH, touchH);
+        }
+        if (areaH > 0) {
+            return Math.max(baseBodyH, areaH);
+        }
+        return baseBodyH + dp(d, 56);
+    }
+
     static int computeLiveCardHeightForBounds(
             int keyboardBodyH,
             int bottomInset,
             float d,
             VoiceOverlayLayout layout,
             boolean isPreview) {
-        if (VoiceOverlayLayout.HEIGHT_COMPACT.equals(layout.heightMode)) {
-            int extra = isPreview ? dp(d, 34) : 0;
-            int compact = dp(d, layout.showToolsRow ? 214 : 176) + bottomInset + extra;
-            return Math.min(keyboardBodyH, compact);
-        }
-        // Both STANDARD and TALL strictly cap at keyboardBodyH (top of keyboard_frame / number row)
-        return keyboardBodyH;
+        return computeLiveCardHeightForBounds(keyboardBodyH, keyboardBodyH, bottomInset, d, layout, isPreview);
     }
 
-    private static int computeLiveCardHeight(
-            InputMethodService ims,
-            int baseBodyH,
-            int containerH,
+    static int computeLiveCardHeightForBounds(
+            int keyboardBodyH,
+            int maxCeilingH,
             int bottomInset,
+            float d,
             VoiceOverlayLayout layout,
             boolean isPreview) {
-        float d = ims.getResources().getDisplayMetrics().density;
-        int cappedBase = Math.min(baseBodyH, containerH);
-        return computeLiveCardHeightForBounds(cappedBase, bottomInset, d, layout, isPreview);
+        int ceiling = Math.max(keyboardBodyH, maxCeilingH);
+        int extraMargin = dp(d, layout.bottomMarginDp);
+        int baseContentH = Math.max(dp(d, 130), keyboardBodyH - bottomInset);
+        int minUsableContent = dp(d, layout.showToolsRow ? 146 : 116);
+        int pct = layout.heightPercent;
+        int targetContentH = Math.round(baseContentH * (pct / 100f));
+        if (isPreview) {
+            targetContentH += dp(d, 26);
+        }
+        int clampedContent = Math.max(minUsableContent, targetContentH);
+        int desired = clampedContent + bottomInset + extraMargin;
+        // At <= 100% (Compact / Standard), stay strictly inside keyboard_frame (+ optional bottomMargin up to ceiling)
+        // Above 100% (Tall / slider / live drag up), allow expanding cleanly into the touchable IME area
+        int effectiveCap = pct <= 100
+                ? Math.min(ceiling, keyboardBodyH + extraMargin)
+                : ceiling;
+        return Math.min(effectiveCap, desired);
+    }
+
+    /**
+     * Responsive vertical layout budget ensuring buttons NEVER overlap or crush the recording indicator,
+     * even on compact phones (e.g. 145–170 dp keyboard_frame) or with engine/language pickers open.
+     */
+    static final class VerticalMetrics {
+        final int padTopPx;
+        final int padBotPx;
+        final int dragHandlePx;
+        final int topBarPx;
+        final int topChipPadVDp;
+        final int statusPx;
+        final int statusGapPx;
+        final boolean showStatusEffective;
+        final float statusTextSp;
+        final int indicatorPx;
+        final int centerGapPx;
+        final int toolsBtnPx;
+        final int toolsGapPx;
+        final int bottomBtnPx;
+        final float toolsTextSp;
+        final float bottomTextSp;
+
+        VerticalMetrics(
+                int padTopPx,
+                int padBotPx,
+                int dragHandlePx,
+                int topBarPx,
+                int topChipPadVDp,
+                int statusPx,
+                int statusGapPx,
+                boolean showStatusEffective,
+                float statusTextSp,
+                int indicatorPx,
+                int centerGapPx,
+                int toolsBtnPx,
+                int toolsGapPx,
+                int bottomBtnPx,
+                float toolsTextSp,
+                float bottomTextSp) {
+            this.padTopPx = padTopPx;
+            this.padBotPx = padBotPx;
+            this.dragHandlePx = dragHandlePx;
+            this.topBarPx = topBarPx;
+            this.topChipPadVDp = topChipPadVDp;
+            this.statusPx = statusPx;
+            this.statusGapPx = statusGapPx;
+            this.showStatusEffective = showStatusEffective;
+            this.statusTextSp = statusTextSp;
+            this.indicatorPx = indicatorPx;
+            this.centerGapPx = centerGapPx;
+            this.toolsBtnPx = toolsBtnPx;
+            this.toolsGapPx = toolsGapPx;
+            this.bottomBtnPx = bottomBtnPx;
+            this.toolsTextSp = toolsTextSp;
+            this.bottomTextSp = bottomTextSp;
+        }
+
+        int totalContentPx() {
+            return padTopPx + padBotPx + dragHandlePx + topBarPx
+                    + (showStatusEffective ? (statusPx + statusGapPx) : 0)
+                    + indicatorPx + centerGapPx + toolsBtnPx + toolsGapPx + bottomBtnPx;
+        }
+    }
+
+    static VerticalMetrics computeVerticalMetrics(
+            int cardH,
+            int bottomInset,
+            float d,
+            VoiceOverlayLayout layout,
+            boolean hasTools,
+            boolean hasBottom,
+            boolean pickerOpen,
+            boolean isPreview) {
+        boolean isCapsule = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
+        boolean isClassic = VoiceOverlayLayout.IND_BUTTON.equals(layout.indicatorStyle);
+        int extraMarginPx = dp(d, layout.bottomMarginDp);
+        int capsuleOuterPx = isCapsule ? dp(d, 9) : 0; // topMargin 3dp + bottomMargin 6dp
+        int innerH = Math.max(dp(d, 96), cardH - bottomInset - extraMarginPx - capsuleOuterPx);
+        int previewPx = isPreview ? dp(d, 28) : 0;
+        int pickerPx = pickerOpen ? dp(d, 38) : 0;
+        float availDp = Math.max(76f, (innerH - previewPx - pickerPx) / Math.max(0.5f, d));
+
+        float padV = isCapsule ? 6f : 8f;
+        float dragH = (isPreview || pickerOpen) ? 0f : 10f;
+        float topBar = layout.showTopBar ? 30f : (isPreview ? 0f : 24f);
+        float toolsH = hasTools ? 34f : 0f;
+        float toolsGap = (hasTools && hasBottom) ? 6f : 0f;
+        float bottomH = hasBottom ? 40f : 0f;
+        float centerGap = (hasTools || hasBottom) ? 4f : 0f;
+        boolean showStatus = layout.showStatus;
+        float statusH = showStatus ? (isClassic ? 18f : 16f) : 0f;
+        float statusGap = showStatus ? 2f : 0f;
+        float indH = layout.resolveIndicatorDp(pickerOpen);
+        float indMin = isClassic ? 30f : 28f;
+
+        float total = 2f * padV + dragH + topBar + (showStatus ? statusH + statusGap : 0f)
+                + indH + centerGap + toolsH + toolsGap + bottomH;
+
+        // Stage 1: trim paddings & gaps first
+        if (total > availDp) {
+            float cut;
+            cut = Math.min(total - availDp, (padV - 3f) * 2f);
+            if (cut > 0f) { padV -= cut / 2f; total -= cut; }
+            if (dragH > 7f && total > availDp) {
+                cut = Math.min(total - availDp, dragH - 7f);
+                dragH -= cut; total -= cut;
+            }
+            if (toolsGap > 3f && total > availDp) {
+                cut = Math.min(total - availDp, toolsGap - 3f);
+                toolsGap -= cut; total -= cut;
+            }
+            if (centerGap > 2f && total > availDp) {
+                cut = Math.min(total - availDp, centerGap - 2f);
+                centerGap -= cut; total -= cut;
+            }
+            if (showStatus && statusGap > 1f && total > availDp) {
+                cut = Math.min(total - availDp, statusGap - 1f);
+                statusGap -= cut; total -= cut;
+            }
+        }
+
+        // Stage 2: smoothly compress chrome & button heights before touching indicator
+        if (total > availDp) {
+            float bRoom = hasBottom ? Math.max(0f, bottomH - 30f) : 0f;
+            float tRoom = hasTools ? Math.max(0f, toolsH - 26f) : 0f;
+            float topRoom = topBar > 0f ? Math.max(0f, topBar - 24f) : 0f;
+            float stRoom = showStatus ? Math.max(0f, statusH - 13f) : 0f;
+            float room = bRoom + tRoom + topRoom + stRoom;
+            if (room > 0f) {
+                float ratio = Math.min(1f, (total - availDp) / room);
+                bottomH -= bRoom * ratio;
+                toolsH -= tRoom * ratio;
+                topBar -= topRoom * ratio;
+                statusH -= stRoom * ratio;
+                total -= room * ratio;
+            }
+        }
+
+        // Stage 3: scale indicator smoothly down to crisp minimum (28–30dp)
+        if (total > availDp && indH > indMin) {
+            float cut = Math.min(total - availDp, indH - indMin);
+            indH -= cut;
+            total -= cut;
+        }
+
+        // Stage 4: ultra-tight fallback (e.g. picker open on compact phone) — hide status line so indicator stays crisp
+        if (total > availDp && showStatus) {
+            total -= (statusH + statusGap);
+            showStatus = false;
+            statusH = 0f;
+            statusGap = 0f;
+        }
+
+        // Stage 5: extreme safety floor — guarantee sum strictly <= availDp
+        if (total > availDp) {
+            float dragRoom = Math.max(0f, dragH);
+            if (dragRoom > 0f) {
+                float cut = Math.min(total - availDp, dragRoom);
+                dragH -= cut; total -= cut;
+            }
+        }
+        if (total > availDp) {
+            float bRoom = hasBottom ? Math.max(0f, bottomH - 24f) : 0f;
+            float tRoom = hasTools ? Math.max(0f, toolsH - 22f) : 0f;
+            float topRoom = topBar > 0f ? Math.max(0f, topBar - 20f) : 0f;
+            float indRoom = Math.max(0f, indH - 22f);
+            float padRoom = Math.max(0f, (padV - 2f) * 2f);
+            float room = bRoom + tRoom + topRoom + indRoom + padRoom;
+            if (room > 0f) {
+                float ratio = Math.min(1f, (total - availDp) / room);
+                bottomH -= bRoom * ratio;
+                toolsH -= tRoom * ratio;
+                topBar -= topRoom * ratio;
+                indH -= indRoom * ratio;
+                padV -= (padRoom * ratio) / 2f;
+            }
+        }
+
+        int padPx = Math.max(0, Math.round(padV * d));
+        int dragPx = Math.max(0, Math.round(dragH * d));
+        int topPx = Math.max(0, Math.round(topBar * d));
+        int stPx = showStatus ? Math.max(1, Math.round(statusH * d)) : 0;
+        int stGapPx = showStatus ? Math.max(0, Math.round(statusGap * d)) : 0;
+        int indPx = Math.max(dp(d, 20), Math.round(indH * d));
+        int cGapPx = Math.max(0, Math.round(centerGap * d));
+        int tBtnPx = hasTools ? Math.max(dp(d, 20), Math.round(toolsH * d)) : 0;
+        int tGapPx = (hasTools && hasBottom) ? Math.max(0, Math.round(toolsGap * d)) : 0;
+        int bBtnPx = hasBottom ? Math.max(dp(d, 22), Math.round(bottomH * d)) : 0;
+
+        int chipPadVDp = topBar >= 28f ? 4 : (topBar >= 25f ? 3 : 2);
+        float statusSp = statusH >= 16f ? (isClassic ? 13.5f : 12.5f) : 11f;
+        float toolsSp = toolsH >= 30f ? 11f : 10f;
+        float bottomSp = bottomH >= 34f ? 13f : 11.5f;
+
+        return new VerticalMetrics(
+                padPx, padPx, dragPx, topPx, chipPadVDp,
+                stPx, stGapPx, showStatus, statusSp,
+                indPx, cGapPx, tBtnPx, tGapPx, bBtnPx, toolsSp, bottomSp);
     }
 
     private static void selectDictatedOrAll(InputMethodService ims, boolean forceAll) {
@@ -2759,7 +3348,21 @@ public final class GigaAmVoiceOverlay {
                 int navBottom = Build.VERSION.SDK_INT >= 30
                         ? wi.getInsets(WindowInsets.Type.navigationBars()).bottom
                         : wi.getSystemWindowInsetBottom();
-                if (navBottom > inset) inset = navBottom;
+                if (navBottom > inset) {
+                    View rootView = view.getRootView();
+                    if (rootView != null && rootView.getHeight() > 0 && view.getHeight() > 0) {
+                        int[] rootLoc = new int[2];
+                        int[] viewLoc = new int[2];
+                        rootView.getLocationInWindow(rootLoc);
+                        view.getLocationInWindow(viewLoc);
+                        int viewBottomInRoot = (viewLoc[1] - rootLoc[1]) + view.getHeight();
+                        int navTopInRoot = rootView.getHeight() - navBottom;
+                        int actualOverlap = Math.max(0, viewBottomInRoot - navTopInRoot);
+                        if (actualOverlap > inset) inset = actualOverlap;
+                    } else {
+                        inset = navBottom;
+                    }
+                }
             }
         } catch (Throwable ignored) {}
         return Math.max(0, inset);
@@ -2849,17 +3452,167 @@ public final class GigaAmVoiceOverlay {
         }
     }
 
-    /** Lightweight animated vertical-bar waveform driven by real RMS audio levels. */
+    /**
+     * Vertical LinearLayout that strictly bounds its indicator child to the real remaining height
+     * so the Play/Pause circle or Glow capsule can NEVER clip vertically (even when the model
+     * picker opens or system font scale enlarges text rows).
+     */
+    static final class BoundedCenterLayout extends LinearLayout {
+        private final float d;
+
+        BoundedCenterLayout(Context ctx, float density) {
+            super(ctx);
+            this.d = density;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int hMode = MeasureSpec.getMode(heightMeasureSpec);
+            int availH = MeasureSpec.getSize(heightMeasureSpec);
+            int count = getChildCount();
+            if (hMode != MeasureSpec.EXACTLY || availH <= 0 || count == 0) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                return;
+            }
+            int wSize = MeasureSpec.getSize(widthMeasureSpec);
+            int padW = getPaddingLeft() + getPaddingRight();
+            int padH = getPaddingTop() + getPaddingBottom();
+            int innerH = Math.max(0, availH - padH);
+            int innerW = Math.max(0, wSize - padW);
+
+            View statusChild = count >= 2 ? getChildAt(0) : null;
+            View indChild = getChildAt(count - 1);
+            int statusTotalH = 0;
+            if (statusChild != null && statusChild.getVisibility() != View.GONE) {
+                MarginLayoutParams slp = (MarginLayoutParams) statusChild.getLayoutParams();
+                int chWSpec = getChildMeasureSpec(
+                        MeasureSpec.makeMeasureSpec(innerW, MeasureSpec.EXACTLY),
+                        slp.leftMargin + slp.rightMargin, slp.width);
+                int maxStatusH = Math.max(0, innerH - dp(d, 26));
+                int prefStatusH = slp.height > 0 ? Math.min(slp.height, maxStatusH) : maxStatusH;
+                if (maxStatusH < dp(d, 11)) {
+                    statusChild.measure(chWSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY));
+                    statusTotalH = 0;
+                } else {
+                    statusChild.measure(chWSpec, MeasureSpec.makeMeasureSpec(prefStatusH, MeasureSpec.AT_MOST));
+                    int sm = statusChild.getMeasuredHeight();
+                    int gm = (sm + slp.topMargin + slp.bottomMargin <= maxStatusH)
+                            ? (slp.topMargin + slp.bottomMargin) : 0;
+                    statusTotalH = sm + gm;
+                }
+            }
+
+            if (indChild != null && indChild.getVisibility() != View.GONE) {
+                MarginLayoutParams ilp = (MarginLayoutParams) indChild.getLayoutParams();
+                int remH = Math.max(0, innerH - statusTotalH - ilp.topMargin - ilp.bottomMargin);
+                int desiredIndH = ilp.height > 0 ? Math.min(ilp.height, remH) : remH;
+                int chWSpec = getChildMeasureSpec(
+                        MeasureSpec.makeMeasureSpec(innerW, MeasureSpec.EXACTLY),
+                        ilp.leftMargin + ilp.rightMargin, ilp.width);
+                indChild.measure(chWSpec, MeasureSpec.makeMeasureSpec(Math.max(0, desiredIndH), MeasureSpec.EXACTLY));
+            }
+            setMeasuredDimension(wSize, availH);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int count = getChildCount();
+            if (count == 0) return;
+            int w = r - l;
+            int h = b - t;
+            int padL = getPaddingLeft();
+            int padR = getPaddingRight();
+            int padT = getPaddingTop();
+            int padB = getPaddingBottom();
+            int innerH = Math.max(0, h - padT - padB);
+
+            View statusChild = count >= 2 ? getChildAt(0) : null;
+            View indChild = getChildAt(count - 1);
+            boolean hasStatus = statusChild != null
+                    && statusChild.getVisibility() != View.GONE
+                    && statusChild.getMeasuredHeight() > 0;
+            boolean hasInd = indChild != null
+                    && indChild.getVisibility() != View.GONE
+                    && indChild.getMeasuredHeight() > 0;
+
+            int stH = hasStatus ? statusChild.getMeasuredHeight() : 0;
+            int stGap = 0;
+            if (hasStatus && hasInd) {
+                MarginLayoutParams slp = (MarginLayoutParams) statusChild.getLayoutParams();
+                int candidateGap = slp.bottomMargin;
+                if (stH + candidateGap + indChild.getMeasuredHeight() <= innerH) {
+                    stGap = candidateGap;
+                }
+            }
+            int indH = hasInd ? indChild.getMeasuredHeight() : 0;
+            int totalH = stH + stGap + indH;
+            int curY = padT + Math.max(0, (innerH - totalH) / 2);
+
+            if (statusChild != null) {
+                if (hasStatus) {
+                    MarginLayoutParams slp = (MarginLayoutParams) statusChild.getLayoutParams();
+                    int cw = statusChild.getMeasuredWidth();
+                    int cl = padL + slp.leftMargin + Math.max(0, (w - padL - padR - slp.leftMargin - slp.rightMargin - cw) / 2);
+                    statusChild.layout(cl, curY, cl + cw, curY + stH);
+                    curY += stH + stGap;
+                } else {
+                    statusChild.layout(0, 0, 0, 0);
+                }
+            }
+            if (hasInd) {
+                MarginLayoutParams ilp = (MarginLayoutParams) indChild.getLayoutParams();
+                int cw = indChild.getMeasuredWidth();
+                int cl = padL + ilp.leftMargin + Math.max(0, (w - padL - padR - ilp.leftMargin - ilp.rightMargin - cw) / 2);
+                int topY = Math.max(padT, curY);
+                int botY = Math.min(h - padB, topY + indH);
+                indChild.layout(cl, topY, cl + cw, botY);
+            }
+        }
+    }
+
+    /** Lightweight animated vertical-bar waveform driven by real RMS audio levels + living ambient motion. */
     private static final class WaveformView extends View {
         private static final int BARS = 14;
         private final float[] levels = new float[BARS];
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private float wavePhase = 0f;
+        private float energy = 0.25f;
+        private boolean pausedState = false;
+        private boolean animRunning = false;
+        private long animStartMs = 0L;
+
+        private final Runnable frameTick = new Runnable() {
+            @Override
+            public void run() {
+                if (!animRunning || pausedState || !isAttachedToWindow()) {
+                    animRunning = false;
+                    return;
+                }
+                long elapsed = android.os.SystemClock.uptimeMillis() - animStartMs;
+                wavePhase = (elapsed / 1000f) * 4.4f;
+                energy = Math.max(0.18f, energy * 0.93f);
+                invalidate();
+                postOnAnimation(this);
+            }
+        };
 
         WaveformView(Context ctx, int barColor) {
             super(ctx);
             paint.setColor(barColor);
-            for (int i = 0; i < BARS; i++) levels[i] = 0.15f;
+            for (int i = 0; i < BARS; i++) levels[i] = 0.16f;
+        }
+
+        void setPaused(boolean paused) {
+            this.pausedState = paused;
+            if (paused) {
+                animRunning = false;
+                removeCallbacks(frameTick);
+                for (int i = 0; i < BARS; i++) levels[i] = 0.14f;
+            } else if (isAttachedToWindow()) {
+                startAnim();
+            }
+            invalidate();
         }
 
         void setPreviewBars() {
@@ -2869,9 +3622,33 @@ public final class GigaAmVoiceOverlay {
         }
 
         void pushLevel(float lvl) {
+            float clamped = Math.max(0.12f, Math.min(1f, lvl));
             System.arraycopy(levels, 1, levels, 0, BARS - 1);
-            levels[BARS - 1] = Math.max(0.12f, Math.min(1f, lvl));
+            levels[BARS - 1] = clamped;
+            energy = clamped > energy
+                    ? (energy * 0.42f + clamped * 0.58f)
+                    : (energy * 0.80f + clamped * 0.20f);
             invalidate();
+        }
+
+        private void startAnim() {
+            if (animRunning) return;
+            animRunning = true;
+            animStartMs = android.os.SystemClock.uptimeMillis();
+            postOnAnimation(frameTick);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!pausedState) startAnim();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            animRunning = false;
+            removeCallbacks(frameTick);
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -2883,7 +3660,19 @@ public final class GigaAmVoiceOverlay {
             float barW = Math.max(3f, slot * 0.52f);
             float r = barW / 2f;
             for (int i = 0; i < BARS; i++) {
-                float bh = Math.max(barW, h * levels[i]);
+                float normPos = (float) i / (BARS - 1);
+                float env = 0.50f + 0.50f * (float) Math.sin(normPos * Math.PI);
+                float lvl;
+                if (pausedState) {
+                    lvl = 0.14f;
+                } else {
+                    float s1 = 0.5f + 0.5f * (float) Math.sin(wavePhase + i * 0.70f);
+                    float s2 = 0.5f + 0.5f * (float) Math.sin(wavePhase * 1.6f - i * 0.45f);
+                    float ambient = 0.22f + 0.26f * (0.62f * s1 + 0.38f * s2);
+                    float voiceBoost = Math.max(levels[i], energy * (0.55f + 0.45f * s1));
+                    lvl = Math.max(ambient, Math.min(1f, voiceBoost));
+                }
+                float bh = Math.max(barW, h * lvl * env);
                 float cx = i * slot + slot / 2f;
                 float top = (h - bh) / 2f;
                 rect.set(cx - barW / 2f, top, cx + barW / 2f, top + bh);

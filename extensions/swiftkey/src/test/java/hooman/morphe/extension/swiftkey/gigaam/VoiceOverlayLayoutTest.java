@@ -317,21 +317,138 @@ public final class VoiceOverlayLayoutTest {
     }
 
     @Test
-    public void liveCardHeightNeverExceedsKeyboardFrameCeiling() {
+    public void liveCardHeightRespectsStandardCeilingAndExpandsInTallMode() {
         float d = context.getResources().getDisplayMetrics().density;
         int bottomInset = Math.round(18f * d);
-        int kfBodyH = Math.round(252f * d) + bottomInset;
-        for (String h : new String[]{
-                VoiceOverlayLayout.HEIGHT_COMPACT,
-                VoiceOverlayLayout.HEIGHT_STANDARD,
-                VoiceOverlayLayout.HEIGHT_TALL}) {
-            VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
-            l.heightMode = h;
-            int liveH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, bottomInset, d, l, false);
-            int previewH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, bottomInset, d, l, true);
-            assertTrue("Live height must never exceed keyboard_frame top in " + h, liveH <= kfBodyH);
-            assertTrue("Preview height must never exceed keyboard_frame top in " + h, previewH <= kfBodyH);
+        int kfBodyH = Math.round(168f * d) + bottomInset;
+        int touchCeilingH = Math.round(220f * d) + bottomInset;
+
+        VoiceOverlayLayout compact = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        compact.setHeightModePreset(VoiceOverlayLayout.HEIGHT_COMPACT);
+        VoiceOverlayLayout standard = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        VoiceOverlayLayout tall = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        tall.setHeightModePreset(VoiceOverlayLayout.HEIGHT_TALL);
+
+        int compactH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, touchCeilingH, bottomInset, d, compact, false);
+        int standardH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, touchCeilingH, bottomInset, d, standard, false);
+        int tallH = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, touchCeilingH, bottomInset, d, tall, false);
+
+        assertTrue("Compact (" + compactH + ") must stay <= Standard (" + standardH + ")", compactH <= standardH);
+        assertEquals("Standard must match keyboard_frame ceiling", kfBodyH, standardH);
+        assertTrue("Tall (" + tallH + ") must genuinely expand above Standard (" + standardH + ")", tallH > standardH);
+        assertTrue("Tall (" + tallH + ") must never exceed touchable IME ceiling (" + touchCeilingH + ")", tallH <= touchCeilingH);
+
+        // Single-bound overload still respects keyboardBodyH cap
+        int cappedStandard = GigaAmVoiceOverlay.computeLiveCardHeightForBounds(kfBodyH, bottomInset, d, standard, false);
+        assertTrue(cappedStandard <= kfBodyH);
+    }
+
+    @Test
+    public void verticalMetricsNeverOverlapButtonsWithVoiceIndicatorEvenOnCompactVivoHeights() {
+        float d = 2.8125f; // Vivo 450dpi
+        int bottomInset = Math.round(18f * d);
+        int[] usableDps = {145, 160, 175, 200, 230, 270};
+        String[] surfaces = {
+                VoiceOverlayLayout.STYLE_CARD,
+                VoiceOverlayLayout.STYLE_GLASS,
+                VoiceOverlayLayout.STYLE_CAPSULE
+        };
+        for (int usableDp : usableDps) {
+            int cardH = Math.round(usableDp * d) + bottomInset;
+            for (String surf : surfaces) {
+                for (String ind : VoiceOverlayLayout.ALL_INDICATORS) {
+                    for (boolean pickerOpen : new boolean[]{false, true}) {
+                        VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+                        l.surfaceStyle = surf;
+                        l.indicatorStyle = ind;
+                        GigaAmVoiceOverlay.VerticalMetrics vm = GigaAmVoiceOverlay.computeVerticalMetrics(
+                                cardH, bottomInset, d, l, true, true, pickerOpen, false);
+
+                        int outerPx = bottomInset + (VoiceOverlayLayout.STYLE_CAPSULE.equals(surf) ? Math.round(9f * d) : 0);
+                        int pickerPx = pickerOpen ? Math.round(34f * d) : 0;
+                        int availPx = Math.max(Math.round(76f * d), cardH - outerPx - pickerPx);
+                        String ctxLabel = "usable=" + usableDp + "dp surf=" + surf + " ind=" + ind + " picker=" + pickerOpen;
+                        assertTrue("Content (" + vm.totalContentPx() + "px) must fit inside avail (" + availPx + "px) for " + ctxLabel,
+                                vm.totalContentPx() <= availPx + Math.round(3f * d));
+                        assertTrue("Indicator must remain clearly visible (>=22dp) for " + ctxLabel,
+                                vm.indicatorPx >= Math.round(22f * d));
+                        assertTrue("Tools row must remain tappable (>=22dp) for " + ctxLabel,
+                                vm.toolsBtnPx >= Math.round(22f * d));
+                        assertTrue("Bottom row must remain tappable (>=24dp) for " + ctxLabel,
+                                vm.bottomBtnPx >= Math.round(24f * d));
+                    }
+                }
+            }
         }
+    }
+
+    @Test
+    public void continuousFlexSlidersAndV1JsonMigrationWorkCleanly() {
+        // Legacy v1 JSON without heightPercent/widthPercent/bottomMarginDp migrates cleanly
+        VoiceOverlayLayout v1 = VoiceOverlayLayout.fromJson(
+                "{\"v\":1,\"preset\":\"one_hand\",\"height\":\"tall\",\"panelSide\":\"left\",\"indicator\":\"minimal\"}");
+        assertEquals(120, v1.heightPercent);
+        assertEquals(VoiceOverlayLayout.DEFAULT_ONE_HAND_WIDTH_PERCENT, v1.widthPercent);
+        assertEquals(0, v1.bottomMarginDp);
+        assertTrue(v1.isOneHandActive());
+
+        // Continuous setters clamp & sync modes
+        v1.setHeightPercentClamped(135);
+        assertEquals(135, v1.heightPercent);
+        assertEquals(VoiceOverlayLayout.HEIGHT_TALL, v1.heightMode);
+
+        v1.setWidthPercentClamped(84);
+        assertEquals(84, v1.widthPercent);
+        assertEquals(VoiceOverlayLayout.SIDE_LEFT, v1.panelSide);
+
+        v1.setWidthPercentClamped(98);
+        assertEquals(100, v1.widthPercent);
+        assertEquals(VoiceOverlayLayout.SIDE_FULL, v1.panelSide);
+
+        v1.setBottomMarginClamped(20);
+        assertEquals(20, v1.bottomMarginDp);
+
+        VoiceOverlayLayout rt = VoiceOverlayLayout.fromJson(v1.toJson());
+        assertEquals(135, rt.heightPercent);
+        assertEquals(100, rt.widthPercent);
+        assertEquals(20, rt.bottomMarginDp);
+
+        // Editor Blocks & Size tab renders sliders and indicator size chips for all styles
+        View editor = VoiceOverlayEditor.build(context, rt, 0, 1, null);
+        List<android.widget.SeekBar> bars = new ArrayList<>();
+        collectViewsOfType(editor, android.widget.SeekBar.class, bars);
+        assertEquals("Blocks & size tab must render Width, Height and Bottom offset sliders", 3, bars.size());
+    }
+
+    @Test
+    public void boundedCenterLayoutPreventsClippingEvenWhenSqueezedByModelPicker() {
+        float d = 2.8125f;
+        GigaAmVoiceOverlay.BoundedCenterLayout center = new GigaAmVoiceOverlay.BoundedCenterLayout(context, d);
+        TextView st = new TextView(context);
+        st.setText("Говорите…");
+        android.widget.LinearLayout.LayoutParams slp = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(18f * d));
+        slp.bottomMargin = Math.round(3f * d);
+        center.addView(st, slp);
+
+        VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        VoiceOverlayIndicator.LiveIndicatorView ind = new VoiceOverlayIndicator.LiveIndicatorView(
+                context, VoiceOverlayLayout.IND_CAPSULE, VoiceOverlayEditor.Palette.of(true, l), true, false, false);
+        center.addView(ind, new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(50f * d)));
+
+        int wPx = Math.round(340f * d);
+        int tightPx = Math.round(36f * d);
+        center.measure(
+                View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(tightPx, View.MeasureSpec.EXACTLY));
+        center.layout(0, 0, wPx, tightPx);
+
+        assertTrue("Indicator bottom (" + ind.getBottom() + ") must stay <= center height (" + tightPx + ")",
+                ind.getBottom() <= tightPx);
+        assertTrue("Indicator top (" + ind.getTop() + ") must stay >= 0", ind.getTop() >= 0);
+        assertTrue("Indicator must stay clearly visible (>= 28dp)",
+                ind.getHeight() >= Math.round(28f * d));
     }
 
     @Test

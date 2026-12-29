@@ -1,3 +1,16 @@
+# 0.8.2-beta.4 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` branch)
+
+- **Restored full voice overlay flexibility & live edge resizing**:
+  - Drag the top handle up or down to resize overlay height (`75%–135%`) in real time with live per-frame button, font, and indicator adaptation; in one-hand mode, drag the inner vertical handle left or right to resize width (`68%–100%`).
+  - Added sleek continuous sliders (`Width`, `Height`, `Bottom offset 0–48 dp`) and quick size presets (`Compact`, `Standard`, `Tall`) in the editor's "Blocks & size" tab, plus a quick-size `↕` button on the one-hand side rail.
+  - "Tall" mode (`> 100%`) now genuinely expands into the touchable IME area (with frosted Glass blur over covered predictions), while `Standard (100%)` stays flush with the keys.
+  - Kept indicator size (`S / M / L`) available for all 4 styles (`Capsule`, `Minimal`, `Aurora`, `Button`).
+- **Zero overlap & zero clipping on compact keyboards and model switch**:
+  - Added responsive `VerticalMetrics` and measure-time `BoundedCenterLayout` so buttons and the inline model/language picker never overlap or clip the recording indicator or circular Play/Pause button even on short keyboard heights (~145–170 dp).
+  - Fixed `resolveBottomInset` to measure exact nav-bar overlap without double-counting.
+- **Smooth 60fps living animations across every indicator style**:
+  - Replaced static bars and animator-scale-dependent `ValueAnimator` with a smooth `postOnAnimation` frame loop: living breathing wave + responsive speech energy in Capsule, Minimal, Aurora, and Classic Button modes, plus a traveling neon shimmer along the Aurora top rim.
+
 # 0.7.31-beta.23 SwiftKey Reborn Beta 9.13.22.5 (2026-12-28, `beta` branch)
 
 - **Keys Cafe effects drawn strictly under keys**:

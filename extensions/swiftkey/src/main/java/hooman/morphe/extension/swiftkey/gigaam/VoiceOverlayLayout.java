@@ -62,6 +62,15 @@ public final class VoiceOverlayLayout {
     public static final String SIDE_LEFT = "left";
     public static final String SIDE_RIGHT = "right";
 
+    // Continuous size & spacing bounds
+    public static final int MIN_HEIGHT_PERCENT = 75;
+    public static final int MAX_HEIGHT_PERCENT = 135;
+    public static final int MIN_WIDTH_PERCENT = 68;
+    public static final int MAX_WIDTH_PERCENT = 100;
+    public static final int DEFAULT_ONE_HAND_WIDTH_PERCENT = 78;
+    public static final int MIN_BOTTOM_MARGIN_DP = 0;
+    public static final int MAX_BOTTOM_MARGIN_DP = 48;
+
     // Recording indicator style
     public static final String IND_CAPSULE = "capsule";
     public static final String IND_MINIMAL = "minimal";
@@ -124,11 +133,14 @@ public final class VoiceOverlayLayout {
 
     public String presetId = PRESET_STANDARD;
     public String heightMode = HEIGHT_STANDARD;
+    public int heightPercent = 100;
     public String surfaceStyle = STYLE_CARD;
     public String accentColor = ACCENT_RED;
     public String pauseAlign = ALIGN_CENTER;
     public String pauseSize = PAUSE_M;
     public String panelSide = SIDE_FULL;
+    public int widthPercent = 100;
+    public int bottomMarginDp = 0;
     public String indicatorStyle = IND_CAPSULE;
 
     public boolean showTopBar = true;
@@ -152,10 +164,14 @@ public final class VoiceOverlayLayout {
         if (PRESET_MINIMAL.equals(preset)) {
             l.presetId = PRESET_MINIMAL;
             l.heightMode = HEIGHT_COMPACT;
+            l.heightPercent = 85;
             l.surfaceStyle = STYLE_CAPSULE;
             l.accentColor = ACCENT_RED;
             l.pauseAlign = ALIGN_CENTER;
             l.pauseSize = PAUSE_M;
+            l.panelSide = SIDE_FULL;
+            l.widthPercent = 100;
+            l.bottomMarginDp = 0;
             l.indicatorStyle = IND_AURORA;
             l.showTopBar = true;
             l.showModePill = false;
@@ -173,10 +189,14 @@ public final class VoiceOverlayLayout {
         if (PRESET_EDITOR.equals(preset)) {
             l.presetId = PRESET_EDITOR;
             l.heightMode = HEIGHT_TALL;
+            l.heightPercent = 120;
             l.surfaceStyle = STYLE_CARD;
             l.accentColor = ACCENT_BLUE;
             l.pauseAlign = ALIGN_CENTER;
             l.pauseSize = PAUSE_M;
+            l.panelSide = SIDE_FULL;
+            l.widthPercent = 100;
+            l.bottomMarginDp = 0;
             l.indicatorStyle = IND_MINIMAL;
             l.showTopBar = true;
             l.showModePill = true;
@@ -194,11 +214,14 @@ public final class VoiceOverlayLayout {
         if (PRESET_ONE_HAND.equals(preset)) {
             l.presetId = PRESET_ONE_HAND;
             l.heightMode = HEIGHT_STANDARD;
+            l.heightPercent = 100;
             l.surfaceStyle = STYLE_GLASS;
             l.accentColor = ACCENT_EMERALD;
             l.pauseAlign = ALIGN_RIGHT;
             l.pauseSize = PAUSE_M;
             l.panelSide = SIDE_RIGHT;
+            l.widthPercent = DEFAULT_ONE_HAND_WIDTH_PERCENT;
+            l.bottomMarginDp = 0;
             l.indicatorStyle = IND_CAPSULE;
             l.showTopBar = true;
             l.showModePill = false;
@@ -221,11 +244,14 @@ public final class VoiceOverlayLayout {
         VoiceOverlayLayout c = new VoiceOverlayLayout();
         c.presetId = this.presetId;
         c.heightMode = this.heightMode;
+        c.heightPercent = this.heightPercent;
         c.surfaceStyle = this.surfaceStyle;
         c.accentColor = this.accentColor;
         c.pauseAlign = this.pauseAlign;
         c.pauseSize = this.pauseSize;
         c.panelSide = this.panelSide;
+        c.widthPercent = this.widthPercent;
+        c.bottomMarginDp = this.bottomMarginDp;
         c.indicatorStyle = this.indicatorStyle;
         c.showTopBar = this.showTopBar;
         c.showModePill = this.showModePill;
@@ -314,22 +340,105 @@ public final class VoiceOverlayLayout {
     }
 
     public int resolvePauseDp(boolean compactMode) {
-        if (PAUSE_S.equals(pauseSize)) return compactMode ? 34 : 40;
-        if (PAUSE_L.equals(pauseSize)) return compactMode ? 44 : 58;
-        return compactMode ? 38 : 48;
+        if (PAUSE_S.equals(pauseSize)) return compactMode ? 32 : 38;
+        if (PAUSE_L.equals(pauseSize)) return compactMode ? 44 : 54;
+        return compactMode ? 38 : 46;
+    }
+
+    public int resolveIndicatorDp(boolean compactMode) {
+        if (IND_BUTTON.equals(indicatorStyle)) {
+            return resolvePauseDp(compactMode);
+        }
+        if (IND_MINIMAL.equals(indicatorStyle)) {
+            if (PAUSE_S.equals(pauseSize)) return compactMode ? 30 : 34;
+            if (PAUSE_L.equals(pauseSize)) return compactMode ? 38 : 46;
+            return compactMode ? 34 : 40;
+        }
+        if (IND_AURORA.equals(indicatorStyle)) {
+            if (PAUSE_S.equals(pauseSize)) return compactMode ? 26 : 30;
+            if (PAUSE_L.equals(pauseSize)) return compactMode ? 36 : 44;
+            return compactMode ? 30 : 38;
+        }
+        // IND_CAPSULE
+        if (PAUSE_S.equals(pauseSize)) return compactMode ? 32 : 36;
+        if (PAUSE_L.equals(pauseSize)) return compactMode ? 42 : 50;
+        return compactMode ? 36 : 42;
+    }
+
+    public void setHeightModePreset(String mode) {
+        this.heightMode = sanitizeHeight(mode);
+        this.heightPercent = defaultHeightPercentForMode(this.heightMode);
+        markCustom();
+    }
+
+    public void setHeightPercentClamped(int pct) {
+        this.heightPercent = clamp(pct, MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT);
+        if (this.heightPercent <= 92) {
+            this.heightMode = HEIGHT_COMPACT;
+        } else if (this.heightPercent >= 112) {
+            this.heightMode = HEIGHT_TALL;
+        } else {
+            this.heightMode = HEIGHT_STANDARD;
+        }
+        markCustom();
+    }
+
+    public void setPanelSideWithWidth(String side) {
+        String s = sanitizeSide(side);
+        this.panelSide = s;
+        if (SIDE_FULL.equals(s)) {
+            this.widthPercent = MAX_WIDTH_PERCENT;
+        } else if (this.widthPercent >= 96) {
+            this.widthPercent = DEFAULT_ONE_HAND_WIDTH_PERCENT;
+        }
+        markCustom();
+    }
+
+    public void setWidthPercentClamped(int pct) {
+        int clamped = clamp(pct, MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT);
+        this.widthPercent = clamped;
+        if (clamped >= 96) {
+            this.widthPercent = MAX_WIDTH_PERCENT;
+            this.panelSide = SIDE_FULL;
+        } else if (SIDE_FULL.equals(this.panelSide)) {
+            this.panelSide = SIDE_RIGHT;
+        }
+        markCustom();
+    }
+
+    public void setBottomMarginClamped(int marginDp) {
+        this.bottomMarginDp = clamp(marginDp, MIN_BOTTOM_MARGIN_DP, MAX_BOTTOM_MARGIN_DP);
+        markCustom();
+    }
+
+    public boolean isOneHandActive() {
+        return !SIDE_FULL.equals(panelSide) && widthPercent < 96;
+    }
+
+    public static int defaultHeightPercentForMode(String mode) {
+        if (HEIGHT_COMPACT.equals(mode)) return 85;
+        if (HEIGHT_TALL.equals(mode)) return 120;
+        return 100;
+    }
+
+    private static int clamp(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
     }
 
     public String toJson() {
         try {
             JSONObject obj = new JSONObject();
-            obj.put("v", 1);
+            obj.put("v", 2);
             obj.put("preset", presetId);
             obj.put("height", heightMode);
+            obj.put("heightPercent", heightPercent);
             obj.put("style", surfaceStyle);
             obj.put("accent", accentColor);
             obj.put("pauseAlign", pauseAlign);
             obj.put("pauseSize", pauseSize);
             obj.put("panelSide", panelSide);
+            obj.put("widthPercent", widthPercent);
+            obj.put("bottomMarginDp", bottomMarginDp);
             obj.put("indicator", indicatorStyle);
             obj.put("showTopBar", showTopBar);
             obj.put("showModePill", showModePill);
@@ -354,11 +463,29 @@ public final class VoiceOverlayLayout {
             VoiceOverlayLayout l = new VoiceOverlayLayout();
             l.presetId = sanitizePreset(obj.optString("preset", PRESET_STANDARD));
             l.heightMode = sanitizeHeight(obj.optString("height", HEIGHT_STANDARD));
+            if (obj.has("heightPercent")) {
+                l.heightPercent = clamp(obj.optInt("heightPercent", defaultHeightPercentForMode(l.heightMode)),
+                        MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT);
+            } else {
+                l.heightPercent = defaultHeightPercentForMode(l.heightMode);
+            }
             l.surfaceStyle = sanitizeStyle(obj.optString("style", STYLE_CARD));
             l.accentColor = sanitizeAccent(obj.optString("accent", ACCENT_RED));
             l.pauseAlign = sanitizeAlign(obj.optString("pauseAlign", ALIGN_CENTER));
             l.pauseSize = sanitizePauseSize(obj.optString("pauseSize", PAUSE_M));
             l.panelSide = sanitizeSide(obj.optString("panelSide", SIDE_FULL));
+            if (obj.has("widthPercent")) {
+                int wp = clamp(obj.optInt("widthPercent", SIDE_FULL.equals(l.panelSide) ? 100 : DEFAULT_ONE_HAND_WIDTH_PERCENT),
+                        MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT);
+                if (SIDE_FULL.equals(l.panelSide)) {
+                    l.widthPercent = MAX_WIDTH_PERCENT;
+                } else {
+                    l.widthPercent = Math.min(wp, 95);
+                }
+            } else {
+                l.widthPercent = SIDE_FULL.equals(l.panelSide) ? MAX_WIDTH_PERCENT : DEFAULT_ONE_HAND_WIDTH_PERCENT;
+            }
+            l.bottomMarginDp = clamp(obj.optInt("bottomMarginDp", 0), MIN_BOTTOM_MARGIN_DP, MAX_BOTTOM_MARGIN_DP);
             l.indicatorStyle = sanitizeIndicator(obj.optString("indicator", IND_CAPSULE));
             l.showTopBar = obj.optBoolean("showTopBar", true);
             l.showModePill = obj.optBoolean("showModePill", true);

@@ -1,6 +1,5 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -11,8 +10,8 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.view.View;
-import android.view.animation.AccelerateDecelerateInterpolator;
 
 import app.morphe.extension.swiftkey.I18n;
 
@@ -58,9 +57,27 @@ final class VoiceOverlayIndicator {
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF glowRect = new RectF();
         private float pulse = 0.5f;
-        private float energy = 0.2f;
+        private float phase = 0f;
+        private float energy = 0.25f;
         private boolean pausedState = false;
-        private ValueAnimator animator;
+        private boolean animRunning = false;
+        private long animStartMs = 0L;
+
+        private final Runnable frameTick = new Runnable() {
+            @Override
+            public void run() {
+                if (!animRunning || pausedState || !isAttachedToWindow()) {
+                    animRunning = false;
+                    return;
+                }
+                long elapsed = SystemClock.uptimeMillis() - animStartMs;
+                phase = (elapsed % 2800L) / 2800f;
+                pulse = 0.5f + 0.5f * (float) Math.sin((elapsed / 1900.0) * Math.PI * 2.0);
+                energy = Math.max(0.18f, energy * 0.94f);
+                invalidate();
+                postOnAnimation(this);
+            }
+        };
 
         AuroraEdgeView(Context ctx, int accentColor, boolean dark, boolean isPreview) {
             super(ctx);
@@ -89,7 +106,10 @@ final class VoiceOverlayIndicator {
         }
 
         void pushEnergy(float lvl) {
-            this.energy = this.energy * 0.65f + Math.max(0f, Math.min(1f, lvl)) * 0.35f;
+            float clamped = Math.max(0f, Math.min(1f, lvl));
+            this.energy = clamped > this.energy
+                    ? (this.energy * 0.40f + clamped * 0.60f)
+                    : (this.energy * 0.82f + clamped * 0.18f);
             invalidate();
         }
 
@@ -106,26 +126,15 @@ final class VoiceOverlayIndicator {
         }
 
         private void startPulse() {
-            if (animator != null) return;
-            try {
-                animator = ValueAnimator.ofFloat(0.25f, 1f);
-                animator.setDuration(1900L);
-                animator.setRepeatCount(ValueAnimator.INFINITE);
-                animator.setRepeatMode(ValueAnimator.REVERSE);
-                animator.setInterpolator(new AccelerateDecelerateInterpolator());
-                animator.addUpdateListener(a -> {
-                    pulse = (Float) a.getAnimatedValue();
-                    invalidate();
-                });
-                animator.start();
-            } catch (Throwable ignored) {}
+            if (animRunning) return;
+            animRunning = true;
+            animStartMs = SystemClock.uptimeMillis();
+            postOnAnimation(frameTick);
         }
 
         private void stopPulse() {
-            if (animator != null) {
-                try { animator.cancel(); } catch (Throwable ignored) {}
-                animator = null;
-            }
+            animRunning = false;
+            removeCallbacks(frameTick);
         }
 
         @Override
@@ -134,30 +143,35 @@ final class VoiceOverlayIndicator {
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
 
-            float intensity = pausedState ? 0.18f : (0.55f + 0.30f * pulse + 0.25f * energy);
+            float intensity = pausedState ? 0.18f : (0.52f + 0.28f * pulse + 0.28f * energy);
             intensity = Math.min(1f, intensity);
 
             // Soft downward wash from top edge
-            int washAlpha = Math.round((dark ? 115 : 80) * intensity);
+            int washAlpha = Math.round((dark ? 125 : 88) * intensity);
             glowPaint.setShader(new LinearGradient(
                     0, 0, 0, h,
                     new int[]{withAlpha(accentColor, washAlpha), withAlpha(secondaryColor, washAlpha / 3), Color.TRANSPARENT},
-                    new float[]{0f, 0.45f, 1f},
+                    new float[]{0f, 0.48f, 1f},
                     Shader.TileMode.CLAMP));
             glowRect.set(0, 0, w, h);
             canvas.drawRect(glowRect, glowPaint);
 
-            // Crisp luminous neon filament along top rim
-            int rimAlpha = Math.round(235 * intensity);
+            // Traveling luminous neon filament along top rim
+            int rimAlpha = Math.round(240 * intensity);
+            int hiCol = withAlpha(blend(secondaryColor, Color.WHITE, 0.35f), rimAlpha);
             int midCol = withAlpha(secondaryColor, rimAlpha);
             int edgeCol = withAlpha(accentColor, Math.round(rimAlpha * 0.85f));
+            float travel = pausedState ? 0.5f : (0.24f + 0.52f * (0.5f + 0.5f * (float) Math.sin(phase * Math.PI * 2.0)));
+            float p1 = Math.max(0.10f, travel - 0.18f);
+            float p2 = travel;
+            float p3 = Math.min(0.90f, travel + 0.18f);
             linePaint.setShader(new LinearGradient(
-                    w * 0.06f, 0, w * 0.94f, 0,
-                    new int[]{Color.TRANSPARENT, edgeCol, midCol, edgeCol, Color.TRANSPARENT},
-                    new float[]{0f, 0.22f, 0.5f, 0.78f, 1f},
+                    w * 0.04f, 0, w * 0.96f, 0,
+                    new int[]{Color.TRANSPARENT, edgeCol, hiCol, midCol, Color.TRANSPARENT},
+                    new float[]{0f, p1, p2, p3, 1f},
                     Shader.TileMode.CLAMP));
-            float barH = Math.max(2f, (pausedState ? 1.5f : 2.6f) * d);
-            canvas.drawRoundRect(w * 0.06f, 0f, w * 0.94f, barH, barH / 2f, barH / 2f, linePaint);
+            float barH = Math.max(2f, (pausedState ? 1.5f : (2.4f + 0.8f * energy)) * d);
+            canvas.drawRoundRect(w * 0.04f, 0f, w * 0.96f, barH, barH / 2f, barH / 2f, linePaint);
         }
     }
 
@@ -193,9 +207,27 @@ final class VoiceOverlayIndicator {
         private final Path playPath = new Path();
 
         private float pulse = 0.6f;
+        private float wavePhase = 0f;
         private float energy = 0.25f;
         private boolean pausedState = false;
-        private ValueAnimator animator;
+        private boolean animRunning = false;
+        private long animStartMs = 0L;
+
+        private final Runnable frameTick = new Runnable() {
+            @Override
+            public void run() {
+                if (!animRunning || pausedState || !isAttachedToWindow()) {
+                    animRunning = false;
+                    return;
+                }
+                long elapsed = SystemClock.uptimeMillis() - animStartMs;
+                wavePhase = (elapsed / 1000f) * 4.4f;
+                pulse = 0.5f + 0.5f * (float) Math.sin((elapsed / 1500.0) * Math.PI * 2.0);
+                energy = Math.max(0.18f, energy * 0.93f);
+                invalidate();
+                postOnAnimation(this);
+            }
+        };
 
         LiveIndicatorView(
                 Context ctx,
@@ -255,7 +287,9 @@ final class VoiceOverlayIndicator {
             float clamped = Math.max(0.12f, Math.min(1f, lvl));
             System.arraycopy(levels, 1, levels, 0, BARS - 1);
             levels[BARS - 1] = clamped;
-            energy = energy * 0.6f + clamped * 0.4f;
+            energy = clamped > energy
+                    ? (energy * 0.42f + clamped * 0.58f)
+                    : (energy * 0.80f + clamped * 0.20f);
             invalidate();
         }
 
@@ -272,43 +306,34 @@ final class VoiceOverlayIndicator {
         }
 
         private void startPulse() {
-            if (animator != null) return;
-            try {
-                animator = ValueAnimator.ofFloat(0.2f, 1f);
-                animator.setDuration(1700L);
-                animator.setRepeatCount(ValueAnimator.INFINITE);
-                animator.setRepeatMode(ValueAnimator.REVERSE);
-                animator.setInterpolator(new AccelerateDecelerateInterpolator());
-                animator.addUpdateListener(a -> {
-                    pulse = (Float) a.getAnimatedValue();
-                    invalidate();
-                });
-                animator.start();
-            } catch (Throwable ignored) {}
+            if (animRunning) return;
+            animRunning = true;
+            animStartMs = SystemClock.uptimeMillis();
+            postOnAnimation(frameTick);
         }
 
         private void stopPulse() {
-            if (animator != null) {
-                try { animator.cancel(); } catch (Throwable ignored) {}
-                animator = null;
-            }
+            animRunning = false;
+            removeCallbacks(frameTick);
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int desiredH = Math.round((VoiceOverlayLayout.IND_CAPSULE.equals(mode) ? 44f
-                    : (VoiceOverlayLayout.IND_MINIMAL.equals(mode) ? 40f : 38f)) * d);
+            int desiredH = Math.round((VoiceOverlayLayout.IND_CAPSULE.equals(mode) ? 42f
+                    : (VoiceOverlayLayout.IND_MINIMAL.equals(mode) ? 38f : 36f)) * d);
             int w = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
                     ? Math.round(220f * d) : MeasureSpec.getSize(widthMeasureSpec);
             int hMode = MeasureSpec.getMode(heightMeasureSpec);
             int hSize = MeasureSpec.getSize(heightMeasureSpec);
-            int h = desiredH;
+            int h;
             if (hMode == MeasureSpec.EXACTLY) {
-                h = hSize;
+                // Strictly honor EXACTLY so the indicator can never overflow center or touch buttons below
+                h = Math.max(Math.round(20f * d), hSize);
             } else if (hMode == MeasureSpec.AT_MOST) {
-                h = Math.min(desiredH, hSize);
+                h = Math.max(Math.min(hSize, Math.round(24f * d)), Math.min(desiredH, hSize));
+            } else {
+                h = desiredH;
             }
-            h = Math.max(Math.round(28f * d), h);
             setMeasuredDimension(w, h);
         }
 
@@ -442,8 +467,8 @@ final class VoiceOverlayIndicator {
                 leftEnd = tx + textPaint.measureText(tag) + 10f * d;
             }
 
-            // Right embedded mini pause/play square button (26dp)
-            float btnSide = Math.min(26f * d, h - 10f * d);
+            // Right embedded mini pause/play square button (scales cleanly on compact heights)
+            float btnSide = Math.max(18f * d, Math.min(26f * d, h - 8f * d));
             float btnRight = boxRect.right - 7f * d;
             miniBtnRect.set(btnRight - btnSide, cy - btnSide / 2f, btnRight, cy + btnSide / 2f);
             bgPaint.setColor(dark ? 0xFF27272A : 0xFFF4F4F5);
@@ -500,12 +525,24 @@ final class VoiceOverlayIndicator {
                 float normPos = count <= 1 ? 0.5f : (float) i / (count - 1);
                 // Smooth cosine fade at left & right edges (ElevenLabs fadeEdges)
                 float edgeFade = (float) Math.sin(normPos * Math.PI);
-                float alphaFactor = 0.22f + 0.78f * (float) Math.pow(edgeFade, 0.55);
+                float alphaFactor = 0.24f + 0.76f * (float) Math.pow(edgeFade, 0.55);
                 if (flat) alphaFactor *= 0.45f;
 
-                float lvl = flat ? 0.14f : levels[offset + i];
+                float lvl;
+                if (flat) {
+                    lvl = 0.14f;
+                } else {
+                    float raw = levels[offset + i];
+                    // Smooth living harmonic wave so bars always breathe visibly while listening
+                    // and surge cleanly in sync with speech energy
+                    float s1 = 0.5f + 0.5f * (float) Math.sin(wavePhase + i * 0.68f);
+                    float s2 = 0.5f + 0.5f * (float) Math.sin(wavePhase * 1.65f - i * 0.45f);
+                    float ambient = 0.22f + 0.26f * (0.62f * s1 + 0.38f * s2);
+                    float voiceBoost = Math.max(raw, energy * (0.55f + 0.45f * s1));
+                    lvl = Math.max(ambient, Math.min(1f, voiceBoost));
+                }
                 // Subtle center envelope so wave looks organic even during quiet moments
-                float env = 0.45f + 0.55f * edgeFade;
+                float env = 0.48f + 0.52f * edgeFade;
                 float bh = Math.max(barW * 1.15f, maxH * lvl * env);
                 float cx = left + i * slot + slot / 2f;
                 barRect.set(cx - barW / 2f, cy - bh / 2f, cx + barW / 2f, cy + bh / 2f);
