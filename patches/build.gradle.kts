@@ -29,7 +29,7 @@ val dex by tasks.registering(JavaExec::class) {
 }
 tasks.register<Jar>("buildAndroid") {
     dependsOn(dex)
-    archiveBaseName = "swiftkey-clipboard-patches"; archiveExtension = "mpp"
+    archiveBaseName = "swiftkey-reborn-patches"; archiveExtension = "mpp"
     from(zipTree(tasks.jar.get().archiveFile)); from(dexDir)
     manifest.from(tasks.jar.get().manifest)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
