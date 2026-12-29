@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T16:28:15",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.10",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.10 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): unified candidate suggestion bar font parity so words no longer jump between tiny, medium, and giant sizes while typing — every slot follows the user's chosen Candidate font size (70%-150%) on one steady typographic baseline, adaptive slot width borrowing calculates widths at that unified target size, and only genuinely overflowing mega-long words gently shrink to fit.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.10/swiftkey-reborn-patches-0.8.2-beta.10.mpp",
+  "created_at": "2026-12-29T16:58:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.11",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.11 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): synced dictation modal UX with Gboard-ASR (bf066cd / Standalone 05f6a84) — Auto/Text/Icons button label styles with crisp monochrome icons (distinct eraser vs trash vs 8-tooth gear), Match Keyboard Height toggle in Blocks & Size, live detected language badge in header for TinyASR Auto (e.g. TinyASR · Авто (RU)), 5-second one-tap Undo banner after Clear / Clear All, one-time onboarding tip on first open, and one-tap Quick Start setup card in Voice settings when no offline model is downloaded yet.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.11/swiftkey-reborn-patches-0.8.2-beta.11.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.10"
+  "version": "0.8.2-beta.11"
 }

@@ -104,6 +104,12 @@ public final class GigaAmVoiceOverlay {
     private static volatile Runnable pendingRelayoutRunnable = null;
     private static volatile long lastPunctTapMs = 0L;
     private static volatile int punctCycleIdx = 0;
+    private static volatile String detectedTinyAsrLang = "";
+    private static volatile boolean showOnboardingHintThisSession = false;
+    private static volatile String undoClearedText = "";
+    private static volatile long undoClearedAtMs = 0L;
+    private static volatile boolean undoBannerActive = false;
+    private static Runnable undoExpireRunnable = null;
 
     private static final AtomicBoolean recording = new AtomicBoolean(false);
     private static final AtomicBoolean paused = new AtomicBoolean(false);
@@ -187,6 +193,16 @@ public final class GigaAmVoiceOverlay {
         sessionStartMs = System.currentTimeMillis();
         pausedAccumMs = 0L;
         pauseStartedMs = 0L;
+        detectedTinyAsrLang = "";
+        undoClearedText = "";
+        undoClearedAtMs = 0L;
+        clearUndoBannerState();
+        if (!GigaAmVoiceConfig.isPanelHintSeen(ctx)) {
+            showOnboardingHintThisSession = true;
+            GigaAmVoiceConfig.setPanelHintSeen(ctx, true);
+        } else {
+            showOnboardingHintThisSession = false;
+        }
 
         HANDLER.post(() -> {
             showUi(ims);
@@ -264,7 +280,7 @@ public final class GigaAmVoiceOverlay {
             }
             TextView st = statusTv;
             if (st != null) {
-                st.setText(isPaused
+                setStatusTextSafe(curIms, st, isPaused
                         ? I18n.tr("На паузе", "Paused", "En pausa")
                         : I18n.tr("Слушаю дальше…", "Listening…", "Escuchando…"));
             }
@@ -283,7 +299,7 @@ public final class GigaAmVoiceOverlay {
             HANDLER.post(() -> {
                 TextView st = statusTv;
                 if (st != null) {
-                    st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                    setStatusTextSafe(imsRef.get(), st, I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
                 }
             });
         }
@@ -331,6 +347,11 @@ public final class GigaAmVoiceOverlay {
         previewingLayout = false;
         draggingHandle = false;
         sendAfterCommit.set(false);
+        detectedTinyAsrLang = "";
+        showOnboardingHintThisSession = false;
+        undoClearedText = "";
+        undoClearedAtMs = 0L;
+        clearUndoBannerState();
         HANDLER.removeCallbacks(TIMER_TICK);
         clearSpacebarTracking();
         HANDLER.post(() -> {
@@ -602,7 +623,7 @@ public final class GigaAmVoiceOverlay {
                                 HANDLER.post(() -> {
                                     TextView st = statusTv;
                                     if (st != null && recording.get()) {
-                                        st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                                        setStatusTextSafe(imsRef.get(), st, I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
                                     }
                                 });
                                 PARTIAL_EXEC.execute(() -> {
@@ -611,7 +632,7 @@ public final class GigaAmVoiceOverlay {
                                         HANDLER.post(() -> {
                                             TextView st = statusTv;
                                             if (st != null && recording.get() && paused.get()) {
-                                                st.setText(I18n.tr("На паузе", "Paused", "En pausa"));
+                                                setStatusTextSafe(imsRef.get(), st, I18n.tr("На паузе", "Paused", "En pausa"));
                                             }
                                         });
                                     } catch (Throwable ignored) {}
@@ -626,7 +647,7 @@ public final class GigaAmVoiceOverlay {
                                 HANDLER.post(() -> {
                                     TextView st = statusTv;
                                     if (st != null && recording.get()) {
-                                        st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                                        setStatusTextSafe(imsRef.get(), st, I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
                                     }
                                 });
                                 PARTIAL_EXEC.execute(() -> {
@@ -642,7 +663,7 @@ public final class GigaAmVoiceOverlay {
                                         HANDLER.post(() -> {
                                             TextView st = statusTv;
                                             if (st != null && recording.get() && paused.get()) {
-                                                st.setText(I18n.tr("На паузе", "Paused", "En pausa"));
+                                                setStatusTextSafe(imsRef.get(), st, I18n.tr("На паузе", "Paused", "En pausa"));
                                             }
                                         });
                                     } catch (Throwable ignored) {}
@@ -702,7 +723,7 @@ public final class GigaAmVoiceOverlay {
                             HANDLER.post(() -> {
                                 TextView st = statusTv;
                                 if (st != null && recording.get() && !paused.get()) {
-                                    st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                                    setStatusTextSafe(imsRef.get(), st, I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
                                 }
                             });
                         }
@@ -714,7 +735,7 @@ public final class GigaAmVoiceOverlay {
                             HANDLER.post(() -> {
                                 TextView st = statusTv;
                                 if (st != null && recording.get() && !paused.get()) {
-                                    st.setText(I18n.tr("Вы ещё здесь?", "Are you still there?", "¿Sigues ahí?"));
+                                    setStatusTextSafe(imsRef.get(), st, I18n.tr("Вы ещё здесь?", "Are you still there?", "¿Sigues ahí?"));
                                 }
                             });
                         }
@@ -748,14 +769,8 @@ public final class GigaAmVoiceOverlay {
                                         String detectedLang = GigaAmRecognitionService.detectTinyAsrVoiceLang(ctx, samples, finalLang);
                                         h = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, detectedLang);
                                         if (h != 0L && detectedLang != null && !detectedLang.isEmpty()) {
-                                            final String tag = detectedLang.toUpperCase(Locale.US);
-                                            HANDLER.post(() -> {
-                                                TextView ep = enginePillTv;
-                                                if (ep != null && GigaAmVoiceConfig.ENGINE_TINYASR.equals(activeEngine)) {
-                                                    ep.setText("TinyASR · " + tag);
-                                                    VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, ep.getCurrentTextColor(), 4);
-                                                }
-                                            });
+                                            detectedTinyAsrLang = detectedLang;
+                                            refreshLiveHeader(ctx);
                                         }
                                     } else {
                                         h = GigaAmRecognitionService.openTinyAsrSession(ctx, finalLang);
@@ -808,7 +823,7 @@ public final class GigaAmVoiceOverlay {
                                     HANDLER.post(() -> {
                                         TextView st = statusTv;
                                         if (st != null && recording.get() && !paused.get()) {
-                                            st.setText(I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
+                                            setStatusTextSafe(imsRef.get(), st, I18n.tr("Расшифровка…", "Transcribing…", "Transcribiendo…"));
                                         }
                                     });
                                 }
@@ -823,7 +838,7 @@ public final class GigaAmVoiceOverlay {
                                     HANDLER.post(() -> {
                                         if (chunkEpoch.get() != myEpoch) return;
                                         TextView st = statusTv;
-                                        if (st != null && recording.get()) st.setText(pText);
+                                        if (st != null && recording.get()) setStatusTextSafe(imsRef.get(), st, pText);
                                     });
                                 }
                             } catch (Throwable ignored) {
@@ -861,7 +876,7 @@ public final class GigaAmVoiceOverlay {
                                             if (chunkEpoch.get() != flushEpoch) return;
                                             TextView st = statusTv;
                                             if (st != null && recording.get()) {
-                                                st.setText(I18n.tr("Слушаю дальше…", "Listening…", "Escuchando…"));
+                                                setStatusTextSafe(imsRef.get(), st, I18n.tr("Слушаю дальше…", "Listening…", "Escuchando…"));
                                             }
                                         });
                                     } else if (hasComposing.getAndSet(false)) {
@@ -996,7 +1011,7 @@ public final class GigaAmVoiceOverlay {
                     if (checkEpoch && epochRef.get() != expectedEpoch) return;
                     TextView st = statusTv;
                     if (st != null && recording.get() && !paused.get()) {
-                        st.setText(I18n.tr("Слушаю дальше…", "Listening…", "Escuchando…"));
+                        setStatusTextSafe(imsRef.get(), st, I18n.tr("Слушаю дальше…", "Listening…", "Escuchando…"));
                     }
                 });
             }
@@ -1014,7 +1029,7 @@ public final class GigaAmVoiceOverlay {
                 HANDLER.post(() -> {
                     if (checkEpoch && epochRef.get() != expectedEpoch) return;
                     TextView st = statusTv;
-                    if (st != null && recording.get()) st.setText(pText);
+                    if (st != null && recording.get()) setStatusTextSafe(imsRef.get(), st, pText);
                 });
             } else if (committed.isEmpty() && hasComposing.getAndSet(false)) {
                 if (checkEpoch) {
@@ -1343,7 +1358,9 @@ public final class GigaAmVoiceOverlay {
         int effectiveInset = anchor.isFloating ? 0 : bottomInset;
         int baseH = anchor.bodyHeight;
         int maxCeilingH = anchor.isFloating
-                ? Math.max(baseH, Math.min(anchor.areaH - anchor.floatBottomGap, baseH + dp(d, 56)))
+                ? (layout.matchKeyboardHeight
+                        ? baseH
+                        : Math.max(baseH, Math.min(anchor.areaH - anchor.floatBottomGap, baseH + dp(d, 56))))
                 : computeLiveMaxCeilingHeight(ims, inputArea, baseH, effectiveInset, d);
         int effMarginDp = computeEffectiveBottomMarginDp(baseH, effectiveInset, d, layout, anchor.isFloating);
         int cardH = computeLiveCardHeightForBounds(baseH, maxCeilingH, effectiveInset, d, layout, isPreview);
@@ -1710,7 +1727,7 @@ public final class GigaAmVoiceOverlay {
                         dragState[2] = pct;
                         TextView st = statusTv;
                         if (st != null) {
-                            st.setText(I18n.tr("Высота · ", "Height · ", "Altura · ") + pct + "%");
+                            setStatusTextSafe(ims, st, I18n.tr("Высота · ", "Height · ", "Altura · ") + pct + "%");
                         }
                         updateBackdropBlur(ims, inputArea, layout, false, targetH, d);
                     }
@@ -1836,7 +1853,7 @@ public final class GigaAmVoiceOverlay {
                         wState[2] = pct;
                         TextView st = statusTv;
                         if (st != null) {
-                            st.setText(pct >= 96
+                            setStatusTextSafe(ims, st, pct >= 96
                                     ? I18n.tr("Ширина · На всю (100%)", "Width · Full (100%)", "Ancho · 100%")
                                     : (I18n.tr("Ширина · ", "Width · ", "Ancho · ") + pct + "%"));
                         }
@@ -1940,6 +1957,7 @@ public final class GigaAmVoiceOverlay {
                     cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     GigaAmVoiceConfig.setEngine(ims, eng);
                     activeEngine = eng;
+                    detectedTinyAsrLang = "";
                     TextView ep = enginePillTv;
                     if (ep != null) {
                         ep.setText(formatEngineLabel(ims));
@@ -1992,6 +2010,7 @@ public final class GigaAmVoiceOverlay {
                     chip.setOnClickListener(cv -> {
                         cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         GigaAmVoiceConfig.setTinyAsrLang(ims, code);
+                        detectedTinyAsrLang = "";
                         TextView ep = enginePillTv;
                         if (ep != null) {
                             ep.setText(formatEngineLabel(ims));
@@ -2261,11 +2280,20 @@ public final class GigaAmVoiceOverlay {
 
         boolean isClassicBtn = VoiceOverlayLayout.IND_BUTTON.equals(layout.indicatorStyle);
         final TextView localStatusTv = new TextView(ims);
-        localStatusTv.setText(isPreview
-                ? I18n.tr("Предпросмотр раскладки…", "Layout preview…", "Vista previa…")
-                : (paused.get()
-                        ? I18n.tr("На паузе", "Paused", "En pausa")
-                        : I18n.tr("Говорите…", "Speak now…", "Habla ahora…")));
+        String initialStatus;
+        if (isPreview) {
+            initialStatus = I18n.tr("Предпросмотр раскладки…", "Layout preview…", "Vista previa…");
+        } else if (paused.get()) {
+            initialStatus = I18n.tr("На паузе", "Paused", "En pausa");
+        } else if (showOnboardingHintThisSession) {
+            initialStatus = I18n.tr(
+                    "Совет: тяните ручку для размера · ✎ — редактор",
+                    "Tip: drag handle to resize · ✎ editor",
+                    "Consejo: arrastra para tamaño · ✎ editor");
+        } else {
+            initialStatus = I18n.tr("Говорите…", "Speak now…", "Habla ahora…");
+        }
+        localStatusTv.setText(initialStatus);
         localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
                 safeStatusTextDp(ims, vmNormal.statusTextSp, vmNormal.statusPx, d));
         localStatusTv.setIncludeFontPadding(false);
@@ -2683,6 +2711,7 @@ public final class GigaAmVoiceOverlay {
 
         int count = visibleActions.size();
         float avgSlotDp = rowAvailDp / Math.max(1, count);
+        boolean narrow = layout.isOneHandActive() || rowAvailDp < 290f;
         boolean tightRow = avgSlotDp < 62f;
         boolean ultraTightRow = avgSlotDp < 46f;
 
@@ -2693,7 +2722,7 @@ public final class GigaAmVoiceOverlay {
 
         boolean allIconOnly = true;
         for (String act : visibleActions) {
-            if (!isEffectiveIconOnlyAction(act, ultraTightRow)) {
+            if (!shouldUseActionIcon(layout, act, narrow, count, ultraTightRow)) {
                 allIconOnly = false;
                 break;
             }
@@ -2701,15 +2730,19 @@ public final class GigaAmVoiceOverlay {
 
         for (int i = 0; i < count; i++) {
             final String act = visibleActions.get(i);
-            boolean iconOnly = isEffectiveIconOnlyAction(act, ultraTightRow);
+            boolean iconOnly = shouldUseActionIcon(layout, act, narrow, count, ultraTightRow);
             String resolvedLabel = resolveActionButtonLabel(ims, act, isToolsRow, tightRow, ultraTightRow);
             View btn = buildActionButton(ims, act, resolvedLabel, iconOnly, isToolsRow, tightRow, ultraTightRow,
                     pal, d, btnH, radius, textSp, isPreview, toggleMultiLangPicker);
-            boolean fixedIcon = iconOnly && !allIconOnly;
+            boolean fixedIcon = iconOnly && VoiceOverlayIcons.isIconOnlyAction(act) && count <= 4 && !allIconOnly;
             float weight = 1f;
             if (!fixedIcon) {
-                boolean hasStartIcon = !iconOnly && VoiceOverlayIcons.iconForAction(act) != VoiceOverlayIcons.ICON_NONE;
-                weight = computeActionButtonWeight(act, resolvedLabel, hasStartIcon, isToolsRow);
+                if (iconOnly) {
+                    weight = VoiceOverlayLayout.ACT_DONE.equals(act) ? 1.15f : 0.85f;
+                } else {
+                    boolean hasStartIcon = VoiceOverlayIcons.iconForAction(act) != VoiceOverlayIcons.ICON_NONE;
+                    weight = computeActionButtonWeight(act, resolvedLabel, hasStartIcon, isToolsRow);
+                }
             }
             LinearLayout.LayoutParams lp = fixedIcon
                     ? new LinearLayout.LayoutParams(iconW, btnH)
@@ -2720,10 +2753,34 @@ public final class GigaAmVoiceOverlay {
         return true;
     }
 
-    private static boolean isEffectiveIconOnlyAction(String act, boolean ultraTightRow) {
-        if (VoiceOverlayIcons.isIconOnlyAction(act)) return true;
-        if (ultraTightRow && (VoiceOverlayLayout.ACT_AI.equals(act) || VoiceOverlayLayout.ACT_CLEAR_ALL.equals(act))) {
+    static boolean shouldUseActionIcon(
+            VoiceOverlayLayout layout,
+            String act,
+            boolean narrow,
+            int totalSlots,
+            boolean ultraTightRow) {
+        if (VoiceOverlayLayout.ACT_NEWLINE.equals(act)
+                || VoiceOverlayLayout.ACT_BACKSPACE_WORD.equals(act)) {
             return true;
+        }
+        String style = layout != null ? layout.buttonLabelStyle : VoiceOverlayLayout.BTN_STYLE_AUTO;
+        if (VoiceOverlayLayout.BTN_STYLE_ICONS.equals(style)) {
+            return VoiceOverlayIcons.actionButtonIcon(act) != VoiceOverlayIcons.ICON_NONE;
+        }
+        if (VoiceOverlayLayout.BTN_STYLE_TEXT.equals(style)) {
+            return false;
+        }
+        if (VoiceOverlayIcons.isIconOnlyAction(act)) {
+            return true;
+        }
+        if ((narrow && totalSlots >= 5) || ultraTightRow) {
+            return VoiceOverlayLayout.ACT_COPY.equals(act)
+                    || VoiceOverlayLayout.ACT_PASTE.equals(act)
+                    || VoiceOverlayLayout.ACT_CLEAR.equals(act)
+                    || VoiceOverlayLayout.ACT_CLEAR_ALL.equals(act)
+                    || VoiceOverlayLayout.ACT_SELECT.equals(act)
+                    || VoiceOverlayLayout.ACT_CANCEL.equals(act)
+                    || VoiceOverlayLayout.ACT_AI.equals(act);
         }
         return false;
     }
@@ -2769,23 +2826,33 @@ public final class GigaAmVoiceOverlay {
         boolean isAi = VoiceOverlayLayout.ACT_AI.equals(act);
         if (iconOnly) {
             FrameLayout box = new FrameLayout(ims);
-            boolean isSend = VoiceOverlayLayout.ACT_SEND.equals(act);
-            int fill = isSend ? pal.done : pal.card;
-            int stroke = isSend ? pal.done : (isAi ? pal.accent : pal.stroke);
-            int iconCol = isSend ? pal.doneFg : (isAi ? pal.accent : pal.fg);
+            boolean isPrimary = VoiceOverlayLayout.ACT_DONE.equals(act) || VoiceOverlayLayout.ACT_SEND.equals(act);
+            int fill = isPrimary ? pal.done : pal.card;
+            int stroke = isPrimary ? pal.done : (isAi ? pal.accent : pal.stroke);
+            int iconCol = isPrimary ? pal.doneFg : (isAi ? pal.accent : pal.fg);
             box.setBackground(VoiceOverlayEditor.makePressBg(fill, stroke, pal.ripple, radiusPx, dp(d, 1)));
-            int iconId = VoiceOverlayIcons.iconForAction(act);
-            int iw = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 19 : 15;
-            int ih = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 13 : 15;
+            int iconId = VoiceOverlayIcons.actionButtonIcon(act);
+            int iw = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 19 : 16;
+            int ih = (iconId == VoiceOverlayIcons.ICON_BACKSPACE || iconId == VoiceOverlayIcons.ICON_ENTER) ? 13 : 16;
             View icon = VoiceOverlayIcons.iconView(ims, iconId, iw, ih, iconCol);
             box.addView(icon, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             box.setContentDescription(VoiceOverlayLayout.getActionLabel(act));
+            if (VoiceOverlayLayout.ACT_MULTI_LANG.equals(act) && !isPreview) {
+                multiLangBtnTv = null;
+            }
             if (!isPreview) {
                 box.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     dispatchAction(ims, act, false, toggleMultiLangPicker);
                 });
+                if (VoiceOverlayLayout.ACT_SELECT.equals(act) || VoiceOverlayLayout.ACT_CLEAR.equals(act)) {
+                    box.setOnLongClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        dispatchAction(ims, act, true, toggleMultiLangPicker);
+                        return true;
+                    });
+                }
             }
             return box;
         }
@@ -3105,6 +3172,9 @@ public final class GigaAmVoiceOverlay {
             float d) {
         int touchH = computeTouchableImeHeight(ims);
         int areaH = inputArea != null ? inputArea.getHeight() : 0;
+        if (touchH > 0 && areaH > 0) {
+            return Math.max(baseBodyH, Math.min(touchH, areaH));
+        }
         if (touchH > 0) {
             return Math.max(baseBodyH, touchH);
         }
@@ -3131,6 +3201,9 @@ public final class GigaAmVoiceOverlay {
             VoiceOverlayLayout layout,
             boolean isPreview) {
         int ceiling = Math.max(keyboardBodyH, maxCeilingH);
+        if (layout != null && layout.matchKeyboardHeight) {
+            return ceiling;
+        }
         int effMarginDp = computeEffectiveBottomMarginDp(keyboardBodyH, bottomInset, d, layout, false);
         int extraMargin = dp(d, effMarginDp);
         int baseContentH = Math.max(dp(d, 130), keyboardBodyH - bottomInset);
@@ -3439,6 +3512,106 @@ public final class GigaAmVoiceOverlay {
         }
     }
 
+    private static void clearUndoBannerState() {
+        undoBannerActive = false;
+        if (undoExpireRunnable != null) {
+            HANDLER.removeCallbacks(undoExpireRunnable);
+            undoExpireRunnable = null;
+        }
+    }
+
+    private static void clearUndoBannerVisual(Context ctx, TextView st) {
+        if (st == null) return;
+        if (!undoBannerActive && !st.isClickable()) return;
+        clearUndoBannerState();
+        st.setClickable(false);
+        st.setOnClickListener(null);
+        st.setTypeface(Typeface.DEFAULT);
+        boolean dark = ctx != null && (ctx.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        VoiceOverlayLayout layout = activeLayout != null
+                ? activeLayout : VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(dark, layout);
+        boolean isClassicBtn = VoiceOverlayLayout.IND_BUTTON.equals(layout.indicatorStyle);
+        st.setTextColor(isClassicBtn ? pal.fg : pal.sub);
+    }
+
+    private static void setStatusTextSafe(Context ctx, TextView st, String text) {
+        if (st == null) return;
+        showOnboardingHintThisSession = false;
+        clearUndoBannerVisual(ctx, st);
+        st.setText(text);
+    }
+
+    private static void showUndoStatus(InputMethodService ims, String message) {
+        if (ims == null) return;
+        HANDLER.post(() -> {
+            try {
+                TextView st = statusTv;
+                if (st == null || !recording.get() || editingLayout || previewingLayout) return;
+                clearUndoBannerState();
+                showOnboardingHintThisSession = false;
+                boolean dark = (ims.getResources().getConfiguration().uiMode
+                        & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+                VoiceOverlayLayout layout = activeLayout != null
+                        ? activeLayout : VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+                VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(dark, layout);
+                String undoText = message + " \u00b7 " + I18n.tr("Вернуть \u21a9", "Undo \u21a9", "Deshacer \u21a9");
+                undoBannerActive = true;
+                st.setText(undoText);
+                st.setTextColor(pal.accent);
+                st.setTypeface(Typeface.DEFAULT_BOLD);
+                st.setClickable(true);
+                st.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    clearUndoBannerVisual(ims, st);
+                    undoLastClear(ims);
+                });
+                Runnable expire = () -> {
+                    undoExpireRunnable = null;
+                    if (!undoBannerActive) return;
+                    TextView curSt = statusTv;
+                    if (curSt == null || !recording.get() || editingLayout || previewingLayout) {
+                        undoBannerActive = false;
+                        return;
+                    }
+                    clearUndoBannerVisual(ims, curSt);
+                    curSt.setText(paused.get()
+                            ? I18n.tr("На паузе", "Paused", "En pausa")
+                            : I18n.tr("Говорите…", "Speak now…", "Habla ahora…"));
+                };
+                undoExpireRunnable = expire;
+                HANDLER.postDelayed(expire, 5000L);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    private static void undoLastClear(InputMethodService ims) {
+        if (ims == null) return;
+        String text = undoClearedText;
+        long ageMs = System.currentTimeMillis() - undoClearedAtMs;
+        if (text == null || text.isEmpty() || ageMs > 15000L) {
+            undoClearedText = "";
+            return;
+        }
+        undoClearedText = "";
+        try {
+            resetCurrentPhraseBuffer();
+            InputConnection ic = ims.getCurrentInputConnection();
+            if (ic != null) {
+                ic.finishComposingText();
+                ic.commitText(text, 1);
+                sessionCommittedChars.addAndGet(text.length());
+            }
+            HANDLER.post(() -> {
+                TextView st = statusTv;
+                if (st != null && recording.get()) {
+                    setStatusTextSafe(ims, st, I18n.tr("Текст возвращён", "Text restored", "Texto restaurado"));
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
     private static void clearDictated(InputMethodService ims) {
         try {
             InputConnection ic = ims.getCurrentInputConnection();
@@ -3447,29 +3620,42 @@ public final class GigaAmVoiceOverlay {
             resetAudioRequested.set(true);
             int dictated = sessionCommittedChars.getAndSet(0);
             boolean deletedAny = false;
+            String captured = "";
             ic.beginBatchEdit();
             try {
                 ic.finishComposingText();
                 CharSequence sel = ic.getSelectedText(0);
                 if (sel != null && sel.length() > 0) {
+                    captured = sel.toString();
                     ic.commitText("", 1);
                     GigaAmVoiceHook.clearStreamingPartialSync();
                     deletedAny = true;
                 } else {
+                    String trackedPartial = GigaAmVoiceHook.peekStreamingPartialSync();
                     int erasedPartial = GigaAmVoiceHook.eraseTrackedPartialSync(ic);
+                    String partialPart = erasedPartial > 0 ? trackedPartial : "";
+                    String dictatedPart = "";
                     if (erasedPartial > 0) deletedAny = true;
                     if (dictated > 0) {
+                        CharSequence before = ic.getTextBeforeCursor(Math.min(dictated, 4000), 0);
+                        if (before != null) dictatedPart = before.toString();
                         ic.deleteSurroundingText(dictated, 0);
                         deletedAny = true;
                     }
+                    captured = dictatedPart + partialPart;
                 }
             } finally {
                 ic.endBatchEdit();
             }
             if (deletedAny) {
-                TextView st = statusTv;
-                if (st != null && recording.get()) {
-                    st.setText(I18n.tr("Надиктованное удалено", "Dictated text cleared", "Texto borrado"));
+                String msg = I18n.tr("Надиктованное удалено", "Dictated text cleared", "Texto borrado");
+                if (!captured.isEmpty()) {
+                    undoClearedText = captured;
+                    undoClearedAtMs = System.currentTimeMillis();
+                    showUndoStatus(ims, msg);
+                } else {
+                    TextView st = statusTv;
+                    if (st != null && recording.get()) setStatusTextSafe(ims, st, msg);
                 }
             } else {
                 showToast(ims, I18n.tr(
@@ -3484,6 +3670,21 @@ public final class GigaAmVoiceOverlay {
         try {
             InputConnection ic = ims.getCurrentInputConnection();
             if (ic == null) return;
+            String prevEditor = "";
+            try {
+                ic.finishComposingText();
+                ExtractedText et = ic.getExtractedText(new ExtractedTextRequest(), 0);
+                if (et != null && et.text != null) {
+                    prevEditor = et.text.toString();
+                }
+                if (prevEditor.isEmpty()) {
+                    CharSequence before = ic.getTextBeforeCursor(4000, 0);
+                    CharSequence after = ic.getTextAfterCursor(4000, 0);
+                    String b = before != null ? before.toString() : "";
+                    String a = after != null ? after.toString() : "";
+                    prevEditor = b + a;
+                }
+            } catch (Throwable ignored) {}
             activeChunkEpoch.incrementAndGet();
             resetAudioRequested.set(true);
             GigaAmVoiceHook.clearStreamingPartialSync();
@@ -3491,9 +3692,14 @@ public final class GigaAmVoiceOverlay {
             ic.finishComposingText();
             ic.performContextMenuAction(android.R.id.selectAll);
             ic.commitText("", 1);
-            TextView st = statusTv;
-            if (st != null && recording.get()) {
-                st.setText(I18n.tr("Поле очищено", "Field cleared", "Campo borrado"));
+            String msg = I18n.tr("Поле очищено", "Field cleared", "Campo borrado");
+            if (!prevEditor.isEmpty()) {
+                undoClearedText = prevEditor;
+                undoClearedAtMs = System.currentTimeMillis();
+                showUndoStatus(ims, msg);
+            } else {
+                TextView st = statusTv;
+                if (st != null && recording.get()) setStatusTextSafe(ims, st, msg);
             }
         } catch (Throwable ignored) {}
     }
@@ -3602,7 +3808,7 @@ public final class GigaAmVoiceOverlay {
         }
         HANDLER.post(() -> {
             TextView st = statusTv;
-            if (st != null) st.setText(I18n.tr("✨ Исправление…", "✨ Refining…", "✨ Corrigiendo…"));
+            if (st != null) setStatusTextSafe(ims, st, I18n.tr("✨ Исправление…", "✨ Refining…", "✨ Corrigiendo…"));
         });
         new Thread(() -> {
             try {
@@ -3611,12 +3817,12 @@ public final class GigaAmVoiceOverlay {
                 HANDLER.post(() -> {
                     if (refined == null || refined.isEmpty()) {
                         TextView st = statusTv;
-                        if (st != null) st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                        if (st != null) setStatusTextSafe(ims, st, I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
                         return;
                     }
                     if (refined.trim().equals(sourceText.trim())) {
                         TextView st = statusTv;
-                        if (st != null) st.setText(I18n.tr("✨ Ошибок не найдено", "✨ Already looks good", "✨ Sin errores"));
+                        if (st != null) setStatusTextSafe(ims, st, I18n.tr("✨ Ошибок не найдено", "✨ Already looks good", "✨ Sin errores"));
                         showToast(ims, I18n.tr("✨ Текст уже без ошибок", "✨ No changes needed", "✨ Sin cambios necesarios"));
                         return;
                     }
@@ -3642,14 +3848,14 @@ public final class GigaAmVoiceOverlay {
                         }
                     } catch (Throwable ignored) {}
                     TextView st = statusTv;
-                    if (st != null) st.setText(I18n.tr("✨ Исправлено", "✨ Refined", "✨ Corregido"));
+                    if (st != null) setStatusTextSafe(ims, st, I18n.tr("✨ Исправлено", "✨ Refined", "✨ Corregido"));
                 });
             } catch (Throwable t) {
                 Log.w(TAG, "AI refine failed", t);
                 showToast(ims, I18n.tr("Ошибка AI-правки: ", "AI refine error: ", "Error de IA: ") + t.getMessage());
                 HANDLER.post(() -> {
                     TextView st = statusTv;
-                    if (st != null) st.setText(I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
+                    if (st != null) setStatusTextSafe(ims, st, I18n.tr("Слушаю…", "Listening…", "Escuchando…"));
                 });
             }
         }, "groq-ai-refine").start();
@@ -3696,6 +3902,7 @@ public final class GigaAmVoiceOverlay {
         String next = ready.get((idx + 1) % ready.size());
         GigaAmVoiceConfig.setEngine(ctx, next);
         activeEngine = next;
+        detectedTinyAsrLang = "";
         TextView ep = enginePillTv;
         if (ep != null) {
             ep.setText(formatEngineLabel(ctx));
@@ -3705,14 +3912,42 @@ public final class GigaAmVoiceOverlay {
         if (mp != null) mp.setText(formatModeOnlyLabel(ctx));
     }
 
-    private static String formatEngineLabel(Context ctx) {
+    public static String getDetectedTinyAsrLang() {
+        return detectedTinyAsrLang;
+    }
+
+    static void setDetectedTinyAsrLang(String lang) {
+        detectedTinyAsrLang = lang != null ? lang : "";
+    }
+
+    public static void refreshLiveHeader(Context ctx) {
+        if (ctx == null) return;
+        HANDLER.post(() -> {
+            TextView ep = enginePillTv;
+            if (ep != null) {
+                ep.setText(formatEngineLabel(ctx));
+                VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, ep.getCurrentTextColor(), 4);
+            }
+        });
+    }
+
+    static String formatEngineLabel(Context ctx) {
         String eng = GigaAmVoiceConfig.getEngine(ctx);
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
         if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "GigaAM Multi v2";
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) {
             String lang = GigaAmVoiceConfig.getTinyAsrLang(ctx);
-            if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(lang)) return "TinyASR · Авто";
-            if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(lang)) return "TinyASR · Раскл.";
+            if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(lang)) {
+                String autoLbl = I18n.tr("Авто", "Auto", "Auto");
+                String det = detectedTinyAsrLang;
+                if (det != null && !det.isEmpty()) {
+                    return "TinyASR · " + autoLbl + " (" + det.toUpperCase(Locale.US) + ")";
+                }
+                return "TinyASR · " + autoLbl;
+            }
+            if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(lang)) {
+                return "TinyASR · " + I18n.tr("Раскл.", "Layout", "Teclado");
+            }
             return "TinyASR · " + lang.toUpperCase(Locale.US);
         }
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";

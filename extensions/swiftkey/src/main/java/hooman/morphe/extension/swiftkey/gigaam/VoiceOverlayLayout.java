@@ -81,6 +81,15 @@ public final class VoiceOverlayLayout {
             IND_CAPSULE, IND_MINIMAL, IND_AURORA, IND_BUTTON
     };
 
+    // Action button label style
+    public static final String BTN_STYLE_AUTO = "auto";
+    public static final String BTN_STYLE_TEXT = "text";
+    public static final String BTN_STYLE_ICONS = "icons";
+
+    public static final String[] ALL_BUTTON_STYLES = {
+            BTN_STYLE_AUTO, BTN_STYLE_TEXT, BTN_STYLE_ICONS
+    };
+
     // Action IDs
     public static final String ACT_SELECT = "select";
     public static final String ACT_COPY = "copy";
@@ -142,6 +151,8 @@ public final class VoiceOverlayLayout {
     public int widthPercent = 100;
     public int bottomMarginDp = 0;
     public String indicatorStyle = IND_CAPSULE;
+    public String buttonLabelStyle = BTN_STYLE_AUTO;
+    public boolean matchKeyboardHeight = false;
 
     public boolean showTopBar = true;
     public boolean showModePill = true;
@@ -173,6 +184,8 @@ public final class VoiceOverlayLayout {
             l.widthPercent = 100;
             l.bottomMarginDp = 0;
             l.indicatorStyle = IND_AURORA;
+            l.buttonLabelStyle = BTN_STYLE_AUTO;
+            l.matchKeyboardHeight = false;
             l.showTopBar = true;
             l.showModePill = false;
             l.showTimer = true;
@@ -198,6 +211,8 @@ public final class VoiceOverlayLayout {
             l.widthPercent = 100;
             l.bottomMarginDp = 0;
             l.indicatorStyle = IND_MINIMAL;
+            l.buttonLabelStyle = BTN_STYLE_AUTO;
+            l.matchKeyboardHeight = false;
             l.showTopBar = true;
             l.showModePill = true;
             l.showTimer = true;
@@ -223,6 +238,8 @@ public final class VoiceOverlayLayout {
             l.widthPercent = DEFAULT_ONE_HAND_WIDTH_PERCENT;
             l.bottomMarginDp = 0;
             l.indicatorStyle = IND_CAPSULE;
+            l.buttonLabelStyle = BTN_STYLE_AUTO;
+            l.matchKeyboardHeight = false;
             l.showTopBar = true;
             l.showModePill = false;
             l.showTimer = true;
@@ -253,6 +270,8 @@ public final class VoiceOverlayLayout {
         c.widthPercent = this.widthPercent;
         c.bottomMarginDp = this.bottomMarginDp;
         c.indicatorStyle = this.indicatorStyle;
+        c.buttonLabelStyle = this.buttonLabelStyle;
+        c.matchKeyboardHeight = this.matchKeyboardHeight;
         c.showTopBar = this.showTopBar;
         c.showModePill = this.showModePill;
         c.showTimer = this.showTimer;
@@ -368,11 +387,13 @@ public final class VoiceOverlayLayout {
     public void setHeightModePreset(String mode) {
         this.heightMode = sanitizeHeight(mode);
         this.heightPercent = defaultHeightPercentForMode(this.heightMode);
+        this.matchKeyboardHeight = false;
         markCustom();
     }
 
     public void setHeightPercentClamped(int pct) {
         this.heightPercent = clamp(pct, MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT);
+        this.matchKeyboardHeight = false;
         if (this.heightPercent <= 92) {
             this.heightMode = HEIGHT_COMPACT;
         } else if (this.heightPercent >= 112) {
@@ -440,6 +461,8 @@ public final class VoiceOverlayLayout {
             obj.put("widthPercent", widthPercent);
             obj.put("bottomMarginDp", bottomMarginDp);
             obj.put("indicator", indicatorStyle);
+            obj.put("btnStyle", buttonLabelStyle);
+            obj.put("matchKbdH", matchKeyboardHeight);
             obj.put("showTopBar", showTopBar);
             obj.put("showModePill", showModePill);
             obj.put("showTimer", showTimer);
@@ -487,6 +510,8 @@ public final class VoiceOverlayLayout {
             }
             l.bottomMarginDp = clamp(obj.optInt("bottomMarginDp", 0), MIN_BOTTOM_MARGIN_DP, MAX_BOTTOM_MARGIN_DP);
             l.indicatorStyle = sanitizeIndicator(obj.optString("indicator", IND_CAPSULE));
+            l.buttonLabelStyle = sanitizeButtonStyle(obj.optString("btnStyle", BTN_STYLE_AUTO));
+            l.matchKeyboardHeight = obj.optBoolean("matchKbdH", false);
             l.showTopBar = obj.optBoolean("showTopBar", true);
             l.showModePill = obj.optBoolean("showModePill", true);
             l.showTimer = obj.optBoolean("showTimer", true);
@@ -588,6 +613,12 @@ public final class VoiceOverlayLayout {
         return I18n.tr("Капсула", "Capsule", "Cápsula");
     }
 
+    public static String getButtonStyleLabel(String style) {
+        if (BTN_STYLE_TEXT.equals(style)) return I18n.tr("Текст", "Text", "Texto");
+        if (BTN_STYLE_ICONS.equals(style)) return I18n.tr("Иконки", "Icons", "Iconos");
+        return I18n.tr("Авто", "Auto", "Auto");
+    }
+
     public static String getActionLabel(String actionId) {
         if (ACT_SELECT.equals(actionId)) return I18n.tr("Выделить", "Select", "Selec.");
         if (ACT_COPY.equals(actionId)) return I18n.tr("Копировать", "Copy", "Copiar");
@@ -684,5 +715,10 @@ public final class VoiceOverlayLayout {
     private static String sanitizeIndicator(String s) {
         if (IND_MINIMAL.equals(s) || IND_AURORA.equals(s) || IND_BUTTON.equals(s)) return s;
         return IND_CAPSULE;
+    }
+
+    private static String sanitizeButtonStyle(String s) {
+        if (BTN_STYLE_TEXT.equals(s) || BTN_STYLE_ICONS.equals(s)) return s;
+        return BTN_STYLE_AUTO;
     }
 }

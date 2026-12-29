@@ -149,6 +149,11 @@ public final class GigaAmSettingsActivity extends Activity {
     private TextView heroBadge;
     private TextView heroSummary;
 
+    // Quick Start card (shown only when no offline model is downloaded yet)
+    private LinearLayout quickStartCard;
+    private Button btnQuickStartTiny;
+    private Button btnQuickStartGiga;
+
     // Inline progress card
     private LinearLayout progressCard;
     private TextView progressText;
@@ -359,6 +364,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(conflictBannerHost, cbLp);
 
         buildHeroCard(root);
+        buildQuickStartCard(root);
         buildProgressCard(root);
 
         // 1. Speech engines & models (Offline / Cloud / System)
@@ -461,6 +467,84 @@ public final class GigaAmSettingsActivity extends Activity {
 
         root.addView(heroCard, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void buildQuickStartCard(LinearLayout root) {
+        quickStartCard = makeM3Card();
+
+        TextView title = new TextView(this);
+        title.setText(I18n.tr("Быстрый старт", "Quick Start", "Inicio rápido"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        title.setTypeface(mediumTypeface());
+        title.setTextColor(ModUiStyle.primaryTextColor(this));
+        quickStartCard.addView(title);
+
+        TextView desc = new TextView(this);
+        desc.setText(I18n.tr(
+                "Выберите готовый вариант в одно нажатие — нужные файлы скачаются автоматически:",
+                "Pick a ready setup in one tap — required files download automatically:",
+                "Elige una configuración lista en un toque — los archivos se descargan solos:"));
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        desc.setTextColor(ModUiStyle.secondaryTextColor(this));
+        desc.setPadding(0, dp(4), 0, dp(12));
+        quickStartCard.addView(desc);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        btnQuickStartTiny = makeM3Button(BTN_TONE_PRIMARY, null);
+        btnQuickStartTiny.setText(I18n.tr(
+                "Лёгкий · ~42 МБ\nTinyASR (RU/EN/UK)",
+                "Light · ~42 MB\nTinyASR (RU/EN/UK)",
+                "Ligero · ~42 MB\nTinyASR (RU/EN/UK)"));
+        btnQuickStartTiny.setAllCaps(false);
+        btnQuickStartTiny.setSingleLine(false);
+        btnQuickStartTiny.setMaxLines(2);
+        btnQuickStartTiny.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btnQuickStartTiny.setPadding(dp(10), dp(6), dp(10), dp(6));
+        btnQuickStartTiny.setOnClickListener(v -> {
+            if (downloading.get()) return;
+            GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_TINYASR);
+            GigaAmVoiceConfig.setTinyAsrPack(this, "en-ru-uk");
+            GigaAmVoiceConfig.setTinyAsrLang(this, GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE);
+            GigaAmVoiceConfig.setDictationMode(this, GigaAmVoiceConfig.MODE_STREAMING);
+            activeTab = TAB_OFFLINE;
+            expandedOfflineEngine = GigaAmVoiceConfig.ENGINE_TINYASR;
+            refreshStatus();
+            startTinyAsrDownload();
+        });
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        tlp.setMarginEnd(dp(8));
+        btnRow.addView(btnQuickStartTiny, tlp);
+
+        btnQuickStartGiga = makeM3Button(BTN_TONE_SECONDARY, null);
+        btnQuickStartGiga.setText(I18n.tr(
+                "Точный RU · ~247 МБ\nGigaAM (офлайн)",
+                "Accurate RU · ~247 MB\nGigaAM (offline)",
+                "Preciso RU · ~247 MB\nGigaAM (offline)"));
+        btnQuickStartGiga.setAllCaps(false);
+        btnQuickStartGiga.setSingleLine(false);
+        btnQuickStartGiga.setMaxLines(2);
+        btnQuickStartGiga.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btnQuickStartGiga.setPadding(dp(10), dp(6), dp(10), dp(6));
+        btnQuickStartGiga.setOnClickListener(v -> {
+            if (downloading.get()) return;
+            GigaAmVoiceConfig.setEngine(this, GigaAmVoiceConfig.ENGINE_GIGAAM);
+            GigaAmVoiceConfig.setDictationMode(this, GigaAmVoiceConfig.MODE_STREAMING);
+            activeTab = TAB_OFFLINE;
+            expandedOfflineEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
+            refreshStatus();
+            startOnnxDownload();
+        });
+        btnRow.addView(btnQuickStartGiga, new LinearLayout.LayoutParams(0, dp(56), 1f));
+
+        quickStartCard.addView(btnRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qlp.topMargin = dp(10);
+        root.addView(quickStartCard, qlp);
     }
 
     private void buildProgressCard(LinearLayout root) {
@@ -1188,6 +1272,18 @@ public final class GigaAmSettingsActivity extends Activity {
 
         // Hero summary
         updateHeroCard(curEngine, tinyPack, tinyLang, tinyLidReady, multiLabel);
+
+        // Quick Start card: show only when no offline model is installed yet
+        if (quickStartCard != null) {
+            boolean anyOfflineReady = (onnxDir != null)
+                    || (ggufFile != null)
+                    || (multiLoc != null)
+                    || (tinyModel != null)
+                    || (GigaAmVoiceConfig.hasUkrainian() && ukDir != null);
+            quickStartCard.setVisibility(anyOfflineReady ? View.GONE : View.VISIBLE);
+            if (btnQuickStartTiny != null) btnQuickStartTiny.setEnabled(!busy);
+            if (btnQuickStartGiga != null) btnQuickStartGiga.setEnabled(!busy);
+        }
 
         // Category tab visibility & styling
         refreshTabVisibility();

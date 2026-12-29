@@ -200,6 +200,10 @@ public final class GigaAmVoiceHook {
         streamingPartialText = "";
     }
 
+    public static String peekStreamingPartialSync() {
+        return streamingPartialText != null ? streamingPartialText : "";
+    }
+
     public static int consumeStreamingPartialLengthSync() {
         String prev = streamingPartialText;
         streamingPartialText = "";

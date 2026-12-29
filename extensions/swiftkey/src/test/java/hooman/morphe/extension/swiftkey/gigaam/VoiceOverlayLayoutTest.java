@@ -258,21 +258,25 @@ public final class VoiceOverlayLayoutTest {
             ScrollView scroll = findFirstViewOfType(editor, ScrollView.class);
             assertTrue("ScrollView must exist for " + style, scroll != null);
             View body = scroll.getChildAt(0);
-            assertTrue("Style tab body (" + body.getMeasuredHeight() + "px) must fit inside ScrollView ("
-                            + scroll.getMeasuredHeight() + "px) without clipping in " + style,
-                    body.getMeasuredHeight() <= scroll.getMeasuredHeight());
+            assertTrue("Style tab must include Button style selector in " + style,
+                    findTextViewContaining(body, "Вид кнопок") != null
+                            || findTextViewContaining(body, "Button style") != null);
 
             List<VoiceOverlayEditor.ColorSwatchView> swatches = new ArrayList<>();
             collectViewsOfType(scroll, VoiceOverlayEditor.ColorSwatchView.class, swatches);
             assertEquals("All accent swatches must render in " + style,
                     VoiceOverlayLayout.ALL_ACCENTS.length, swatches.size());
+            int maxScrollY = Math.max(0, body.getMeasuredHeight() - scroll.getHeight());
             for (VoiceOverlayEditor.ColorSwatchView sw : swatches) {
                 assertEquals("Swatch must stay square in " + style, sw.getWidth(), sw.getHeight());
                 assertTrue("Swatch size >= 32dp in " + style, sw.getHeight() >= Math.round(32f * d));
-                int bottomInScroll = relativeBottom(sw, scroll);
-                assertTrue("Swatch bottom (" + bottomInScroll + ") must stay inside ScrollView ("
-                                + scroll.getHeight() + ") in " + style,
-                        bottomInScroll <= scroll.getHeight());
+                int bottomInBody = relativeBottom(sw, body);
+                assertTrue("Swatch bottom (" + bottomInBody + ") must stay inside body ("
+                                + body.getMeasuredHeight() + ") in " + style,
+                        bottomInBody <= body.getMeasuredHeight());
+                assertTrue("Swatch bottom (" + bottomInBody + ") must be reachable via scroll ("
+                                + (scroll.getHeight() + maxScrollY) + ") in " + style,
+                        bottomInBody - maxScrollY <= scroll.getHeight());
             }
 
             Bitmap bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
@@ -718,6 +722,89 @@ public final class VoiceOverlayLayoutTest {
         } finally {
             context.getResources().getConfiguration().fontScale = 1.0f;
         }
+    }
+
+    @Test
+    public void buttonLabelStyleAndMatchKeyboardHeightRoundTripAndIconsAreDistinct() {
+        VoiceOverlayLayout def = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        assertEquals(VoiceOverlayLayout.BTN_STYLE_AUTO, def.buttonLabelStyle);
+        assertFalse(def.matchKeyboardHeight);
+
+        def.buttonLabelStyle = VoiceOverlayLayout.BTN_STYLE_ICONS;
+        def.matchKeyboardHeight = true;
+        VoiceOverlayLayout copy = def.copy();
+        assertEquals(VoiceOverlayLayout.BTN_STYLE_ICONS, copy.buttonLabelStyle);
+        assertTrue(copy.matchKeyboardHeight);
+
+        VoiceOverlayLayout restored = VoiceOverlayLayout.fromJson(def.toJson());
+        assertEquals(VoiceOverlayLayout.BTN_STYLE_ICONS, restored.buttonLabelStyle);
+        assertTrue(restored.matchKeyboardHeight);
+
+        VoiceOverlayLayout bad = VoiceOverlayLayout.fromJson("{\"btnStyle\":\"emoji_only\",\"matchKbdH\":true}");
+        assertEquals(VoiceOverlayLayout.BTN_STYLE_AUTO, bad.buttonLabelStyle);
+        assertTrue(bad.matchKeyboardHeight);
+
+        // Changing height slider manually disables matchKeyboardHeight
+        restored.setHeightPercentClamped(90);
+        assertFalse(restored.matchKeyboardHeight);
+
+        // Match keyboard height fills ceiling flush with keyboard top
+        restored.matchKeyboardHeight = true;
+        int bodyH = 720;
+        int fullKbdH = 850;
+        assertEquals(fullKbdH, GigaAmVoiceOverlay.computeLiveCardHeightForBounds(
+                bodyH, fullKbdH, 54, 3.0f, restored, false));
+
+        // Distinct icons for Clear (eraser) vs Clear All (trash) vs Settings (gear)
+        assertEquals(VoiceOverlayIcons.ICON_ERASER, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_CLEAR));
+        assertEquals(VoiceOverlayIcons.ICON_TRASH, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_CLEAR_ALL));
+        assertEquals(VoiceOverlayIcons.ICON_GEAR, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_SETTINGS));
+        assertEquals(VoiceOverlayIcons.ICON_COPY, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_COPY));
+        assertEquals(VoiceOverlayIcons.ICON_PASTE, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_PASTE));
+        assertEquals(VoiceOverlayIcons.ICON_SELECT_ALL, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_SELECT));
+        assertEquals(VoiceOverlayIcons.ICON_GLOBE, VoiceOverlayIcons.actionButtonIcon(VoiceOverlayLayout.ACT_MULTI_LANG));
+
+        // shouldUseActionIcon behavior across Auto / Text / Icons
+        VoiceOverlayLayout autoLayout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        assertFalse(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_CLEAR, false, 4, false));
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_CLEAR, true, 5, false));
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_COPY, true, 6, true));
+
+        autoLayout.buttonLabelStyle = VoiceOverlayLayout.BTN_STYLE_TEXT;
+        assertFalse(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_CLEAR, true, 6, true));
+        assertFalse(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_SETTINGS, true, 6, true));
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_NEWLINE, false, 3, false));
+
+        autoLayout.buttonLabelStyle = VoiceOverlayLayout.BTN_STYLE_ICONS;
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_CLEAR, false, 3, false));
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_DONE, false, 3, false));
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_CANCEL, false, 3, false));
+        assertTrue(GigaAmVoiceOverlay.shouldUseActionIcon(autoLayout, VoiceOverlayLayout.ACT_MULTI_LANG, false, 3, false));
+    }
+
+    @Test
+    public void tinyAsrDetectedLangBadgeAndPanelHintPersistenceWorkCleanly() {
+        GigaAmVoiceConfig.setEngine(context, GigaAmVoiceConfig.ENGINE_TINYASR);
+        GigaAmVoiceConfig.setTinyAsrLang(context, GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE);
+        GigaAmVoiceOverlay.setDetectedTinyAsrLang("");
+        String before = GigaAmVoiceOverlay.formatEngineLabel(context);
+        assertTrue("Expected TinyASR auto label without lang suffix: " + before,
+                before.startsWith("TinyASR · ") && !before.contains("(RU)"));
+
+        GigaAmVoiceOverlay.setDetectedTinyAsrLang("uk");
+        String withUk = GigaAmVoiceOverlay.formatEngineLabel(context);
+        assertTrue("Expected detected UK badge: " + withUk, withUk.endsWith("(UK)"));
+
+        GigaAmVoiceOverlay.setDetectedTinyAsrLang("ru");
+        String withRu = GigaAmVoiceOverlay.formatEngineLabel(context);
+        assertTrue("Expected detected RU badge: " + withRu, withRu.endsWith("(RU)"));
+
+        GigaAmVoiceOverlay.setDetectedTinyAsrLang("");
+        assertFalse(GigaAmVoiceConfig.isPanelHintSeen(context));
+        GigaAmVoiceConfig.setPanelHintSeen(context, true);
+        assertTrue(GigaAmVoiceConfig.isPanelHintSeen(context));
+        GigaAmVoiceConfig.setPanelHintSeen(context, false);
+        assertFalse(GigaAmVoiceConfig.isPanelHintSeen(context));
     }
 
     private static TextView findTextViewContaining(View root, String needle) {

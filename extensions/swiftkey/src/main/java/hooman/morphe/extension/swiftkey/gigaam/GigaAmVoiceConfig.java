@@ -45,6 +45,7 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_SILENCE_TIMEOUT_MS = "silence_timeout_ms";
     public static final String KEY_HOLD_TO_TALK = "hold_to_talk";
     public static final String KEY_VOICE_OVERLAY = "voice_overlay_enabled";
+    public static final String KEY_PANEL_HINT_SEEN = "dictation_panel_hint_seen";
     public static final String KEY_SPACEBAR_RIGHT_VOICE = "spacebar_right_voice";
     public static final String KEY_FILTER_SILENCE_HALLUCINATIONS = "filter_silence_hallucinations";
     public static final String KEY_VAD_SENSITIVITY = "vad_noise_gate_level";
@@ -467,6 +468,22 @@ public final class GigaAmVoiceConfig {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_VOICE_OVERLAY, enabled)
+                .apply();
+    }
+
+    public static boolean isPanelHintSeen(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return false;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PANEL_HINT_SEEN, false);
+    }
+
+    public static void setPanelHintSeen(Context context, boolean seen) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PANEL_HINT_SEEN, seen)
                 .apply();
     }
 

@@ -39,6 +39,12 @@ final class VoiceOverlayIcons {
     static final int ICON_CIRCLE = 17;
     static final int ICON_EXPAND = 18;
     static final int ICON_RESIZE_V = 19;
+    static final int ICON_COPY = 20;
+    static final int ICON_PASTE = 21;
+    static final int ICON_ERASER = 22;
+    static final int ICON_SELECT_ALL = 23;
+    static final int ICON_GLOBE = 24;
+    static final int ICON_SPACE = 25;
 
     private VoiceOverlayIcons() {}
 
@@ -50,6 +56,21 @@ final class VoiceOverlayIcons {
         if (VoiceOverlayLayout.ACT_UNDO.equals(actionId)) return ICON_UNDO;
         if (VoiceOverlayLayout.ACT_SETTINGS.equals(actionId)) return ICON_GEAR;
         if (VoiceOverlayLayout.ACT_CLEAR_ALL.equals(actionId)) return ICON_TRASH;
+        return ICON_NONE;
+    }
+
+    /** Full monochrome vector icon mapping used when action buttons render in Icons or tight Auto mode. */
+    static int actionButtonIcon(String actionId) {
+        int base = iconForAction(actionId);
+        if (base != ICON_NONE) return base;
+        if (VoiceOverlayLayout.ACT_COPY.equals(actionId)) return ICON_COPY;
+        if (VoiceOverlayLayout.ACT_PASTE.equals(actionId)) return ICON_PASTE;
+        if (VoiceOverlayLayout.ACT_CLEAR.equals(actionId)) return ICON_ERASER;
+        if (VoiceOverlayLayout.ACT_SELECT.equals(actionId)) return ICON_SELECT_ALL;
+        if (VoiceOverlayLayout.ACT_CANCEL.equals(actionId)) return ICON_CLOSE;
+        if (VoiceOverlayLayout.ACT_DONE.equals(actionId)) return ICON_CHECK;
+        if (VoiceOverlayLayout.ACT_MULTI_LANG.equals(actionId)) return ICON_GLOBE;
+        if (VoiceOverlayLayout.ACT_SPACE.equals(actionId)) return ICON_SPACE;
         return ICON_NONE;
     }
 
@@ -227,21 +248,34 @@ final class VoiceOverlayIcons {
             }
             case ICON_GEAR: {
                 float s = Math.min(boxW, boxH);
-                paint.setStrokeWidth(Math.max(1.5f, s * 0.115f));
-                float innerR = s * 0.18f;
-                float outerR = s * 0.34f;
-                float tooth = s * 0.12f;
-                canvas.drawCircle(cx, cy, innerR, paint);
-                canvas.drawCircle(cx, cy, outerR, paint);
-                for (int i = 0; i < 8; i++) {
-                    double ang = i * Math.PI / 4.0;
-                    float cos = (float) Math.cos(ang);
-                    float sin = (float) Math.sin(ang);
-                    canvas.drawLine(
-                            cx + cos * outerR, cy + sin * outerR,
-                            cx + cos * (outerR + tooth), cy + sin * (outerR + tooth),
-                            paint);
+                paint.setStrokeWidth(Math.max(1.4f, s * 0.105f));
+                // Connected 8-tooth cog outline (reads unambiguously as Settings, never like a sun)
+                int teeth = 8;
+                float rOuter = s * 0.46f;
+                float rInner = s * 0.335f;
+                double step = (Math.PI * 2.0) / teeth;
+                for (int i = 0; i < teeth; i++) {
+                    double a0 = i * step - step * 0.28;
+                    double a1 = i * step - step * 0.16;
+                    double a2 = i * step + step * 0.16;
+                    double a3 = i * step + step * 0.28;
+                    float x0 = cx + (float) Math.cos(a0) * rInner;
+                    float y0 = cy + (float) Math.sin(a0) * rInner;
+                    float x1 = cx + (float) Math.cos(a1) * rOuter;
+                    float y1 = cy + (float) Math.sin(a1) * rOuter;
+                    float x2 = cx + (float) Math.cos(a2) * rOuter;
+                    float y2 = cy + (float) Math.sin(a2) * rOuter;
+                    float x3 = cx + (float) Math.cos(a3) * rInner;
+                    float y3 = cy + (float) Math.sin(a3) * rInner;
+                    if (i == 0) path.moveTo(x0, y0);
+                    else path.lineTo(x0, y0);
+                    path.lineTo(x1, y1);
+                    path.lineTo(x2, y2);
+                    path.lineTo(x3, y3);
                 }
+                path.close();
+                canvas.drawPath(path, paint);
+                canvas.drawCircle(cx, cy, s * 0.155f, paint);
                 break;
             }
             case ICON_EDIT: {
@@ -315,18 +349,23 @@ final class VoiceOverlayIcons {
             case ICON_TRASH: {
                 float s = Math.min(boxW, boxH) * 0.42f;
                 // Lid
-                path.moveTo(cx - s * 0.90f, cy - s * 0.52f);
-                path.lineTo(cx + s * 0.90f, cy - s * 0.52f);
+                path.moveTo(cx - s * 0.92f, cy - s * 0.50f);
+                path.lineTo(cx + s * 0.92f, cy - s * 0.50f);
                 // Handle
-                path.moveTo(cx - s * 0.36f, cy - s * 0.52f);
-                path.lineTo(cx - s * 0.36f, cy - s * 0.88f);
-                path.lineTo(cx + s * 0.36f, cy - s * 0.88f);
-                path.lineTo(cx + s * 0.36f, cy - s * 0.52f);
+                path.moveTo(cx - s * 0.36f, cy - s * 0.50f);
+                path.lineTo(cx - s * 0.30f, cy - s * 0.86f);
+                path.lineTo(cx + s * 0.30f, cy - s * 0.86f);
+                path.lineTo(cx + s * 0.36f, cy - s * 0.50f);
                 // Body
-                path.moveTo(cx - s * 0.68f, cy - s * 0.52f);
-                path.lineTo(cx - s * 0.54f, cy + s * 0.88f);
-                path.lineTo(cx + s * 0.54f, cy + s * 0.88f);
-                path.lineTo(cx + s * 0.68f, cy - s * 0.52f);
+                path.moveTo(cx - s * 0.70f, cy - s * 0.50f);
+                path.lineTo(cx - s * 0.58f, cy + s * 0.88f);
+                path.lineTo(cx + s * 0.58f, cy + s * 0.88f);
+                path.lineTo(cx + s * 0.70f, cy - s * 0.50f);
+                // Inner ribs
+                path.moveTo(cx - s * 0.22f, cy - s * 0.12f);
+                path.lineTo(cx - s * 0.19f, cy + s * 0.56f);
+                path.moveTo(cx + s * 0.22f, cy - s * 0.12f);
+                path.lineTo(cx + s * 0.19f, cy + s * 0.56f);
                 canvas.drawPath(path, paint);
                 break;
             }
@@ -384,6 +423,80 @@ final class VoiceOverlayIcons {
                 path.moveTo(cx - hw, cy + hh - hw);
                 path.lineTo(cx, cy + hh);
                 path.lineTo(cx + hw, cy + hh - hw);
+                canvas.drawPath(path, paint);
+                break;
+            }
+            case ICON_COPY: {
+                float s = Math.min(boxW, boxH);
+                float rw = s * 0.54f;
+                float rh = s * 0.66f;
+                float off = s * 0.14f;
+                float cr = s * 0.12f;
+                arc.set(cx - rw / 2f - off, cy - rh / 2f - off, cx + rw / 2f - off, cy + rh / 2f - off);
+                canvas.drawRoundRect(arc, cr, cr, paint);
+                arc.set(cx - rw / 2f + off, cy - rh / 2f + off, cx + rw / 2f + off, cy + rh / 2f + off);
+                canvas.drawRoundRect(arc, cr, cr, paint);
+                break;
+            }
+            case ICON_PASTE: {
+                float s = Math.min(boxW, boxH);
+                float rw = s * 0.66f;
+                float rh = s * 0.74f;
+                float cr = s * 0.12f;
+                arc.set(cx - rw / 2f, cy - rh / 2f + s * 0.08f, cx + rw / 2f, cy + rh / 2f + s * 0.08f);
+                canvas.drawRoundRect(arc, cr, cr, paint);
+                arc.set(cx - s * 0.19f, cy - rh / 2f - s * 0.06f, cx + s * 0.19f, cy - rh / 2f + s * 0.16f);
+                canvas.drawRoundRect(arc, s * 0.07f, s * 0.07f, paint);
+                break;
+            }
+            case ICON_ERASER: {
+                // Distinct slanted eraser for ACT_CLEAR so it never duplicates trash can (ACT_CLEAR_ALL)
+                float s = Math.min(boxW, boxH) * 0.44f;
+                path.moveTo(cx - s * 0.34f, cy + s * 0.80f);
+                path.lineTo(cx - s * 0.96f, cy + s * 0.18f);
+                path.lineTo(cx + s * 0.20f, cy - s * 0.90f);
+                path.lineTo(cx + s * 0.92f, cy - s * 0.18f);
+                path.lineTo(cx - s * 0.08f, cy + s * 0.80f);
+                // Mid band divider
+                path.moveTo(cx - s * 0.52f, cy - s * 0.24f);
+                path.lineTo(cx + s * 0.20f, cy + s * 0.48f);
+                // Baseline
+                path.moveTo(cx - s * 0.74f, cy + s * 0.80f);
+                path.lineTo(cx + s * 0.96f, cy + s * 0.80f);
+                canvas.drawPath(path, paint);
+                break;
+            }
+            case ICON_SELECT_ALL: {
+                float s = Math.min(boxW, boxH) * 0.42f;
+                float c = s * 0.46f;
+                // 4 corner brackets
+                path.moveTo(cx - s, cy - s + c); path.lineTo(cx - s, cy - s); path.lineTo(cx - s + c, cy - s);
+                path.moveTo(cx + s - c, cy - s); path.lineTo(cx + s, cy - s); path.lineTo(cx + s, cy - s + c);
+                path.moveTo(cx - s, cy + s - c); path.lineTo(cx - s, cy + s); path.lineTo(cx - s + c, cy + s);
+                path.moveTo(cx + s - c, cy + s); path.lineTo(cx + s, cy + s); path.lineTo(cx + s, cy + s - c);
+                // Inner lines representing text
+                path.moveTo(cx - s * 0.46f, cy - s * 0.25f); path.lineTo(cx + s * 0.46f, cy - s * 0.25f);
+                path.moveTo(cx - s * 0.46f, cy + s * 0.25f); path.lineTo(cx + s * 0.24f, cy + s * 0.25f);
+                canvas.drawPath(path, paint);
+                break;
+            }
+            case ICON_GLOBE: {
+                float r = Math.min(boxW, boxH) * 0.42f;
+                paint.setStrokeWidth(Math.max(1.4f, Math.min(boxW, boxH) * 0.105f));
+                canvas.drawCircle(cx, cy, r, paint);
+                arc.set(cx - r * 0.45f, cy - r, cx + r * 0.45f, cy + r);
+                canvas.drawOval(arc, paint);
+                canvas.drawLine(cx - r, cy, cx + r, cy, paint);
+                break;
+            }
+            case ICON_SPACE: {
+                float hw = boxW * 0.40f;
+                float hh = boxH * 0.18f;
+                float baseY = cy + hh * 0.6f;
+                path.moveTo(cx - hw, baseY - hh * 1.6f);
+                path.lineTo(cx - hw, baseY);
+                path.lineTo(cx + hw, baseY);
+                path.lineTo(cx + hw, baseY - hh * 1.6f);
                 canvas.drawPath(path, paint);
                 break;
             }

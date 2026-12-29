@@ -821,7 +821,8 @@ final class VoiceOverlayEditor {
                 {I18n.tr("Строка статуса", "Status line", "Estado"), working.showStatus, (Runnable) () -> working.showStatus = !working.showStatus},
                 {I18n.tr("Волна звука", "Waveform", "Onda"), working.showWaveform, (Runnable) () -> working.showWaveform = !working.showWaveform},
                 {I18n.tr("Ряд инструментов", "Tools row", "Herramientas"), working.showToolsRow, (Runnable) () -> working.showToolsRow = !working.showToolsRow},
-                {I18n.tr("Нижний ряд", "Bottom bar", "Barra inf."), working.showBottomRow, (Runnable) () -> working.showBottomRow = !working.showBottomRow}
+                {I18n.tr("Нижний ряд", "Bottom bar", "Barra inf."), working.showBottomRow, (Runnable) () -> working.showBottomRow = !working.showBottomRow},
+                {I18n.tr("По высоте клав.", "Match keyboard", "Altura teclado"), working.matchKeyboardHeight, (Runnable) () -> working.matchKeyboardHeight = !working.matchKeyboardHeight}
         };
         for (int i = 0; i < toggles.length; i += 2) {
             LinearLayout row = new LinearLayout(ctx);
@@ -936,6 +937,21 @@ final class VoiceOverlayEditor {
                 },
                 working.surfaceStyle, pal, d, val -> {
                     working.surfaceStyle = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
+        // Action button label style (Auto / Text / Icons)
+        addSectionTitle(ctx, body, I18n.tr("Вид кнопок", "Button style", "Estilo de botones"), pal, d);
+        String[] btnStyles = VoiceOverlayLayout.ALL_BUTTON_STYLES;
+        addSegmentedRow(ctx, body, btnStyles,
+                new String[]{
+                        VoiceOverlayLayout.getButtonStyleLabel(btnStyles[0]),
+                        VoiceOverlayLayout.getButtonStyleLabel(btnStyles[1]),
+                        VoiceOverlayLayout.getButtonStyleLabel(btnStyles[2])
+                },
+                working.buttonLabelStyle, pal, d, val -> {
+                    working.buttonLabelStyle = val;
                     working.markCustom();
                     onChanged.run();
                 });
@@ -1167,6 +1183,8 @@ final class VoiceOverlayEditor {
         dst.widthPercent = src.widthPercent;
         dst.bottomMarginDp = src.bottomMarginDp;
         dst.indicatorStyle = src.indicatorStyle;
+        dst.buttonLabelStyle = src.buttonLabelStyle;
+        dst.matchKeyboardHeight = src.matchKeyboardHeight;
         dst.showTopBar = src.showTopBar;
         dst.showModePill = src.showModePill;
         dst.showTimer = src.showTimer;

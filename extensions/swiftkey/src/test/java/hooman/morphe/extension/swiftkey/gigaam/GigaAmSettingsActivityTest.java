@@ -138,6 +138,20 @@ public final class GigaAmSettingsActivityTest {
         assertTrue("Sensitivity warning must be visible under silence hallucination filter", foundSensitivityWarning);
     }
 
+    @Test
+    public void quickStartCardVisibleWhenNoOfflineModelsInstalled() {
+        GigaAmSettingsActivity act = Robolectric.buildActivity(GigaAmSettingsActivity.class).setup().get();
+        LinearLayout quickStartCard = ReflectionHelpers.getField(act, "quickStartCard");
+        Button btnQuickStartTiny = ReflectionHelpers.getField(act, "btnQuickStartTiny");
+        Button btnQuickStartGiga = ReflectionHelpers.getField(act, "btnQuickStartGiga");
+        assertNotNull(quickStartCard);
+        assertNotNull(btnQuickStartTiny);
+        assertNotNull(btnQuickStartGiga);
+        assertEquals(View.VISIBLE, quickStartCard.getVisibility());
+        assertTrue(btnQuickStartTiny.getText().toString().contains("TinyASR"));
+        assertTrue(btnQuickStartGiga.getText().toString().contains("GigaAM"));
+    }
+
     private static void collectTexts(View v, List<String> out) {
         if (v instanceof TextView) {
             CharSequence cs = ((TextView) v).getText();
