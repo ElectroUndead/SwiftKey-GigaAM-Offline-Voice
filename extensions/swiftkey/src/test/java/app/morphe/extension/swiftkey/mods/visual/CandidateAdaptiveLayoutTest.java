@@ -117,4 +117,56 @@ public class CandidateAdaptiveLayoutTest {
         org.junit.Assert.assertFalse(KeyDrawHook.isCandidateWordStyleName("BASE"));
         org.junit.Assert.assertFalse(KeyDrawHook.isCandidateWordStyleName("SPACE"));
     }
+
+    @Test
+    public void parityCandidateScaleNormalizesShortMediumAndLongWordsToExactSamePixelSize() {
+        float dp = 2.75f;
+        float slotW = 340f;
+        float slotH = 120f;
+        // SwiftKey draws "и" huge (66px), "привет" medium (48px), "приветствие" small (34px)
+        float sShort = KeyDrawHook.computeParityCandidateTextScale(1.0f, 66f, slotW, slotH, 36f, 66f * 1.18f, dp, false);
+        float sMed = KeyDrawHook.computeParityCandidateTextScale(1.0f, 48f, slotW, slotH, 160f, 48f * 1.18f, dp, false);
+        float sLong = KeyDrawHook.computeParityCandidateTextScale(1.0f, 34f, slotW, slotH, 210f, 34f * 1.18f, dp, false);
+
+        float renderedShort = 66f * sShort;
+        float renderedMed = 48f * sMed;
+        float renderedLong = 34f * sLong;
+        float expected = KeyDrawHook.canonicalCandidateTargetTextPx(1.0f, dp, false);
+
+        assertEquals(expected, renderedShort, 0.2f);
+        assertEquals(expected, renderedMed, 0.2f);
+        assertEquals(expected, renderedLong, 0.2f);
+    }
+
+    @Test
+    public void parityCandidateScaleObeysUserFontScaleAndClampsOnlyOverflowingMegaWords() {
+        float dp = 2.75f;
+        float slotW = 340f;
+        float slotH = 120f;
+        // User picks 130% -> both short (66px stock) and medium (44px stock) hit exact 130% target
+        float sShort130 = KeyDrawHook.computeParityCandidateTextScale(1.3f, 66f, slotW, slotH, 36f, 66f * 1.18f, dp, false);
+        float sMed130 = KeyDrawHook.computeParityCandidateTextScale(1.3f, 44f, slotW, slotH, 150f, 44f * 1.18f, dp, false);
+        float expected130 = KeyDrawHook.canonicalCandidateTargetTextPx(1.3f, dp, false);
+        assertEquals(expected130, 66f * sShort130, 0.2f);
+        assertEquals(expected130, 44f * sMed130, 0.2f);
+
+        // User picks 75% -> shrinks cleanly to exact 75% target even on tall 2.1x keyboard (100px stock)
+        float sTall75 = KeyDrawHook.computeParityCandidateTextScale(0.75f, 100f, slotW, 180f, 55f, 100f * 1.18f, dp, false);
+        assertEquals(KeyDrawHook.canonicalCandidateTargetTextPx(0.75f, dp, false), 100f * sTall75, 0.5f);
+
+        // Mega-long word (295px at 30px stock) cannot expand to 130% without clipping -> clamps gently to availW
+        float sMega = KeyDrawHook.computeParityCandidateTextScale(1.3f, 30f, slotW, slotH, 295f, 30f * 1.18f, dp, false);
+        assertTrue("Mega-long word must fit inside slot width", 295f * sMega <= slotW - 12f * dp + 1f);
+        assertTrue("Mega-long word stays readable", 30f * sMega >= 28f);
+    }
+
+    @Test
+    public void emojiOnlyCandidateDetectionDistinguishesEmojiFromWordsAndPunctuation() {
+        assertTrue(KeyDrawHook.isEmojiOnlyCandidate("😀"));
+        assertTrue(KeyDrawHook.isEmojiOnlyCandidate("❤️"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isEmojiOnlyCandidate("я"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isEmojiOnlyCandidate("привет"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isEmojiOnlyCandidate("123"));
+        org.junit.Assert.assertFalse(KeyDrawHook.isEmojiOnlyCandidate("..."));
+    }
 }

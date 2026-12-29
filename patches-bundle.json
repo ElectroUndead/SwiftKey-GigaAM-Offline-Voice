@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T16:14:26",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.9",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.9 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): full edge-case & non-standard screen hardening for the Voice Overlay and Text Editing Panel — system font scale 130-150% DIP auto-sizing, narrow 320dp + one-hand 68% dense button compaction, 3-button navigation bar double-inset fix (Voice + TextEdit swipe-down), landscape & bottomMargin prediction-strip clamp, floating (undocked) and SwiftKey one-hand keyboard frame anchoring (including rounded floating editor), 800dp split-tablet & 2.1x tall spacebar hold scaling, centered wide icon buttons, and live light/dark theme verification.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.9/swiftkey-reborn-patches-0.8.2-beta.9.mpp",
+  "created_at": "2026-12-29T16:28:15",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.10",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.10 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): unified candidate suggestion bar font parity so words no longer jump between tiny, medium, and giant sizes while typing — every slot follows the user's chosen Candidate font size (70%-150%) on one steady typographic baseline, adaptive slot width borrowing calculates widths at that unified target size, and only genuinely overflowing mega-long words gently shrink to fit.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.10/swiftkey-reborn-patches-0.8.2-beta.10.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.9"
+  "version": "0.8.2-beta.10"
 }

@@ -1,3 +1,10 @@
+# 0.8.2-beta.10 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
+
+- **Uniform candidate suggestion bar font size & baseline parity (`KeyDrawHook`)**:
+  - Normalized SwiftKey's per-word dynamic auto-sizing (which previously made short words like «и/я» giant, medium words mid-sized, and long words tiny on every keystroke) onto one canonical base size (`16.5 dp`) scaled directly by the user's **Candidate font size** slider (`70%–150%`).
+  - Aligned all candidate words on a shared typographic midline (`ascent..descent`) instead of tight per-glyph ink bounds, stopping vertical bouncing between words with and without ascenders/descenders and eliminating unequal vertical clamps.
+  - Updated adaptive candidate slot width calculation to measure words at the unified target font size so longer words borrow unused space from shorter neighbors before gently shrinking only if they truly exceed their slot.
+
 # 0.8.2-beta.9 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
 
 - **Non-standard screen & edge-case hardening for Voice Overlay and Text Editing Panel (`GigaAmVoiceOverlay`, `VoiceOverlayEditor`, `VoiceOverlayIndicator`, `VoiceOverlayLayout`, `TextEditOverlay`)**:

@@ -1534,6 +1534,10 @@ public final class KeyDrawHook {
         int boundsH;
         long themeSeq;
         boolean valid;
+        boolean emojiOnly;
+        float textSize;
+        float lineHeight;
+        float fontCenterY;
         float left;
         float right;
         float top;
@@ -1617,14 +1621,22 @@ public final class KeyDrawHook {
         long seq = ThemeStudioRuntime.themeSwitchSeq();
         CandidateProbeCache cache = host != null ? candidateProbeCaches.get(host) : null;
         boolean needProbe = host == null
+                || word.isEmpty()
                 || cache == null
                 || cache.boundsW != sb.width()
                 || cache.boundsH != sb.height()
                 || cache.themeSeq != seq
                 || !word.equals(cache.word);
 
-        float prevProbedW = (cache != null && cache.valid) ? (cache.right - cache.left) : -1f;
+        float prevProbedTargetW = (cache != null && cache.valid && cache.textSize > 1f)
+                ? (cache.right - cache.left) * (canonicalCandidateTargetTextPx(
+                        ModSettings.candidateFontSizeScale(), GLASS_DP, cache.emojiOnly) / cache.textSize)
+                : ((cache != null && cache.valid) ? (cache.right - cache.left) : -1f);
         boolean probeValid;
+        boolean probeEmojiOnly;
+        float probeTextSize;
+        float probeLineHeight;
+        float probeFontCenterY;
         float probeLeft, probeRight, probeTop, probeBottom;
         if (needProbe) {
             candTextProbe.reset();
@@ -1636,11 +1648,20 @@ public final class KeyDrawHook {
             } catch (Throwable ignored) {
             }
             probeValid = candTextProbe.hasPos && (candTextProbe.drawRight - candTextProbe.drawLeft) > 1f;
+            probeEmojiOnly = isEmojiOnlyCandidate(candTextProbe.text != null ? candTextProbe.text : word);
+            probeTextSize = candTextProbe.effectiveTextSize > 1f
+                    ? candTextProbe.effectiveTextSize : candTextProbe.textSize;
+            probeLineHeight = candTextProbe.hasFontMetrics
+                    ? (candTextProbe.fontBottom - candTextProbe.fontTop)
+                    : (candTextProbe.drawBottom - candTextProbe.drawTop);
+            probeFontCenterY = candTextProbe.hasFontMetrics
+                    ? (candTextProbe.fontTop + candTextProbe.fontBottom) * 0.5f
+                    : (candTextProbe.drawTop + candTextProbe.drawBottom) * 0.5f;
             probeLeft = candTextProbe.drawLeft;
             probeRight = candTextProbe.drawRight;
             probeTop = candTextProbe.drawTop;
             probeBottom = candTextProbe.drawBottom;
-            if (host != null) {
+            if (host != null && !word.isEmpty()) {
                 if (cache == null) {
                     cache = new CandidateProbeCache();
                     candidateProbeCaches.put(host, cache);
@@ -1650,16 +1671,24 @@ public final class KeyDrawHook {
                 cache.boundsH = sb.height();
                 cache.themeSeq = seq;
                 cache.valid = probeValid;
+                cache.emojiOnly = probeEmojiOnly;
+                cache.textSize = probeTextSize;
+                cache.lineHeight = probeLineHeight;
+                cache.fontCenterY = probeFontCenterY;
                 cache.left = probeLeft;
                 cache.right = probeRight;
                 cache.top = probeTop;
                 cache.bottom = probeBottom;
 
-                // If real custom-font ink width differs noticeably from prior estimate, trigger a
-                // one-shot adaptive rebalance on the candidate row so long words can borrow width.
+                // If real custom-font width at the unified target font size differs noticeably from
+                // prior estimate, trigger a one-shot adaptive rebalance so long words borrow width.
                 if (cache.valid && host.getParent() instanceof android.widget.LinearLayout) {
-                    float newW = cache.right - cache.left;
-                    if (prevProbedW <= 0f || Math.abs(newW - prevProbedW) > 12f) {
+                    float targetPx = canonicalCandidateTargetTextPx(
+                            ModSettings.candidateFontSizeScale(), GLASS_DP, cache.emojiOnly);
+                    float newW = (cache.textSize > 1f)
+                            ? (cache.right - cache.left) * (targetPx / cache.textSize)
+                            : (cache.right - cache.left);
+                    if (prevProbedTargetW <= 0f || Math.abs(newW - prevProbedTargetW) > 12f) {
                         android.widget.LinearLayout wordRow = (android.widget.LinearLayout) host.getParent();
                         android.view.View bar = currentCandidateBar.get();
                         if (bar instanceof android.view.ViewGroup) {
@@ -1671,6 +1700,10 @@ public final class KeyDrawHook {
             }
         } else {
             probeValid = cache.valid;
+            probeEmojiOnly = cache.emojiOnly;
+            probeTextSize = cache.textSize;
+            probeLineHeight = cache.lineHeight;
+            probeFontCenterY = cache.fontCenterY;
             probeLeft = cache.left;
             probeRight = cache.right;
             probeTop = cache.top;
@@ -1712,16 +1745,22 @@ public final class KeyDrawHook {
 
         float reqScale = ModSettings.candidateFontSizeScale();
         float drawnW = probeValid ? (probeRight - probeLeft) : 0f;
-        float drawnH = probeValid ? (probeBottom - probeTop) : 0f;
-        float safeScale = computeSafeCandidateTextScale(
-                reqScale, fitW, fitH, drawnW, drawnH, GLASS_DP);
+        float safeScale = computeParityCandidateTextScale(
+                reqScale,
+                probeValid ? probeTextSize : 0f,
+                fitW,
+                fitH,
+                drawnW,
+                probeValid ? probeLineHeight : 0f,
+                GLASS_DP,
+                probeEmojiOnly);
 
         float textCx = probeValid ? (probeLeft + probeRight) * 0.5f : (fitLeft + fitRight) * 0.5f;
-        float textCy = probeValid ? (probeTop + probeBottom) * 0.5f : (fitTop + fitBottom) * 0.5f;
+        float textCy = probeValid ? probeFontCenterY : (fitTop + fitBottom) * 0.5f;
         float dx = 0f;
         float dy = 0f;
         if (probeValid) {
-            float halfMarginX = Math.max(7f * GLASS_DP, fitW * 0.06f);
+            float halfMarginX = Math.max(6f * GLASS_DP, fitW * 0.05f);
             float halfScaledW = drawnW * safeScale * 0.5f;
             float minCx = fitLeft + halfMarginX + halfScaledW;
             float maxCx = fitRight - halfMarginX - halfScaledW;
@@ -1730,13 +1769,9 @@ public final class KeyDrawHook {
                     : (fitLeft + fitRight) * 0.5f;
             dx = targetCx - textCx;
 
-            float halfMarginY = Math.max(3f * GLASS_DP, fitH * 0.07f);
-            float halfScaledH = drawnH * safeScale * 0.5f;
-            float minCy = fitTop + halfMarginY + halfScaledH;
-            float maxCy = fitBottom - halfMarginY - halfScaledH;
-            float targetCy = (minCy <= maxCy)
-                    ? Math.max(minCy, Math.min(maxCy, textCy))
-                    : (fitTop + fitBottom) * 0.5f;
+            // Center all candidate words on the exact same typographic midline so words with and
+            // without ascenders/descenders share one rock-steady horizontal baseline.
+            float targetCy = (fitTop + fitBottom) * 0.5f;
             dy = targetCy - textCy;
         }
 
@@ -2736,10 +2771,7 @@ public final class KeyDrawHook {
             int n = slots.size();
             if (n >= 2) {
                 int rowW = wordRow.getWidth();
-                int rowH = wordRow.getHeight();
-                float approxTextPx = rowH > 0 ? Math.max(36f, rowH * 0.52f) : 50f;
-                float effectiveTextPx = approxTextPx * Math.max(1f, fontScale);
-                float slotPaddingPx = 18f * GLASS_DP;
+                float slotPaddingPx = 16f * GLASS_DP;
                 float[] neededWidths = new float[n];
                 for (int i = 0; i < n; i++) {
                     android.view.View slot = slots.get(i);
@@ -2747,13 +2779,16 @@ public final class KeyDrawHook {
                     if (word.isEmpty()) {
                         neededWidths[i] = 0f;
                     } else {
+                        boolean emojiOnly = isEmojiOnlyCandidate(word);
+                        float targetPx = canonicalCandidateTargetTextPx(fontScale, GLASS_DP, emojiOnly);
                         CandidateProbeCache probe = candidateProbeCaches.get(slot);
                         if (probe != null && probe.valid && word.equals(probe.word)) {
                             float realW = probe.right - probe.left;
-                            neededWidths[i] = realW * Math.max(1f, fontScale) + slotPaddingPx;
+                            float normW = probe.textSize > 1f ? realW * (targetPx / probe.textSize) : realW * Math.max(1f, fontScale);
+                            neededWidths[i] = normW + slotPaddingPx;
                         } else {
                             float rel = candidateMeasurePaint.measureText(word);
-                            neededWidths[i] = rel * (effectiveTextPx / 50f) + slotPaddingPx;
+                            neededWidths[i] = rel * (targetPx / 50f) * 1.06f + slotPaddingPx;
                         }
                     }
                 }
@@ -3110,6 +3145,83 @@ public final class KeyDrawHook {
         return weights;
     }
 
+    /** Canonical candidate text size in dp at 100% user font scale so all slots share one steady size. */
+    static final float CANONICAL_CANDIDATE_TEXT_DP = 16.5f;
+
+    static boolean isEmojiOnlyCandidate(String text) {
+        if (text == null) return false;
+        String s = text.trim();
+        if (s.isEmpty()) return false;
+        boolean hasVisible = false;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isWhitespace(cp) || cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E) continue;
+            hasVisible = true;
+            if (Character.isLetterOrDigit(cp)) return false;
+            int type = Character.getType(cp);
+            if (type == Character.CONNECTOR_PUNCTUATION
+                    || type == Character.DASH_PUNCTUATION
+                    || type == Character.START_PUNCTUATION
+                    || type == Character.END_PUNCTUATION
+                    || type == Character.OTHER_PUNCTUATION
+                    || type == Character.MATH_SYMBOL
+                    || type == Character.CURRENCY_SYMBOL) {
+                return false;
+            }
+        }
+        return hasVisible;
+    }
+
+    static float canonicalCandidateTargetTextPx(float requestedFontScale, float dp, boolean emojiOnly) {
+        float safeDp = Math.max(1f, dp);
+        float baseDp = emojiOnly ? (CANONICAL_CANDIDATE_TEXT_DP * 1.18f) : CANONICAL_CANDIDATE_TEXT_DP;
+        return baseDp * safeDp * Math.max(0.5f, requestedFontScale);
+    }
+
+    /**
+     * Normalizes SwiftKey's per-word dynamic {@code textSize} (which jumps between huge on short
+     * words like "я/и", medium on regular words, and tiny on long words) onto ONE canonical target
+     * pixel size driven strictly by the user's {@code requestedFontScale} (70%..150%).
+     * Vertical clamping uses uniform typographic line height (ascent..descent), and horizontal
+     * clamping only engages when a genuinely long word exceeds its slot width.
+     */
+    static float computeParityCandidateTextScale(
+            float requestedFontScale,
+            float probedTextSizePx,
+            float slotWidthPx,
+            float visibleSlotHeightPx,
+            float drawnTextWidthPx,
+            float probedLineHeightPx,
+            float dp,
+            boolean emojiOnly) {
+        if (probedTextSizePx <= 1f) {
+            return computeSafeCandidateTextScale(
+                    requestedFontScale, slotWidthPx, visibleSlotHeightPx,
+                    drawnTextWidthPx, probedLineHeightPx, dp);
+        }
+        float safeDp = Math.max(1f, dp);
+        float targetTextPx = canonicalCandidateTargetTextPx(requestedFontScale, safeDp, emojiOnly);
+        float safeScale = Math.max(0.28f, Math.min(2.10f, targetTextPx / probedTextSizePx));
+        if (visibleSlotHeightPx > 0f && probedLineHeightPx > 1f) {
+            float marginY = Math.max(5f * safeDp, visibleSlotHeightPx * 0.12f);
+            float availH = Math.max(1f, visibleSlotHeightPx - marginY);
+            float maxScaleY = availH / probedLineHeightPx;
+            if (safeScale > maxScaleY) {
+                safeScale = maxScaleY;
+            }
+        }
+        if (slotWidthPx > 0f && drawnTextWidthPx > 1f) {
+            float marginX = Math.max(12f * safeDp, slotWidthPx * 0.10f);
+            float availW = Math.max(1f, slotWidthPx - marginX);
+            float maxScaleX = availW / drawnTextWidthPx;
+            if (safeScale > maxScaleX) {
+                safeScale = maxScaleX;
+            }
+        }
+        return Math.max(0.28f, safeScale);
+    }
+
     /**
      * Clamps {@code requestedFontScale} for the candidate text layer against exact probed ink
      * dimensions ({@code drawnTextWidthPx}, {@code drawnTextHeightPx}) and live slot dimensions
@@ -3398,11 +3510,15 @@ public final class KeyDrawHook {
         int color = 0xFFFFFFFF;
         android.graphics.Typeface typeface;
         float textSize;
+        float effectiveTextSize;
         float textScaleX = 1f;
         boolean hasPos;
+        boolean hasFontMetrics;
         float drawLeft, drawRight, drawTop, drawBottom;
+        float fontTop, fontBottom;
         private final android.graphics.Matrix probeMatrix = new android.graphics.Matrix();
         private final RectF probeRect = new RectF();
+        private final RectF probeFontRect = new RectF();
         private final Rect probeInk = new Rect();
         private final Paint.FontMetrics probeFm = new Paint.FontMetrics();
 
@@ -3411,9 +3527,12 @@ public final class KeyDrawHook {
             color = 0xFFFFFFFF;
             typeface = null;
             textSize = 0f;
+            effectiveTextSize = 0f;
             textScaleX = 1f;
             hasPos = false;
+            hasFontMetrics = false;
             drawLeft = drawRight = drawTop = drawBottom = 0f;
+            fontTop = fontBottom = 0f;
             try {
                 setMatrix(null);
             } catch (Throwable ignored) {
@@ -3428,6 +3547,7 @@ public final class KeyDrawHook {
                     color = drawnWith.getColor();
                     typeface = drawnWith.getTypeface();
                     textSize = drawnWith.getTextSize();
+                    effectiveTextSize = textSize;
                     textScaleX = drawnWith.getTextScaleX();
                 }
             }
@@ -3447,6 +3567,10 @@ public final class KeyDrawHook {
                         left = x;
                         right = x + tw;
                     }
+                    drawnWith.getFontMetrics(probeFm);
+                    float rawFmH = probeFm.descent - probeFm.ascent;
+                    probeFontRect.set(left, y + probeFm.ascent, right, y + probeFm.descent);
+
                     String s = drawn.toString();
                     probeInk.setEmpty();
                     drawnWith.getTextBounds(s, 0, s.length(), probeInk);
@@ -3459,12 +3583,23 @@ public final class KeyDrawHook {
                         }
                         probeRect.set(inkLeft, y + probeInk.top, inkRight, y + probeInk.bottom);
                     } else {
-                        drawnWith.getFontMetrics(probeFm);
                         probeRect.set(left, y + probeFm.ascent, right, y + probeFm.descent);
                     }
                     getMatrix(probeMatrix);
                     if (!probeMatrix.isIdentity()) {
                         probeMatrix.mapRect(probeRect);
+                        probeMatrix.mapRect(probeFontRect);
+                    }
+                    if (!hasFontMetrics) {
+                        fontTop = probeFontRect.top;
+                        fontBottom = probeFontRect.bottom;
+                        hasFontMetrics = probeFontRect.height() > 1f;
+                        if (rawFmH > 1f && probeFontRect.height() > 1f) {
+                            effectiveTextSize = drawnWith.getTextSize() * (probeFontRect.height() / rawFmH);
+                        }
+                    } else {
+                        if (probeFontRect.top < fontTop) fontTop = probeFontRect.top;
+                        if (probeFontRect.bottom > fontBottom) fontBottom = probeFontRect.bottom;
                     }
                     if (!hasPos) {
                         drawLeft = probeRect.left;
