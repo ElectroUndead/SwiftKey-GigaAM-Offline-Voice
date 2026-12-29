@@ -64,6 +64,41 @@ public class ModBackupTest {
         assertEquals(sample, java.nio.file.Files.readString(clipFile.toPath()));
     }
 
+    @Test
+    public void clipboardBackupPacksImagesAndRewritesPackageUris() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        String currentPkg = context.getPackageName();
+        java.io.File clipFile = new java.io.File(context.getFilesDir(), "sk_clipboard.json");
+        java.io.File imgDir = new java.io.File(context.getFilesDir(), "clipboard_images");
+        imgDir.mkdirs();
+        java.io.File img1 = new java.io.File(imgDir, "clip_1.png");
+        byte[] pngBytes = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 4};
+        java.nio.file.Files.write(img1.toPath(), pngBytes);
+
+        String betaJson = "[{\"uri\":\"content://com.touchtype.swiftkey.beta.fileprovider/clipboard_images/clip_1.png\"},"
+                + "{\"uri\":\"content:\\/\\/com.touchtype.swiftkey.beta.fileprovider\\/clipboard_images\\/clip_2.jpg\"},"
+                + "{\"path\":\"/data/user/0/com.touchtype.swiftkey.beta/files/clipboard_images/clip_1.png\"}]";
+        java.nio.file.Files.writeString(clipFile.toPath(), betaJson);
+
+        byte[] archive = export(context, ModBackup.CLIPBOARD);
+        assertTrue(entries(archive).contains("clipboard_images/clip_1.png"));
+
+        assertTrue(img1.delete());
+        java.nio.file.Files.writeString(clipFile.toPath(), "[]");
+
+        ModBackup.Summary summary = ModBackup.restoreBackup(context, archive);
+        assertEquals(3, summary.clipboard);
+        assertEquals(1, summary.clipboardImages);
+        assertTrue(img1.isFile());
+        assertEquals(pngBytes.length, java.nio.file.Files.readAllBytes(img1.toPath()).length);
+
+        String restoredJson = java.nio.file.Files.readString(clipFile.toPath());
+        assertTrue(restoredJson.contains("content://" + currentPkg + ".fileprovider/clipboard_images/clip_1.png"));
+        assertTrue(restoredJson.contains("content:\\/\\/" + currentPkg + ".fileprovider\\/clipboard_images\\/clip_2.jpg"));
+        assertTrue(restoredJson.contains("/data/user/0/" + currentPkg + "/files/clipboard_images/clip_1.png"));
+        assertFalse(restoredJson.contains("com.touchtype.swiftkey.beta"));
+    }
+
     private static byte[] export(Context context, int sections) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ModBackup.exportBackup(context, out, sections);
