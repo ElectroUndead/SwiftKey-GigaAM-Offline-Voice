@@ -5,6 +5,12 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Build;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -215,5 +221,108 @@ public final class VoiceOverlayLayoutTest {
         } finally {
             ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", originalSdk);
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    public void styleTabColorSwatchesFitCompletelyWithoutClippingInAllSurfaceStyles() {
+        float d = context.getResources().getDisplayMetrics().density;
+        int widthPx = Math.round(360f * d);
+        int bottomInsetPx = Math.round(18f * d);
+        // Exact touchable SwiftKey keyboard height on 1080x2344 (269dp usable + 18dp nav inset = 287dp)
+        int heightPx = Math.round(287f * d);
+
+        String[] styles = {
+                VoiceOverlayLayout.STYLE_CARD,
+                VoiceOverlayLayout.STYLE_GLASS,
+                VoiceOverlayLayout.STYLE_CAPSULE
+        };
+        for (String style : styles) {
+            VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+            layout.surfaceStyle = style;
+            View editor = VoiceOverlayEditor.build(context, layout, bottomInsetPx, null);
+
+            // Switch to the 3rd tab ("Style & presets")
+            TextView styleTab = findTextViewContaining(editor, "Style");
+            if (styleTab == null) styleTab = findTextViewContaining(editor, "Стиль");
+            assertTrue("Style tab must exist for " + style, styleTab != null);
+            styleTab.performClick();
+
+            int wSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY);
+            int hSpec = View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY);
+            editor.measure(wSpec, hSpec);
+            editor.layout(0, 0, widthPx, heightPx);
+
+            ScrollView scroll = findFirstViewOfType(editor, ScrollView.class);
+            assertTrue("ScrollView must exist for " + style, scroll != null);
+            View body = scroll.getChildAt(0);
+            assertTrue("Style tab body (" + body.getMeasuredHeight() + "px) must fit inside ScrollView ("
+                            + scroll.getMeasuredHeight() + "px) without clipping in " + style,
+                    body.getMeasuredHeight() <= scroll.getMeasuredHeight());
+
+            List<VoiceOverlayEditor.ColorSwatchView> swatches = new ArrayList<>();
+            collectViewsOfType(scroll, VoiceOverlayEditor.ColorSwatchView.class, swatches);
+            assertEquals("All accent swatches must render in " + style,
+                    VoiceOverlayLayout.ALL_ACCENTS.length, swatches.size());
+            for (VoiceOverlayEditor.ColorSwatchView sw : swatches) {
+                assertEquals("Swatch must stay square in " + style, sw.getWidth(), sw.getHeight());
+                assertTrue("Swatch size >= 32dp in " + style, sw.getHeight() >= Math.round(32f * d));
+                int bottomInScroll = relativeBottom(sw, scroll);
+                assertTrue("Swatch bottom (" + bottomInScroll + ") must stay inside ScrollView ("
+                                + scroll.getHeight() + ") in " + style,
+                        bottomInScroll <= scroll.getHeight());
+            }
+
+            Bitmap bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
+            editor.draw(new Canvas(bmp));
+            bmp.recycle();
+        }
+    }
+
+    private static TextView findTextViewContaining(View root, String needle) {
+        if (root instanceof TextView) {
+            CharSequence t = ((TextView) root).getText();
+            if (t != null && t.toString().contains(needle)) return (TextView) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                TextView found = findTextViewContaining(vg.getChildAt(i), needle);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static <T extends View> T findFirstViewOfType(View root, Class<T> type) {
+        if (type.isInstance(root)) return type.cast(root);
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                T found = findFirstViewOfType(vg.getChildAt(i), type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static <T extends View> void collectViewsOfType(View root, Class<T> type, List<T> out) {
+        if (type.isInstance(root)) out.add(type.cast(root));
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                collectViewsOfType(vg.getChildAt(i), type, out);
+            }
+        }
+    }
+
+    private static int relativeBottom(View child, View ancestor) {
+        int y = child.getBottom();
+        View cur = child;
+        while (cur.getParent() instanceof View && cur.getParent() != ancestor) {
+            cur = (View) cur.getParent();
+            y += cur.getTop();
+        }
+        return y;
     }
 }

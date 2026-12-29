@@ -1025,22 +1025,35 @@ public final class GigaAmVoiceOverlay {
             ViewGroup inputArea,
             VoiceOverlayLayout layout,
             boolean isEditor,
+            int coveredH,
             float density) {
         clearBackdropBlur(ims, inputArea);
         if (Build.VERSION.SDK_INT < 31 || inputArea == null || layout == null) return;
         if (!VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle)) return;
         try {
-            // Option A: Frosted Blur — when the live panel sits over the keys body only,
-            // blur only SwiftKey's keyboard_frame so the toolbar & prediction strip above stay sharp.
-            // For tall/editor overlays covering the full inputArea, blur the full sibling container.
+            // Option A: Frosted Blur — blur every SwiftKey child view that lies under the glass panel
+            // (both keyboard_frame AND the prediction strip when covered), while keeping the toolbar
+            // above the live panel razor-sharp.
             float radiusPx = Math.max(12f, 12f * density);
             RenderEffect blur = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP);
             boolean coversHeader = isEditor || VoiceOverlayLayout.HEIGHT_TALL.equals(layout.heightMode);
-            View keyFrame = (!coversHeader && ims != null) ? findKeyboardFrame(ims, inputArea) : null;
-            if (keyFrame != null) {
-                keyFrame.setRenderEffect(blur);
-                BLURRED_BACKDROP_VIEWS.add(new WeakReference<>(keyFrame));
-                return;
+            if (!coversHeader && coveredH > 0 && inputArea.getHeight() > 0) {
+                int[] iaLoc = new int[2];
+                inputArea.getLocationInWindow(iaLoc);
+                int overlayTopWin = iaLoc[1] + inputArea.getHeight() - coveredH;
+                int tolPx = dp(density, 10);
+                for (int i = 0; i < inputArea.getChildCount(); i++) {
+                    blurViewsUnderOverlay(inputArea.getChildAt(i), overlayTopWin, tolPx, blur);
+                }
+                if (!BLURRED_BACKDROP_VIEWS.isEmpty()) {
+                    return;
+                }
+                View keyFrame = ims != null ? findKeyboardFrame(ims, inputArea) : null;
+                if (keyFrame != null) {
+                    keyFrame.setRenderEffect(blur);
+                    BLURRED_BACKDROP_VIEWS.add(new WeakReference<>(keyFrame));
+                    return;
+                }
             }
             for (int i = 0; i < inputArea.getChildCount(); i++) {
                 View child = inputArea.getChildAt(i);
@@ -1051,6 +1064,46 @@ public final class GigaAmVoiceOverlay {
         } catch (Throwable t) {
             Log.w(TAG, "VoiceOverlay backdrop blur skipped: " + t.getMessage());
             clearBackdropBlur(ims, inputArea);
+        }
+    }
+
+    private static void blurViewsUnderOverlay(View v, int overlayTopWin, int tolPx, RenderEffect blur) {
+        if (v == null || OVERLAY_TAG.equals(v.getTag())) return;
+        if (v.getVisibility() != View.VISIBLE || v.getHeight() <= 0 || v.getWidth() <= 0) return;
+        int[] loc = new int[2];
+        v.getLocationInWindow(loc);
+        int top = loc[1];
+        int bot = top + v.getHeight();
+        if (bot <= overlayTopWin + tolPx) {
+            // Strictly above the overlay (e.g. SwiftKey toolbar) — keep sharp
+            return;
+        }
+        if (top >= overlayTopWin - tolPx) {
+            // Entirely under the glass panel (keyboard_frame or prediction strip) — blur cleanly
+            v.setRenderEffect(blur);
+            BLURRED_BACKDROP_VIEWS.add(new WeakReference<>(v));
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                blurViewsUnderOverlay(vg.getChildAt(i), overlayTopWin, tolPx, blur);
+            }
+        }
+    }
+
+    private static void clearRenderEffectTree(View v) {
+        if (v == null || OVERLAY_TAG.equals(v.getTag())) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                v.setRenderEffect(null);
+            }
+        } catch (Throwable ignored) {}
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                clearRenderEffectTree(vg.getChildAt(i));
+            }
         }
     }
 
@@ -1069,15 +1122,8 @@ public final class GigaAmVoiceOverlay {
         }
         if (inputArea != null) {
             try {
-                if (ims != null) {
-                    View kf = findKeyboardFrame(ims, inputArea);
-                    if (kf != null) kf.setRenderEffect(null);
-                }
                 for (int i = 0; i < inputArea.getChildCount(); i++) {
-                    View child = inputArea.getChildAt(i);
-                    if (child != null && !OVERLAY_TAG.equals(child.getTag())) {
-                        child.setRenderEffect(null);
-                    }
+                    clearRenderEffectTree(inputArea.getChildAt(i));
                 }
             } catch (Throwable ignored) {}
         }
@@ -1087,6 +1133,7 @@ public final class GigaAmVoiceOverlay {
             InputMethodService ims,
             View panel,
             int containerH,
+            int blurCoverH,
             VoiceOverlayLayout layout,
             boolean isEditor) {
         Dialog dlg = ims.getWindow();
@@ -1117,7 +1164,7 @@ public final class GigaAmVoiceOverlay {
         overlayRef = new WeakReference<>(panel);
         visible = true;
         float d = ims.getResources().getDisplayMetrics().density;
-        updateBackdropBlur(ims, inputArea, layout, isEditor, d);
+        updateBackdropBlur(ims, inputArea, layout, isEditor, blurCoverH, d);
     }
 
     private static void mountLivePanel(
@@ -1135,7 +1182,7 @@ public final class GigaAmVoiceOverlay {
         int containerH = computeOverlayContainerHeight(ims, inputArea, baseH, bottomInset, layout, false);
         int cardH = computeLiveCardHeight(ims, baseH, containerH, bottomInset, layout, isPreview);
         View panel = buildPanel(ims, layout, cardH, bottomInset, isPreview, previewBackFn, previewSaveFn);
-        mountOverlayView(ims, panel, containerH, layout, false);
+        mountOverlayView(ims, panel, containerH, cardH, layout, false);
     }
 
     private static void openLayoutEditor(InputMethodService ims, VoiceOverlayLayout initialOverride) {
@@ -1208,10 +1255,10 @@ public final class GigaAmVoiceOverlay {
             @Override
             public void onLiveChromeChanged(VoiceOverlayLayout working) {
                 float density = ims.getResources().getDisplayMetrics().density;
-                updateBackdropBlur(ims, inputArea, working, true, density);
+                updateBackdropBlur(ims, inputArea, working, true, editorH, density);
             }
         });
-        mountOverlayView(ims, editorView, editorH, startLayout, true);
+        mountOverlayView(ims, editorView, editorH, editorH, startLayout, true);
     }
 
     private static View buildPanel(
@@ -2028,6 +2075,31 @@ public final class GigaAmVoiceOverlay {
         } catch (Throwable ignored) {}
     }
 
+    private static int computeTouchableImeHeight(InputMethodService ims) {
+        try {
+            Dialog dlg = ims.getWindow();
+            if (dlg == null || dlg.getWindow() == null) return 0;
+            View decor = dlg.getWindow().getDecorView();
+            int winH = decor != null ? decor.getHeight() : 0;
+            if (winH <= 0) return 0;
+            InputMethodService.Insets ins = new InputMethodService.Insets();
+            ims.onComputeInsets(ins);
+            int top = -1;
+            if (ins.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+                    && ins.touchableRegion != null && !ins.touchableRegion.isEmpty()) {
+                top = ins.touchableRegion.getBounds().top;
+            } else if (ins.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE) {
+                top = ins.visibleTopInsets;
+            } else if (ins.touchableInsets == InputMethodService.Insets.TOUCHABLE_INSETS_CONTENT) {
+                top = ins.contentTopInsets;
+            }
+            if (top >= 0 && top < winH) {
+                return winH - top;
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
     private static int computeOverlayContainerHeight(
             InputMethodService ims,
             ViewGroup inputArea,
@@ -2037,14 +2109,21 @@ public final class GigaAmVoiceOverlay {
             boolean isEditor) {
         float d = ims.getResources().getDisplayMetrics().density;
         int areaH = inputArea != null ? inputArea.getHeight() : 0;
+        int touchH = computeTouchableImeHeight(ims);
         if (isEditor) {
-            int desired = dp(d, 344) + bottomInset;
-            int minEd = Math.max(baseBodyH, dp(d, 300) + bottomInset);
+            // Stay strictly inside SwiftKey's touchable IME bounds so header buttons ("Preview", "X")
+            // and tabs always receive taps and never overlap unblurred host-app toolbars.
+            if (touchH >= dp(d, 256) + bottomInset) {
+                return touchH;
+            }
+            int desired = dp(d, 304) + bottomInset;
+            int minEd = Math.max(baseBodyH, dp(d, 286) + bottomInset);
             return areaH > 0 ? Math.max(minEd, Math.min(desired, areaH)) : desired;
         }
         if (VoiceOverlayLayout.HEIGHT_TALL.equals(layout.heightMode)) {
             int tall = baseBodyH + dp(d, 48);
-            int cap = areaH > 0 ? Math.max(baseBodyH, areaH) : (dp(d, 380) + bottomInset);
+            int cap = touchH > 0 ? Math.max(baseBodyH, touchH)
+                    : (areaH > 0 ? Math.max(baseBodyH, areaH) : (dp(d, 380) + bottomInset));
             return Math.min(tall, cap);
         }
         return baseBodyH;
