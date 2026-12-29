@@ -1,6 +1,10 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Build;
+import android.view.View;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -8,6 +12,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.Arrays;
 
@@ -176,5 +181,39 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(VoiceOverlayIcons.ICON_UNDO, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_UNDO));
         assertEquals(VoiceOverlayIcons.ICON_GEAR, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_SETTINGS));
         assertEquals(VoiceOverlayIcons.ICON_TRASH, VoiceOverlayIcons.iconForAction(VoiceOverlayLayout.ACT_CLEAR_ALL));
+    }
+
+    @Test
+    public void preAndroid12GlassUsesOpaqueMatteFallbackAndRendersEditorWithoutRenderEffect() {
+        int originalSdk = Build.VERSION.SDK_INT;
+        try {
+            ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", 29);
+
+            VoiceOverlayLayout glass = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+            VoiceOverlayEditor.Palette darkPal = VoiceOverlayEditor.Palette.of(true, glass);
+            VoiceOverlayEditor.Palette lightPal = VoiceOverlayEditor.Palette.of(false, glass);
+
+            assertFalse("API 29 must disable RenderEffect blur", darkPal.hasBlur);
+            assertFalse("API 29 must disable RenderEffect blur (light)", lightPal.hasBlur);
+            assertTrue("Dark matte bgTop alpha >= 0xF0", ((darkPal.bgTop >>> 24) & 0xFF) >= 0xF0);
+            assertTrue("Dark matte bgBottom alpha >= 0xF8", ((darkPal.bgBottom >>> 24) & 0xFF) >= 0xF8);
+            assertTrue("Dark matte card alpha >= 0xEE", ((darkPal.card >>> 24) & 0xFF) >= 0xEE);
+            assertTrue("Light matte bgTop alpha >= 0xF4", ((lightPal.bgTop >>> 24) & 0xFF) >= 0xF4);
+            assertTrue("Light matte card alpha >= 0xFA", ((lightPal.card >>> 24) & 0xFF) >= 0xFA);
+
+            // Build, measure, layout, and draw the full editor View tree on simulated API 29
+            View editor = VoiceOverlayEditor.build(context, glass, 0, null);
+            int wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY);
+            int hSpec = View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY);
+            editor.measure(wSpec, hSpec);
+            editor.layout(0, 0, 1080, 900);
+            Bitmap bmp = Bitmap.createBitmap(1080, 900, Bitmap.Config.ARGB_8888);
+            editor.draw(new Canvas(bmp));
+            assertEquals(1080, editor.getWidth());
+            assertEquals(900, editor.getHeight());
+            bmp.recycle();
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION.class, "SDK_INT", originalSdk);
+        }
     }
 }
