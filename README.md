@@ -148,8 +148,8 @@ Ready-made `v0.8.1` APKs are compact (**~102–103 MB** for `arm64-v8a`):
 - [Documentation Index](docs/README.md)
 - [Installation Guide](docs/guides/INSTALL.md) & [Voice Models](docs/guides/MODELS.md)
 - [Theme Studio Guide (RU)](docs/guides/THEME_STUDIO_GUIDE.md)
-- [Release Notes (v0.8.1)](docs/releases/RELEASE.md) & [Changelog](CHANGELOG.md)
-- [Building the patch](docs/dev/BUILDING.md) & [Validation](docs/dev/VALIDATION.md)
+- [GitHub Releases](https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases) & [Changelog](CHANGELOG.md)
+- [Building the patch](docs/dev/BUILDING.md) & [Development Workflow](docs/dev/DEV_WORKFLOW.md)
 - [Licenses and attribution](docs/THIRD_PARTY_NOTICES.md)
 
 ## Support / Поддержка

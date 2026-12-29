@@ -30,7 +30,7 @@ python scripts/bootstrap.py
 The result appears here:
 
 ```text
-patches/build/libs/swiftkey-reborn-patches-0.8.0.mpp
+patches/build/libs/swiftkey-reborn-patches-0.8.1.mpp
 ```
 
 ## Patch the original APK
@@ -39,7 +39,7 @@ For local validation you need the original standalone SwiftKey 9.13.21.4 APK. Th
 
 ```sh
 java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
-  --patches patches/build/libs/swiftkey-reborn-patches-0.8.0.mpp \
+  --patches patches/build/libs/swiftkey-reborn-patches-0.8.1.mpp \
   --validate --bytecode-mode FULL \
   --out artifacts/patched-swiftkey-gigaam.apk \
   /path/to/SwiftKey-9.13.21.4.apk
@@ -48,8 +48,6 @@ java -Xmx8g -jar tools/morphe-desktop-2.1.1-all.jar patch \
 The build machine needs enough heap for Morphe: with `-Xmx3g` it ran out of memory while writing dex and left a stale `result.json`. To diagnose all patches add `--ei 0..24` (all indexes), `--continue-on-error` and `--result-file <file>`; read the final result from the result file rather than the console (the log encoding may mangle output).
 
 Create the `artifacts` folder before running. The command is written for Linux/macOS; in PowerShell use one line or a backtick for line breaks.
-
-The `scripts/patch.sh` script is only meant for validating **Keep clipboard history forever** and excludes the other patches. For a GigaAM build use the command above.
 
 Do not apply patches to an already modified APK: every run must start from the original file. To update an installed modification, keep the signing key.
 
