@@ -14,6 +14,20 @@ public final class GigaAmVoiceConfig {
     public static final String ENGINE_GGUF = "gguf";
     public static final String ENGINE_MULTILINGUAL = "multilingual_v2";
     public static final String KEY_MULTILINGUAL_VARIANT = "multilingual_v2_variant";
+    public static final String KEY_MULTILINGUAL_LANG = "multilingual_v2_lang";
+    public static final String MULTILINGUAL_LANG_AUTO = "auto";
+    public static final String[] MULTILINGUAL_LANG_CODES = {
+            "ru", "en", "kk", "ky", "uz", "be", "fr", "es", "ba", "ka", "hy",
+            "ro", "tk", "az", "tg", "de", "it", "nl", "pl", "pt", "tt"
+    };
+    public static final String[] MULTILINGUAL_LANG_LABELS = {
+            "Русский (ru)", "English (en)", "Қазақша (kk)", "Кыргызча (ky)",
+            "Oʻzbekcha (uz)", "Беларуская (be)", "Français (fr)", "Español (es)",
+            "Башҡортса (ba)", "ქართული (ka)", "Հայերեն (hy)", "Română (ro)",
+            "Türkmençe (tk)", "Azərbaycan (az)", "Тоҷикӣ (tg)", "Deutsch (de)",
+            "Italiano (it)", "Nederlands (nl)", "Polski (pl)", "Português (pt)",
+            "Татарча (tt)"
+    };
     public static final String MULTILINGUAL_VARIANT_Q4 = "q4_k_m";
     public static final String MULTILINGUAL_VARIANT_Q8 = "q8_0";
     public static final String MULTILINGUAL_VARIANT_ONNX = "onnx_int8";
@@ -610,6 +624,56 @@ public final class GigaAmVoiceConfig {
         if (MULTILINGUAL_VARIANT_Q8.equals(variant)) return "Q8_0";
         if (MULTILINGUAL_VARIANT_ONNX.equals(variant)) return "ONNX INT8";
         return "Q4_K_M";
+    }
+
+    public static boolean isValidMultilingualLang(String code) {
+        if (code == null || code.isEmpty()) return false;
+        for (String c : MULTILINGUAL_LANG_CODES) {
+            if (c.equals(code)) return true;
+        }
+        return false;
+    }
+
+    public static String getMultilingualLang(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return MULTILINGUAL_LANG_AUTO;
+        String saved = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_MULTILINGUAL_LANG, MULTILINGUAL_LANG_AUTO);
+        if (saved == null || MULTILINGUAL_LANG_AUTO.equals(saved)) return MULTILINGUAL_LANG_AUTO;
+        String norm = saved.trim().toLowerCase(java.util.Locale.ROOT);
+        return isValidMultilingualLang(norm) ? norm : MULTILINGUAL_LANG_AUTO;
+    }
+
+    public static void setMultilingualLang(Context context, String lang) {
+        if (context == null) return;
+        String norm = lang == null ? MULTILINGUAL_LANG_AUTO : lang.trim().toLowerCase(java.util.Locale.ROOT);
+        String val = isValidMultilingualLang(norm) ? norm : MULTILINGUAL_LANG_AUTO;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_MULTILINGUAL_LANG, val)
+                .apply();
+    }
+
+    /** Returns null for auto-detect or an exact lowercase language code supported by Multilingual v2 GGUF. */
+    public static String getMultilingualNativeLangOrNull(Context context) {
+        String lang = getMultilingualLang(context);
+        return MULTILINGUAL_LANG_AUTO.equals(lang) ? null : lang;
+    }
+
+    public static String getMultilingualLangDisplayLabel(String lang) {
+        if (lang == null || MULTILINGUAL_LANG_AUTO.equals(lang)) {
+            return app.morphe.extension.swiftkey.I18n.tr(
+                    "Автоопределение (21 язык)",
+                    "Auto-detect (21 languages)",
+                    "Detección automática (21 idiomas)");
+        }
+        for (int i = 0; i < MULTILINGUAL_LANG_CODES.length; i++) {
+            if (MULTILINGUAL_LANG_CODES[i].equals(lang)) {
+                return MULTILINGUAL_LANG_LABELS[i];
+            }
+        }
+        return lang;
     }
 
     public static File findMultilingualGgufFile(Context context, String variant) {

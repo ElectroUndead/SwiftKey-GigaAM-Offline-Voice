@@ -105,6 +105,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnMigratePrivate;
     private Button btnCloudLang;
     private Button btnMultilingualVariant;
+    private Button btnMultilingualLang;
     private Button btnTinyAsrPack;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
@@ -540,6 +541,12 @@ public final class GigaAmSettingsActivity extends Activity {
         configureWrapButton(btnMultilingualVariant, 42);
         btnMultilingualVariant.setOnClickListener(v -> showMultilingualVariantDialog());
         root.addView(btnMultilingualVariant, wrapButtonLp(10, 0));
+
+        btnMultilingualLang = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnMultilingualLang, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnMultilingualLang, 42);
+        btnMultilingualLang.setOnClickListener(v -> showMultilingualLangDialog());
+        root.addView(btnMultilingualLang, wrapButtonLp(8, 0));
 
         btnDownloadMultilingual = new Button(this);
         btnDownloadMultilingual.setText(I18n.tr("Скачать GigaAM Multilingual v2 (Q4_K_M, ~445 МиБ)", "Download GigaAM Multilingual v2 (Q4_K_M, ~445 MiB)", "Descargar GigaAM Multilingual v2 (Q4_K_M, ~445 MiB)"));
@@ -1026,6 +1033,24 @@ public final class GigaAmSettingsActivity extends Activity {
                     "Multilingual v2 variant: " + multiLabel + " (" + multiSizeHint + ")",
                     "Variante Multilingual v2: " + multiLabel + " (" + multiSizeHint + ")"));
         }
+        boolean multiIsGguf = GigaAmVoiceConfig.isMultilingualGgufVariant(multiVariant);
+        if (btnMultilingualLang != null) {
+            if (multiIsGguf) {
+                String multiLangLabel = GigaAmVoiceConfig.getMultilingualLangDisplayLabel(
+                        GigaAmVoiceConfig.getMultilingualLang(this));
+                btnMultilingualLang.setText(I18n.tr(
+                        "Язык Multilingual v2: " + multiLangLabel,
+                        "Multilingual v2 language: " + multiLangLabel,
+                        "Idioma Multilingual v2: " + multiLangLabel));
+                btnMultilingualLang.setAlpha(1.0f);
+            } else {
+                btnMultilingualLang.setText(I18n.tr(
+                        "Язык Multilingual v2: только авто (ONNX)",
+                        "Multilingual v2 language: auto only (ONNX)",
+                        "Idioma Multilingual v2: solo auto (ONNX)"));
+                btnMultilingualLang.setAlpha(0.55f);
+            }
+        }
         if (btnDownloadMultilingual != null) {
             btnDownloadMultilingual.setText(multiLoc != null
                     ? I18n.tr("Переустановить Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")", "Reinstall Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")", "Reinstalar Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")")
@@ -1043,6 +1068,7 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
         if (btnMultilingualVariant != null) btnMultilingualVariant.setEnabled(!busy);
+        if (btnMultilingualLang != null) btnMultilingualLang.setEnabled(!busy && multiIsGguf);
         if (btnDownloadMultilingual != null) btnDownloadMultilingual.setEnabled(!busy);
         if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!busy);
         btnDownloadUk.setEnabled(!busy);
@@ -1223,6 +1249,31 @@ public final class GigaAmSettingsActivity extends Activity {
                 .setTitle(I18n.tr("Вариант GigaAM Multilingual v2", "GigaAM Multilingual v2 variant", "Variante GigaAM Multilingual v2"))
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     GigaAmVoiceConfig.setMultilingualVariant(this, variants[which]);
+                    dialog.dismiss();
+                    refreshStatus();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showMultilingualLangDialog() {
+        String[] codes = GigaAmVoiceConfig.MULTILINGUAL_LANG_CODES;
+        String[] nativeLabels = GigaAmVoiceConfig.MULTILINGUAL_LANG_LABELS;
+        final String[] values = new String[codes.length + 1];
+        final String[] labels = new String[codes.length + 1];
+        values[0] = GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO;
+        labels[0] = GigaAmVoiceConfig.getMultilingualLangDisplayLabel(GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO);
+        String cur = GigaAmVoiceConfig.getMultilingualLang(this);
+        int checked = 0;
+        for (int i = 0; i < codes.length; i++) {
+            values[i + 1] = codes[i];
+            labels[i + 1] = nativeLabels[i];
+            if (codes[i].equals(cur)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Язык GigaAM Multilingual v2", "GigaAM Multilingual v2 language", "Idioma GigaAM Multilingual v2"))
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    GigaAmVoiceConfig.setMultilingualLang(this, values[which]);
                     dialog.dismiss();
                     refreshStatus();
                 })
@@ -1487,6 +1538,10 @@ public final class GigaAmSettingsActivity extends Activity {
             btnDownloadOnnx.setEnabled(!downloading.get());
             btnDownloadGguf.setEnabled(!downloading.get());
             if (btnMultilingualVariant != null) btnMultilingualVariant.setEnabled(!downloading.get());
+            if (btnMultilingualLang != null) {
+                btnMultilingualLang.setEnabled(!downloading.get()
+                        && GigaAmVoiceConfig.isMultilingualGgufVariant(GigaAmVoiceConfig.getMultilingualVariant(this)));
+            }
             if (btnDownloadMultilingual != null) btnDownloadMultilingual.setEnabled(!downloading.get());
             if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!downloading.get());
             btnDownloadUk.setEnabled(!downloading.get());

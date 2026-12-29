@@ -359,7 +359,8 @@ public final class GigaAmRecognitionService extends RecognitionService {
                     && GigaAmVoiceConfig.isMultilingualGgufVariant(GigaAmVoiceConfig.resolveActiveMultilingualVariant(ctx))) {
                 String variant = GigaAmVoiceConfig.resolveActiveMultilingualVariant(ctx);
                 File multiGguf = GigaAmVoiceConfig.findMultilingualGgufFile(ctx, variant);
-                text = decodeGgufBatchForFile(ctx, multiGguf, null, samples);
+                String multiLang = GigaAmVoiceConfig.getMultilingualNativeLangOrNull(ctx);
+                text = decodeGgufBatchForFile(ctx, multiGguf, multiLang, samples);
                 if (text == null) return null;
             } else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(engine)) {
                 text = decodeTinyAsrBatchFor(ctx, lang, samples);
