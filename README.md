@@ -6,6 +6,10 @@
   <img src="docs/screenshots/icon-reborn-beta.png" width="96" alt="SwiftKey Reborn Beta icon" />
 </p>
 
+<p align="center">
+  <a href="https://morphe.software/add-source?github=ElectroUndead/SwiftKey-GigaAM-Offline-Voice&amp;name=SwiftKey%20Reborn"><img src="https://img.shields.io/badge/ADD%20TO%20MORPHE-1--TAP%20INSTALL-1a73e8?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Add to Morphe — 1-Tap Install" /></a>
+</p>
+
 # SwiftKey Reborn — Offline Voice (GigaAM) & Mods
 
 **SwiftKey Reborn** (formerly *SwiftKey + GigaAM + mods*) is a Morphe patch suite for Microsoft SwiftKey adding offline Russian/English/Ukrainian voice input (**GigaAM v4 ONNX**, **GigaAM-Dev GGUF**, **GigaAM Ukrainian**), **Theme Studio**, **Layout Studio**, **Liquid Glass**, **Keys Cafe effects**, **79 themes**, **31 custom layouts**, **Text editing panel**, **iOS emoji**, and custom **SwiftKey Reborn** branding.
@@ -84,8 +88,13 @@
 ## Quick install
 
 1. Install [Morphe Manager](https://morphe.software/) on Android.
-2. In Morphe open **Sources → Add → Remote source**.
-3. Add the source URL you need (you can connect **both at once** — the release and beta have different package names):
+2. Tap the button below to add **SwiftKey Reborn** to Morphe Manager in one tap (toggle **Pre-release patches** on inside the source card for beta builds targeting SwiftKey Beta `9.13.22.5`):
+
+<p>
+  <a href="https://morphe.software/add-source?github=ElectroUndead/SwiftKey-GigaAM-Offline-Voice&amp;name=SwiftKey%20Reborn"><img src="https://img.shields.io/badge/ADD%20TO%20MORPHE-1--TAP%20INSTALL-1a73e8?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Add to Morphe — 1-Tap Install" /></a>
+</p>
+
+3. Or open **Sources → Add → Remote source** and add the URL you need (you can connect **both at once** — the release and beta have different package names):
 
 | SwiftKey version | Branch | URL for Morphe Manager |
 |---|---|---|
