@@ -62,4 +62,28 @@ public class TinyAsrNativeTest {
         assertEquals("en", TinyAsrNative.pickSupportedLang("en,ru,uk", "fr"));
         assertEquals("uz-Latn", TinyAsrNative.pickSupportedLang("uz-Latn,uz-Cyrl", "uz"));
     }
+
+    @Test
+    public void parseLidResultAndKeyboardSpacebarMappingWorkCleanly() {
+        TinyAsrNative.LidResult r1 = TinyAsrNative.parseLidResult("en:0.9412");
+        assertTrue(r1 != null);
+        assertEquals("en", r1.lang);
+        assertEquals(0.9412f, r1.probability, 0.001f);
+
+        TinyAsrNative.LidResult r2 = TinyAsrNative.parseLidResult("ru");
+        assertTrue(r2 != null);
+        assertEquals("ru", r2.lang);
+        assertEquals(1.0f, r2.probability, 0.001f);
+
+        org.junit.Assert.assertNull(TinyAsrNative.parseLidResult(""));
+        org.junit.Assert.assertNull(TinyAsrNative.parseLidResult(null));
+
+        assertEquals("ru", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("Русский"));
+        assertEquals("ru", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("Русская (Компактная)"));
+        assertEquals("en", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("English (US)"));
+        assertEquals("uk", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("Українська"));
+        assertEquals("de", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("Deutsch"));
+        assertEquals("uz", GigaAmVoiceHook.mapKeyboardLabelToIsoLang("Oʻzbek"));
+        org.junit.Assert.assertNull(GigaAmVoiceHook.mapKeyboardLabelToIsoLang("SwiftKey"));
+    }
 }

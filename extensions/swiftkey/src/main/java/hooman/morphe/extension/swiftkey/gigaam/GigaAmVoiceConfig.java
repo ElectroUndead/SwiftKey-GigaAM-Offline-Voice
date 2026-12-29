@@ -55,6 +55,9 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_CLOUD_LANGUAGE = "cloud_language";
     public static final String KEY_TINYASR_PACK = "tinyasr_pack";
     public static final String KEY_TINYASR_LANG = "tinyasr_lang";
+    public static final String TINYASR_LANG_AUTO_LAYOUT = "auto";
+    public static final String TINYASR_LANG_AUTO_VOICE = "auto_voice";
+    public static final String TINYASR_LID_FILE = "tinylid.bin";
     public static final String KEY_USE_SHARED_FOLDER = "use_shared_model_folder";
 
     private static volatile Context appContext;
@@ -252,13 +255,41 @@ public final class GigaAmVoiceConfig {
     }
 
     public static String getTinyAsrLang(Context context) {
-        String lang = getPrefString(context, KEY_TINYASR_LANG, "ru").trim();
-        return lang.isEmpty() ? "ru" : lang;
+        String lang = getPrefString(context, KEY_TINYASR_LANG, TINYASR_LANG_AUTO_VOICE).trim();
+        return lang.isEmpty() ? TINYASR_LANG_AUTO_VOICE : lang;
     }
 
     public static void setTinyAsrLang(Context context, String lang) {
-        String value = (lang == null || lang.trim().isEmpty()) ? "ru" : lang.trim();
+        String value = (lang == null || lang.trim().isEmpty()) ? TINYASR_LANG_AUTO_VOICE : lang.trim();
         setPrefString(context, KEY_TINYASR_LANG, value);
+    }
+
+    public static boolean isTinyAsrAutoVoice(Context context) {
+        return TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(getTinyAsrLang(context));
+    }
+
+    public static boolean isTinyAsrAutoLayout(Context context) {
+        return TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(getTinyAsrLang(context));
+    }
+
+    public static String formatTinyAsrLangShort(String lang) {
+        if (TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(lang)) {
+            return app.morphe.extension.swiftkey.I18n.tr("Авто·голос", "Auto·voice", "Auto·voz");
+        }
+        if (TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(lang)) {
+            return app.morphe.extension.swiftkey.I18n.tr("Авто·раскл.", "Auto·layout", "Auto·tecl.");
+        }
+        return (lang == null || lang.trim().isEmpty()) ? "RU" : lang.trim().toUpperCase(java.util.Locale.US);
+    }
+
+    public static String formatTinyAsrLangFull(String lang) {
+        if (TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(lang)) {
+            return app.morphe.extension.swiftkey.I18n.tr("Авто (по голосу · TinyLID)", "Auto (by voice · TinyLID)", "Auto (por voz · TinyLID)");
+        }
+        if (TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(lang)) {
+            return app.morphe.extension.swiftkey.I18n.tr("Авто (по раскладке)", "Auto (follow layout)", "Auto (según teclado)");
+        }
+        return (lang == null || lang.trim().isEmpty()) ? "RU" : lang.trim().toUpperCase(java.util.Locale.US);
     }
 
     public static File getTargetTinyAsrDir(Context context) {
@@ -309,6 +340,26 @@ public final class GigaAmVoiceConfig {
         return null;
     }
 
+    public static File findTinyAsrLidFile(Context context) {
+        File model = findTinyAsrModelFile(context);
+        if (model != null && model.getParentFile() != null) {
+            File sibling = new File(model.getParentFile(), TINYASR_LID_FILE);
+            if (sibling.isFile() && sibling.length() > 500000L) return sibling;
+        }
+        File ext = Environment.getExternalStorageDirectory();
+        File shared = new File(ext, "Download/GigaAM/tinyasr/" + TINYASR_LID_FILE);
+        File priv = context != null ? new File(context.getExternalFilesDir(null), "tinyasr/" + TINYASR_LID_FILE) : null;
+        File[] candidates = isUseSharedFolder(context) ? new File[] { shared, priv } : new File[] { priv, shared };
+        for (File f : candidates) {
+            if (f != null && f.isFile() && f.length() > 500000L) return f;
+        }
+        return null;
+    }
+
+    public static boolean isTinyAsrLidReady(Context context) {
+        return findTinyAsrLidFile(context) != null;
+    }
+
     public static boolean isTinyAsrReady(Context context) {
         return findTinyAsrModelFile(context) != null && findTinyAsrVadFile(context) != null;
     }
@@ -323,6 +374,10 @@ public final class GigaAmVoiceConfig {
         File vad = findTinyAsrVadFile(context);
         if (vad != null && vad.isFile()) {
             deleted |= vad.delete();
+        }
+        File lid = findTinyAsrLidFile(context);
+        if (lid != null && lid.isFile()) {
+            deleted |= lid.delete();
         }
         if (dir != null && dir.isDirectory() && isInPrivateAppDir(context, dir)) {
             String[] rem = dir.list();

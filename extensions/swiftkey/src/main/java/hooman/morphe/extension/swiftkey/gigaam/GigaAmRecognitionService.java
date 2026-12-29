@@ -49,6 +49,8 @@ public final class GigaAmRecognitionService extends RecognitionService {
     private static volatile long sharedTinyAsrHandle;
     private static volatile String loadedTinyAsrPath;
     private static volatile String loadedTinyAsrLangs;
+    private static volatile long sharedTinyLidHandle;
+    private static volatile String loadedTinyLidPath;
     private static final AtomicInteger activeTinyAsrSessions = new AtomicInteger(0);
     private static volatile GigaAmRecognitionService activeInstance;
 
@@ -491,8 +493,56 @@ public final class GigaAmRecognitionService extends RecognitionService {
             Log.i(TAG, "Loaded TinyASR from " + asrFile.getAbsolutePath() + " langs=" + loadedTinyAsrLangs);
         }
         String prefLang = GigaAmVoiceConfig.getTinyAsrLang(ctx);
-        String targetLang = "auto".equalsIgnoreCase(prefLang) ? lang : prefLang;
+        String targetLang = (GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(prefLang)
+                || GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(prefLang)) ? lang : prefLang;
         return TinyAsrNative.pickSupportedLang(loadedTinyAsrLangs, targetLang);
+    }
+
+    private static boolean ensureTinyLidLoadedLocked(android.content.Context ctx) {
+        if (!TinyAsrNative.ensureLoaded()) return false;
+        File lidFile = GigaAmVoiceConfig.findTinyAsrLidFile(ctx);
+        if (lidFile == null) return false;
+        File vadFile = GigaAmVoiceConfig.findTinyAsrVadFile(ctx);
+        String vadPath = vadFile != null ? vadFile.getAbsolutePath() : "";
+        String key = lidFile.getAbsolutePath() + "|" + vadPath;
+        if (sharedTinyLidHandle == 0L || !key.equals(loadedTinyLidPath)) {
+            if (sharedTinyLidHandle != 0L) {
+                TinyAsrNative.nativeLidFree(sharedTinyLidHandle);
+                sharedTinyLidHandle = 0L;
+            }
+            sharedTinyLidHandle = TinyAsrNative.nativeLidLoad(lidFile.getAbsolutePath(), vadPath, 0);
+            loadedTinyLidPath = sharedTinyLidHandle != 0L ? key : null;
+            if (sharedTinyLidHandle == 0L) {
+                Log.w(TAG, "TinyLID load failed: " + TinyAsrNative.nativeLastError());
+                return false;
+            }
+            Log.i(TAG, "Loaded TinyLID from " + lidFile.getAbsolutePath());
+        }
+        return sharedTinyLidHandle != 0L;
+    }
+
+    /**
+     * Detects the spoken language among the active TinyASR pack's languages using TinyLID.
+     * Falls back cleanly to {@code fallbackLang} (e.g. active keyboard layout) when TinyLID is
+     * missing or no speech was heard.
+     */
+    public static String detectTinyAsrVoiceLang(android.content.Context ctx, float[] samples, String fallbackLang) {
+        synchronized (DECODE_LOCK) {
+            String fallbackResolved = ensureTinyAsrLoadedLocked(ctx, fallbackLang);
+            if (fallbackResolved == null) return fallbackLang;
+            if (samples == null || samples.length < 3200 || !ensureTinyLidLoadedLocked(ctx)) {
+                return fallbackResolved;
+            }
+            String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
+            String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
+            TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
+            if (lid != null && !lid.lang.isEmpty()) {
+                String picked = TinyAsrNative.pickSupportedLang(cands, lid.lang);
+                Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability + " -> " + picked);
+                return picked;
+            }
+            return fallbackResolved;
+        }
     }
 
     /** Opens a native TinyASR streaming session using the shared loaded model handle. */
@@ -500,15 +550,29 @@ public final class GigaAmRecognitionService extends RecognitionService {
         synchronized (DECODE_LOCK) {
             String resolvedLang = ensureTinyAsrLoadedLocked(ctx, lang);
             if (resolvedLang == null || sharedTinyAsrHandle == 0L) return 0L;
-            long session = TinyAsrNative.nativeSessionNew(sharedTinyAsrHandle, resolvedLang, 0, 0);
-            if (session == 0L) {
-                Log.e(TAG, "TinyASR session open failed: " + TinyAsrNative.nativeLastError());
-                return 0L;
-            }
-            activeTinyAsrSessions.incrementAndGet();
-            Log.i(TAG, "Opened TinyASR streaming session lang=" + resolvedLang);
-            return session;
+            return openTinyAsrSessionInternalLocked(resolvedLang);
         }
+    }
+
+    /** Opens a native TinyASR streaming session pinned to an exact language (e.g. from TinyLID). */
+    public static long openTinyAsrSessionWithExactLang(android.content.Context ctx, String exactLang) {
+        synchronized (DECODE_LOCK) {
+            String fallback = ensureTinyAsrLoadedLocked(ctx, exactLang);
+            if (fallback == null || sharedTinyAsrHandle == 0L) return 0L;
+            String resolvedLang = TinyAsrNative.pickSupportedLang(loadedTinyAsrLangs, exactLang);
+            return openTinyAsrSessionInternalLocked(resolvedLang);
+        }
+    }
+
+    private static long openTinyAsrSessionInternalLocked(String resolvedLang) {
+        long session = TinyAsrNative.nativeSessionNew(sharedTinyAsrHandle, resolvedLang, 0, 0);
+        if (session == 0L) {
+            Log.e(TAG, "TinyASR session open failed: " + TinyAsrNative.nativeLastError());
+            return 0L;
+        }
+        activeTinyAsrSessions.incrementAndGet();
+        Log.i(TAG, "Opened TinyASR streaming session lang=" + resolvedLang);
+        return session;
     }
 
     /** Frees a native TinyASR streaming session previously opened via {@link #openTinyAsrSession}. */
@@ -528,6 +592,16 @@ public final class GigaAmRecognitionService extends RecognitionService {
     private static String decodeTinyAsrBatchFor(android.content.Context ctx, String lang, float[] samples) {
         String resolvedLang = ensureTinyAsrLoadedLocked(ctx, lang);
         if (resolvedLang == null || sharedTinyAsrHandle == 0L) return null;
+        if (GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx) && samples != null && samples.length >= 3200
+                && ensureTinyLidLoadedLocked(ctx)) {
+            String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
+            String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
+            TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
+            if (lid != null && !lid.lang.isEmpty()) {
+                resolvedLang = TinyAsrNative.pickSupportedLang(cands, lid.lang);
+                Log.i(TAG, "TinyASR batch TinyLID -> " + resolvedLang + " (p=" + lid.probability + ")");
+            }
+        }
         String json = TinyAsrNative.nativeTranscribeBatch(sharedTinyAsrHandle, resolvedLang, samples, 0);
         if (json == null) {
             Log.e(TAG, "TinyASR decode failed: " + TinyAsrNative.nativeLastError());

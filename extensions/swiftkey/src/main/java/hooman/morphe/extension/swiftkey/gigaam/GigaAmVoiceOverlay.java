@@ -71,6 +71,8 @@ public final class GigaAmVoiceOverlay {
     private static final long MAX_RECORD_MS = 600000L;
     private static final long STREAM_INTERVAL_MS = 1200L;
     private static final int TINYASR_PUSH_BYTES = 6400; // 200 ms at 16 kHz PCM16
+    private static final int TINYASR_LID_SPEECH_BYTES = 28800; // ~0.9 s of speech before TinyLID picks lang
+    private static final int TINYASR_LID_MAX_BYTES = 51200; // ~1.6 s max initial probe buffer
     private static final long SPACEBAR_HOLD_MS = 320L;
 
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
@@ -505,6 +507,9 @@ public final class GigaAmVoiceOverlay {
         final long[] tinySessionHandle = {0L};
         final AtomicBoolean tinySessionActive = new AtomicBoolean(false);
         final AtomicBoolean tinySessionFailed = new AtomicBoolean(false);
+        final boolean[] tinyLidPending = {
+                GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx) && GigaAmVoiceConfig.isTinyAsrLidReady(ctx)
+        };
         final AtomicInteger chunkEpoch = activeChunkEpoch;
         chunkEpoch.incrementAndGet();
         resetAudioRequested.set(false);
@@ -578,6 +583,8 @@ public final class GigaAmVoiceOverlay {
                             if (tinySessionActive.getAndSet(false) || tinyPendingPcm.size() > 0) {
                                 final byte[] tailSnap = tinyPendingPcm.toByteArray();
                                 tinyPendingPcm.reset();
+                                tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
+                                        && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
                                 speechStarted = false;
                                 final int pauseEpoch = chunkEpoch.incrementAndGet();
                                 HANDLER.post(() -> {
@@ -588,7 +595,7 @@ public final class GigaAmVoiceOverlay {
                                 });
                                 PARTIAL_EXEC.execute(() -> {
                                     try {
-                                        finishTinySessionAndCommit(ctx, tinySessionHandle, tailSnap, mySession, pauseEpoch, chunkEpoch, hasComposing, true);
+                                        finishTinySessionAndCommit(ctx, tinySessionHandle, tailSnap, finalLang, mySession, pauseEpoch, chunkEpoch, hasComposing, true);
                                         HANDLER.post(() -> {
                                             TextView st = statusTv;
                                             if (st != null && recording.get() && paused.get()) {
@@ -708,15 +715,39 @@ public final class GigaAmVoiceOverlay {
 
                     if (useTinyNativeStream) {
                         tinyPendingPcm.write(chunk, 0, read);
-                        if (tinyPendingPcm.size() >= TINYASR_PUSH_BYTES) {
+                        boolean lidWaiting = tinyLidPending[0] && tinySessionHandle[0] == 0L;
+                        boolean readyToPush = lidWaiting
+                                ? ((speechStarted && tinyPendingPcm.size() >= TINYASR_LID_SPEECH_BYTES)
+                                        || tinyPendingPcm.size() >= TINYASR_LID_MAX_BYTES)
+                                : (tinyPendingPcm.size() >= TINYASR_PUSH_BYTES);
+                        if (readyToPush) {
+                            final boolean runLidNow = lidWaiting;
+                            if (runLidNow) tinyLidPending[0] = false;
                             final byte[] pushBytes = tinyPendingPcm.toByteArray();
                             tinyPendingPcm.reset();
                             tinySessionActive.set(true);
                             final int pushEpoch = chunkEpoch.get();
                             PARTIAL_EXEC.execute(() -> {
                                 if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pushEpoch) return;
+                                float[] samples = GigaAmRecognitionService.pcm16ToFloatStatic(pushBytes);
                                 if (tinySessionHandle[0] == 0L) {
-                                    long h = GigaAmRecognitionService.openTinyAsrSession(ctx, finalLang);
+                                    long h;
+                                    if (runLidNow) {
+                                        String detectedLang = GigaAmRecognitionService.detectTinyAsrVoiceLang(ctx, samples, finalLang);
+                                        h = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, detectedLang);
+                                        if (h != 0L && detectedLang != null && !detectedLang.isEmpty()) {
+                                            final String tag = detectedLang.toUpperCase(Locale.US);
+                                            HANDLER.post(() -> {
+                                                TextView ep = enginePillTv;
+                                                if (ep != null && GigaAmVoiceConfig.ENGINE_TINYASR.equals(activeEngine)) {
+                                                    ep.setText("TinyASR · " + tag);
+                                                    VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, ep.getCurrentTextColor(), 4);
+                                                }
+                                            });
+                                        }
+                                    } else {
+                                        h = GigaAmRecognitionService.openTinyAsrSession(ctx, finalLang);
+                                    }
                                     if (h == 0L) {
                                         tinySessionFailed.set(true);
                                         tinySessionActive.set(false);
@@ -724,7 +755,6 @@ public final class GigaAmVoiceOverlay {
                                     }
                                     tinySessionHandle[0] = h;
                                 }
-                                float[] samples = GigaAmRecognitionService.pcm16ToFloatStatic(pushBytes);
                                 String evJson = TinyAsrNative.nativeSessionPush(tinySessionHandle[0], samples);
                                 applyTinySessionUpdate(ctx, TinyAsrNative.parseSessionEvents(evJson),
                                         mySession, pushEpoch, chunkEpoch, hasComposing, true);
@@ -741,9 +771,11 @@ public final class GigaAmVoiceOverlay {
                         // User switched engine or toggled After-Stop mid-session: finalize current TinyASR stream cleanly
                         final byte[] switchTail = tinyPendingPcm.toByteArray();
                         tinyPendingPcm.reset();
+                        tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
+                                && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
                         final int switchEpoch = chunkEpoch.incrementAndGet();
                         PARTIAL_EXEC.execute(() -> finishTinySessionAndCommit(
-                                ctx, tinySessionHandle, switchTail, mySession, switchEpoch, chunkEpoch, hasComposing, true));
+                                ctx, tinySessionHandle, switchTail, finalLang, mySession, switchEpoch, chunkEpoch, hasComposing, true));
                     }
 
                     pcm.write(chunk, 0, read);
@@ -868,7 +900,7 @@ public final class GigaAmVoiceOverlay {
             final int finishEpoch = chunkEpoch.get();
             try {
                 PARTIAL_EXEC.submit(() -> finishTinySessionAndCommit(
-                        ctx, tinySessionHandle, finalTail, mySession, finishEpoch, chunkEpoch, hasComposing, false)).get();
+                        ctx, tinySessionHandle, finalTail, finalLang, mySession, finishEpoch, chunkEpoch, hasComposing, false)).get();
             } catch (Throwable t) {
                 Log.e(TAG, "TinyASR streaming finish failed", t);
                 if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
@@ -986,6 +1018,7 @@ public final class GigaAmVoiceOverlay {
             Context ctx,
             long[] handleBox,
             byte[] tailPcm,
+            String fallbackLang,
             int mySession,
             int expectedEpoch,
             AtomicInteger epochRef,
@@ -994,6 +1027,15 @@ public final class GigaAmVoiceOverlay {
         long h = handleBox[0];
         handleBox[0] = 0L;
         if (h == 0L) {
+            if (tailPcm != null && tailPcm.length >= 3200 && !cancelled.get() && sessionSeq.get() == mySession) {
+                String text = GigaAmRecognitionService.decodeAudioStatic(
+                        ctx, GigaAmVoiceConfig.ENGINE_TINYASR, fallbackLang, tailPcm);
+                if (text != null && !text.isEmpty() && !cancelled.get() && sessionSeq.get() == mySession) {
+                    applyTinySessionUpdate(ctx, new TinyAsrNative.SessionUpdate(text, false, "", true),
+                            mySession, expectedEpoch, epochRef, hasComposing, checkEpoch);
+                    return;
+                }
+            }
             if (hasComposing.getAndSet(false)) {
                 if (checkEpoch) {
                     GigaAmVoiceHook.setComposingDirectIfEpoch("", expectedEpoch, epochRef);
@@ -1779,6 +1821,53 @@ public final class GigaAmVoiceOverlay {
 
         final Runnable rebuildMultiLangPicker = () -> {
             multiLangRow.removeAllViews();
+            boolean isTiny = GigaAmVoiceConfig.ENGINE_TINYASR.equals(GigaAmVoiceConfig.getEngine(ims));
+            if (isTiny) {
+                String curLang = GigaAmVoiceConfig.getTinyAsrLang(ims);
+                String pack = GigaAmVoiceConfig.getTinyAsrPack(ims);
+                String[] packLangs = pack.split("-");
+                java.util.ArrayList<String> allCodes = new java.util.ArrayList<>();
+                allCodes.add(GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE);
+                allCodes.add(GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT);
+                for (String code : packLangs) {
+                    String c = code.trim();
+                    if (!c.isEmpty() && !allCodes.contains(c)) allCodes.add(c);
+                }
+                for (String code : allCodes) {
+                    boolean selected = code.equalsIgnoreCase(curLang);
+                    String chipTxt = GigaAmVoiceConfig.formatTinyAsrLangShort(code);
+                    TextView chip = VoiceOverlayEditor.makeChip(ims, chipTxt,
+                            selected ? pal.accent : pal.card,
+                            selected ? pal.accent : pal.stroke,
+                            selected ? pal.accentFg : pal.fg,
+                            pal.ripple, d, 11, 10, 5, 12);
+                    chip.setOnClickListener(cv -> {
+                        cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        GigaAmVoiceConfig.setTinyAsrLang(ims, code);
+                        TextView ep = enginePillTv;
+                        if (ep != null) {
+                            ep.setText(formatEngineLabel(ims));
+                            VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
+                        }
+                        TextView ml = multiLangBtnTv;
+                        if (ml != null) ml.setText(formatMultiLangBtnLabel(ims));
+                        if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equals(code)
+                                && !GigaAmVoiceConfig.isTinyAsrLidReady(ims)) {
+                            showToast(ims, I18n.tr(
+                                    "Докачайте TinyLID (~3.7 МБ) в настройках голоса — пока работает авто по раскладке",
+                                    "Download TinyLID (~3.7 MB) in voice settings — using layout auto for now",
+                                    "Descarga TinyLID (~3.7 MB) en ajustes"));
+                        }
+                        multiLangScroll.setVisibility(View.GONE);
+                        if (applyCompactMode[0] != null) applyCompactMode[0].run();
+                    });
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    clp.rightMargin = dp(d, 5);
+                    multiLangRow.addView(chip, clp);
+                }
+                return;
+            }
             String curLang = GigaAmVoiceConfig.getMultilingualLang(ims);
             java.util.ArrayList<String> allCodes = new java.util.ArrayList<>();
             allCodes.add(GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO);
@@ -2306,7 +2395,7 @@ public final class GigaAmVoiceOverlay {
                 child.setLayoutParams(lp);
             }
             if (child instanceof TextView && textSp > 0f) {
-                ((TextView) child).setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+                applyActionButtonAutoSize((TextView) child, textSp);
             }
         }
     }
@@ -2317,10 +2406,42 @@ public final class GigaAmVoiceOverlay {
             View child = row.getChildAt(i);
             if (child instanceof TextView) {
                 TextView tv = (TextView) child;
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+                applyActionButtonAutoSize(tv, textSp);
                 tv.setPadding(padHPx, 0, padHPx, 0);
             }
         }
+    }
+
+    private static void applyActionButtonAutoSize(TextView tv, float maxSp) {
+        if (tv == null) return;
+        int maxInt = Math.max(8, Math.round(maxSp));
+        int minInt = Math.min(maxInt, 7);
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (maxInt > minInt) {
+                tv.setAutoSizeTextTypeUniformWithConfiguration(
+                        minInt, maxInt, 1, TypedValue.COMPLEX_UNIT_SP);
+            } else {
+                tv.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxSp);
+            }
+        } else {
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxSp);
+        }
+    }
+
+    /**
+     * Computes a proportional horizontal LinearLayout weight for a text action button so long
+     * labels like "Копировать" borrow excess empty space from short ones like "✨ AI" and never
+     * ellipsize even on wide serif system fonts or large font scales.
+     */
+    static float computeActionButtonWeight(String act, String label, boolean hasStartIcon, boolean isToolsRow) {
+        if (!isToolsRow && VoiceOverlayLayout.ACT_DONE.equals(act)) {
+            return 1.24f;
+        }
+        int len = label != null ? label.trim().length() : 4;
+        int effectiveLen = len + (hasStartIcon ? 2 : 0);
+        float w = 0.52f + 0.075f * effectiveLen;
+        return Math.max(0.72f, Math.min(1.36f, w));
     }
 
     private static int countVisibleActions(
@@ -2383,9 +2504,15 @@ public final class GigaAmVoiceOverlay {
             final String act = visibleActions.get(i);
             View btn = buildActionButton(ims, act, isToolsRow, pal, d, radius, textSp, isPreview, toggleMultiLangPicker);
             boolean fixedIcon = isCompactIconAction(act) && !allIconOnly;
+            float weight = 1f;
+            if (!fixedIcon && btn instanceof TextView) {
+                CharSequence cs = ((TextView) btn).getText();
+                boolean hasStartIcon = VoiceOverlayIcons.iconForAction(act) != VoiceOverlayIcons.ICON_NONE;
+                weight = computeActionButtonWeight(act, cs != null ? cs.toString() : "", hasStartIcon, isToolsRow);
+            }
             LinearLayout.LayoutParams lp = fixedIcon
                     ? new LinearLayout.LayoutParams(iconW, btnH)
-                    : new LinearLayout.LayoutParams(0, btnH, 1f);
+                    : new LinearLayout.LayoutParams(0, btnH, weight);
             if (i < visibleActions.size() - 1) lp.rightMargin = gap;
             rowView.addView(btn, lp);
         }
@@ -2445,13 +2572,14 @@ public final class GigaAmVoiceOverlay {
 
         TextView tv = new TextView(ims);
         tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
         tv.setTextColor(fg);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
+        tv.setMaxLines(1);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setPadding(dp(d, 5), 0, dp(d, 5), 0);
+        tv.setPadding(dp(d, isToolsRow ? 4 : 5), 0, dp(d, isToolsRow ? 4 : 5), 0);
+        applyActionButtonAutoSize(tv, textSp);
         int startIcon = VoiceOverlayIcons.iconForAction(act);
         if (startIcon != VoiceOverlayIcons.ICON_NONE) {
             VoiceOverlayIcons.setStartIcon(tv, startIcon, isToolsRow ? 12 : 14, fg, 4);
@@ -2526,6 +2654,9 @@ public final class GigaAmVoiceOverlay {
     }
 
     private static String formatMultiLangBtnLabel(Context ctx) {
+        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(GigaAmVoiceConfig.getEngine(ctx))) {
+            return GigaAmVoiceConfig.formatTinyAsrLangShort(GigaAmVoiceConfig.getTinyAsrLang(ctx));
+        }
         String code = GigaAmVoiceConfig.getMultilingualLang(ctx);
         if (GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO.equals(code)) {
             return I18n.tr("Язык: авто", "Lang: auto", "Idiom: auto");
@@ -3291,7 +3422,12 @@ public final class GigaAmVoiceOverlay {
         String eng = GigaAmVoiceConfig.getEngine(ctx);
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
         if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "GigaAM Multi v2";
-        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "TinyASR";
+        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) {
+            String lang = GigaAmVoiceConfig.getTinyAsrLang(ctx);
+            if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(lang)) return "TinyASR · Авто";
+            if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(lang)) return "TinyASR · Раскл.";
+            return "TinyASR · " + lang.toUpperCase(Locale.US);
+        }
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "Deepgram";
         if (GigaAmVoiceConfig.ENGINE_GROQ.equals(eng)) return "Groq";

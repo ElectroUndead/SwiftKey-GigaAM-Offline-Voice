@@ -108,6 +108,7 @@ public final class KeyDrawHook {
         boolean langChecked;
         int langCheckVersion;
         Drawable langCheckedDrawable;
+        Drawable spaceLangProbedDrawable;
         String mainLabel;
         boolean space;
         boolean functional;
@@ -527,6 +528,21 @@ public final class KeyDrawHook {
                                 lastMirrorNotifyMs = now;
                                 rememberFrameFromDrawable(drawable);
                                 ThemeStudioRuntime.notifyLiveKeyboardDrawn();
+                            }
+                        }
+                    }
+                    if (state.space && drawable.getNumberOfLayers() > 1) {
+                        Drawable spLayer = drawable.getDrawable(1);
+                        if (spLayer != null && state.spaceLangProbedDrawable != spLayer) {
+                            state.spaceLangProbedDrawable = spLayer;
+                            langTextProbe.reset();
+                            try {
+                                spLayer.draw(langTextProbe);
+                                if (langTextProbe.text != null && !langTextProbe.text.isEmpty()) {
+                                    hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook
+                                            .recordObservedSpacebarLabel(langTextProbe.text);
+                                }
+                            } catch (Throwable ignored) {
                             }
                         }
                     }

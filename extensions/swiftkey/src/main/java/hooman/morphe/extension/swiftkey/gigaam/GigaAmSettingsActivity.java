@@ -1065,20 +1065,26 @@ public final class GigaAmSettingsActivity extends Activity {
                 ? I18n.tr("~757 МБ", "~757 MB", "~757 MB")
                 : I18n.tr("~445 МиБ", "~445 MiB", "~445 MiB"));
         File tinyModel = GigaAmVoiceConfig.isTinyAsrReady(this) ? GigaAmVoiceConfig.findTinyAsrModelFile(this) : null;
+        boolean tinyLidReady = GigaAmVoiceConfig.isTinyAsrLidReady(this);
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         String tinyPack = GigaAmVoiceConfig.getTinyAsrPack(this);
         String tinyLang = GigaAmVoiceConfig.getTinyAsrLang(this);
+        String tinyStatus = formatModelStatus(tinyModel)
+                + (tinyModel != null ? (tinyLidReady
+                        ? I18n.tr(" · TinyLID ✓", " · TinyLID ✓", " · TinyLID ✓")
+                        : I18n.tr(" · без TinyLID", " · no TinyLID", " · sin TinyLID")) : "");
         statusView.setText(
                 "GigaAM v4: " + formatModelStatus(onnxDir)
                         + "\nGigaAM v4 Dev: " + formatModelStatus(ggufFile)
                         + "\nGigaAM Multilingual v2 (" + multiLabel + "): " + formatModelStatus(multiLoc)
-                        + "\nTinyASR (" + tinyPack + "): " + formatModelStatus(tinyModel)
+                        + "\nTinyASR (" + tinyPack + "): " + tinyStatus
         );
         if (btnTinyAsrPack != null) {
+            String langShort = GigaAmVoiceConfig.formatTinyAsrLangShort(tinyLang);
             btnTinyAsrPack.setText(I18n.tr(
-                    "TinyASR пак/язык: " + tinyPack + " · " + tinyLang.toUpperCase(),
-                    "TinyASR pack/lang: " + tinyPack + " · " + tinyLang.toUpperCase(),
-                    "TinyASR paquete/idioma: " + tinyPack + " · " + tinyLang.toUpperCase()));
+                    "TinyASR пак/язык: " + tinyPack + " · " + langShort,
+                    "TinyASR pack/lang: " + tinyPack + " · " + langShort,
+                    "TinyASR paquete/idioma: " + tinyPack + " · " + langShort));
         }
         if (ukStatusView != null) {
             ukStatusView.setText("ONNX GigaAM Ukrainian: " + formatModelStatus(ukDir));
@@ -1120,8 +1126,10 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         if (btnDownloadTinyAsr != null) {
             btnDownloadTinyAsr.setText(tinyModel != null
-                    ? I18n.tr("Переустановить TinyASR (" + tinyPack + ", ~33 МБ)", "Reinstall TinyASR (" + tinyPack + ", ~33 MB)", "Reinstalar TinyASR (" + tinyPack + ", ~33 MB)")
-                    : I18n.tr("Скачать TinyASR (" + tinyPack + ", ~33 МБ)", "Download TinyASR (" + tinyPack + ", ~33 MB)", "Descargar TinyASR (" + tinyPack + ", ~33 MB)"));
+                    ? (tinyLidReady
+                            ? I18n.tr("Переустановить TinyASR (" + tinyPack + ", ~37 МБ)", "Reinstall TinyASR (" + tinyPack + ", ~37 MB)", "Reinstalar TinyASR (" + tinyPack + ", ~37 MB)")
+                            : I18n.tr("Докачать авто-язык TinyLID (~3.7 МБ)", "Download TinyLID auto-language (~3.7 MB)", "Descargar TinyLID (~3.7 MB)"))
+                    : I18n.tr("Скачать TinyASR + TinyLID (" + tinyPack + ", ~37 МБ)", "Download TinyASR + TinyLID (" + tinyPack + ", ~37 MB)", "Descargar TinyASR + TinyLID (" + tinyPack + ", ~37 MB)"));
         }
         btnDownloadUk.setText(ukDir != null
                 ? I18n.tr("Переустановить GigaAM Ukrainian (ONNX, ~225 МБ)", "Reinstall GigaAM Ukrainian (ONNX, ~225 MB)", "Reinstalar GigaAM Ukrainian (ONNX, ~225 MB)")
@@ -1483,30 +1491,81 @@ public final class GigaAmSettingsActivity extends Activity {
 
     private void showTinyAsrLangDialog(String pack, String defaultLang) {
         String[] packLangs = pack.split("-");
-        String[] codes = new String[packLangs.length + 1];
-        String[] labels = new String[packLangs.length + 1];
-        codes[0] = "auto";
-        labels[0] = I18n.tr("Авто (по языку раскладки)", "Auto (follow keyboard layout)", "Auto (según teclado)");
+        String[] codes = new String[packLangs.length + 2];
+        String[] labels = new String[packLangs.length + 2];
+        codes[0] = GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE;
+        labels[0] = GigaAmVoiceConfig.formatTinyAsrLangFull(GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE);
+        codes[1] = GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT;
+        labels[1] = GigaAmVoiceConfig.formatTinyAsrLangFull(GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT);
         String curLang = GigaAmVoiceConfig.getTinyAsrLang(this);
-        int checked = "auto".equals(curLang) ? 0 : 1;
+        int checked = GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(curLang) ? 0
+                : (GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(curLang) ? 1 : 2);
         for (int i = 0; i < packLangs.length; i++) {
-            codes[i + 1] = packLangs[i];
-            labels[i + 1] = packLangs[i].toUpperCase();
-            if (packLangs[i].equalsIgnoreCase(curLang)) checked = i + 1;
-            else if (i == 0 && packLangs[i].equalsIgnoreCase(defaultLang) && !"auto".equals(curLang)) checked = i + 1;
+            codes[i + 2] = packLangs[i];
+            labels[i + 2] = packLangs[i].toUpperCase();
+            if (packLangs[i].equalsIgnoreCase(curLang)) checked = i + 2;
+            else if (i == 0 && packLangs[i].equalsIgnoreCase(defaultLang)
+                    && !GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(curLang)
+                    && !GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(curLang)) checked = i + 2;
         }
         new AlertDialog.Builder(this)
                 .setTitle(I18n.tr("Язык распознавания TinyASR", "TinyASR recognition language", "Idioma TinyASR"))
                 .setSingleChoiceItems(labels, Math.min(checked, codes.length - 1), (d, which) -> {
-                    GigaAmVoiceConfig.setTinyAsrLang(this, codes[which]);
+                    String chosen = codes[which];
+                    GigaAmVoiceConfig.setTinyAsrLang(this, chosen);
                     d.dismiss();
                     refreshStatus();
+                    if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equals(chosen)
+                            && GigaAmVoiceConfig.isTinyAsrReady(this)
+                            && !GigaAmVoiceConfig.isTinyAsrLidReady(this)) {
+                        startTinyLidOnlyDownload();
+                    }
                 })
                 .setNegativeButton(I18n.tr("Готово", "Done", "Listo"), (d, w) -> refreshStatus())
                 .show();
     }
 
+    private void startTinyLidOnlyDownload() {
+        if (!downloading.compareAndSet(false, true)) return;
+        cancelled.set(false);
+        setProgressUi(true, 0, I18n.tr("Загрузка TinyLID (автоопределение языка, ~3.7 МБ)...", "Downloading TinyLID (~3.7 MB)...", "Descargando TinyLID (~3.7 MB)..."));
+        scrollToView(statusView);
+        new Thread(() -> {
+            File model = GigaAmVoiceConfig.findTinyAsrModelFile(GigaAmSettingsActivity.this);
+            File targetDir = (model != null && model.getParentFile() != null)
+                    ? model.getParentFile()
+                    : GigaAmVoiceConfig.getTargetTinyAsrDir(GigaAmSettingsActivity.this);
+            if (!targetDir.exists()) targetDir.mkdirs();
+            try {
+                File lidFile = new File(targetDir, GigaAmVoiceConfig.TINYASR_LID_FILE);
+                downloadGzipUrlToFile(TINYASR_BASE_URL + "tinylid.bin.gz", lidFile, (done, total) -> {
+                    int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                    String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);
+                    setProgressUi(true, pct, "TinyLID (" + mb + ")");
+                });
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 100, I18n.tr("TinyLID успешно загружен! Автоопределение по голосу активно.", "TinyLID downloaded! Voice auto-language is ready.", "¡TinyLID descargado!"));
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            } catch (Throwable t) {
+                android.util.Log.w("SwiftKeyGigaAM", "TinyLID download failed", t);
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки TinyLID: ", "TinyLID download failed: ", "Error al descargar TinyLID: ") + t.getMessage());
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            }
+        }, "tinylid-dl").start();
+    }
+
     private void startTinyAsrDownload() {
+        if (GigaAmVoiceConfig.isTinyAsrReady(this) && !GigaAmVoiceConfig.isTinyAsrLidReady(this)) {
+            startTinyLidOnlyDownload();
+            return;
+        }
         if (!downloading.compareAndSet(false, true)) return;
         cancelled.set(false);
         final String pack = GigaAmVoiceConfig.getTinyAsrPack(this);
@@ -1519,17 +1578,23 @@ public final class GigaAmSettingsActivity extends Activity {
                 File vadFile = new File(targetDir, "silero_vad.onnx");
                 downloadGzipUrlToFile(TINYASR_BASE_URL + "silero_vad.onnx.gz", vadFile, (done, total) -> {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
-                    setProgressUi(true, pct, "TinyASR [1/2] silero_vad.onnx");
+                    setProgressUi(true, pct, "TinyASR [1/3] silero_vad.onnx");
                 });
                 File modelFile = new File(targetDir, pack + ".tzf");
                 downloadGzipUrlToFile(TINYASR_BASE_URL + pack + ".tzf.gz", modelFile, (done, total) -> {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
                     String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);
-                    setProgressUi(true, pct, "TinyASR [2/2] " + pack + ".tzf (" + mb + ")");
+                    setProgressUi(true, pct, "TinyASR [2/3] " + pack + ".tzf (" + mb + ")");
+                });
+                File lidFile = new File(targetDir, GigaAmVoiceConfig.TINYASR_LID_FILE);
+                downloadGzipUrlToFile(TINYASR_BASE_URL + "tinylid.bin.gz", lidFile, (done, total) -> {
+                    int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                    String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);
+                    setProgressUi(true, pct, "TinyASR [3/3] tinylid.bin (" + mb + ")");
                 });
                 mainHandler.post(() -> {
                     downloading.set(false);
-                    setProgressUi(false, 100, I18n.tr("TinyASR (" + pack + ") успешно скачана!", "TinyASR (" + pack + ") downloaded!", "¡TinyASR (" + pack + ") descargado!"));
+                    setProgressUi(false, 100, I18n.tr("TinyASR (" + pack + ") + TinyLID успешно скачаны!", "TinyASR (" + pack + ") + TinyLID downloaded!", "¡TinyASR (" + pack + ") + TinyLID descargado!"));
                     progressText.setVisibility(View.VISIBLE);
                     refreshStatus();
                 });

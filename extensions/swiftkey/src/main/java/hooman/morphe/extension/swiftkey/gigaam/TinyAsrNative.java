@@ -38,6 +38,39 @@ public final class TinyAsrNative {
     public static native String nativeSessionPush(long sessionHandle, float[] pcm);
     public static native String nativeSessionFinish(long sessionHandle);
     public static native void nativeSessionFree(long sessionHandle);
+    public static native long nativeLidLoad(String lidPath, String vadPath, int threads);
+    public static native void nativeLidFree(long lidHandle);
+    public static native String nativeLidDetect(long lidHandle, float[] pcm, String candidatesCsv);
+
+    /** Result of spoken language identification ({@link #nativeLidDetect}). */
+    public static final class LidResult {
+        public final String lang;
+        public final float probability;
+
+        public LidResult(String lang, float probability) {
+            this.lang = lang == null ? "" : lang;
+            this.probability = probability;
+        }
+    }
+
+    /** Parses {@code "lang:0.9530"} returned by {@link #nativeLidDetect}, or null when empty/invalid. */
+    public static LidResult parseLidResult(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.isEmpty()) return null;
+        int colon = s.indexOf(':');
+        if (colon <= 0) {
+            return new LidResult(s, 1.0f);
+        }
+        String code = s.substring(0, colon).trim();
+        if (code.isEmpty()) return null;
+        float prob = 0.0f;
+        try {
+            prob = Float.parseFloat(s.substring(colon + 1).trim());
+        } catch (Throwable ignored) {
+        }
+        return new LidResult(code, prob);
+    }
 
     /** Parsed result of a JSON event array from {@link #nativeSessionPush} or {@link #nativeSessionFinish}. */
     public static final class SessionUpdate {

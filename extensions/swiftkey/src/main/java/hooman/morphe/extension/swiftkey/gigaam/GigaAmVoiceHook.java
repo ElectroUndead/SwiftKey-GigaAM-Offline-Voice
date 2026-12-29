@@ -365,7 +365,64 @@ public final class GigaAmVoiceHook {
         streamingPartialText = "";
     }
 
+    private static volatile String observedLayoutLang;
+
+    /**
+     * Records the active language name drawn on SwiftKey's spacebar (e.g. "Русский", "English",
+     * "Українська") so layout-based auto-language switching works immediately after spacebar swipes
+     * even when Android's InputMethodSubtype is unchanged.
+     */
+    public static void recordObservedSpacebarLabel(String rawLabel) {
+        String iso = mapKeyboardLabelToIsoLang(rawLabel);
+        if (iso != null) {
+            observedLayoutLang = iso;
+        }
+    }
+
+    /** Maps a SwiftKey spacebar / subtype language label into a TinyASR/ISO-639-1 language code. */
+    public static String mapKeyboardLabelToIsoLang(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.isEmpty() || s.equals("swiftkey") || s.equals("microsoft swiftkey")) return null;
+        if (s.contains("украин") || s.contains("україн") || s.contains("ukrain")) return "uk";
+        if (s.contains("русск") || s.contains("russian")) return "ru";
+        if (s.contains("english") || s.contains("англ") || s.contains("qwerty") || s.equals("en") || s.startsWith("en-") || s.startsWith("en_")) return "en";
+        if (s.contains("беларус") || s.contains("belarus")) return "be";
+        if (s.contains("қазақ") || s.contains("казах") || s.contains("kazakh")) return "kk";
+        if (s.contains("кыргыз") || s.contains("киргиз") || s.contains("kyrgyz")) return "ky";
+        if (s.contains("oʻzbek") || s.contains("o'zbek") || s.contains("uzbek") || s.contains("узбек")) return "uz";
+        if (s.contains("тоҷик") || s.contains("таджик") || s.contains("tajik")) return "tg";
+        if (s.contains("türkmen") || s.contains("туркмен") || s.contains("turkmen")) return "tk";
+        if (s.contains("татар") || s.contains("tatar")) return "tt";
+        if (s.contains("башқ") || s.contains("башкир") || s.contains("bashkir")) return "ba";
+        if (s.contains("azərbay") || s.contains("азерб") || s.contains("azerbaij")) return "az";
+        if (s.contains("türk") || s.contains("турец") || s.contains("turkish")) return "tr";
+        if (s.contains("ქართ") || s.contains("грузин") || s.contains("georgian")) return "ka";
+        if (s.contains("հայ") || s.contains("армян") || s.contains("armenian")) return "hy";
+        if (s.contains("deutsch") || s.contains("немец") || s.contains("german")) return "de";
+        if (s.contains("français") || s.contains("франц") || s.contains("french")) return "fr";
+        if (s.contains("español") || s.contains("испан") || s.contains("spanish")) return "es";
+        if (s.contains("italiano") || s.contains("итал") || s.contains("italian")) return "it";
+        if (s.contains("portugu") || s.contains("португ")) return "pt";
+        if (s.contains("polski") || s.contains("польск") || s.contains("polish")) return "pl";
+        if (s.contains("češt") || s.contains("чешск") || s.contains("czech")) return "cs";
+        if (s.contains("slovenč") || s.contains("словац") || s.contains("slovak")) return "sk";
+        if (s.contains("българ") || s.contains("болгар") || s.contains("bulgarian")) return "bg";
+        if (s.contains("српск") || s.contains("серб") || s.contains("serbian")) return "sr";
+        if (s.contains("hrvat") || s.contains("хорват") || s.contains("croatian")) return "hr";
+        if (s.contains("العرب") || s.contains("араб") || s.contains("arabic")) return "ar";
+        if (s.contains("עבר") || s.contains("иврит") || s.contains("hebrew")) return "he";
+        if (s.contains("中文") || s.contains("китай") || s.contains("chinese")) return "zh";
+        if (s.contains("日本") || s.contains("япон") || s.contains("japanese")) return "ja";
+        if (s.contains("한국") || s.contains("корей") || s.contains("korean")) return "ko";
+        return null;
+    }
+
     public static String detectActiveKeyboardLanguage(Context context) {
+        String live = observedLayoutLang;
+        if (live != null && !live.isEmpty()) {
+            return live;
+        }
         try {
             Context ctx = context != null ? context : GigaAmVoiceConfig.getAppContext();
             if (ctx == null) return null;
@@ -384,17 +441,14 @@ public final class GigaAmVoiceHook {
                 dn = sub.getDisplayName(ctx, ctx.getPackageName(), ctx.getApplicationInfo());
             } catch (Throwable ignored) {}
             String name = dn != null ? dn.toString().toLowerCase() : "";
-            if (tag.startsWith("uk") || loc.startsWith("uk")
-                    || name.contains("украин") || name.contains("україн") || name.contains("ukrain")) {
-                return "uk";
-            }
-            if (tag.startsWith("en") || loc.startsWith("en")
-                    || name.contains("english") || name.contains("qwerty")) {
-                return "en";
-            }
-            if (tag.startsWith("ru") || loc.startsWith("ru")
-                    || name.contains("русск") || name.contains("russian")) {
-                return "ru";
+            String byName = mapKeyboardLabelToIsoLang(name);
+            if (byName != null) return byName;
+            String primary = !tag.isEmpty() ? tag : loc;
+            if (primary != null && primary.length() >= 2) {
+                int sep = primary.indexOf('-');
+                if (sep < 0) sep = primary.indexOf('_');
+                String base = sep > 0 ? primary.substring(0, sep) : primary;
+                if (base.length() == 2 || base.length() == 3) return base;
             }
         } catch (Throwable t) {
             Log.w(TAG, "detectActiveKeyboardLanguage failed", t);

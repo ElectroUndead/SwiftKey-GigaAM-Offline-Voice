@@ -167,13 +167,14 @@ final class VoiceOverlayEditor {
             tabsLp.bottomMargin = dp(d, 4);
             root.addView(tabs, tabsLp);
 
-            // 3. Scrollable body
+            // 3. Scrollable body wrapped with a soft bottom fade so scrolled content never looks sheared
+            FrameLayout scrollHost = new FrameLayout(ctx);
             ScrollView scroll = new ScrollView(ctx);
             scroll.setVerticalScrollBarEnabled(false);
             scroll.setVerticalFadingEdgeEnabled(true);
-            scroll.setFadingEdgeLength(dp(d, 10));
-            scroll.setClipToPadding(false);
-            scroll.setPadding(0, 0, 0, dp(d, 4));
+            scroll.setFadingEdgeLength(dp(d, 12));
+            scroll.setClipToPadding(true);
+            scroll.setPadding(0, 0, 0, dp(d, 2));
             scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             scroll.setFillViewport(true);
             activeScroll[0] = scroll;
@@ -202,20 +203,43 @@ final class VoiceOverlayEditor {
                 });
             }
 
-            root.addView(scroll, new LinearLayout.LayoutParams(
+            scrollHost.addView(scroll, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            int fadeBase = pal.glass ? pal.bgBottom : pal.bg;
+            int fadeTransparent = fadeBase & 0x00FFFFFF;
+            View bottomFade = new View(ctx);
+            bottomFade.setClickable(false);
+            bottomFade.setFocusable(false);
+            bottomFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            bottomFade.setBackground(new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fadeTransparent, fadeBase}));
+            FrameLayout.LayoutParams fadeLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 12));
+            fadeLp.gravity = Gravity.BOTTOM;
+            scrollHost.addView(bottomFade, fadeLp);
+
+            root.addView(scrollHost, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
             final int restoreY = savedScrollY[activeTab[0]];
             if (restoreY > 0) {
                 scroll.post(() -> scroll.scrollTo(0, restoreY));
             }
 
-            // 4. Pinned bottom bar: Reset | Cancel | Save
+            // 4. Subtle divider + pinned bottom bar: Reset | Cancel | Save
+            View footerDivider = new View(ctx);
+            footerDivider.setBackgroundColor(VoiceOverlayIndicator.withAlpha(pal.stroke, pal.dark ? 160 : 190));
+            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(d, 1)));
+            divLp.topMargin = dp(d, 1);
+            divLp.bottomMargin = dp(d, 3);
+            root.addView(footerDivider, divLp);
+
             LinearLayout footer = new LinearLayout(ctx);
             footer.setOrientation(LinearLayout.HORIZONTAL);
             footer.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            footLp.topMargin = dp(d, 4);
 
             TextView resetBtn = makeChip(ctx, I18n.tr("Сброс", "Reset", "Reset"),
                     pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 8, 0, 9);
@@ -664,6 +688,12 @@ final class VoiceOverlayEditor {
                     working.setHeightModePreset(val);
                     onChanged.run();
                 });
+
+        // Visual break before secondary controls so "Bottom offset" starts cleanly below the fold
+        // rather than peeking half-sliced above the footer bar.
+        View belowFoldSpacer = new View(ctx);
+        body.addView(belowFoldSpacer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 14)));
 
         // Bottom margin / lift (0..48 dp)
         addSliderRow(ctx, body,

@@ -458,8 +458,37 @@ public final class VoiceOverlayLayoutTest {
                 assertTrue("Height slider (" + heightSliderBottom + ") must fit completely unclipped above footer ("
                                 + usableScrollBottom + ") in " + style + " @" + hDp + "dp",
                         heightSliderBottom <= usableScrollBottom);
+
+                // Ensure the "Bottom offset" label below Height presets is never sliced in half at the fold
+                TextView bottomOffsetTv = findTextViewContaining(scroll, "Bottom offset");
+                if (bottomOffsetTv == null) bottomOffsetTv = findTextViewContaining(scroll, "Отступ снизу");
+                assertTrue("Bottom offset header must exist", bottomOffsetTv != null);
+                int boTop = relativeBottom(bottomOffsetTv, scroll) - bottomOffsetTv.getHeight();
+                int boBot = relativeBottom(bottomOffsetTv, scroll);
+                boolean halfSliced = boTop < usableScrollBottom && boBot > usableScrollBottom;
+                assertFalse("Bottom offset header (" + boTop + ".." + boBot + ") must not be sliced across fold "
+                                + usableScrollBottom + " in " + style + " @" + hDp + "dp",
+                        halfSliced);
             }
         }
+    }
+
+    @Test
+    public void proportionalActionWeightsGiveLongLabelsMoreRoomThanAiButton() {
+        float wCopy = GigaAmVoiceOverlay.computeActionButtonWeight(
+                VoiceOverlayLayout.ACT_COPY, "Копировать", false, true);
+        float wSelect = GigaAmVoiceOverlay.computeActionButtonWeight(
+                VoiceOverlayLayout.ACT_SELECT, "Выделить", false, true);
+        float wClear = GigaAmVoiceOverlay.computeActionButtonWeight(
+                VoiceOverlayLayout.ACT_CLEAR, "Стереть", false, true);
+        float wAi = GigaAmVoiceOverlay.computeActionButtonWeight(
+                VoiceOverlayLayout.ACT_AI, "AI", true, true);
+        assertTrue("Copy (" + wCopy + ") must get notably more width than AI (" + wAi + ")",
+                wCopy > wAi + 0.35f);
+        assertTrue("Select (" + wSelect + ") must get more width than AI (" + wAi + ")",
+                wSelect > wAi + 0.20f);
+        assertTrue("Clear (" + wClear + ") must get more width than AI (" + wAi + ")",
+                wClear > wAi + 0.15f);
     }
 
     @Test

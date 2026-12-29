@@ -1,3 +1,14 @@
+# 0.8.2-beta.6 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` / `dev` branches)
+
+- **Hybrid Auto-Language for TinyASR (Voice TinyLID + Active SwiftKey Layout)**:
+  - Rebuilt `arm64-v8a/libtinyasr_jni.so` (16 KB ELF-aligned) with upstream **TinyLID** spoken language identification (`tinylid.bin`, ~3.7 MB, bundled automatically with TinyASR downloads or downloadable in 1 tap for existing installs).
+  - **Auto (by voice · TinyLID)** detects the spoken language among the downloaded pack's languages (e.g., `EN / RU / UK`) in both after-stop and live streaming modes without losing initial words, and updates the live pill with the detected language.
+  - **Auto (follow keyboard layout)** now tracks SwiftKey's real live active layout directly from the spacebar (instant switching on spacebar swipe across all pack languages).
+  - Added 1-tap TinyASR language switching (`Auto·voice`, `Auto·layout`, or explicit pack language) directly inside the voice overlay language picker and voice settings.
+- **Clean voice overlay editor footer separation & anti-truncation action buttons**:
+  - Eliminated the half-sliced "Bottom offset" label above the "Reset / Cancel / Save" bar on the "Blocks & size" tab by adding a below-fold spacer, a subtle footer divider, and a smooth bottom scroll fade.
+  - Added proportional button weights (long labels like "Копировать" borrow excess space from short ones like "✨ AI") and uniform AutoSize (`7–11 sp`) so button labels no longer ellipsize on wide custom fonts or large system font scales.
+
 # 0.8.2-beta.5 SwiftKey Reborn Beta 9.13.22.5 (2026-12-29, `beta` branch)
 
 - **Fixed suggestion font size scaling (`70%–150%`)**:
