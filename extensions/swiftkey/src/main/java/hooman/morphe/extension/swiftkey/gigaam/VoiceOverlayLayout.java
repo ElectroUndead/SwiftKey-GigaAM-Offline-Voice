@@ -62,6 +62,16 @@ public final class VoiceOverlayLayout {
     public static final String SIDE_LEFT = "left";
     public static final String SIDE_RIGHT = "right";
 
+    // Recording indicator style
+    public static final String IND_CAPSULE = "capsule";
+    public static final String IND_MINIMAL = "minimal";
+    public static final String IND_AURORA = "aurora";
+    public static final String IND_BUTTON = "button";
+
+    public static final String[] ALL_INDICATORS = {
+            IND_CAPSULE, IND_MINIMAL, IND_AURORA, IND_BUTTON
+    };
+
     // Action IDs
     public static final String ACT_SELECT = "select";
     public static final String ACT_COPY = "copy";
@@ -119,6 +129,7 @@ public final class VoiceOverlayLayout {
     public String pauseAlign = ALIGN_CENTER;
     public String pauseSize = PAUSE_M;
     public String panelSide = SIDE_FULL;
+    public String indicatorStyle = IND_CAPSULE;
 
     public boolean showTopBar = true;
     public boolean showModePill = true;
@@ -145,6 +156,7 @@ public final class VoiceOverlayLayout {
             l.accentColor = ACCENT_RED;
             l.pauseAlign = ALIGN_CENTER;
             l.pauseSize = PAUSE_M;
+            l.indicatorStyle = IND_AURORA;
             l.showTopBar = true;
             l.showModePill = false;
             l.showTimer = true;
@@ -165,6 +177,7 @@ public final class VoiceOverlayLayout {
             l.accentColor = ACCENT_BLUE;
             l.pauseAlign = ALIGN_CENTER;
             l.pauseSize = PAUSE_M;
+            l.indicatorStyle = IND_MINIMAL;
             l.showTopBar = true;
             l.showModePill = true;
             l.showTimer = true;
@@ -184,8 +197,9 @@ public final class VoiceOverlayLayout {
             l.surfaceStyle = STYLE_GLASS;
             l.accentColor = ACCENT_EMERALD;
             l.pauseAlign = ALIGN_RIGHT;
-            l.pauseSize = PAUSE_L;
+            l.pauseSize = PAUSE_M;
             l.panelSide = SIDE_RIGHT;
+            l.indicatorStyle = IND_CAPSULE;
             l.showTopBar = true;
             l.showModePill = false;
             l.showTimer = true;
@@ -212,6 +226,7 @@ public final class VoiceOverlayLayout {
         c.pauseAlign = this.pauseAlign;
         c.pauseSize = this.pauseSize;
         c.panelSide = this.panelSide;
+        c.indicatorStyle = this.indicatorStyle;
         c.showTopBar = this.showTopBar;
         c.showModePill = this.showModePill;
         c.showTimer = this.showTimer;
@@ -315,6 +330,7 @@ public final class VoiceOverlayLayout {
             obj.put("pauseAlign", pauseAlign);
             obj.put("pauseSize", pauseSize);
             obj.put("panelSide", panelSide);
+            obj.put("indicator", indicatorStyle);
             obj.put("showTopBar", showTopBar);
             obj.put("showModePill", showModePill);
             obj.put("showTimer", showTimer);
@@ -343,6 +359,7 @@ public final class VoiceOverlayLayout {
             l.pauseAlign = sanitizeAlign(obj.optString("pauseAlign", ALIGN_CENTER));
             l.pauseSize = sanitizePauseSize(obj.optString("pauseSize", PAUSE_M));
             l.panelSide = sanitizeSide(obj.optString("panelSide", SIDE_FULL));
+            l.indicatorStyle = sanitizeIndicator(obj.optString("indicator", IND_CAPSULE));
             l.showTopBar = obj.optBoolean("showTopBar", true);
             l.showModePill = obj.optBoolean("showModePill", true);
             l.showTimer = obj.optBoolean("showTimer", true);
@@ -437,6 +454,13 @@ public final class VoiceOverlayLayout {
         return I18n.tr("На всю", "Full", "Ancho");
     }
 
+    public static String getIndicatorLabel(String ind) {
+        if (IND_MINIMAL.equals(ind)) return I18n.tr("Строка", "Minimal", "Barra");
+        if (IND_AURORA.equals(ind)) return I18n.tr("Кромка", "Aurora", "Borde");
+        if (IND_BUTTON.equals(ind)) return I18n.tr("Кнопка", "Button", "Botón");
+        return I18n.tr("Капсула", "Capsule", "Cápsula");
+    }
+
     public static String getActionLabel(String actionId) {
         if (ACT_SELECT.equals(actionId)) return I18n.tr("Выделить", "Select", "Selec.");
         if (ACT_COPY.equals(actionId)) return I18n.tr("Копировать", "Copy", "Copiar");
@@ -516,5 +540,10 @@ public final class VoiceOverlayLayout {
     private static String sanitizeSide(String s) {
         if (SIDE_LEFT.equals(s) || SIDE_RIGHT.equals(s)) return s;
         return SIDE_FULL;
+    }
+
+    private static String sanitizeIndicator(String s) {
+        if (IND_MINIMAL.equals(s) || IND_AURORA.equals(s) || IND_BUTTON.equals(s)) return s;
+        return IND_CAPSULE;
     }
 }

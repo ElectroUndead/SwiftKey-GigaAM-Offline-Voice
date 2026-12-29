@@ -622,35 +622,52 @@ final class VoiceOverlayEditor {
                     onChanged.run();
                 });
 
-        // Pause alignment
-        addSectionTitle(ctx, body, I18n.tr("Позиция кнопки паузы", "Pause button position", "Posición de pausa"), pal, d);
-        String[] aligns = {
-                VoiceOverlayLayout.ALIGN_LEFT,
-                VoiceOverlayLayout.ALIGN_CENTER,
-                VoiceOverlayLayout.ALIGN_RIGHT
-        };
-        addSegmentedRow(ctx, body, aligns,
+        // Recording indicator style (Capsule Glow, shadcn Minimal, Aurora Edge, Classic Button)
+        addSectionTitle(ctx, body, I18n.tr("Индикатор записи", "Recording indicator", "Indicador"), pal, d);
+        String[] inds = VoiceOverlayLayout.ALL_INDICATORS;
+        addSegmentedRow(ctx, body, inds,
                 new String[]{
-                        VoiceOverlayLayout.getAlignLabel(aligns[0]),
-                        VoiceOverlayLayout.getAlignLabel(aligns[1]),
-                        VoiceOverlayLayout.getAlignLabel(aligns[2])
+                        VoiceOverlayLayout.getIndicatorLabel(inds[0]),
+                        VoiceOverlayLayout.getIndicatorLabel(inds[1]),
+                        VoiceOverlayLayout.getIndicatorLabel(inds[2]),
+                        VoiceOverlayLayout.getIndicatorLabel(inds[3])
                 },
-                working.pauseAlign, pal, d, val -> {
-                    working.pauseAlign = val;
+                working.indicatorStyle, pal, d, val -> {
+                    working.indicatorStyle = val;
                     working.markCustom();
                     onChanged.run();
                 });
 
-        // Pause size
-        addSectionTitle(ctx, body, I18n.tr("Размер кнопки паузы", "Pause button size", "Tamaño de pausa"), pal, d);
-        String[] sizes = {VoiceOverlayLayout.PAUSE_S, VoiceOverlayLayout.PAUSE_M, VoiceOverlayLayout.PAUSE_L};
-        addSegmentedRow(ctx, body, sizes,
-                new String[]{"S (40dp)", "M (48dp)", "L (58dp)"},
-                working.pauseSize, pal, d, val -> {
-                    working.pauseSize = val;
-                    working.markCustom();
-                    onChanged.run();
-                });
+        // Pause alignment & size (only when classic circular Play/Pause button is active)
+        if (VoiceOverlayLayout.IND_BUTTON.equals(working.indicatorStyle)) {
+            addSectionTitle(ctx, body, I18n.tr("Позиция кнопки паузы", "Pause button position", "Posición de pausa"), pal, d);
+            String[] aligns = {
+                    VoiceOverlayLayout.ALIGN_LEFT,
+                    VoiceOverlayLayout.ALIGN_CENTER,
+                    VoiceOverlayLayout.ALIGN_RIGHT
+            };
+            addSegmentedRow(ctx, body, aligns,
+                    new String[]{
+                            VoiceOverlayLayout.getAlignLabel(aligns[0]),
+                            VoiceOverlayLayout.getAlignLabel(aligns[1]),
+                            VoiceOverlayLayout.getAlignLabel(aligns[2])
+                    },
+                    working.pauseAlign, pal, d, val -> {
+                        working.pauseAlign = val;
+                        working.markCustom();
+                        onChanged.run();
+                    });
+
+            addSectionTitle(ctx, body, I18n.tr("Размер кнопки паузы", "Pause button size", "Tamaño de pausa"), pal, d);
+            String[] sizes = {VoiceOverlayLayout.PAUSE_S, VoiceOverlayLayout.PAUSE_M, VoiceOverlayLayout.PAUSE_L};
+            addSegmentedRow(ctx, body, sizes,
+                    new String[]{"S (40dp)", "M (48dp)", "L (58dp)"},
+                    working.pauseSize, pal, d, val -> {
+                        working.pauseSize = val;
+                        working.markCustom();
+                        onChanged.run();
+                    });
+        }
 
         // Block toggles (2-column grid)
         addSectionTitle(ctx, body, I18n.tr("Показывать блоки", "Visible blocks", "Bloques visibles"), pal, d);
@@ -878,6 +895,7 @@ final class VoiceOverlayEditor {
         dst.pauseAlign = src.pauseAlign;
         dst.pauseSize = src.pauseSize;
         dst.panelSide = src.panelSide;
+        dst.indicatorStyle = src.indicatorStyle;
         dst.showTopBar = src.showTopBar;
         dst.showModePill = src.showModePill;
         dst.showTimer = src.showTimer;

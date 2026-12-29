@@ -89,6 +89,8 @@ public final class GigaAmVoiceOverlay {
     private static volatile FrameLayout pauseBtnBox;
     private static volatile PausePlayIconView pauseIconView;
     private static volatile WaveformView waveformView;
+    private static volatile VoiceOverlayIndicator.LiveIndicatorView liveIndicatorView;
+    private static volatile VoiceOverlayIndicator.AuroraEdgeView auroraEdgeView;
     private static volatile String activeEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
     private static volatile VoiceOverlayLayout activeLayout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
     private static volatile boolean editingLayout = false;
@@ -241,6 +243,14 @@ public final class GigaAmVoiceOverlay {
                 iv.setIconColor(isPaused ? pal.doneFg : pal.accentFg);
                 iv.setPaused(isPaused);
             }
+            VoiceOverlayIndicator.LiveIndicatorView ind = liveIndicatorView;
+            if (ind != null) {
+                ind.setPaused(isPaused);
+            }
+            VoiceOverlayIndicator.AuroraEdgeView aur = auroraEdgeView;
+            if (aur != null) {
+                aur.setPaused(isPaused);
+            }
             TextView st = statusTv;
             if (st != null) {
                 st.setText(isPaused
@@ -342,6 +352,8 @@ public final class GigaAmVoiceOverlay {
                 pauseBtnBox = null;
                 pauseIconView = null;
                 waveformView = null;
+                liveIndicatorView = null;
+                auroraEdgeView = null;
             }
         });
     }
@@ -620,6 +632,10 @@ public final class GigaAmVoiceOverlay {
                             HANDLER.post(() -> {
                                 WaveformView wv = waveformView;
                                 if (wv != null) wv.pushLevel(0.12f);
+                                VoiceOverlayIndicator.LiveIndicatorView ind = liveIndicatorView;
+                                if (ind != null) ind.pushLevel(0.12f);
+                                VoiceOverlayIndicator.AuroraEdgeView aur = auroraEdgeView;
+                                if (aur != null) aur.pushEnergy(0.12f);
                             });
                         }
                         lastVoiceMs = nowP;
@@ -633,6 +649,10 @@ public final class GigaAmVoiceOverlay {
                         HANDLER.post(() -> {
                             WaveformView wv = waveformView;
                             if (wv != null) wv.pushLevel(level);
+                            VoiceOverlayIndicator.LiveIndicatorView ind = liveIndicatorView;
+                            if (ind != null) ind.pushLevel(level);
+                            VoiceOverlayIndicator.AuroraEdgeView aur = auroraEdgeView;
+                            if (aur != null) aur.pushEnergy(level);
                         });
                     }
                     if (Float.isNaN(noiseFloor)) {
@@ -1240,6 +1260,8 @@ public final class GigaAmVoiceOverlay {
         pauseBtnBox = null;
         pauseIconView = null;
         waveformView = null;
+        liveIndicatorView = null;
+        auroraEdgeView = null;
 
         int bottomInset = resolveBottomInset(inputArea);
         int baseH = computeKeyboardBodyHeight(ims, inputArea, bottomInset);
@@ -1345,6 +1367,25 @@ public final class GigaAmVoiceOverlay {
         cardLp.gravity = cardGravity;
         wrapper.addView(root, cardLp);
         VoiceOverlayEditor.applySurface(wrapper, root, pal, layout, d, bottomInset, false);
+
+        // Optional Apple-Intelligence style top edge glow for Aurora indicator mode
+        if (VoiceOverlayLayout.IND_AURORA.equals(layout.indicatorStyle)) {
+            VoiceOverlayIndicator.AuroraEdgeView localAurora =
+                    new VoiceOverlayIndicator.AuroraEdgeView(ims, pal.accent, dark, isPreview);
+            localAurora.setPaused(!isPreview && paused.get());
+            FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(cardW, dp(d, 26));
+            alp.gravity = Gravity.TOP | (isOneHand ? (isOneHandLeft ? Gravity.LEFT : Gravity.RIGHT) : 0);
+            if (VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle)) {
+                int hm = dp(d, isOneHand ? 6 : 8);
+                alp.leftMargin = hm;
+                alp.rightMargin = hm;
+                alp.topMargin = dp(d, 4);
+            }
+            wrapper.addView(localAurora, alp);
+            if (!isPreview) auroraEdgeView = localAurora;
+        } else if (!isPreview) {
+            auroraEdgeView = null;
+        }
 
         // One-handed side rail on the open margin: flip left/right + expand full width
         if (isOneHand && cardW > 0) {
@@ -1707,28 +1748,29 @@ public final class GigaAmVoiceOverlay {
         root.addView(multiLangScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 2. Center: status + waveform + pause button (with configurable align & size)
+        // 2. Center: status + modern Glow indicator (or strictly bounded classic Play/Pause button)
         LinearLayout center = new LinearLayout(ims);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER);
-        center.setClipChildren(false);
-        center.setClipToPadding(false);
+        center.setClipChildren(true);
+        center.setClipToPadding(true);
 
+        boolean isClassicBtn = VoiceOverlayLayout.IND_BUTTON.equals(layout.indicatorStyle);
         final TextView localStatusTv = new TextView(ims);
         localStatusTv.setText(isPreview
                 ? I18n.tr("Предпросмотр раскладки…", "Layout preview…", "Vista previa…")
                 : (paused.get()
                         ? I18n.tr("На паузе", "Paused", "En pausa")
                         : I18n.tr("Говорите…", "Speak now…", "Habla ahora…")));
-        localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        localStatusTv.setTextColor(pal.fg);
+        localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isClassicBtn ? 14 : 12.5f);
+        localStatusTv.setTextColor(isClassicBtn ? pal.fg : pal.sub);
         localStatusTv.setGravity(Gravity.CENTER);
         localStatusTv.setSingleLine(true);
         localStatusTv.setEllipsize(TextUtils.TruncateAt.START);
         localStatusTv.setPadding(dp(d, 8), 0, dp(d, 8), 0);
         final LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 22));
-        stLp.bottomMargin = dp(d, 5);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, isClassicBtn ? 20 : 18));
+        stLp.bottomMargin = dp(d, isClassicBtn ? 4 : 3);
         if (layout.showStatus) {
             center.addView(localStatusTv, stLp);
             if (!isPreview) statusTv = localStatusTv;
@@ -1736,81 +1778,126 @@ public final class GigaAmVoiceOverlay {
             statusTv = null;
         }
 
-        LinearLayout waveRow = new LinearLayout(ims);
-        waveRow.setOrientation(LinearLayout.HORIZONTAL);
-        waveRow.setClipChildren(false);
-        waveRow.setClipToPadding(false);
-        if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
-            waveRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        } else if (VoiceOverlayLayout.ALIGN_RIGHT.equals(layout.pauseAlign)) {
-            waveRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        } else {
-            waveRow.setGravity(Gravity.CENTER);
-        }
-
-        int waveCol = VoiceOverlayLayout.ACCENT_RED.equals(layout.accentColor)
-                ? (dark ? 0xFF60A5FA : 0xFF2563EB) : pal.accent;
-        final WaveformView localWave = new WaveformView(ims, waveCol);
-        if (isPreview) localWave.setPreviewBars();
-        final LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(dp(d, 120), dp(d, 36));
-
-        int basePauseDp = layout.resolvePauseDp(false);
-        final FrameLayout localPauseBox = new FrameLayout(ims) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int wSize = MeasureSpec.getSize(widthMeasureSpec);
-                int hSize = MeasureSpec.getSize(heightMeasureSpec);
-                int hMode = MeasureSpec.getMode(heightMeasureSpec);
-                int side = wSize > 0 ? wSize : dp(d, basePauseDp);
-                if (hMode != MeasureSpec.UNSPECIFIED && hSize > 0) {
-                    side = Math.min(side, hSize);
-                }
-                side = Math.max(dp(d, 28), side);
-                int exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY);
-                super.onMeasure(exact, exact);
-            }
-        };
         boolean isPausedNow = !isPreview && paused.get();
-        localPauseBox.setBackground(VoiceOverlayEditor.makeOvalPressBg(
-                isPausedNow ? pal.done : pal.accent, pal.ripple));
-        PausePlayIconView localPauseIcon = new PausePlayIconView(ims,
-                isPausedNow ? pal.doneFg : pal.accentFg);
-        localPauseIcon.setPaused(isPausedNow);
-        localPauseBox.addView(localPauseIcon, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (!isPreview) {
-            localPauseBox.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                togglePause();
-            });
-            pauseBtnBox = localPauseBox;
-            pauseIconView = localPauseIcon;
-            waveformView = layout.showWaveform ? localWave : null;
-        }
-        final LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(
-                dp(d, basePauseDp), dp(d, basePauseDp));
+        final VoiceOverlayIndicator.LiveIndicatorView[] indHolder = new VoiceOverlayIndicator.LiveIndicatorView[1];
+        final LinearLayout.LayoutParams[] indLpHolder = new LinearLayout.LayoutParams[1];
+        final WaveformView[] waveHolder = new WaveformView[1];
+        final LinearLayout.LayoutParams[] waveLpHolder = new LinearLayout.LayoutParams[1];
+        final FrameLayout[] pauseBoxHolder = new FrameLayout[1];
+        final LinearLayout.LayoutParams[] pauseLpHolder = new LinearLayout.LayoutParams[1];
+        final int expandedIndDp = VoiceOverlayLayout.IND_CAPSULE.equals(layout.indicatorStyle) ? 44
+                : (VoiceOverlayLayout.IND_MINIMAL.equals(layout.indicatorStyle) ? 40 : 38);
+        final int compactIndDp = VoiceOverlayLayout.IND_CAPSULE.equals(layout.indicatorStyle) ? 36
+                : (VoiceOverlayLayout.IND_MINIMAL.equals(layout.indicatorStyle) ? 34 : 30);
 
-        if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
-            if (layout.showWaveform) {
-                pauseLp.rightMargin = dp(d, 14);
-                waveRow.addView(localPauseBox, pauseLp);
-                waveRow.addView(localWave, wlp);
-            } else {
-                waveRow.addView(localPauseBox, pauseLp);
+        if (!isClassicBtn) {
+            VoiceOverlayIndicator.LiveIndicatorView localInd =
+                    new VoiceOverlayIndicator.LiveIndicatorView(
+                            ims, layout.indicatorStyle, pal, layout.showWaveform, isPausedNow, isPreview);
+            localInd.setContentDescription(isPausedNow
+                    ? I18n.tr("Продолжить запись", "Resume recording", "Reanudar")
+                    : I18n.tr("Поставить на паузу", "Pause recording", "Pausar"));
+            if (!isPreview) {
+                localInd.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    togglePause();
+                });
+                liveIndicatorView = localInd;
+                pauseBtnBox = null;
+                pauseIconView = null;
+                waveformView = null;
             }
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(d, expandedIndDp));
+            ilp.leftMargin = dp(d, isOneHand ? 2 : 6);
+            ilp.rightMargin = dp(d, isOneHand ? 2 : 6);
+            center.addView(localInd, ilp);
+            indHolder[0] = localInd;
+            indLpHolder[0] = ilp;
         } else {
-            if (layout.showWaveform) {
-                wlp.rightMargin = dp(d, 14);
-                waveRow.addView(localWave, wlp);
+            LinearLayout waveRow = new LinearLayout(ims);
+            waveRow.setOrientation(LinearLayout.HORIZONTAL);
+            waveRow.setClipChildren(true);
+            waveRow.setClipToPadding(true);
+            if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
+                waveRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            } else if (VoiceOverlayLayout.ALIGN_RIGHT.equals(layout.pauseAlign)) {
+                waveRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            } else {
+                waveRow.setGravity(Gravity.CENTER);
             }
-            waveRow.addView(localPauseBox, pauseLp);
+
+            int waveCol = VoiceOverlayLayout.ACCENT_RED.equals(layout.accentColor)
+                    ? (dark ? 0xFF60A5FA : 0xFF2563EB) : pal.accent;
+            final WaveformView localWave = new WaveformView(ims, waveCol);
+            if (isPreview) localWave.setPreviewBars();
+            final LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                    dp(d, isOneHand ? 96 : 120), dp(d, 34));
+
+            int basePauseDp = Math.min(layout.resolvePauseDp(isOneHand), isOneHand ? 44 : 52);
+            final FrameLayout localPauseBox = new FrameLayout(ims) {
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    int wSize = MeasureSpec.getSize(widthMeasureSpec);
+                    int hSize = MeasureSpec.getSize(heightMeasureSpec);
+                    int hMode = MeasureSpec.getMode(heightMeasureSpec);
+                    int side = wSize > 0 ? wSize : dp(d, basePauseDp);
+                    if (hMode != MeasureSpec.UNSPECIFIED && hSize > 0) {
+                        side = Math.min(side, Math.max(dp(d, 28), hSize - dp(d, 2)));
+                    }
+                    side = Math.max(dp(d, 28), side);
+                    int exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY);
+                    super.onMeasure(exact, exact);
+                }
+            };
+            localPauseBox.setBackground(VoiceOverlayEditor.makeOvalPressBg(
+                    isPausedNow ? pal.done : pal.accent, pal.ripple));
+            PausePlayIconView localPauseIcon = new PausePlayIconView(ims,
+                    isPausedNow ? pal.doneFg : pal.accentFg);
+            localPauseIcon.setPaused(isPausedNow);
+            localPauseBox.addView(localPauseIcon, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (!isPreview) {
+                localPauseBox.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    togglePause();
+                });
+                pauseBtnBox = localPauseBox;
+                pauseIconView = localPauseIcon;
+                waveformView = layout.showWaveform ? localWave : null;
+                liveIndicatorView = null;
+            }
+            final LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(
+                    dp(d, basePauseDp), dp(d, basePauseDp));
+
+            if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
+                if (layout.showWaveform) {
+                    pauseLp.rightMargin = dp(d, 12);
+                    waveRow.addView(localPauseBox, pauseLp);
+                    waveRow.addView(localWave, wlp);
+                } else {
+                    waveRow.addView(localPauseBox, pauseLp);
+                }
+            } else {
+                if (layout.showWaveform) {
+                    wlp.rightMargin = dp(d, 12);
+                    waveRow.addView(localWave, wlp);
+                }
+                waveRow.addView(localPauseBox, pauseLp);
+            }
+
+            center.addView(waveRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            waveHolder[0] = localWave;
+            waveLpHolder[0] = wlp;
+            pauseBoxHolder[0] = localPauseBox;
+            pauseLpHolder[0] = pauseLp;
         }
 
-        center.addView(waveRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        root.addView(center, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        centerLp.bottomMargin = dp(d, 4);
+        root.addView(center, centerLp);
 
         // 3. Dynamic Row 1 (Tools)
         LinearLayout toolsBar = new LinearLayout(ims);
@@ -1841,32 +1928,48 @@ public final class GigaAmVoiceOverlay {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        final int expandedPausePx = dp(d, layout.resolvePauseDp(false));
-        final int compactPausePx = dp(d, layout.resolvePauseDp(true));
+        final int expandedPausePx = dp(d, Math.min(layout.resolvePauseDp(isOneHand), isOneHand ? 44 : 52));
+        final int compactPausePx = dp(d, Math.min(layout.resolvePauseDp(true), 38));
         final boolean hasToolsFinal = hasTools;
         applyCompactMode[0] = () -> {
-            stLp.height = dp(d, 22);
-            stLp.bottomMargin = dp(d, 5);
+            stLp.height = dp(d, isClassicBtn ? 20 : 18);
+            stLp.bottomMargin = dp(d, isClassicBtn ? 4 : 3);
             if (layout.showStatus) localStatusTv.setLayoutParams(stLp);
-            wlp.height = dp(d, 36);
-            if (layout.showWaveform) localWave.setLayoutParams(wlp);
-            pauseLp.width = expandedPausePx;
-            pauseLp.height = expandedPausePx;
-            localPauseBox.setLayoutParams(pauseLp);
+            if (indHolder[0] != null && indLpHolder[0] != null) {
+                indLpHolder[0].height = dp(d, expandedIndDp);
+                indHolder[0].setLayoutParams(indLpHolder[0]);
+            }
+            if (waveHolder[0] != null && waveLpHolder[0] != null && layout.showWaveform) {
+                waveLpHolder[0].height = dp(d, 34);
+                waveHolder[0].setLayoutParams(waveLpHolder[0]);
+            }
+            if (pauseBoxHolder[0] != null && pauseLpHolder[0] != null) {
+                pauseLpHolder[0].width = expandedPausePx;
+                pauseLpHolder[0].height = expandedPausePx;
+                pauseBoxHolder[0].setLayoutParams(pauseLpHolder[0]);
+            }
             if (hasToolsFinal) {
                 toolsLp.bottomMargin = dp(d, 7);
                 toolsBar.setLayoutParams(toolsLp);
             }
         };
         applyCompactMode[1] = () -> {
-            stLp.height = dp(d, 18);
+            stLp.height = dp(d, 16);
             stLp.bottomMargin = dp(d, 2);
             if (layout.showStatus) localStatusTv.setLayoutParams(stLp);
-            wlp.height = dp(d, 28);
-            if (layout.showWaveform) localWave.setLayoutParams(wlp);
-            pauseLp.width = compactPausePx;
-            pauseLp.height = compactPausePx;
-            localPauseBox.setLayoutParams(pauseLp);
+            if (indHolder[0] != null && indLpHolder[0] != null) {
+                indLpHolder[0].height = dp(d, compactIndDp);
+                indHolder[0].setLayoutParams(indLpHolder[0]);
+            }
+            if (waveHolder[0] != null && waveLpHolder[0] != null && layout.showWaveform) {
+                waveLpHolder[0].height = dp(d, 26);
+                waveHolder[0].setLayoutParams(waveLpHolder[0]);
+            }
+            if (pauseBoxHolder[0] != null && pauseLpHolder[0] != null) {
+                pauseLpHolder[0].width = compactPausePx;
+                pauseLpHolder[0].height = compactPausePx;
+                pauseBoxHolder[0].setLayoutParams(pauseLpHolder[0]);
+            }
             if (hasToolsFinal) {
                 toolsLp.bottomMargin = dp(d, 4);
                 toolsBar.setLayoutParams(toolsLp);

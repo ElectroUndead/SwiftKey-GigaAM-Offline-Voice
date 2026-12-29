@@ -334,6 +334,60 @@ public final class VoiceOverlayLayoutTest {
         }
     }
 
+    @Test
+    public void recordingIndicatorsSerializeMeasureAndDrawCleanlyInOneHandBounds() {
+        VoiceOverlayLayout def = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        assertEquals(VoiceOverlayLayout.IND_CAPSULE, def.indicatorStyle);
+        assertEquals(VoiceOverlayLayout.IND_CAPSULE,
+                VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND).indicatorStyle);
+        assertEquals(VoiceOverlayLayout.IND_MINIMAL,
+                VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_EDITOR).indicatorStyle);
+        assertEquals(VoiceOverlayLayout.IND_AURORA,
+                VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_MINIMAL).indicatorStyle);
+
+        float d = context.getResources().getDisplayMetrics().density;
+        int narrowW = Math.round(280f * d);
+        int tightH = Math.round(44f * d);
+
+        for (String ind : VoiceOverlayLayout.ALL_INDICATORS) {
+            VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+            l.indicatorStyle = ind;
+            VoiceOverlayLayout rt = VoiceOverlayLayout.fromJson(l.toJson());
+            assertEquals("Indicator style round-trip for " + ind, ind, rt.indicatorStyle);
+
+            if (!VoiceOverlayLayout.IND_BUTTON.equals(ind)) {
+                VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(true, l);
+                VoiceOverlayIndicator.LiveIndicatorView v = new VoiceOverlayIndicator.LiveIndicatorView(
+                        context, ind, pal, true, false, true);
+                v.measure(
+                        View.MeasureSpec.makeMeasureSpec(narrowW, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(tightH, View.MeasureSpec.AT_MOST));
+                assertTrue("Indicator height must stay within bounds for " + ind,
+                        v.getMeasuredHeight() <= tightH);
+                v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+                Bitmap bmp = Bitmap.createBitmap(v.getMeasuredWidth(), v.getMeasuredHeight(), Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bmp);
+                v.draw(c);
+                v.setPaused(true);
+                v.pushLevel(0.6f);
+                v.draw(c);
+                bmp.recycle();
+            }
+        }
+
+        VoiceOverlayIndicator.AuroraEdgeView aurora =
+                new VoiceOverlayIndicator.AuroraEdgeView(context, 0xFF10B981, true, true);
+        aurora.measure(
+                View.MeasureSpec.makeMeasureSpec(narrowW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(Math.round(26f * d), View.MeasureSpec.EXACTLY));
+        aurora.layout(0, 0, aurora.getMeasuredWidth(), aurora.getMeasuredHeight());
+        Bitmap ab = Bitmap.createBitmap(aurora.getMeasuredWidth(), aurora.getMeasuredHeight(), Bitmap.Config.ARGB_8888);
+        aurora.draw(new Canvas(ab));
+        aurora.setPaused(true);
+        aurora.draw(new Canvas(ab));
+        ab.recycle();
+    }
+
     private static TextView findTextViewContaining(View root, String needle) {
         if (root instanceof TextView) {
             CharSequence t = ((TextView) root).getText();

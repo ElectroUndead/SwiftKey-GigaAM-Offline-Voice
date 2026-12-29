@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T15:15:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.2",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.2 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): caps the voice dictation panel strictly to keyboard_frame height (never climbs above the number row into predictions), removes the dark scrim band above Compact/Capsule cards, fixes the spurious 'Something went wrong!' banner in SwiftKey's native voice bar when launching GigaAM overlay, and upgrades the One-hand preset into a true edge-anchored 78% panel with instant left/right flip and full-width expand buttons.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.2/swiftkey-reborn-patches-0.8.2-beta.2.mpp",
+  "created_at": "2026-12-29T13:00:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.3",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.3 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): replaces the bulky circular Play/Pause button by default with modern glowing recording indicators inspired by ElevenLabs UI, shadcn/ui, and Apple Edge Glow — Live Capsule (default, with radial ambient glow, pulsing dot, edge-faded waveform, and tap-to-pause), Minimal Bar (shadcn/Vercel 1px graphite bar with embedded 26dp pause button), Aurora Edge Glow (luminous top rim + frameless waveform), plus strictly bounded Classic Button as an option — completely eliminating any overlap with the tools row in One-hand mode.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.3/swiftkey-reborn-patches-0.8.2-beta.3.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.2"
+  "version": "0.8.2-beta.3"
 }
