@@ -25,11 +25,13 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
@@ -80,14 +82,21 @@ public final class GigaAmVoiceOverlay {
     private static volatile TextView timerTv;
     private static volatile TextView enginePillTv;
     private static volatile TextView modePillTv;
+    private static volatile TextView multiLangBtnTv;
     private static volatile FrameLayout pauseBtnBox;
     private static volatile PausePlayIconView pauseIconView;
     private static volatile WaveformView waveformView;
     private static volatile String activeEngine = GigaAmVoiceConfig.ENGINE_GIGAAM;
+    private static volatile VoiceOverlayLayout activeLayout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+    private static volatile boolean editingLayout = false;
+    private static volatile boolean previewingLayout = false;
+    private static volatile long lastPunctTapMs = 0L;
+    private static volatile int punctCycleIdx = 0;
 
     private static final AtomicBoolean recording = new AtomicBoolean(false);
     private static final AtomicBoolean paused = new AtomicBoolean(false);
     private static final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private static final AtomicBoolean sendAfterCommit = new AtomicBoolean(false);
     private static final AtomicBoolean partialBusy = new AtomicBoolean(false);
     private static final AtomicInteger sessionSeq = new AtomicInteger(0);
     private static final AtomicInteger activeChunkEpoch = new AtomicInteger(0);
@@ -158,6 +167,9 @@ public final class GigaAmVoiceOverlay {
         recording.set(true);
         paused.set(false);
         cancelled.set(false);
+        sendAfterCommit.set(false);
+        editingLayout = false;
+        previewingLayout = false;
         partialBusy.set(false);
         sessionCommittedChars.set(0);
         sessionStartMs = System.currentTimeMillis();
@@ -210,15 +222,22 @@ public final class GigaAmVoiceOverlay {
         }
         final boolean isPaused = nowPaused;
         HANDLER.post(() -> {
+            InputMethodService curIms = imsRef.get();
+            boolean dark = curIms != null && (curIms.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            VoiceOverlayLayout layout = activeLayout != null
+                    ? activeLayout : VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+            VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(dark, layout);
             FrameLayout box = pauseBtnBox;
             if (box != null) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setShape(GradientDrawable.OVAL);
-                bg.setColor(isPaused ? 0xFF2563EB : 0xFFEF4444);
-                box.setBackground(bg);
+                box.setBackground(VoiceOverlayEditor.makeOvalPressBg(
+                        isPaused ? pal.done : pal.accent, pal.ripple));
             }
             PausePlayIconView iv = pauseIconView;
-            if (iv != null) iv.setPaused(isPaused);
+            if (iv != null) {
+                iv.setIconColor(isPaused ? pal.doneFg : pal.accentFg);
+                iv.setPaused(isPaused);
+            }
             TextView st = statusTv;
             if (st != null) {
                 st.setText(isPaused
@@ -227,7 +246,7 @@ public final class GigaAmVoiceOverlay {
             }
             TextView tm = timerTv;
             if (tm != null) {
-                tm.setTextColor(isPaused ? 0xFF9CA3AF : 0xFFEF4444);
+                tm.setTextColor(isPaused ? pal.sub : pal.accent);
             }
         });
     }
@@ -274,12 +293,19 @@ public final class GigaAmVoiceOverlay {
 
     private static void hideIfSession(InputMethodService ims, int mySession) {
         if (sessionSeq.get() == mySession) {
+            boolean shouldSend = !cancelled.get() && sendAfterCommit.getAndSet(false);
             hide(ims);
+            if (shouldSend && ims != null) {
+                HANDLER.postDelayed(() -> performSendEditorAction(ims), 80L);
+            }
         }
     }
 
     public static void hide(InputMethodService ims) {
         visible = false;
+        editingLayout = false;
+        previewingLayout = false;
+        sendAfterCommit.set(false);
         HANDLER.removeCallbacks(TIMER_TICK);
         clearSpacebarTracking();
         HANDLER.post(() -> {
@@ -305,6 +331,7 @@ public final class GigaAmVoiceOverlay {
                 timerTv = null;
                 enginePillTv = null;
                 modePillTv = null;
+                multiLangBtnTv = null;
                 pauseBtnBox = null;
                 pauseIconView = null;
                 waveformView = null;
@@ -976,69 +1003,214 @@ public final class GigaAmVoiceOverlay {
 
     private static void showUi(InputMethodService ims) {
         try {
-            Dialog dlg = ims.getWindow();
-            if (dlg == null || dlg.getWindow() == null) return;
-            ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
-            if (inputArea == null) return;
-
-            View existing = inputArea.findViewWithTag(OVERLAY_TAG);
-            if (existing != null) inputArea.removeView(existing);
-
-            int panelH = computeKeyboardBodyHeight(ims, inputArea);
-            int bottomInset = resolveBottomInset(inputArea);
-            View panel = buildPanel(ims, panelH, bottomInset);
-            panel.setTag(OVERLAY_TAG);
-
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, panelH);
-            lp.gravity = Gravity.BOTTOM;
-            inputArea.addView(panel, lp);
-            overlayRef = new WeakReference<>(panel);
-            visible = true;
+            VoiceOverlayLayout layout = VoiceOverlayLayout.load(ims);
+            activeLayout = layout;
+            editingLayout = false;
+            previewingLayout = false;
+            mountLivePanel(ims, layout, false, null, null);
         } catch (Throwable t) {
             Log.e(TAG, "VoiceOverlay showUi failed", t);
         }
     }
 
-    private static View buildPanel(InputMethodService ims, int panelH, int bottomInset) {
+    private static void mountOverlayView(InputMethodService ims, View panel, int containerH) {
+        Dialog dlg = ims.getWindow();
+        if (dlg == null || dlg.getWindow() == null) return;
+        ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+        if (inputArea == null) return;
+
+        View existing = inputArea.findViewWithTag(OVERLAY_TAG);
+        if (existing != null) inputArea.removeView(existing);
+
+        panel.setTag(OVERLAY_TAG);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, containerH);
+        lp.gravity = Gravity.BOTTOM;
+        inputArea.addView(panel, lp);
+        overlayRef = new WeakReference<>(panel);
+        visible = true;
+    }
+
+    private static void mountLivePanel(
+            InputMethodService ims,
+            VoiceOverlayLayout layout,
+            boolean isPreview,
+            Runnable previewBackFn,
+            Runnable previewSaveFn) {
+        Dialog dlg = ims.getWindow();
+        if (dlg == null || dlg.getWindow() == null) return;
+        ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+        if (inputArea == null) return;
+        int bottomInset = resolveBottomInset(inputArea);
+        int baseH = computeKeyboardBodyHeight(ims, inputArea, bottomInset);
+        int containerH = computeOverlayContainerHeight(ims, inputArea, baseH, bottomInset, layout, false);
+        int cardH = computeLiveCardHeight(ims, baseH, containerH, bottomInset, layout, isPreview);
+        View panel = buildPanel(ims, layout, cardH, bottomInset, isPreview, previewBackFn, previewSaveFn);
+        mountOverlayView(ims, panel, containerH);
+    }
+
+    private static void openLayoutEditor(InputMethodService ims, VoiceOverlayLayout initialOverride) {
+        if (ims == null) return;
+        if (recording.get() && !paused.get()) {
+            togglePause();
+        }
+        Dialog dlg = ims.getWindow();
+        if (dlg == null || dlg.getWindow() == null) return;
+        ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+        if (inputArea == null) return;
+
+        editingLayout = true;
+        previewingLayout = false;
+        statusTv = null;
+        timerTv = null;
+        enginePillTv = null;
+        modePillTv = null;
+        multiLangBtnTv = null;
+        pauseBtnBox = null;
+        pauseIconView = null;
+        waveformView = null;
+
+        int bottomInset = resolveBottomInset(inputArea);
+        int baseH = computeKeyboardBodyHeight(ims, inputArea, bottomInset);
+        VoiceOverlayLayout startLayout = initialOverride != null ? initialOverride.copy() : VoiceOverlayLayout.load(ims);
+        int editorH = computeOverlayContainerHeight(ims, inputArea, baseH, bottomInset, startLayout, true);
+
+        View editorView = VoiceOverlayEditor.build(ims, startLayout, bottomInset, new VoiceOverlayEditor.Callbacks() {
+            @Override
+            public void onSave(VoiceOverlayLayout saved) {
+                VoiceOverlayLayout.save(ims, saved);
+                activeLayout = saved;
+                editingLayout = false;
+                previewingLayout = false;
+                mountLivePanel(ims, saved, false, null, null);
+                showToast(ims, I18n.tr(
+                        "Раскладка панели сохранена",
+                        "Panel layout saved",
+                        "Diseño del panel guardado"));
+            }
+
+            @Override
+            public void onCancel() {
+                editingLayout = false;
+                previewingLayout = false;
+                VoiceOverlayLayout current = VoiceOverlayLayout.load(ims);
+                activeLayout = current;
+                mountLivePanel(ims, current, false, null, null);
+            }
+
+            @Override
+            public void onPreviewRequested(VoiceOverlayLayout working, Runnable unusedReturn) {
+                previewingLayout = true;
+                mountLivePanel(ims, working, true,
+                        () -> openLayoutEditor(ims, working),
+                        () -> {
+                            VoiceOverlayLayout.save(ims, working);
+                            activeLayout = working;
+                            editingLayout = false;
+                            previewingLayout = false;
+                            mountLivePanel(ims, working, false, null, null);
+                            showToast(ims, I18n.tr(
+                                    "Раскладка панели сохранена",
+                                    "Panel layout saved",
+                                    "Diseño del panel guardado"));
+                        });
+            }
+
+            @Override
+            public void onLiveChromeChanged(VoiceOverlayLayout working) {
+                // Live chrome updates inside editor immediately via renderAll; nothing extra needed
+            }
+        });
+        mountOverlayView(ims, editorView, editorH);
+    }
+
+    private static View buildPanel(
+            InputMethodService ims,
+            VoiceOverlayLayout layout,
+            int cardH,
+            int bottomInset,
+            boolean isPreview,
+            Runnable previewBackFn,
+            Runnable previewSaveFn) {
         boolean dark = (ims.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         float d = ims.getResources().getDisplayMetrics().density;
+        VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(dark, layout);
 
-        int bgCol = dark ? 0xF716181F : 0xF7F4F6FA;
-        int cardCol = dark ? 0xFF232631 : 0xFFFFFFFF;
-        int strokeCol = dark ? 0xFF313545 : 0xFFD6DCE6;
-        int fgCol = dark ? 0xFFF8FAFC : 0xFF111827;
-        int subCol = dark ? 0xFF9CA3AF : 0xFF4B5563;
-        int accentCol = 0xFFEF4444; // live recording red
-        int doneCol = 0xFF2563EB;   // commit blue
+        FrameLayout wrapper = new FrameLayout(ims);
+        wrapper.setClickable(true);
+        wrapper.setFocusable(true);
 
         LinearLayout root = new LinearLayout(ims);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClickable(true);
         root.setFocusable(true);
-        root.setPadding(dp(d, 14), dp(d, 10), dp(d, 14), dp(d, 10) + bottomInset);
+        if (!isPreview) {
+            root.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                openLayoutEditor(ims, null);
+                return true;
+            });
+        }
 
-        GradientDrawable rootBg = new GradientDrawable();
-        rootBg.setColor(bgCol);
-        float r = dp(d, 16);
-        rootBg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        rootBg.setStroke(dp(d, 1), strokeCol);
-        root.setBackground(rootBg);
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, cardH);
+        cardLp.gravity = Gravity.BOTTOM;
+        wrapper.addView(root, cardLp);
+        VoiceOverlayEditor.applySurface(wrapper, root, pal, layout, d, bottomInset, false);
 
-        // 1. Top bar: engine switcher pill | mode pill | timer | close
-        LinearLayout topBar = new LinearLayout(ims);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        // Preview header bar when inspecting live layout from editor
+        if (isPreview) {
+            LinearLayout prevBar = new LinearLayout(ims);
+            prevBar.setOrientation(LinearLayout.HORIZONTAL);
+            prevBar.setGravity(Gravity.CENTER_VERTICAL);
 
+            TextView prevBack = VoiceOverlayEditor.makeChip(ims,
+                    I18n.tr("← В редактор", "← Back to editor", "← Al editor"),
+                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 11, 10, 5, 10);
+            prevBack.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (previewBackFn != null) previewBackFn.run();
+            });
+            prevBar.addView(prevBack);
+
+            prevBar.addView(new View(ims), new LinearLayout.LayoutParams(0, 1, 1f));
+
+            TextView prevSave = VoiceOverlayEditor.makeChip(ims,
+                    I18n.tr("✓ Сохранить", "✓ Save", "✓ Guardar"),
+                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 11, 10, 5, 10);
+            prevSave.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (previewSaveFn != null) previewSaveFn.run();
+            });
+            prevBar.addView(prevSave);
+
+            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pbLp.bottomMargin = dp(d, 6);
+            root.addView(prevBar, pbLp);
+        }
+
+        // Expandable inline strips: engine picker & Multilingual v2 language picker
         final android.widget.HorizontalScrollView enginePickerScroll = new android.widget.HorizontalScrollView(ims);
         enginePickerScroll.setHorizontalScrollBarEnabled(false);
         enginePickerScroll.setVisibility(View.GONE);
         final LinearLayout enginePickerRow = new LinearLayout(ims);
         enginePickerRow.setOrientation(LinearLayout.HORIZONTAL);
         enginePickerRow.setGravity(Gravity.CENTER_VERTICAL);
-        enginePickerRow.setPadding(0, dp(d, 6), 0, dp(d, 2));
+        enginePickerRow.setPadding(0, dp(d, 4), 0, dp(d, 2));
         enginePickerScroll.addView(enginePickerRow);
+
+        final android.widget.HorizontalScrollView multiLangScroll = new android.widget.HorizontalScrollView(ims);
+        multiLangScroll.setHorizontalScrollBarEnabled(false);
+        multiLangScroll.setVisibility(View.GONE);
+        final LinearLayout multiLangRow = new LinearLayout(ims);
+        multiLangRow.setOrientation(LinearLayout.HORIZONTAL);
+        multiLangRow.setGravity(Gravity.CENTER_VERTICAL);
+        multiLangRow.setPadding(0, dp(d, 4), 0, dp(d, 2));
+        multiLangScroll.addView(multiLangRow);
+
+        final Runnable[] applyCompactMode = new Runnable[2]; // [0] = normal, [1] = compact (picker open)
 
         final Runnable rebuildEnginePicker = () -> {
             enginePickerRow.removeAllViews();
@@ -1046,13 +1218,11 @@ public final class GigaAmVoiceOverlay {
             String cur = GigaAmVoiceConfig.getEngine(ims);
             for (String eng : ready) {
                 boolean selected = eng.equals(cur);
-                TextView chip = new TextView(ims);
-                chip.setText(formatEngineChipLabel(eng));
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                chip.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-                chip.setTextColor(selected ? 0xFFFFFFFF : fgCol);
-                chip.setPadding(dp(d, 10), dp(d, 5), dp(d, 10), dp(d, 5));
-                chip.setBackground(pill(selected ? accentCol : cardCol, selected ? accentCol : strokeCol, dp(d, 12), dp(d, 1)));
+                TextView chip = VoiceOverlayEditor.makeChip(ims, formatEngineChipLabel(eng),
+                        selected ? pal.accent : pal.card,
+                        selected ? pal.accent : pal.stroke,
+                        selected ? pal.accentFg : pal.fg,
+                        pal.ripple, d, 12, 10, 5, 12);
                 chip.setOnClickListener(cv -> {
                     cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     GigaAmVoiceConfig.setEngine(ims, eng);
@@ -1062,147 +1232,335 @@ public final class GigaAmVoiceOverlay {
                     TextView mp = modePillTv;
                     if (mp != null) mp.setText(formatModeOnlyLabel(ims));
                     enginePickerScroll.setVisibility(View.GONE);
+                    if (applyCompactMode[0] != null) applyCompactMode[0].run();
                 });
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 clp.rightMargin = dp(d, 6);
                 enginePickerRow.addView(chip, clp);
             }
-            TextView gearChip = new TextView(ims);
-            gearChip.setText("⚙ " + I18n.tr("API / модели", "API / models", "API / modelos"));
-            gearChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            gearChip.setTextColor(subCol);
-            gearChip.setPadding(dp(d, 9), dp(d, 5), dp(d, 9), dp(d, 5));
-            gearChip.setBackground(pill(cardCol, strokeCol, dp(d, 12), dp(d, 1)));
+            TextView gearChip = VoiceOverlayEditor.makeChip(ims,
+                    "⚙ " + I18n.tr("API / модели", "API / models", "API / modelos"),
+                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 11, 9, 5, 12);
             gearChip.setOnClickListener(cv -> {
                 cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                try {
-                    android.content.Intent i = new android.content.Intent(ims, GigaAmSettingsActivity.class);
-                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ims.startActivity(i);
-                    cancelAndHide();
-                } catch (Throwable ignored) {}
+                openVoiceSettings(ims);
             });
             enginePickerRow.addView(gearChip, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         };
 
-        enginePillTv = new TextView(ims);
-        enginePillTv.setText(formatEngineLabel(ims) + " ▾");
-        enginePillTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        enginePillTv.setTextColor(fgCol);
-        enginePillTv.setTypeface(Typeface.DEFAULT_BOLD);
-        enginePillTv.setPadding(dp(d, 10), dp(d, 5), dp(d, 10), dp(d, 5));
-        enginePillTv.setBackground(pill(cardCol, strokeCol, dp(d, 12), dp(d, 1)));
-        enginePillTv.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            if (enginePickerScroll.getVisibility() == View.VISIBLE) {
-                enginePickerScroll.setVisibility(View.GONE);
-                enginePillTv.setText(formatEngineLabel(ims) + " ▾");
+        final Runnable rebuildMultiLangPicker = () -> {
+            multiLangRow.removeAllViews();
+            String curLang = GigaAmVoiceConfig.getMultilingualLang(ims);
+            java.util.ArrayList<String> allCodes = new java.util.ArrayList<>();
+            allCodes.add(GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO);
+            for (String code : GigaAmVoiceConfig.MULTILINGUAL_LANG_CODES) {
+                if (!GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO.equals(code)) {
+                    allCodes.add(code);
+                }
+            }
+            for (String code : allCodes) {
+                boolean selected = code.equals(curLang);
+                String chipTxt = GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO.equals(code)
+                        ? I18n.tr("Авто", "Auto", "Auto")
+                        : code.toUpperCase(Locale.US);
+                TextView chip = VoiceOverlayEditor.makeChip(ims, chipTxt,
+                        selected ? pal.accent : pal.card,
+                        selected ? pal.accent : pal.stroke,
+                        selected ? pal.accentFg : pal.fg,
+                        pal.ripple, d, 11, 10, 5, 12);
+                chip.setOnClickListener(cv -> {
+                    cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    GigaAmVoiceConfig.setMultilingualLang(ims, code);
+                    if (GigaAmVoiceConfig.isMultilingualReady(ims)
+                            && !GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(GigaAmVoiceConfig.getEngine(ims))) {
+                        GigaAmVoiceConfig.setEngine(ims, GigaAmVoiceConfig.ENGINE_MULTILINGUAL);
+                        activeEngine = GigaAmVoiceConfig.ENGINE_MULTILINGUAL;
+                        TextView ep = enginePillTv;
+                        if (ep != null) ep.setText(formatEngineLabel(ims) + " ▾");
+                        TextView mp = modePillTv;
+                        if (mp != null) mp.setText(formatModeOnlyLabel(ims));
+                    }
+                    TextView ml = multiLangBtnTv;
+                    if (ml != null) ml.setText(formatMultiLangBtnLabel(ims));
+                    multiLangScroll.setVisibility(View.GONE);
+                    if (applyCompactMode[0] != null) applyCompactMode[0].run();
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.rightMargin = dp(d, 5);
+                multiLangRow.addView(chip, clp);
+            }
+        };
+
+        final Runnable toggleMultiLangPicker = () -> {
+            if (isPreview) return;
+            if (multiLangScroll.getVisibility() == View.VISIBLE) {
+                multiLangScroll.setVisibility(View.GONE);
+                if (enginePickerScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
+                    applyCompactMode[0].run();
+                }
             } else {
-                rebuildEnginePicker.run();
-                enginePickerScroll.setVisibility(View.VISIBLE);
-                enginePillTv.setText(formatEngineLabel(ims) + " ▴");
+                enginePickerScroll.setVisibility(View.GONE);
+                TextView ep = enginePillTv;
+                if (ep != null) ep.setText(formatEngineLabel(ims) + " ▾");
+                rebuildMultiLangPicker.run();
+                multiLangScroll.setVisibility(View.VISIBLE);
+                if (applyCompactMode[1] != null) applyCompactMode[1].run();
             }
-        });
-        enginePillTv.setOnLongClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            try {
-                android.content.Intent i = new android.content.Intent(ims, GigaAmSettingsActivity.class);
-                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                ims.startActivity(i);
-                cancelAndHide();
-            } catch (Throwable ignored) {}
-            return true;
-        });
-        LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        epLp.rightMargin = dp(d, 6);
-        topBar.addView(enginePillTv, epLp);
+        };
 
-        modePillTv = new TextView(ims);
-        modePillTv.setText(formatModeOnlyLabel(ims));
-        modePillTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        modePillTv.setTextColor(subCol);
-        modePillTv.setTypeface(Typeface.DEFAULT_BOLD);
-        modePillTv.setPadding(dp(d, 9), dp(d, 5), dp(d, 9), dp(d, 5));
-        modePillTv.setBackground(pill(cardCol, strokeCol, dp(d, 12), dp(d, 1)));
-        modePillTv.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            if (!GigaAmVoiceConfig.isCloudEngineSelected(ims)) {
-                boolean nextStream = !GigaAmVoiceConfig.isStreamingMode(ims);
-                GigaAmVoiceConfig.setDictationMode(ims, nextStream
-                        ? GigaAmVoiceConfig.MODE_STREAMING : GigaAmVoiceConfig.MODE_ON_STOP);
-                modePillTv.setText(formatModeOnlyLabel(ims));
+        // 1. Top bar (optional; when hidden, show a subtle top-right corner edit+close cluster)
+        if (layout.showTopBar) {
+            LinearLayout topBar = new LinearLayout(ims);
+            topBar.setOrientation(LinearLayout.HORIZONTAL);
+            topBar.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView epTv = VoiceOverlayEditor.makeChip(ims, formatEngineLabel(ims) + " ▾",
+                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 10, 5, 12);
+            epTv.setSingleLine(true);
+            epTv.setEllipsize(TextUtils.TruncateAt.END);
+            if (!isPreview) {
+                epTv.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (enginePickerScroll.getVisibility() == View.VISIBLE) {
+                        enginePickerScroll.setVisibility(View.GONE);
+                        epTv.setText(formatEngineLabel(ims) + " ▾");
+                        if (multiLangScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
+                            applyCompactMode[0].run();
+                        }
+                    } else {
+                        multiLangScroll.setVisibility(View.GONE);
+                        rebuildEnginePicker.run();
+                        enginePickerScroll.setVisibility(View.VISIBLE);
+                        epTv.setText(formatEngineLabel(ims) + " ▴");
+                        if (applyCompactMode[1] != null) applyCompactMode[1].run();
+                    }
+                });
+                epTv.setOnLongClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    openVoiceSettings(ims);
+                    return true;
+                });
+                enginePillTv = epTv;
             }
-        });
-        topBar.addView(modePillTv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            epLp.rightMargin = dp(d, 6);
+            topBar.addView(epTv, epLp);
 
-        View spacer = new View(ims);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+            if (layout.showModePill) {
+                TextView mpTv = VoiceOverlayEditor.makeChip(ims, formatModeOnlyLabel(ims),
+                        pal.card, pal.stroke, pal.sub, pal.ripple, d, 11, 9, 5, 12);
+                mpTv.setSingleLine(true);
+                if (!isPreview) {
+                    mpTv.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (!GigaAmVoiceConfig.isCloudEngineSelected(ims)) {
+                            boolean nextStream = !GigaAmVoiceConfig.isStreamingMode(ims);
+                            GigaAmVoiceConfig.setDictationMode(ims, nextStream
+                                    ? GigaAmVoiceConfig.MODE_STREAMING : GigaAmVoiceConfig.MODE_ON_STOP);
+                            mpTv.setText(formatModeOnlyLabel(ims));
+                        }
+                    });
+                    modePillTv = mpTv;
+                }
+                topBar.addView(mpTv, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else if (!isPreview) {
+                modePillTv = null;
+            }
 
-        timerTv = new TextView(ims);
-        timerTv.setText("00:00");
-        timerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        timerTv.setTextColor(accentCol);
-        timerTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        timerTv.setPadding(dp(d, 8), 0, dp(d, 8), 0);
-        topBar.addView(timerTv);
+            topBar.addView(new View(ims), new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView closeTv = new TextView(ims);
-        closeTv.setText("×");
-        closeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        closeTv.setTextColor(subCol);
-        closeTv.setGravity(Gravity.CENTER);
-        closeTv.setOnClickListener(v -> cancelAndHide());
-        topBar.addView(closeTv, new LinearLayout.LayoutParams(dp(d, 34), dp(d, 34)));
+            if (layout.showTimer) {
+                TextView tmTv = new TextView(ims);
+                tmTv.setText(isPreview ? "00:12" : formatCurrentTimer());
+                tmTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                tmTv.setTextColor(paused.get() && !isPreview ? pal.sub : pal.accent);
+                tmTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                tmTv.setPadding(dp(d, 6), 0, dp(d, 6), 0);
+                if (!isPreview) timerTv = tmTv;
+                topBar.addView(tmTv);
+            } else if (!isPreview) {
+                timerTv = null;
+            }
 
-        root.addView(topBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (!isPreview) {
+                FrameLayout editBtn = new FrameLayout(ims);
+                editBtn.setBackground(VoiceOverlayEditor.makePressBg(
+                        Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 16), 0));
+                editBtn.addView(new EditIconView(ims, pal.sub), new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                editBtn.setContentDescription(I18n.tr("Редактировать панель", "Edit panel", "Editar panel"));
+                editBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    openLayoutEditor(ims, null);
+                });
+                topBar.addView(editBtn, new LinearLayout.LayoutParams(dp(d, 32), dp(d, 32)));
+            }
+
+            TextView closeTv = new TextView(ims);
+            closeTv.setText("×");
+            closeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            closeTv.setTextColor(pal.sub);
+            closeTv.setGravity(Gravity.CENTER);
+            closeTv.setBackground(VoiceOverlayEditor.makePressBg(
+                    Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 16), 0));
+            if (!isPreview) {
+                closeTv.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    cancelAndHide();
+                });
+            }
+            topBar.addView(closeTv, new LinearLayout.LayoutParams(dp(d, 32), dp(d, 32)));
+
+            root.addView(topBar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            if (!isPreview) {
+                enginePillTv = null;
+                modePillTv = null;
+                timerTv = null;
+                // Subtle corner edit + close strip so user can never lock themselves out
+                LinearLayout corner = new LinearLayout(ims);
+                corner.setOrientation(LinearLayout.HORIZONTAL);
+                corner.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+
+                FrameLayout editBtn = new FrameLayout(ims);
+                editBtn.setBackground(VoiceOverlayEditor.makePressBg(
+                        Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 14), 0));
+                editBtn.addView(new EditIconView(ims, pal.sub), new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                editBtn.setContentDescription(I18n.tr("Редактировать панель", "Edit panel", "Editar panel"));
+                editBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    openLayoutEditor(ims, null);
+                });
+                corner.addView(editBtn, new LinearLayout.LayoutParams(dp(d, 28), dp(d, 28)));
+
+                TextView closeTv = new TextView(ims);
+                closeTv.setText("×");
+                closeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+                closeTv.setTextColor(pal.sub);
+                closeTv.setGravity(Gravity.CENTER);
+                closeTv.setBackground(VoiceOverlayEditor.makePressBg(
+                        Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 14), 0));
+                closeTv.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    cancelAndHide();
+                });
+                corner.addView(closeTv, new LinearLayout.LayoutParams(dp(d, 28), dp(d, 28)));
+
+                root.addView(corner, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
+
         root.addView(enginePickerScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(multiLangScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 2. Center: live status/partial preview + live waveform + central stop circle
+        // 2. Center: status + waveform + pause button (with configurable align & size)
         LinearLayout center = new LinearLayout(ims);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER);
+        center.setClipChildren(false);
+        center.setClipToPadding(false);
 
-        statusTv = new TextView(ims);
-        statusTv.setText(I18n.tr("Говорите…", "Speak now…", "Habla ahora…"));
-        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        statusTv.setTextColor(fgCol);
-        statusTv.setGravity(Gravity.CENTER);
-        statusTv.setSingleLine(true);
-        statusTv.setEllipsize(TextUtils.TruncateAt.START);
-        statusTv.setPadding(dp(d, 8), 0, dp(d, 8), 0);
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 24));
-        stLp.bottomMargin = dp(d, 6);
-        center.addView(statusTv, stLp);
+        final TextView localStatusTv = new TextView(ims);
+        localStatusTv.setText(isPreview
+                ? I18n.tr("Предпросмотр раскладки…", "Layout preview…", "Vista previa…")
+                : (paused.get()
+                        ? I18n.tr("На паузе", "Paused", "En pausa")
+                        : I18n.tr("Говорите…", "Speak now…", "Habla ahora…")));
+        localStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        localStatusTv.setTextColor(pal.fg);
+        localStatusTv.setGravity(Gravity.CENTER);
+        localStatusTv.setSingleLine(true);
+        localStatusTv.setEllipsize(TextUtils.TruncateAt.START);
+        localStatusTv.setPadding(dp(d, 8), 0, dp(d, 8), 0);
+        final LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 22));
+        stLp.bottomMargin = dp(d, 5);
+        if (layout.showStatus) {
+            center.addView(localStatusTv, stLp);
+            if (!isPreview) statusTv = localStatusTv;
+        } else if (!isPreview) {
+            statusTv = null;
+        }
 
         LinearLayout waveRow = new LinearLayout(ims);
         waveRow.setOrientation(LinearLayout.HORIZONTAL);
-        waveRow.setGravity(Gravity.CENTER);
+        waveRow.setClipChildren(false);
+        waveRow.setClipToPadding(false);
+        if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
+            waveRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        } else if (VoiceOverlayLayout.ALIGN_RIGHT.equals(layout.pauseAlign)) {
+            waveRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        } else {
+            waveRow.setGravity(Gravity.CENTER);
+        }
 
-        waveformView = new WaveformView(ims, dark);
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(dp(d, 120), dp(d, 38));
-        wlp.rightMargin = dp(d, 14);
-        waveRow.addView(waveformView, wlp);
+        int waveCol = VoiceOverlayLayout.ACCENT_RED.equals(layout.accentColor)
+                ? (dark ? 0xFF60A5FA : 0xFF2563EB) : pal.accent;
+        final WaveformView localWave = new WaveformView(ims, waveCol);
+        if (isPreview) localWave.setPreviewBars();
+        final LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(dp(d, 120), dp(d, 36));
 
-        pauseBtnBox = new FrameLayout(ims);
-        GradientDrawable stopBg = new GradientDrawable();
-        stopBg.setShape(GradientDrawable.OVAL);
-        stopBg.setColor(accentCol);
-        pauseBtnBox.setBackground(stopBg);
-        pauseIconView = new PausePlayIconView(ims, Color.WHITE);
-        pauseBtnBox.addView(pauseIconView, new FrameLayout.LayoutParams(
+        int basePauseDp = layout.resolvePauseDp(false);
+        final FrameLayout localPauseBox = new FrameLayout(ims) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int wSize = MeasureSpec.getSize(widthMeasureSpec);
+                int hSize = MeasureSpec.getSize(heightMeasureSpec);
+                int hMode = MeasureSpec.getMode(heightMeasureSpec);
+                int side = wSize > 0 ? wSize : dp(d, basePauseDp);
+                if (hMode != MeasureSpec.UNSPECIFIED && hSize > 0) {
+                    side = Math.min(side, hSize);
+                }
+                side = Math.max(dp(d, 28), side);
+                int exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY);
+                super.onMeasure(exact, exact);
+            }
+        };
+        boolean isPausedNow = !isPreview && paused.get();
+        localPauseBox.setBackground(VoiceOverlayEditor.makeOvalPressBg(
+                isPausedNow ? pal.done : pal.accent, pal.ripple));
+        PausePlayIconView localPauseIcon = new PausePlayIconView(ims,
+                isPausedNow ? pal.doneFg : pal.accentFg);
+        localPauseIcon.setPaused(isPausedNow);
+        localPauseBox.addView(localPauseIcon, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        pauseBtnBox.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            togglePause();
-        });
-        waveRow.addView(pauseBtnBox, new LinearLayout.LayoutParams(dp(d, 48), dp(d, 48)));
+        if (!isPreview) {
+            localPauseBox.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                togglePause();
+            });
+            pauseBtnBox = localPauseBox;
+            pauseIconView = localPauseIcon;
+            waveformView = layout.showWaveform ? localWave : null;
+        }
+        final LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(
+                dp(d, basePauseDp), dp(d, basePauseDp));
+
+        if (VoiceOverlayLayout.ALIGN_LEFT.equals(layout.pauseAlign)) {
+            if (layout.showWaveform) {
+                pauseLp.rightMargin = dp(d, 14);
+                waveRow.addView(localPauseBox, pauseLp);
+                waveRow.addView(localWave, wlp);
+            } else {
+                waveRow.addView(localPauseBox, pauseLp);
+            }
+        } else {
+            if (layout.showWaveform) {
+                wlp.rightMargin = dp(d, 14);
+                waveRow.addView(localWave, wlp);
+            }
+            waveRow.addView(localPauseBox, pauseLp);
+        }
 
         center.addView(waveRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1210,135 +1568,415 @@ public final class GigaAmVoiceOverlay {
         root.addView(center, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 3. Quick tools row: Выделить | Копировать | Стереть | ↵
+        // 3. Dynamic Row 1 (Tools)
         LinearLayout toolsBar = new LinearLayout(ims);
         toolsBar.setOrientation(LinearLayout.HORIZONTAL);
         toolsBar.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
+        final LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        toolsLp.bottomMargin = dp(d, 8);
+        toolsLp.bottomMargin = dp(d, 7);
 
-        TextView selBtn = makeToolBtn(ims, I18n.tr("Выделить", "Select", "Selec."), cardCol, strokeCol, fgCol, d);
-        selBtn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            selectDictatedOrAll(ims, false);
-        });
-        selBtn.setOnLongClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            selectDictatedOrAll(ims, true);
-            return true;
-        });
-        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, dp(d, 34), 1f);
-        t1.rightMargin = dp(d, 6);
-        toolsBar.addView(selBtn, t1);
-
-        TextView copyBtn = makeToolBtn(ims, I18n.tr("Копировать", "Copy", "Copiar"), cardCol, strokeCol, fgCol, d);
-        copyBtn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            copyDictatedOrSelection(ims);
-        });
-        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, dp(d, 34), 1f);
-        t2.rightMargin = dp(d, 6);
-        toolsBar.addView(copyBtn, t2);
-
-        TextView clearBtn = makeToolBtn(ims, I18n.tr("Стереть", "Clear", "Borrar"), cardCol, strokeCol, fgCol, d);
-        clearBtn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            clearDictated(ims);
-        });
-        clearBtn.setOnLongClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            clearAllField(ims);
-            return true;
-        });
-        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(0, dp(d, 34), 1f);
-        t3.rightMargin = dp(d, 6);
-        toolsBar.addView(clearBtn, t3);
-
-        if (!GigaAmVoiceConfig.getGroqApiKey(ims).isEmpty()) {
-            TextView aiBtn = makeToolBtn(ims, "✨ AI", cardCol, accentCol, accentCol, d);
-            aiBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                refineSelectedOrDictated(ims);
-            });
-            LinearLayout.LayoutParams tAi = new LinearLayout.LayoutParams(dp(d, 56), dp(d, 34));
-            tAi.rightMargin = dp(d, 6);
-            toolsBar.addView(aiBtn, tAi);
+        boolean hasTools = false;
+        if (layout.showToolsRow && !layout.toolsRow.isEmpty()) {
+            hasTools = populateActionRow(ims, toolsBar, layout.toolsRow, true, layout, pal, d, isPreview, toggleMultiLangPicker);
+        }
+        if (hasTools) {
+            root.addView(toolsBar, toolsLp);
         }
 
-        FrameLayout enterBtn = new FrameLayout(ims);
-        enterBtn.setBackground(pill(cardCol, strokeCol, dp(d, 8), dp(d, 1)));
-        enterBtn.addView(new EnterIconView(ims, fgCol), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        enterBtn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            insertNewline(ims);
-        });
-        toolsBar.addView(enterBtn, new LinearLayout.LayoutParams(dp(d, 48), dp(d, 34)));
-
-        root.addView(toolsBar, toolsLp);
-
-        // 4. Bottom action bar: Отмена | ⌫ | Готово
+        // 4. Dynamic Row 2 (Bottom bar)
         LinearLayout bottomBar = new LinearLayout(ims);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+        boolean hasBottom = false;
+        if (layout.showBottomRow && !layout.bottomRow.isEmpty()) {
+            hasBottom = populateActionRow(ims, bottomBar, layout.bottomRow, false, layout, pal, d, isPreview, toggleMultiLangPicker);
+        }
+        if (hasBottom) {
+            root.addView(bottomBar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
-        TextView cancelBtn = makeActionBtn(ims, I18n.tr("Отмена", "Cancel", "Cancelar"),
-                cardCol, strokeCol, fgCol, d);
-        cancelBtn.setOnClickListener(v -> cancelAndHide());
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(d, 40), 1f);
-        b1.rightMargin = dp(d, 8);
-        bottomBar.addView(cancelBtn, b1);
+        final int expandedPausePx = dp(d, layout.resolvePauseDp(false));
+        final int compactPausePx = dp(d, layout.resolvePauseDp(true));
+        final boolean hasToolsFinal = hasTools;
+        applyCompactMode[0] = () -> {
+            stLp.height = dp(d, 22);
+            stLp.bottomMargin = dp(d, 5);
+            if (layout.showStatus) localStatusTv.setLayoutParams(stLp);
+            wlp.height = dp(d, 36);
+            if (layout.showWaveform) localWave.setLayoutParams(wlp);
+            pauseLp.width = expandedPausePx;
+            pauseLp.height = expandedPausePx;
+            localPauseBox.setLayoutParams(pauseLp);
+            if (hasToolsFinal) {
+                toolsLp.bottomMargin = dp(d, 7);
+                toolsBar.setLayoutParams(toolsLp);
+            }
+        };
+        applyCompactMode[1] = () -> {
+            stLp.height = dp(d, 18);
+            stLp.bottomMargin = dp(d, 2);
+            if (layout.showStatus) localStatusTv.setLayoutParams(stLp);
+            wlp.height = dp(d, 28);
+            if (layout.showWaveform) localWave.setLayoutParams(wlp);
+            pauseLp.width = compactPausePx;
+            pauseLp.height = compactPausePx;
+            localPauseBox.setLayoutParams(pauseLp);
+            if (hasToolsFinal) {
+                toolsLp.bottomMargin = dp(d, 4);
+                toolsBar.setLayoutParams(toolsLp);
+            }
+        };
 
-        FrameLayout bsBtn = new FrameLayout(ims);
-        bsBtn.setBackground(pill(cardCol, strokeCol, dp(d, 10), dp(d, 1)));
-        bsBtn.addView(new BackspaceIconView(ims, fgCol), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        bsBtn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            deleteLastWord(ims);
-        });
-        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(dp(d, 54), dp(d, 40));
-        b2.rightMargin = dp(d, 8);
-        bottomBar.addView(bsBtn, b2);
-
-        TextView doneBtn = makeActionBtn(ims, I18n.tr("Готово", "Done", "Listo"),
-                doneCol, doneCol, Color.WHITE, d);
-        doneBtn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            stopAndCommit();
-        });
-        bottomBar.addView(doneBtn, new LinearLayout.LayoutParams(0, dp(d, 40), 1f));
-
-        root.addView(bottomBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        return root;
+        return wrapper;
     }
 
-    private static TextView makeActionBtn(Context ctx, String text, int fill, int stroke, int fg, float d) {
-        TextView tv = new TextView(ctx);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setTextColor(fg);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setGravity(Gravity.CENTER);
-        tv.setBackground(pill(fill, stroke, dp(d, 10), dp(d, 1)));
-        return tv;
+    private static boolean populateActionRow(
+            InputMethodService ims,
+            LinearLayout rowView,
+            java.util.List<String> actions,
+            boolean isToolsRow,
+            VoiceOverlayLayout layout,
+            VoiceOverlayEditor.Palette pal,
+            float d,
+            boolean isPreview,
+            Runnable toggleMultiLangPicker) {
+        java.util.ArrayList<String> visibleActions = new java.util.ArrayList<>();
+        boolean groqEmpty = GigaAmVoiceConfig.getGroqApiKey(ims).isEmpty();
+        for (String act : actions) {
+            // Preserve v0.8.1 standard default: hide AI button automatically only on unmodified Standard preset without Groq key
+            if (!isPreview && VoiceOverlayLayout.ACT_AI.equals(act)
+                    && VoiceOverlayLayout.PRESET_STANDARD.equals(layout.presetId)
+                    && groqEmpty) {
+                continue;
+            }
+            visibleActions.add(act);
+        }
+        if (visibleActions.isEmpty()) return false;
+
+        int btnH = dp(d, isToolsRow ? 34 : 40);
+        int gap = dp(d, isToolsRow ? 6 : 8);
+        int radius = dp(d, isToolsRow ? 8 : 10);
+        boolean dense = visibleActions.size() >= 5;
+        int iconW = dp(d, isToolsRow ? (dense ? 42 : 48) : (dense ? 46 : 54));
+
+        boolean allIconOnly = true;
+        for (String act : visibleActions) {
+            if (!isCompactIconAction(act)) {
+                allIconOnly = false;
+                break;
+            }
+        }
+
+        for (int i = 0; i < visibleActions.size(); i++) {
+            final String act = visibleActions.get(i);
+            View btn = buildActionButton(ims, act, isToolsRow, pal, d, radius, isPreview, toggleMultiLangPicker);
+            boolean fixedIcon = isCompactIconAction(act) && !allIconOnly;
+            LinearLayout.LayoutParams lp = fixedIcon
+                    ? new LinearLayout.LayoutParams(iconW, btnH)
+                    : new LinearLayout.LayoutParams(0, btnH, 1f);
+            if (i < visibleActions.size() - 1) lp.rightMargin = gap;
+            rowView.addView(btn, lp);
+        }
+        return true;
     }
 
-    private static TextView makeToolBtn(Context ctx, String text, int fill, int stroke, int fg, float d) {
-        TextView tv = new TextView(ctx);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+    private static boolean isCompactIconAction(String act) {
+        return VoiceOverlayLayout.ACT_NEWLINE.equals(act)
+                || VoiceOverlayLayout.ACT_BACKSPACE_WORD.equals(act)
+                || VoiceOverlayLayout.ACT_SEND.equals(act)
+                || VoiceOverlayLayout.ACT_UNDO.equals(act)
+                || VoiceOverlayLayout.ACT_SETTINGS.equals(act);
+    }
+
+    private static View buildActionButton(
+            InputMethodService ims,
+            String act,
+            boolean isToolsRow,
+            VoiceOverlayEditor.Palette pal,
+            float d,
+            int radiusPx,
+            boolean isPreview,
+            Runnable toggleMultiLangPicker) {
+        if (isCompactIconAction(act)) {
+            FrameLayout box = new FrameLayout(ims);
+            boolean isSend = VoiceOverlayLayout.ACT_SEND.equals(act);
+            int fill = isSend ? pal.done : pal.card;
+            int stroke = isSend ? pal.done : pal.stroke;
+            int iconCol = isSend ? pal.doneFg : pal.fg;
+            box.setBackground(VoiceOverlayEditor.makePressBg(fill, stroke, pal.ripple, radiusPx, dp(d, 1)));
+            View icon;
+            if (VoiceOverlayLayout.ACT_NEWLINE.equals(act)) {
+                icon = new EnterIconView(ims, iconCol);
+            } else if (VoiceOverlayLayout.ACT_BACKSPACE_WORD.equals(act)) {
+                icon = new BackspaceIconView(ims, iconCol);
+            } else if (VoiceOverlayLayout.ACT_SEND.equals(act)) {
+                icon = new SendIconView(ims, iconCol);
+            } else if (VoiceOverlayLayout.ACT_UNDO.equals(act)) {
+                icon = new UndoIconView(ims, iconCol);
+            } else {
+                icon = new GearIconView(ims, iconCol);
+            }
+            box.addView(icon, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            box.setContentDescription(VoiceOverlayLayout.getActionLabel(act));
+            if (!isPreview) {
+                box.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    dispatchAction(ims, act, false, toggleMultiLangPicker);
+                });
+            }
+            return box;
+        }
+
+        boolean isDone = VoiceOverlayLayout.ACT_DONE.equals(act);
+        boolean isAi = VoiceOverlayLayout.ACT_AI.equals(act);
+        int fill = isDone ? pal.done : pal.card;
+        int stroke = isDone ? pal.done : (isAi ? pal.accent : pal.stroke);
+        int fg = isDone ? pal.doneFg : (isAi ? pal.accent : pal.fg);
+        String label = VoiceOverlayLayout.ACT_MULTI_LANG.equals(act)
+                ? formatMultiLangBtnLabel(ims)
+                : (isToolsRow ? VoiceOverlayLayout.getActionShortLabel(act) : VoiceOverlayLayout.getActionLabel(act));
+        if (VoiceOverlayLayout.ACT_DONE.equals(act)) label = I18n.tr("Готово", "Done", "Listo");
+        else if (VoiceOverlayLayout.ACT_CANCEL.equals(act)) label = I18n.tr("Отмена", "Cancel", "Cancelar");
+        else if (VoiceOverlayLayout.ACT_SELECT.equals(act)) label = I18n.tr("Выделить", "Select", "Selec.");
+        else if (VoiceOverlayLayout.ACT_COPY.equals(act)) label = I18n.tr("Копировать", "Copy", "Copiar");
+        else if (VoiceOverlayLayout.ACT_CLEAR.equals(act)) label = I18n.tr("Стереть", "Clear", "Borrar");
+
+        TextView tv = new TextView(ims);
+        tv.setText(label);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isToolsRow ? 11 : 13);
         tv.setTextColor(fg);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setPadding(dp(d, 4), 0, dp(d, 4), 0);
-        tv.setBackground(pill(fill, stroke, dp(d, 8), dp(d, 1)));
+        tv.setBackground(VoiceOverlayEditor.makePressBg(fill, stroke, pal.ripple, radiusPx, dp(d, 1)));
+        if (VoiceOverlayLayout.ACT_MULTI_LANG.equals(act) && !isPreview) {
+            multiLangBtnTv = tv;
+        }
+        if (!isPreview) {
+            tv.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                dispatchAction(ims, act, false, toggleMultiLangPicker);
+            });
+            if (VoiceOverlayLayout.ACT_SELECT.equals(act) || VoiceOverlayLayout.ACT_CLEAR.equals(act)) {
+                tv.setOnLongClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    dispatchAction(ims, act, true, toggleMultiLangPicker);
+                    return true;
+                });
+            }
+        }
         return tv;
+    }
+
+    private static void dispatchAction(
+            InputMethodService ims,
+            String act,
+            boolean longPress,
+            Runnable toggleMultiLangPicker) {
+        if (VoiceOverlayLayout.ACT_SELECT.equals(act)) {
+            selectDictatedOrAll(ims, longPress);
+        } else if (VoiceOverlayLayout.ACT_COPY.equals(act)) {
+            copyDictatedOrSelection(ims);
+        } else if (VoiceOverlayLayout.ACT_PASTE.equals(act)) {
+            pasteClipboard(ims);
+        } else if (VoiceOverlayLayout.ACT_CLEAR.equals(act)) {
+            if (longPress) clearAllField(ims);
+            else clearDictated(ims);
+        } else if (VoiceOverlayLayout.ACT_CLEAR_ALL.equals(act)) {
+            clearAllField(ims);
+        } else if (VoiceOverlayLayout.ACT_AI.equals(act)) {
+            refineSelectedOrDictated(ims);
+        } else if (VoiceOverlayLayout.ACT_NEWLINE.equals(act)) {
+            insertNewline(ims);
+        } else if (VoiceOverlayLayout.ACT_SEND.equals(act)) {
+            sendDictatedMessage(ims);
+        } else if (VoiceOverlayLayout.ACT_PUNCT.equals(act)) {
+            insertSmartPunctuation(ims);
+        } else if (VoiceOverlayLayout.ACT_SPACE.equals(act)) {
+            insertSpace(ims);
+        } else if (VoiceOverlayLayout.ACT_MULTI_LANG.equals(act)) {
+            if (toggleMultiLangPicker != null) toggleMultiLangPicker.run();
+        } else if (VoiceOverlayLayout.ACT_UNDO.equals(act)) {
+            performUndo(ims);
+        } else if (VoiceOverlayLayout.ACT_BACKSPACE_WORD.equals(act)) {
+            deleteLastWord(ims);
+        } else if (VoiceOverlayLayout.ACT_CANCEL.equals(act)) {
+            cancelAndHide();
+        } else if (VoiceOverlayLayout.ACT_DONE.equals(act)) {
+            stopAndCommit();
+        } else if (VoiceOverlayLayout.ACT_SETTINGS.equals(act)) {
+            openVoiceSettings(ims);
+        }
+    }
+
+    private static String formatCurrentTimer() {
+        if (sessionStartMs <= 0L) return "00:00";
+        long now = paused.get() && pauseStartedMs > 0L ? pauseStartedMs : System.currentTimeMillis();
+        long elapsed = Math.max(0L, now - sessionStartMs - pausedAccumMs);
+        long sec = elapsed / 1000L;
+        return String.format(Locale.US, "%02d:%02d", sec / 60L, sec % 60L);
+    }
+
+    private static String formatMultiLangBtnLabel(Context ctx) {
+        String code = GigaAmVoiceConfig.getMultilingualLang(ctx);
+        if (GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO.equals(code)) {
+            return I18n.tr("Язык: авто", "Lang: auto", "Idiom: auto");
+        }
+        return I18n.tr("Язык: ", "Lang: ", "Idiom: ") + code.toUpperCase(Locale.US);
+    }
+
+    private static void openVoiceSettings(InputMethodService ims) {
+        try {
+            android.content.Intent i = new android.content.Intent(ims, GigaAmSettingsActivity.class);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            ims.startActivity(i);
+            cancelAndHide();
+        } catch (Throwable ignored) {}
+    }
+
+    private static void pasteClipboard(InputMethodService ims) {
+        try {
+            InputConnection ic = ims.getCurrentInputConnection();
+            if (ic == null) return;
+            resetCurrentPhraseBuffer();
+            ic.finishComposingText();
+            ClipboardManager cm = (ClipboardManager) ims.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip()) {
+                ClipData clip = cm.getPrimaryClip();
+                if (clip != null && clip.getItemCount() > 0) {
+                    CharSequence txt = clip.getItemAt(0).coerceToText(ims);
+                    if (txt != null && txt.length() > 0) {
+                        ic.commitText(txt, 1);
+                        sessionCommittedChars.addAndGet(txt.length());
+                        showToast(ims, I18n.tr("Вставлено", "Pasted", "Pegado"));
+                        return;
+                    }
+                }
+            }
+            ic.performContextMenuAction(android.R.id.paste);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void sendDictatedMessage(InputMethodService ims) {
+        if (ims == null) return;
+        if (recording.get()) {
+            sendAfterCommit.set(true);
+            stopAndCommit();
+        } else {
+            hide(ims);
+            HANDLER.postDelayed(() -> performSendEditorAction(ims), 60L);
+        }
+    }
+
+    private static void performSendEditorAction(InputMethodService ims) {
+        try {
+            if (ims == null) return;
+            if (!ims.sendDefaultEditorAction(true)) {
+                InputConnection ic = ims.getCurrentInputConnection();
+                if (ic != null) {
+                    if (!ic.performEditorAction(EditorInfo.IME_ACTION_SEND)) {
+                        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+                        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void insertSmartPunctuation(InputMethodService ims) {
+        try {
+            InputConnection ic = ims.getCurrentInputConnection();
+            if (ic == null) return;
+            resetCurrentPhraseBuffer();
+            ic.finishComposingText();
+            String[] marks = {". ", ", ", "? ", "! "};
+            long now = System.currentTimeMillis();
+            boolean cycling = (now - lastPunctTapMs) < 2500L;
+            if (cycling) {
+                CharSequence before = ic.getTextBeforeCursor(2, 0);
+                String prev = marks[punctCycleIdx % marks.length];
+                if (before != null && prev.contentEquals(before)) {
+                    punctCycleIdx = (punctCycleIdx + 1) % marks.length;
+                    ic.beginBatchEdit();
+                    try {
+                        ic.deleteSurroundingText(prev.length(), 0);
+                        ic.commitText(marks[punctCycleIdx], 1);
+                    } finally {
+                        ic.endBatchEdit();
+                    }
+                    lastPunctTapMs = now;
+                    return;
+                }
+            }
+            punctCycleIdx = 0;
+            ic.commitText(marks[0], 1);
+            sessionCommittedChars.addAndGet(marks[0].length());
+            lastPunctTapMs = now;
+        } catch (Throwable ignored) {}
+    }
+
+    private static void insertSpace(InputMethodService ims) {
+        try {
+            InputConnection ic = ims.getCurrentInputConnection();
+            if (ic == null) return;
+            resetCurrentPhraseBuffer();
+            ic.finishComposingText();
+            ic.commitText(" ", 1);
+            sessionCommittedChars.addAndGet(1);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void performUndo(InputMethodService ims) {
+        try {
+            InputConnection ic = ims.getCurrentInputConnection();
+            if (ic == null) return;
+            resetCurrentPhraseBuffer();
+            ic.finishComposingText();
+            ic.performContextMenuAction(android.R.id.undo);
+        } catch (Throwable ignored) {}
+    }
+
+    private static int computeOverlayContainerHeight(
+            InputMethodService ims,
+            ViewGroup inputArea,
+            int baseBodyH,
+            int bottomInset,
+            VoiceOverlayLayout layout,
+            boolean isEditor) {
+        float d = ims.getResources().getDisplayMetrics().density;
+        int areaH = inputArea != null ? inputArea.getHeight() : 0;
+        if (isEditor) {
+            int desired = dp(d, 344) + bottomInset;
+            int minEd = Math.max(baseBodyH, dp(d, 300) + bottomInset);
+            return areaH > 0 ? Math.max(minEd, Math.min(desired, areaH)) : desired;
+        }
+        if (VoiceOverlayLayout.HEIGHT_TALL.equals(layout.heightMode)) {
+            int tall = baseBodyH + dp(d, 48);
+            int cap = areaH > 0 ? Math.max(baseBodyH, areaH) : (dp(d, 380) + bottomInset);
+            return Math.min(tall, cap);
+        }
+        return baseBodyH;
+    }
+
+    private static int computeLiveCardHeight(
+            InputMethodService ims,
+            int baseBodyH,
+            int containerH,
+            int bottomInset,
+            VoiceOverlayLayout layout,
+            boolean isPreview) {
+        float d = ims.getResources().getDisplayMetrics().density;
+        if (VoiceOverlayLayout.HEIGHT_COMPACT.equals(layout.heightMode)) {
+            int extra = isPreview ? dp(d, 36) : 0;
+            int compact = dp(d, layout.showToolsRow ? 214 : 176) + bottomInset + extra;
+            return Math.min(containerH, compact);
+        }
+        return containerH;
     }
 
     private static void selectDictatedOrAll(InputMethodService ims, boolean forceAll) {
@@ -1633,6 +2271,7 @@ public final class GigaAmVoiceOverlay {
         java.util.ArrayList<String> ready = new java.util.ArrayList<>();
         if (GigaAmVoiceConfig.findModelDirectory(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GIGAAM);
         if (GigaAmVoiceConfig.findGgufModelFile(ctx) != null) ready.add(GigaAmVoiceConfig.ENGINE_GGUF);
+        if (GigaAmVoiceConfig.isMultilingualReady(ctx)) ready.add(GigaAmVoiceConfig.ENGINE_MULTILINGUAL);
         if (GigaAmVoiceConfig.isTinyAsrReady(ctx)) ready.add(GigaAmVoiceConfig.ENGINE_TINYASR);
         if (GigaAmVoiceConfig.hasUkrainian() && GigaAmVoiceConfig.findUkrainianModelDirectory(ctx) != null) {
             ready.add(GigaAmVoiceConfig.ENGINE_UKRAINIAN);
@@ -1645,6 +2284,7 @@ public final class GigaAmVoiceOverlay {
 
     private static String formatEngineChipLabel(String eng) {
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
+        if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "🌐 Multi v2";
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "⚡ TinyASR";
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "☁ Deepgram";
@@ -1677,6 +2317,7 @@ public final class GigaAmVoiceOverlay {
     private static String formatEngineLabel(Context ctx) {
         String eng = GigaAmVoiceConfig.getEngine(ctx);
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
+        if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "GigaAM Multi v2";
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "TinyASR";
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "Deepgram";
@@ -1740,13 +2381,13 @@ public final class GigaAmVoiceOverlay {
         return Math.max(0, inset);
     }
 
-    private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea) {
+    private static int computeKeyboardBodyHeight(InputMethodService ims, ViewGroup inputArea, int bottomInset) {
         float d = ims.getResources().getDisplayMetrics().density;
         View kf = findKeyboardFrame(ims, inputArea);
-        int h = (kf != null && kf.getHeight() > 0) ? kf.getHeight() : inputArea.getHeight();
-        int minH = dp(d, 210);
-        int maxH = dp(d, 340);
-        if (h < minH) h = dp(d, 250);
+        int h = (kf != null && kf.getHeight() > 0) ? (kf.getHeight() + bottomInset) : inputArea.getHeight();
+        int minH = dp(d, 228) + bottomInset;
+        int maxH = dp(d, 340) + bottomInset;
+        if (h < minH) h = Math.max(minH, dp(d, 250) + bottomInset);
         if (h > maxH) h = maxH;
         return h;
     }
@@ -1772,6 +2413,11 @@ public final class GigaAmVoiceOverlay {
             invalidate();
         }
 
+        void setIconColor(int color) {
+            paint.setColor(color);
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
             int w = getWidth();
@@ -1779,18 +2425,19 @@ public final class GigaAmVoiceOverlay {
             if (w <= 0 || h <= 0) return;
             float cx = w / 2f;
             float cy = h / 2f;
+            float scale = Math.max(0.65f, Math.min(1.15f, Math.min(w, h) / (48f * d)));
             if (!isPaused) {
-                float barW = 4.2f * d;
-                float barH = 15f * d;
-                float gap = 4.2f * d;
-                float cr = 1.5f * d;
+                float barW = 4.2f * d * scale;
+                float barH = 15f * d * scale;
+                float gap = 4.2f * d * scale;
+                float cr = 1.5f * d * scale;
                 r1.set(cx - gap / 2f - barW, cy - barH / 2f, cx - gap / 2f, cy + barH / 2f);
                 r2.set(cx + gap / 2f, cy - barH / 2f, cx + gap / 2f + barW, cy + barH / 2f);
                 canvas.drawRoundRect(r1, cr, cr, paint);
                 canvas.drawRoundRect(r2, cr, cr, paint);
             } else {
-                float sz = 7.5f * d;
-                float ox = 1.5f * d;
+                float sz = 7.5f * d * scale;
+                float ox = 1.5f * d * scale;
                 path.reset();
                 path.moveTo(cx - sz * 0.7f + ox, cy - sz);
                 path.lineTo(cx + sz + ox, cy);
@@ -1893,6 +2540,158 @@ public final class GigaAmVoiceOverlay {
         }
     }
 
+    /** Crisp Material-style monochrome vector Pencil icon for layout editing. */
+    private static final class EditIconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final float d;
+
+        EditIconView(Context ctx, int color) {
+            super(ctx);
+            d = ctx.getResources().getDisplayMetrics().density;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.8f, 1.75f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float s = 7.2f * d;
+            path.reset();
+            path.moveTo(cx - s * 0.85f, cy + s * 0.85f);
+            path.lineTo(cx - s * 0.55f, cy + s * 0.15f);
+            path.lineTo(cx + s * 0.45f, cy - s * 0.85f);
+            path.lineTo(cx + s * 0.85f, cy - s * 0.45f);
+            path.lineTo(cx - s * 0.15f, cy + s * 0.55f);
+            path.close();
+            path.moveTo(cx + s * 0.15f, cy - s * 0.55f);
+            path.lineTo(cx + s * 0.55f, cy - s * 0.15f);
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    /** Crisp Material-style monochrome vector Send paper-plane icon. */
+    private static final class SendIconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final float d;
+
+        SendIconView(Context ctx, int color) {
+            super(ctx);
+            d = ctx.getResources().getDisplayMetrics().density;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, 1.9f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float iw = 16f * d;
+            float ih = 14f * d;
+            path.reset();
+            path.moveTo(cx - iw / 2f, cy - ih / 2f);
+            path.lineTo(cx + iw / 2f, cy);
+            path.lineTo(cx - iw / 2f, cy + ih / 2f);
+            path.lineTo(cx - iw * 0.24f, cy);
+            path.close();
+            path.moveTo(cx - iw * 0.24f, cy);
+            path.lineTo(cx + iw * 0.25f, cy);
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    /** Crisp Material-style monochrome vector Undo curved arrow icon. */
+    private static final class UndoIconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final RectF arc = new RectF();
+        private final float d;
+
+        UndoIconView(Context ctx, int color) {
+            super(ctx);
+            d = ctx.getResources().getDisplayMetrics().density;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, 1.9f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float r = 6.0f * d;
+            float topY = cy - r * 0.45f;
+            float leftX = cx - r * 1.05f;
+            path.reset();
+            path.moveTo(leftX + 3.6f * d, topY - 3.4f * d);
+            path.lineTo(leftX, topY);
+            path.lineTo(leftX + 3.6f * d, topY + 3.4f * d);
+            path.moveTo(leftX, topY);
+            path.lineTo(cx + r * 0.35f, topY);
+            arc.set(cx - r * 0.25f, topY, cx + r * 1.1f, topY + r * 1.55f);
+            path.arcTo(arc, -90f, 180f, false);
+            path.lineTo(cx - r * 0.25f, topY + r * 1.55f);
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    /** Crisp Material-style monochrome vector Settings gear icon. */
+    private static final class GearIconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float d;
+
+        GearIconView(Context ctx, int color) {
+            super(ctx);
+            d = ctx.getResources().getDisplayMetrics().density;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.8f, 1.8f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float innerR = 3.2f * d;
+            float outerR = 6.0f * d;
+            float tooth = 2.2f * d;
+            canvas.drawCircle(cx, cy, innerR, paint);
+            canvas.drawCircle(cx, cy, outerR, paint);
+            for (int i = 0; i < 8; i++) {
+                double ang = i * Math.PI / 4.0;
+                float cos = (float) Math.cos(ang);
+                float sin = (float) Math.sin(ang);
+                canvas.drawLine(
+                        cx + cos * outerR, cy + sin * outerR,
+                        cx + cos * (outerR + tooth), cy + sin * (outerR + tooth),
+                        paint);
+            }
+        }
+    }
+
     /** Lightweight animated vertical-bar waveform driven by real RMS audio levels. */
     private static final class WaveformView extends View {
         private static final int BARS = 14;
@@ -1900,10 +2699,16 @@ public final class GigaAmVoiceOverlay {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
 
-        WaveformView(Context ctx, boolean dark) {
+        WaveformView(Context ctx, int barColor) {
             super(ctx);
-            paint.setColor(dark ? 0xFF60A5FA : 0xFF2563EB);
+            paint.setColor(barColor);
             for (int i = 0; i < BARS; i++) levels[i] = 0.15f;
+        }
+
+        void setPreviewBars() {
+            float[] demo = {0.25f, 0.45f, 0.72f, 0.55f, 0.90f, 0.68f, 0.40f, 0.82f, 0.95f, 0.60f, 0.48f, 0.75f, 0.42f, 0.28f};
+            System.arraycopy(demo, 0, levels, 0, Math.min(demo.length, BARS));
+            invalidate();
         }
 
         void pushLevel(float lvl) {

@@ -1,0 +1,980 @@
+package hooman.morphe.extension.swiftkey.gigaam;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.List;
+
+import app.morphe.extension.swiftkey.I18n;
+
+/**
+ * In-place 3-tab live layout editor rendered directly inside the voice overlay container.
+ * Uses pure programmatic Views (no AlertDialog) to stay 100% safe inside InputMethodService.
+ */
+final class VoiceOverlayEditor {
+
+    interface Callbacks {
+        void onSave(VoiceOverlayLayout layout);
+        void onCancel();
+        void onPreviewRequested(VoiceOverlayLayout working, Runnable returnToEditor);
+        void onLiveChromeChanged(VoiceOverlayLayout working);
+    }
+
+    private VoiceOverlayEditor() {}
+
+    static View build(Context ctx, VoiceOverlayLayout initial, int bottomInset, Callbacks callbacks) {
+        final VoiceOverlayLayout working = initial != null
+                ? initial.copy()
+                : VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        final boolean dark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        final float d = ctx.getResources().getDisplayMetrics().density;
+
+        final int[] activeTab = {0}; // 0=Buttons, 1=Blocks, 2=Style
+        final boolean[] selIsTools = {true};
+        final int[] selIdx = {-1};
+        // pickerMode: 0 = hidden, 1 = add to toolsRow, 2 = add to bottomRow, 3 = replace selected
+        final int[] pickerMode = {0};
+
+        final FrameLayout wrapper = new FrameLayout(ctx);
+        wrapper.setClickable(true);
+        wrapper.setFocusable(true);
+
+        final LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setClickable(true);
+        root.setFocusable(true);
+        wrapper.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final Runnable[] renderAll = new Runnable[1];
+        renderAll[0] = () -> {
+            root.removeAllViews();
+            Palette pal = Palette.of(dark, working);
+            applySurface(wrapper, root, pal, working, d, bottomInset, true);
+
+            // 1. Header: title | Preview | Close
+            LinearLayout header = new LinearLayout(ctx);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView title = new TextView(ctx);
+            title.setText(I18n.tr("Редактор панели", "Panel editor", "Editor del panel"));
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setTextColor(pal.fg);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView previewBtn = makeChip(ctx, I18n.tr("Просмотр", "Preview", "Vista previa"),
+                    pal.card, pal.accent, pal.accent, pal.ripple, d, 11, 10, 5, 12);
+            previewBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (callbacks != null) {
+                    callbacks.onPreviewRequested(working.copy(), () -> renderAll[0].run());
+                }
+            });
+            LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            prevLp.rightMargin = dp(d, 6);
+            header.addView(previewBtn, prevLp);
+
+            TextView closeBtn = new TextView(ctx);
+            closeBtn.setText("×");
+            closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+            closeBtn.setTextColor(pal.sub);
+            closeBtn.setGravity(Gravity.CENTER);
+            closeBtn.setBackground(makePressBg(Color.TRANSPARENT, Color.TRANSPARENT, pal.ripple, dp(d, 16), 0));
+            closeBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (callbacks != null) callbacks.onCancel();
+            });
+            header.addView(closeBtn, new LinearLayout.LayoutParams(dp(d, 32), dp(d, 32)));
+
+            LinearLayout.LayoutParams hdrLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hdrLp.bottomMargin = dp(d, 6);
+            root.addView(header, hdrLp);
+
+            // 2. Three compact tabs: Buttons | Blocks | Style
+            LinearLayout tabs = new LinearLayout(ctx);
+            tabs.setOrientation(LinearLayout.HORIZONTAL);
+            String[] tabLabels = {
+                    I18n.tr("Кнопки", "Buttons", "Botones"),
+                    I18n.tr("Блоки и размер", "Blocks & size", "Bloques"),
+                    I18n.tr("Стиль и пресеты", "Style & presets", "Estilo")
+            };
+            for (int i = 0; i < tabLabels.length; i++) {
+                final int idx = i;
+                boolean active = activeTab[0] == idx;
+                TextView tab = makeChip(ctx, tabLabels[i],
+                        active ? pal.accent : pal.card,
+                        active ? pal.accent : pal.stroke,
+                        active ? pal.accentFg : pal.fg,
+                        pal.ripple, d, 11, 6, 6, 10);
+                tab.setGravity(Gravity.CENTER);
+                tab.setSingleLine(true);
+                tab.setEllipsize(TextUtils.TruncateAt.END);
+                tab.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    activeTab[0] = idx;
+                    pickerMode[0] = 0;
+                    renderAll[0].run();
+                });
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(d, 32), 1f);
+                if (i < tabLabels.length - 1) tlp.rightMargin = dp(d, 6);
+                tabs.addView(tab, tlp);
+            }
+            LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tabsLp.bottomMargin = dp(d, 6);
+            root.addView(tabs, tabsLp);
+
+            // 3. Scrollable body
+            ScrollView scroll = new ScrollView(ctx);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setFillViewport(true);
+            LinearLayout body = new LinearLayout(ctx);
+            body.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(body, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            if (activeTab[0] == 0) {
+                buildButtonsTab(ctx, body, working, pal, d, selIsTools, selIdx, pickerMode, renderAll[0]);
+            } else if (activeTab[0] == 1) {
+                buildBlocksTab(ctx, body, working, pal, d, () -> {
+                    if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
+                    renderAll[0].run();
+                });
+            } else {
+                buildStyleTab(ctx, body, working, pal, d, () -> {
+                    if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
+                    renderAll[0].run();
+                });
+            }
+
+            root.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            // 4. Pinned bottom bar: Reset | Cancel | Save
+            LinearLayout footer = new LinearLayout(ctx);
+            footer.setOrientation(LinearLayout.HORIZONTAL);
+            footer.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            footLp.topMargin = dp(d, 6);
+
+            TextView resetBtn = makeChip(ctx, I18n.tr("Сброс", "Reset", "Reset"),
+                    pal.card, pal.stroke, pal.sub, pal.ripple, d, 12, 8, 8, 10);
+            resetBtn.setGravity(Gravity.CENTER);
+            resetBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                copyInto(working, VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD));
+                selIdx[0] = -1;
+                pickerMode[0] = 0;
+                if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
+                renderAll[0].run();
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(d, 38), 0.85f);
+            rlp.rightMargin = dp(d, 6);
+            footer.addView(resetBtn, rlp);
+
+            TextView cancelBtn = makeChip(ctx, I18n.tr("Отмена", "Cancel", "Cancelar"),
+                    pal.card, pal.stroke, pal.fg, pal.ripple, d, 12, 8, 8, 10);
+            cancelBtn.setGravity(Gravity.CENTER);
+            cancelBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (callbacks != null) callbacks.onCancel();
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(d, 38), 0.95f);
+            clp.rightMargin = dp(d, 6);
+            footer.addView(cancelBtn, clp);
+
+            TextView saveBtn = makeChip(ctx, I18n.tr("Сохранить", "Save", "Guardar"),
+                    pal.done, pal.done, pal.doneFg, pal.ripple, d, 12, 8, 8, 10);
+            saveBtn.setGravity(Gravity.CENTER);
+            saveBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (callbacks != null) callbacks.onSave(working.copy());
+            });
+            footer.addView(saveBtn, new LinearLayout.LayoutParams(0, dp(d, 38), 1.2f));
+
+            root.addView(footer, footLp);
+        };
+
+        renderAll[0].run();
+        return wrapper;
+    }
+
+    private static void buildButtonsTab(
+            Context ctx,
+            LinearLayout body,
+            VoiceOverlayLayout working,
+            Palette pal,
+            float d,
+            boolean[] selIsTools,
+            int[] selIdx,
+            int[] pickerMode,
+            Runnable refresh) {
+        // Clamp selection if list shrunk
+        List<String> curRow = selIsTools[0] ? working.toolsRow : working.bottomRow;
+        if (selIdx[0] >= curRow.size()) selIdx[0] = -1;
+
+        addEditableRowSection(ctx, body,
+                I18n.tr("Ряд 1 · Инструменты", "Row 1 · Tools", "Fila 1 · Herramientas"),
+                true, working.showToolsRow, working.toolsRow, VoiceOverlayLayout.MAX_TOOLS_ROW,
+                pal, d, selIsTools, selIdx, pickerMode,
+                () -> {
+                    working.showToolsRow = !working.showToolsRow;
+                    working.markCustom();
+                    refresh.run();
+                },
+                refresh);
+
+        addEditableRowSection(ctx, body,
+                I18n.tr("Ряд 2 · Нижний ряд", "Row 2 · Bottom bar", "Fila 2 · Barra inferior"),
+                false, working.showBottomRow, working.bottomRow, VoiceOverlayLayout.MAX_BOTTOM_ROW,
+                pal, d, selIsTools, selIdx, pickerMode,
+                () -> {
+                    working.showBottomRow = !working.showBottomRow;
+                    working.markCustom();
+                    refresh.run();
+                },
+                refresh);
+
+        // Selected button action strip
+        if (selIdx[0] >= 0) {
+            List<String> row = selIsTools[0] ? working.toolsRow : working.bottomRow;
+            String actId = row.get(selIdx[0]);
+
+            LinearLayout bar = new LinearLayout(ctx);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dp(d, 8), dp(d, 6), dp(d, 8), dp(d, 6));
+            bar.setBackground(pill(pal.card, pal.accent, dp(d, 10), dp(d, 1)));
+
+            TextView name = new TextView(ctx);
+            name.setText(VoiceOverlayLayout.getActionShortLabel(actId));
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setTextColor(pal.fg);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView leftBtn = makeMiniBtn(ctx, "←", pal, d, selIdx[0] > 0);
+            leftBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (working.moveAction(selIsTools[0], selIdx[0], -1)) {
+                    selIdx[0]--;
+                    refresh.run();
+                }
+            });
+            bar.addView(leftBtn, miniLp(d));
+
+            TextView rightBtn = makeMiniBtn(ctx, "→", pal, d, selIdx[0] < row.size() - 1);
+            rightBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (working.moveAction(selIsTools[0], selIdx[0], 1)) {
+                    selIdx[0]++;
+                    refresh.run();
+                }
+            });
+            bar.addView(rightBtn, miniLp(d));
+
+            TextView swapBtn = makeMiniBtn(ctx, I18n.tr("Заменить", "Swap", "Cambiar"), pal, d, true);
+            swapBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                pickerMode[0] = (pickerMode[0] == 3) ? 0 : 3;
+                refresh.run();
+            });
+            bar.addView(swapBtn, miniLp(d));
+
+            TextView delBtn = makeMiniBtn(ctx, "✕", pal, d, true);
+            delBtn.setTextColor(0xFFEF4444);
+            delBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                working.removeAction(selIsTools[0], selIdx[0]);
+                selIdx[0] = -1;
+                pickerMode[0] = 0;
+                refresh.run();
+            });
+            bar.addView(delBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30)));
+
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            barLp.topMargin = dp(d, 4);
+            barLp.bottomMargin = dp(d, 4);
+            body.addView(bar, barLp);
+        } else if (pickerMode[0] == 0) {
+            TextView hint = new TextView(ctx);
+            hint.setText(I18n.tr(
+                    "Нажми на кнопку выше, чтобы сдвинуть, заменить или убрать её, либо «+» для добавления.",
+                    "Tap any button above to move, swap, or remove it, or tap «+» to add an action.",
+                    "Pulsa un botón para moverlo, cambiarlo o quitarlo, o «+» para añadir."));
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            hint.setTextColor(pal.sub);
+            hint.setPadding(dp(d, 2), dp(d, 2), dp(d, 2), dp(d, 4));
+            body.addView(hint);
+        }
+
+        // Inline action picker grid (no dialogs!)
+        if (pickerMode[0] != 0) {
+            LinearLayout pickerBox = new LinearLayout(ctx);
+            pickerBox.setOrientation(LinearLayout.VERTICAL);
+            pickerBox.setPadding(dp(d, 8), dp(d, 6), dp(d, 8), dp(d, 6));
+            pickerBox.setBackground(pill(pal.card, pal.stroke, dp(d, 10), dp(d, 1)));
+
+            LinearLayout pHdr = new LinearLayout(ctx);
+            pHdr.setOrientation(LinearLayout.HORIZONTAL);
+            pHdr.setGravity(Gravity.CENTER_VERTICAL);
+            TextView pTitle = new TextView(ctx);
+            pTitle.setText(pickerMode[0] == 3
+                    ? I18n.tr("Выбери новое действие", "Choose replacement action", "Elige acción")
+                    : I18n.tr("Добавить кнопку в ряд", "Add button to row", "Añadir botón"));
+            pTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            pTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            pTitle.setTextColor(pal.accent);
+            pHdr.addView(pTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView pClose = makeChip(ctx, I18n.tr("Скрыть", "Hide", "Cerrar"),
+                    Color.TRANSPARENT, pal.stroke, pal.sub, pal.ripple, d, 10, 8, 3, 8);
+            pClose.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                pickerMode[0] = 0;
+                refresh.run();
+            });
+            pHdr.addView(pClose);
+            LinearLayout.LayoutParams phLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            phLp.bottomMargin = dp(d, 6);
+            pickerBox.addView(pHdr, phLp);
+
+            int cols = 3;
+            List<String> all = VoiceOverlayLayout.ALL_ACTIONS;
+            for (int i = 0; i < all.size(); i += cols) {
+                LinearLayout gridRow = new LinearLayout(ctx);
+                gridRow.setOrientation(LinearLayout.HORIZONTAL);
+                for (int c = 0; c < cols; c++) {
+                    int idx = i + c;
+                    if (idx < all.size()) {
+                        final String actionId = all.get(idx);
+                        TextView item = makeChip(ctx, VoiceOverlayLayout.getActionLabel(actionId),
+                                pal.bg, pal.stroke, pal.fg, pal.ripple, d, 10, 4, 6, 8);
+                        item.setGravity(Gravity.CENTER);
+                        item.setSingleLine(true);
+                        item.setEllipsize(TextUtils.TruncateAt.END);
+                        item.setOnClickListener(v -> {
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            if (pickerMode[0] == 1) {
+                                working.addAction(true, actionId);
+                                selIsTools[0] = true;
+                                selIdx[0] = working.toolsRow.size() - 1;
+                            } else if (pickerMode[0] == 2) {
+                                working.addAction(false, actionId);
+                                selIsTools[0] = false;
+                                selIdx[0] = working.bottomRow.size() - 1;
+                            } else if (pickerMode[0] == 3 && selIdx[0] >= 0) {
+                                working.replaceAction(selIsTools[0], selIdx[0], actionId);
+                            }
+                            pickerMode[0] = 0;
+                            refresh.run();
+                        });
+                        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, dp(d, 32), 1f);
+                        if (c < cols - 1) ilp.rightMargin = dp(d, 5);
+                        gridRow.addView(item, ilp);
+                    } else {
+                        gridRow.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                    }
+                }
+                LinearLayout.LayoutParams grLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                grLp.bottomMargin = dp(d, 5);
+                pickerBox.addView(gridRow, grLp);
+            }
+
+            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pbLp.topMargin = dp(d, 4);
+            body.addView(pickerBox, pbLp);
+        }
+    }
+
+    private static void addEditableRowSection(
+            Context ctx,
+            LinearLayout parent,
+            String label,
+            boolean isTools,
+            boolean visible,
+            List<String> row,
+            int maxItems,
+            Palette pal,
+            float d,
+            boolean[] selIsTools,
+            int[] selIdx,
+            int[] pickerMode,
+            Runnable onToggleVisibility,
+            Runnable refresh) {
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView lbl = new TextView(ctx);
+        lbl.setText(label + " (" + row.size() + "/" + maxItems + ")");
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        lbl.setTypeface(Typeface.DEFAULT_BOLD);
+        lbl.setTextColor(pal.sub);
+        hdr.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView visChip = makeChip(ctx,
+                visible ? I18n.tr("Показан", "Shown", "Visible") : I18n.tr("Скрыт", "Hidden", "Oculto"),
+                visible ? pal.card : Color.TRANSPARENT,
+                visible ? pal.accent : pal.stroke,
+                visible ? pal.accent : pal.sub,
+                pal.ripple, d, 10, 8, 2, 8);
+        visChip.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            onToggleVisibility.run();
+        });
+        hdr.addView(visChip);
+
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = dp(d, 4);
+        parent.addView(hdr, hlp);
+
+        HorizontalScrollView hsv = new HorizontalScrollView(ctx);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipRow = new LinearLayout(ctx);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipRow.setGravity(Gravity.CENTER_VERTICAL);
+        hsv.addView(chipRow);
+
+        for (int i = 0; i < row.size(); i++) {
+            final int idx = i;
+            String actId = row.get(i);
+            boolean selected = selIdx[0] == idx && selIsTools[0] == isTools;
+            TextView btn = makeChip(ctx, VoiceOverlayLayout.getActionShortLabel(actId),
+                    selected ? pal.accent : pal.card,
+                    selected ? pal.accent : pal.stroke,
+                    selected ? pal.accentFg : pal.fg,
+                    pal.ripple, d, 11, 10, 7, 9);
+            btn.setAlpha(visible ? 1f : 0.45f);
+            btn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (selected) {
+                    selIdx[0] = -1;
+                    pickerMode[0] = 0;
+                } else {
+                    selIsTools[0] = isTools;
+                    selIdx[0] = idx;
+                    if (pickerMode[0] != 3) pickerMode[0] = 0;
+                }
+                refresh.run();
+            });
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 34));
+            blp.rightMargin = dp(d, 6);
+            chipRow.addView(btn, blp);
+        }
+
+        if (row.size() < maxItems) {
+            boolean addingHere = pickerMode[0] == (isTools ? 1 : 2);
+            TextView addBtn = makeChip(ctx, "+",
+                    addingHere ? pal.accent : pal.card,
+                    pal.accent,
+                    addingHere ? pal.accentFg : pal.accent,
+                    pal.ripple, d, 14, 12, 4, 9);
+            addBtn.setGravity(Gravity.CENTER);
+            addBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                pickerMode[0] = addingHere ? 0 : (isTools ? 1 : 2);
+                selIdx[0] = -1;
+                refresh.run();
+            });
+            chipRow.addView(addBtn, new LinearLayout.LayoutParams(dp(d, 38), dp(d, 34)));
+        }
+
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.bottomMargin = dp(d, 8);
+        parent.addView(hsv, slp);
+    }
+
+    private static void buildBlocksTab(
+            Context ctx,
+            LinearLayout body,
+            VoiceOverlayLayout working,
+            Palette pal,
+            float d,
+            Runnable onChanged) {
+        // Height mode
+        addSectionTitle(ctx, body, I18n.tr("Высота панели", "Panel height", "Altura del panel"), pal, d);
+        String[] heights = {
+                VoiceOverlayLayout.HEIGHT_COMPACT,
+                VoiceOverlayLayout.HEIGHT_STANDARD,
+                VoiceOverlayLayout.HEIGHT_TALL
+        };
+        addSegmentedRow(ctx, body, heights,
+                new String[]{
+                        VoiceOverlayLayout.getHeightLabel(heights[0]),
+                        VoiceOverlayLayout.getHeightLabel(heights[1]),
+                        VoiceOverlayLayout.getHeightLabel(heights[2])
+                },
+                working.heightMode, pal, d, val -> {
+                    working.heightMode = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
+        // Pause alignment
+        addSectionTitle(ctx, body, I18n.tr("Позиция кнопки паузы", "Pause button position", "Posición de pausa"), pal, d);
+        String[] aligns = {
+                VoiceOverlayLayout.ALIGN_LEFT,
+                VoiceOverlayLayout.ALIGN_CENTER,
+                VoiceOverlayLayout.ALIGN_RIGHT
+        };
+        addSegmentedRow(ctx, body, aligns,
+                new String[]{
+                        VoiceOverlayLayout.getAlignLabel(aligns[0]),
+                        VoiceOverlayLayout.getAlignLabel(aligns[1]),
+                        VoiceOverlayLayout.getAlignLabel(aligns[2])
+                },
+                working.pauseAlign, pal, d, val -> {
+                    working.pauseAlign = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
+        // Pause size
+        addSectionTitle(ctx, body, I18n.tr("Размер кнопки паузы", "Pause button size", "Tamaño de pausa"), pal, d);
+        String[] sizes = {VoiceOverlayLayout.PAUSE_S, VoiceOverlayLayout.PAUSE_M, VoiceOverlayLayout.PAUSE_L};
+        addSegmentedRow(ctx, body, sizes,
+                new String[]{"S (40dp)", "M (48dp)", "L (58dp)"},
+                working.pauseSize, pal, d, val -> {
+                    working.pauseSize = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
+        // Block toggles (2-column grid)
+        addSectionTitle(ctx, body, I18n.tr("Показывать блоки", "Visible blocks", "Bloques visibles"), pal, d);
+        Object[][] toggles = {
+                {I18n.tr("Верхняя строка", "Top bar", "Barra sup."), working.showTopBar, (Runnable) () -> working.showTopBar = !working.showTopBar},
+                {I18n.tr("Режим (Стрим)", "Mode pill", "Modo"), working.showModePill, (Runnable) () -> working.showModePill = !working.showModePill},
+                {I18n.tr("Таймер", "Timer", "Tiempo"), working.showTimer, (Runnable) () -> working.showTimer = !working.showTimer},
+                {I18n.tr("Строка статуса", "Status line", "Estado"), working.showStatus, (Runnable) () -> working.showStatus = !working.showStatus},
+                {I18n.tr("Волна звука", "Waveform", "Onda"), working.showWaveform, (Runnable) () -> working.showWaveform = !working.showWaveform},
+                {I18n.tr("Ряд инструментов", "Tools row", "Herramientas"), working.showToolsRow, (Runnable) () -> working.showToolsRow = !working.showToolsRow},
+                {I18n.tr("Нижний ряд", "Bottom bar", "Barra inf."), working.showBottomRow, (Runnable) () -> working.showBottomRow = !working.showBottomRow}
+        };
+        for (int i = 0; i < toggles.length; i += 2) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < 2; c++) {
+                int idx = i + c;
+                if (idx < toggles.length) {
+                    final String text = (String) toggles[idx][0];
+                    final boolean checked = (Boolean) toggles[idx][1];
+                    final Runnable toggleFn = (Runnable) toggles[idx][2];
+                    TextView pill = makeChip(ctx, (checked ? "✓ " : "○ ") + text,
+                            checked ? pal.accent : pal.card,
+                            checked ? pal.accent : pal.stroke,
+                            checked ? pal.accentFg : pal.fg,
+                            pal.ripple, d, 11, 8, 6, 9);
+                    pill.setGravity(Gravity.CENTER_VERTICAL);
+                    pill.setSingleLine(true);
+                    pill.setEllipsize(TextUtils.TruncateAt.END);
+                    pill.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        toggleFn.run();
+                        working.markCustom();
+                        onChanged.run();
+                    });
+                    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(d, 32), 1f);
+                    if (c == 0) plp.rightMargin = dp(d, 6);
+                    row.addView(pill, plp);
+                } else {
+                    row.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                }
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(d, 5);
+            body.addView(row, rlp);
+        }
+    }
+
+    private static void buildStyleTab(
+            Context ctx,
+            LinearLayout body,
+            VoiceOverlayLayout working,
+            Palette pal,
+            float d,
+            Runnable onChanged) {
+        // Presets 2x2 grid
+        addSectionTitle(ctx, body, I18n.tr("Готовые пресеты", "Quick presets", "Preajustes"), pal, d);
+        String[] presets = VoiceOverlayLayout.ALL_PRESETS;
+        for (int i = 0; i < presets.length; i += 2) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < 2; c++) {
+                int idx = i + c;
+                if (idx < presets.length) {
+                    final String pid = presets[idx];
+                    boolean active = pid.equals(working.presetId);
+                    TextView chip = makeChip(ctx, VoiceOverlayLayout.getPresetLabel(pid),
+                            active ? pal.accent : pal.card,
+                            active ? pal.accent : pal.stroke,
+                            active ? pal.accentFg : pal.fg,
+                            pal.ripple, d, 12, 8, 7, 10);
+                    chip.setGravity(Gravity.CENTER);
+                    chip.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        copyInto(working, VoiceOverlayLayout.forPreset(pid));
+                        onChanged.run();
+                    });
+                    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(d, 34), 1f);
+                    if (c == 0) plp.rightMargin = dp(d, 6);
+                    row.addView(chip, plp);
+                }
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(d, 6);
+            body.addView(row, rlp);
+        }
+
+        // Surface style
+        addSectionTitle(ctx, body, I18n.tr("Стиль поверхности", "Surface style", "Estilo de superficie"), pal, d);
+        String[] styles = {
+                VoiceOverlayLayout.STYLE_CARD,
+                VoiceOverlayLayout.STYLE_GLASS,
+                VoiceOverlayLayout.STYLE_CAPSULE
+        };
+        addSegmentedRow(ctx, body, styles,
+                new String[]{
+                        VoiceOverlayLayout.getStyleLabel(styles[0]),
+                        VoiceOverlayLayout.getStyleLabel(styles[1]),
+                        VoiceOverlayLayout.getStyleLabel(styles[2])
+                },
+                working.surfaceStyle, pal, d, val -> {
+                    working.surfaceStyle = val;
+                    working.markCustom();
+                    onChanged.run();
+                });
+
+        // Accent color swatches
+        addSectionTitle(ctx, body, I18n.tr("Акцентный цвет", "Accent color", "Color de acento"), pal, d);
+        LinearLayout swatchRow = new LinearLayout(ctx);
+        swatchRow.setOrientation(LinearLayout.HORIZONTAL);
+        swatchRow.setGravity(Gravity.CENTER_VERTICAL);
+        for (final String acc : VoiceOverlayLayout.ALL_ACCENTS) {
+            boolean selected = acc.equals(working.accentColor);
+            VoiceOverlayLayout tmp = new VoiceOverlayLayout();
+            tmp.accentColor = acc;
+            int col = tmp.resolveAccentColor(pal.dark);
+            ColorSwatchView sw = new ColorSwatchView(ctx, col, selected, pal.dark);
+            sw.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                working.accentColor = acc;
+                working.markCustom();
+                onChanged.run();
+            });
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(d, 38), dp(d, 38));
+            slp.rightMargin = dp(d, 8);
+            swatchRow.addView(sw, slp);
+        }
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srLp.bottomMargin = dp(d, 4);
+        body.addView(swatchRow, srLp);
+    }
+
+    private interface StringConsumer {
+        void accept(String value);
+    }
+
+    private static void addSegmentedRow(
+            Context ctx,
+            LinearLayout parent,
+            String[] values,
+            String[] labels,
+            String current,
+            Palette pal,
+            float d,
+            StringConsumer onPick) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < values.length; i++) {
+            final String v = values[i];
+            boolean active = v.equals(current);
+            TextView chip = makeChip(ctx, labels[i],
+                    active ? pal.accent : pal.card,
+                    active ? pal.accent : pal.stroke,
+                    active ? pal.accentFg : pal.fg,
+                    pal.ripple, d, 11, 6, 6, 9);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
+            chip.setOnClickListener(view -> {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                onPick.accept(v);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(d, 32), 1f);
+            if (i < values.length - 1) lp.rightMargin = dp(d, 6);
+            row.addView(chip, lp);
+        }
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(d, 8);
+        parent.addView(row, rlp);
+    }
+
+    private static void addSectionTitle(Context ctx, LinearLayout parent, String text, Palette pal, float d) {
+        TextView tv = new TextView(ctx);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(pal.sub);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(d, 4);
+        parent.addView(tv, lp);
+    }
+
+    private static TextView makeMiniBtn(Context ctx, String text, Palette pal, float d, boolean enabled) {
+        TextView tv = makeChip(ctx, text, pal.bg, pal.stroke,
+                enabled ? pal.fg : pal.sub, pal.ripple, d, 11, 8, 4, 8);
+        tv.setGravity(Gravity.CENTER);
+        tv.setEnabled(enabled);
+        tv.setAlpha(enabled ? 1f : 0.4f);
+        return tv;
+    }
+
+    private static LinearLayout.LayoutParams miniLp(float d) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30));
+        lp.rightMargin = dp(d, 5);
+        return lp;
+    }
+
+    private static void copyInto(VoiceOverlayLayout dst, VoiceOverlayLayout src) {
+        dst.presetId = src.presetId;
+        dst.heightMode = src.heightMode;
+        dst.surfaceStyle = src.surfaceStyle;
+        dst.accentColor = src.accentColor;
+        dst.pauseAlign = src.pauseAlign;
+        dst.pauseSize = src.pauseSize;
+        dst.showTopBar = src.showTopBar;
+        dst.showModePill = src.showModePill;
+        dst.showTimer = src.showTimer;
+        dst.showStatus = src.showStatus;
+        dst.showWaveform = src.showWaveform;
+        dst.showToolsRow = src.showToolsRow;
+        dst.showBottomRow = src.showBottomRow;
+        dst.toolsRow.clear();
+        dst.toolsRow.addAll(src.toolsRow);
+        dst.bottomRow.clear();
+        dst.bottomRow.addAll(src.bottomRow);
+    }
+
+    static final class Palette {
+        final boolean dark;
+        final int bg;
+        final int card;
+        final int stroke;
+        final int fg;
+        final int sub;
+        final int accent;
+        final int accentFg;
+        final int done;
+        final int doneFg;
+        final int ripple;
+        final int scrim;
+
+        private Palette(boolean dark, VoiceOverlayLayout layout) {
+            this.dark = dark;
+            boolean glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
+            if (glass) {
+                this.bg = dark ? 0xE8131926 : 0xECEFF5FF;
+                this.card = dark ? 0x2AFFFFFF : 0xCCFFFFFF;
+                this.stroke = dark ? 0x4CFFFFFF : 0x99FFFFFF;
+            } else {
+                this.bg = dark ? 0xF716181F : 0xF7F4F6FA;
+                this.card = dark ? 0xFF232631 : 0xFFFFFFFF;
+                this.stroke = dark ? 0xFF313545 : 0xFFD6DCE6;
+            }
+            this.fg = dark ? 0xFFF8FAFC : 0xFF111827;
+            this.sub = dark ? 0xFF9CA3AF : 0xFF4B5563;
+            this.accent = layout.resolveAccentColor(dark);
+            this.accentFg = layout.resolveAccentForeground(dark);
+            this.done = layout.resolveDoneColor(dark);
+            this.doneFg = layout.resolveDoneForeground(dark);
+            this.ripple = dark ? 0x33FFFFFF : 0x22000000;
+            this.scrim = dark ? 0x66000000 : 0x33000000;
+        }
+
+        static Palette of(boolean dark, VoiceOverlayLayout layout) {
+            return new Palette(dark, layout);
+        }
+    }
+
+    static void applySurface(
+            FrameLayout wrapper,
+            LinearLayout card,
+            Palette pal,
+            VoiceOverlayLayout layout,
+            float d,
+            int bottomInset,
+            boolean isEditor) {
+        boolean capsule = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
+        boolean glass = VoiceOverlayLayout.STYLE_GLASS.equals(layout.surfaceStyle);
+        boolean compact = !isEditor && VoiceOverlayLayout.HEIGHT_COMPACT.equals(layout.heightMode);
+
+        wrapper.setBackgroundColor((capsule || compact) ? pal.scrim : Color.TRANSPARENT);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(pal.bg);
+        float r = dp(d, capsule ? 22 : 16);
+        if (capsule) {
+            bg.setCornerRadius(r);
+        } else {
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        }
+        bg.setStroke(dp(d, glass ? 1 : 1), pal.stroke);
+        card.setBackground(bg);
+
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+        if (lp == null) {
+            lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        if (capsule) {
+            int hm = dp(d, 8);
+            lp.leftMargin = hm;
+            lp.rightMargin = hm;
+            lp.topMargin = dp(d, 4);
+            lp.bottomMargin = dp(d, 8) + bottomInset;
+            card.setPadding(dp(d, 12), dp(d, 8), dp(d, 12), dp(d, 8));
+        } else {
+            lp.leftMargin = 0;
+            lp.rightMargin = 0;
+            lp.topMargin = 0;
+            lp.bottomMargin = 0;
+            card.setPadding(dp(d, 14), dp(d, isEditor ? 8 : 10), dp(d, 14), dp(d, isEditor ? 8 : 10) + bottomInset);
+        }
+        card.setLayoutParams(lp);
+    }
+
+    static TextView makeChip(
+            Context ctx,
+            String text,
+            int fill,
+            int stroke,
+            int fg,
+            int ripple,
+            float d,
+            int textSp,
+            int padH,
+            int padV,
+            int radiusDp) {
+        TextView tv = new TextView(ctx);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+        tv.setTextColor(fg);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(dp(d, padH), dp(d, padV), dp(d, padH), dp(d, padV));
+        tv.setBackground(makePressBg(fill, stroke, ripple, dp(d, radiusDp), dp(d, 1)));
+        return tv;
+    }
+
+    static Drawable makePressBg(int fill, int stroke, int rippleCol, int radiusPx, int strokeW) {
+        GradientDrawable content = pill(fill, stroke, radiusPx, strokeW);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(radiusPx);
+        return new RippleDrawable(ColorStateList.valueOf(rippleCol), content, mask);
+    }
+
+    static Drawable makeOvalPressBg(int fill, int rippleCol) {
+        GradientDrawable content = new GradientDrawable();
+        content.setShape(GradientDrawable.OVAL);
+        content.setColor(fill);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(Color.WHITE);
+        return new RippleDrawable(ColorStateList.valueOf(rippleCol), content, mask);
+    }
+
+    static GradientDrawable pill(int fill, int stroke, int radius, int strokeW) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(radius);
+        if (strokeW > 0 && stroke != Color.TRANSPARENT) g.setStroke(strokeW, stroke);
+        return g;
+    }
+
+    private static int dp(float density, int v) {
+        return Math.round(v * density);
+    }
+
+    /** Circular accent color swatch with crisp selection ring. */
+    private static final class ColorSwatchView extends View {
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean selected;
+        private final float d;
+
+        ColorSwatchView(Context ctx, int color, boolean selected, boolean dark) {
+            super(ctx);
+            this.selected = selected;
+            this.d = ctx.getResources().getDisplayMetrics().density;
+            fillPaint.setColor(color);
+            fillPaint.setStyle(Paint.Style.FILL);
+            ringPaint.setColor(dark ? Color.WHITE : 0xFF111827);
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(2.2f * d);
+            checkPaint.setColor((color == 0xFFE2E8F0 || color == 0xFFF59E0B) ? 0xFF111827 : Color.WHITE);
+            checkPaint.setStyle(Paint.Style.STROKE);
+            checkPaint.setStrokeWidth(2.2f * d);
+            checkPaint.setStrokeCap(Paint.Cap.ROUND);
+            checkPaint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float r = Math.min(cx, cy) - 4.8f * d;
+            canvas.drawCircle(cx, cy, r, fillPaint);
+            if (selected) {
+                canvas.drawCircle(cx, cy, r + 2.2f * d, ringPaint);
+                canvas.drawLine(cx - 4.5f * d, cy, cx - 1f * d, cy + 3.5f * d, checkPaint);
+                canvas.drawLine(cx - 1f * d, cy + 3.5f * d, cx + 5f * d, cy - 3.5f * d, checkPaint);
+            }
+        }
+    }
+}

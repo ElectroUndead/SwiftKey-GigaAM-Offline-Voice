@@ -99,6 +99,54 @@ public class ModBackupTest {
         assertFalse(restoredJson.contains("com.touchtype.swiftkey.beta"));
     }
 
+    @Test
+    public void voicePrefsIncludingMultilingualLangRoundTripInBackup() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.setMultilingualLang(context, "uz");
+        SharedPreferences voiceSp = context.getSharedPreferences(
+                hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
+        voiceSp.edit().putString(hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.KEY_DEEPGRAM_API_KEY, "secret-key").commit();
+
+        byte[] archive = export(context, ModBackup.SETTINGS);
+        assertTrue(entries(archive).contains("voice_prefs.json"));
+
+        hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.setMultilingualLang(context, "auto");
+        voiceSp.edit().remove(hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.KEY_DEEPGRAM_API_KEY).commit();
+
+        ModBackup.restoreBackup(context, archive);
+        assertEquals("uz", hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.getMultilingualLang(context));
+        assertEquals("uz", hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.getMultilingualNativeLangOrNull(context));
+        assertEquals("", voiceSp.getString(hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.KEY_DEEPGRAM_API_KEY, ""));
+    }
+
+    @Test
+    public void voiceOverlayLayoutRoundTripsInBackup() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout custom =
+                hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.forPreset(
+                        hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.PRESET_ONE_HAND);
+        custom.surfaceStyle = hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.STYLE_CAPSULE;
+        custom.accentColor = hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.ACCENT_VIOLET;
+        custom.replaceAction(true, 0, hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.ACT_MULTI_LANG);
+        hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.save(context, custom);
+
+        byte[] archive = export(context, ModBackup.SETTINGS);
+        assertTrue(entries(archive).contains("voice_prefs.json"));
+
+        hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.reset(context);
+        assertEquals(
+                hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.PRESET_STANDARD,
+                hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.load(context).presetId);
+
+        ModBackup.restoreBackup(context, archive);
+
+        hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout restored =
+                hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.load(context);
+        assertEquals(hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.STYLE_CAPSULE, restored.surfaceStyle);
+        assertEquals(hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.ACCENT_VIOLET, restored.accentColor);
+        assertEquals(hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout.ACT_MULTI_LANG, restored.toolsRow.get(0));
+    }
+
     private static byte[] export(Context context, int sections) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ModBackup.exportBackup(context, out, sections);

@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-28T15:10:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.23",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): draws all Keys Cafe effects strictly under keys inside the keyboard area (never over labels or top bars), fixes keyboard crashes in input fields with fewer than 3 suggestions (such as 4PDA chats) by hiding empty suggestion slots cleanly, scales only the suggestion text layer with accurate font bounds, and keeps zero-jump language switching, Telegram TinyASR offline streaming (~32 MB packs), 1-tap Groq AI refinement (✨ AI), inline engine picker, unified Material 3 settings, and leaner ~102 MB prebuilt APKs (without GigaAM Ukrainian, iOS emoji & iOS key sounds).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.23/swiftkey-clipboard-patches-0.7.31-beta.23.mpp",
+  "created_at": "2026-12-29T10:15:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.7.31-beta.24",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds an in-place dynamic layout editor directly on the voice dictation panel (reorder/add/remove buttons from 16 actions including Paste, Send, Smart Punctuation, Undo, and Multilingual v2 Language picker; toggle blocks, height, pause alignment/size, Card/Glass/Capsule surface, accent colors, and 4 quick presets with live preview and Voice Settings reset safeguard), syncs GigaAM Multilingual v2 (21 languages, Q4_K_M/Q8_0/ONNX INT8 + manual language selector) and Uzbek/CIS TinyASR packs from v0.8.1, and backs up voice settings + overlay layout alongside clipboard history & images in ZIP backups.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.7.31-beta.24/swiftkey-clipboard-patches-0.7.31-beta.24.mpp",
   "signature_download_url": "",
-  "version": "0.7.31-beta.23"
+  "version": "0.7.31-beta.24"
 }

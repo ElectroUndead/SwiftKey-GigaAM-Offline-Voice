@@ -918,8 +918,16 @@ public final class ModsSettingsScreen {
             if (!GigaAmVoiceConfig.isCustomEngineSelected(activity)) {
                 setBadge(badgeGigaAm, I18n.tr("Системный", "System", "Sistema"), ModUiStyle.BADGE_NEUTRAL);
             } else if (GigaAmVoiceConfig.isSelectedModelReady(activity)) {
-                String tag = GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) ? "GGUF"
-                        : (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng) ? "UA" : "ONNX");
+                String tag;
+                if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) tag = "GGUF";
+                else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) {
+                    String mv = GigaAmVoiceConfig.resolveActiveMultilingualVariant(activity);
+                    tag = mv != null ? ("Multi v2 " + GigaAmVoiceConfig.getMultilingualVariantShortLabel(mv)) : "Multi v2";
+                }
+                else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) tag = "TinyASR";
+                else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) tag = "UA";
+                else if (GigaAmVoiceConfig.isCloudEngine(eng)) tag = "Cloud";
+                else tag = "ONNX";
                 setBadge(badgeGigaAm, tag + " · " + I18n.tr("готова", "ready", "listo"), ModUiStyle.BADGE_OK);
             } else {
                 setBadge(badgeGigaAm, I18n.tr("Не скачана", "Download", "Descargar"), ModUiStyle.BADGE_WARN);

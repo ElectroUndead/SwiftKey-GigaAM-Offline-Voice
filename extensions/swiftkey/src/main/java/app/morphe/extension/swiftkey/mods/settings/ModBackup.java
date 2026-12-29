@@ -6,6 +6,7 @@ import android.util.Log;
 
 import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
+import hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -36,6 +37,7 @@ public final class ModBackup {
     private static final String TAG = "SwiftKeyModBackup";
     private static final String ENTRY_MANIFEST = "manifest.json";
     private static final String ENTRY_PREFS = "prefs.json";
+    private static final String ENTRY_VOICE_PREFS = "voice_prefs.json";
     private static final String ENTRY_CLIPBOARD = "sk_clipboard.json";
     private static final String DIR_CLIPBOARD_IMAGES = "clipboard_images/";
     private static final String DIR_LAYOUTS = "custom_layouts/";
@@ -88,9 +90,16 @@ public final class ModBackup {
 
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
             if ((sections & SETTINGS) != 0) {
-                JSONObject prefs = encodePrefs(ModSettings.preferences(context).getAll());
+                JSONObject prefs = encodePrefs(ModSettings.preferences(context).getAll(), false);
                 prefCount = prefs.length();
                 writeZipText(zos, ENTRY_PREFS, prefs.toString(2));
+                SharedPreferences voiceSp = context.getApplicationContext()
+                        .getSharedPreferences(GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
+                JSONObject voicePrefs = encodePrefs(voiceSp.getAll(), true);
+                if (voicePrefs.length() > 0) {
+                    prefCount += voicePrefs.length();
+                    writeZipText(zos, ENTRY_VOICE_PREFS, voicePrefs.toString(2));
+                }
             }
 
             // 2. Custom layout overrides.
@@ -153,12 +162,19 @@ public final class ModBackup {
         return new Summary(prefCount, layoutCount, themeCount, clipboardCount, clipboardImageCount);
     }
 
-    private static JSONObject encodePrefs(Map<String, ?> all) throws Exception {
+    private static boolean isSecretVoiceKey(String key) {
+        return GigaAmVoiceConfig.KEY_DEEPGRAM_API_KEY.equals(key)
+                || GigaAmVoiceConfig.KEY_GROQ_API_KEY.equals(key)
+                || GigaAmVoiceConfig.KEY_ELEVENLABS_API_KEY.equals(key);
+    }
+
+    private static JSONObject encodePrefs(Map<String, ?> all, boolean skipSecretVoiceKeys) throws Exception {
         JSONObject prefs = new JSONObject();
         for (Map.Entry<String, ?> entry : all.entrySet()) {
             String key = entry.getKey();
             Object value = entry.getValue();
             if (key == null || value == null) continue;
+            if (skipSecretVoiceKeys && isSecretVoiceKey(key)) continue;
             JSONObject typed = new JSONObject();
             if (value instanceof Boolean) {
                 typed.put("t", "b").put("v", value);
@@ -222,7 +238,15 @@ public final class ModBackup {
                 } else if (ENTRY_PREFS.equals(name)) {
                     byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
                     if (data != null && data.length > 0) {
-                        prefCount += restorePrefs(context, new String(data, StandardCharsets.UTF_8));
+                        prefCount += restorePrefs(ModSettings.preferences(context), new String(data, StandardCharsets.UTF_8), false);
+                        sawAnyBackupEntry = true;
+                    }
+                } else if (ENTRY_VOICE_PREFS.equals(name)) {
+                    byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
+                    if (data != null && data.length > 0) {
+                        SharedPreferences voiceSp = context.getApplicationContext()
+                                .getSharedPreferences(GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
+                        prefCount += restorePrefs(voiceSp, new String(data, StandardCharsets.UTF_8), true);
                         sawAnyBackupEntry = true;
                     }
                 } else if (ENTRY_CLIPBOARD.equals(name)) {
@@ -295,14 +319,14 @@ public final class ModBackup {
         return new Summary(prefCount, layoutCount, themeCount, clipboardCount, clipboardImageCount);
     }
 
-    private static int restorePrefs(Context context, String json) throws Exception {
+    private static int restorePrefs(SharedPreferences sp, String json, boolean skipSecretVoiceKeys) throws Exception {
         JSONObject obj = new JSONObject(json);
-        SharedPreferences sp = ModSettings.preferences(context);
         SharedPreferences.Editor ed = sp.edit();
         int count = 0;
         Iterator<String> keys = obj.keys();
         while (keys.hasNext()) {
             String key = keys.next();
+            if (skipSecretVoiceKeys && isSecretVoiceKey(key)) continue;
             JSONObject typed = obj.optJSONObject(key);
             if (typed == null) continue;
             String type = typed.optString("t", "");

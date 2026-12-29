@@ -1,0 +1,146 @@
+package hooman.morphe.extension.swiftkey.gigaam;
+
+import android.content.Context;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.util.Arrays;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, manifest = Config.NONE)
+public final class VoiceOverlayLayoutTest {
+    private Context context;
+
+    @Before
+    public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        VoiceOverlayLayout.reset(context);
+    }
+
+    @Test
+    public void defaultLayoutMatchesStandardPreset() {
+        VoiceOverlayLayout def = VoiceOverlayLayout.load(context);
+        assertEquals(VoiceOverlayLayout.PRESET_STANDARD, def.presetId);
+        assertEquals(VoiceOverlayLayout.HEIGHT_STANDARD, def.heightMode);
+        assertEquals(VoiceOverlayLayout.STYLE_CARD, def.surfaceStyle);
+        assertEquals(VoiceOverlayLayout.ACCENT_RED, def.accentColor);
+        assertEquals(VoiceOverlayLayout.ALIGN_CENTER, def.pauseAlign);
+        assertEquals(VoiceOverlayLayout.PAUSE_M, def.pauseSize);
+        assertTrue(def.showTopBar);
+        assertTrue(def.showToolsRow);
+        assertTrue(def.showBottomRow);
+        assertEquals(
+                Arrays.asList(
+                        VoiceOverlayLayout.ACT_SELECT,
+                        VoiceOverlayLayout.ACT_COPY,
+                        VoiceOverlayLayout.ACT_CLEAR,
+                        VoiceOverlayLayout.ACT_AI,
+                        VoiceOverlayLayout.ACT_NEWLINE),
+                def.toolsRow);
+        assertEquals(
+                Arrays.asList(
+                        VoiceOverlayLayout.ACT_CANCEL,
+                        VoiceOverlayLayout.ACT_BACKSPACE_WORD,
+                        VoiceOverlayLayout.ACT_DONE),
+                def.bottomRow);
+    }
+
+    @Test
+    public void jsonRoundTripPreservesCustomizationsAndClampsInvalidEntries() {
+        VoiceOverlayLayout custom = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_ONE_HAND);
+        custom.heightMode = VoiceOverlayLayout.HEIGHT_TALL;
+        custom.surfaceStyle = VoiceOverlayLayout.STYLE_GLASS;
+        custom.accentColor = VoiceOverlayLayout.ACCENT_VIOLET;
+        custom.pauseAlign = VoiceOverlayLayout.ALIGN_LEFT;
+        custom.pauseSize = VoiceOverlayLayout.PAUSE_L;
+        custom.showTimer = false;
+        custom.showModePill = false;
+        custom.addAction(true, VoiceOverlayLayout.ACT_SEND);
+        custom.moveAction(true, 0, 1);
+
+        String json = custom.toJson();
+        VoiceOverlayLayout restored = VoiceOverlayLayout.fromJson(json);
+
+        assertEquals(VoiceOverlayLayout.PRESET_CUSTOM, restored.presetId);
+        assertEquals(VoiceOverlayLayout.HEIGHT_TALL, restored.heightMode);
+        assertEquals(VoiceOverlayLayout.STYLE_GLASS, restored.surfaceStyle);
+        assertEquals(VoiceOverlayLayout.ACCENT_VIOLET, restored.accentColor);
+        assertEquals(VoiceOverlayLayout.ALIGN_LEFT, restored.pauseAlign);
+        assertEquals(VoiceOverlayLayout.PAUSE_L, restored.pauseSize);
+        assertFalse(restored.showTimer);
+        assertFalse(restored.showModePill);
+        assertEquals(custom.toolsRow, restored.toolsRow);
+        assertEquals(custom.bottomRow, restored.bottomRow);
+    }
+
+    @Test
+    public void malformedJsonFallsBackCleanlyToStandard() {
+        VoiceOverlayLayout fromGarbage = VoiceOverlayLayout.fromJson("{broken json!!!");
+        assertEquals(VoiceOverlayLayout.PRESET_STANDARD, fromGarbage.presetId);
+        assertEquals(5, fromGarbage.toolsRow.size());
+
+        VoiceOverlayLayout fromUnknownValues = VoiceOverlayLayout.fromJson(
+                "{\"preset\":\"weird\",\"height\":\"mega\",\"style\":\"neon\",\"accent\":\"pink\","
+                        + "\"pauseAlign\":\"up\",\"pauseSize\":\"xxl\","
+                        + "\"toolsRow\":[\"paste\",\"bogus_action\",\"send\",\"copy\",\"clear\",\"ai\",\"done\",\"extra\"],"
+                        + "\"bottomRow\":[\"done\",\"invalid\"]}");
+        assertEquals(VoiceOverlayLayout.PRESET_STANDARD, fromUnknownValues.presetId);
+        assertEquals(VoiceOverlayLayout.HEIGHT_STANDARD, fromUnknownValues.heightMode);
+        assertEquals(VoiceOverlayLayout.STYLE_CARD, fromUnknownValues.surfaceStyle);
+        assertEquals(VoiceOverlayLayout.ACCENT_RED, fromUnknownValues.accentColor);
+        assertEquals(VoiceOverlayLayout.ALIGN_CENTER, fromUnknownValues.pauseAlign);
+        assertEquals(VoiceOverlayLayout.PAUSE_M, fromUnknownValues.pauseSize);
+        assertEquals(VoiceOverlayLayout.MAX_TOOLS_ROW, fromUnknownValues.toolsRow.size());
+        assertFalse(fromUnknownValues.toolsRow.contains("bogus_action"));
+        assertEquals(Arrays.asList(VoiceOverlayLayout.ACT_DONE), fromUnknownValues.bottomRow);
+    }
+
+    @Test
+    public void rowMutationsEnforceBoundsAndMarkCustom() {
+        VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_MINIMAL);
+        assertEquals(VoiceOverlayLayout.PRESET_MINIMAL, l.presetId);
+        assertFalse(l.showToolsRow);
+
+        assertTrue(l.addAction(true, VoiceOverlayLayout.ACT_PUNCT));
+        assertTrue(l.showToolsRow);
+        assertEquals(VoiceOverlayLayout.PRESET_CUSTOM, l.presetId);
+
+        assertTrue(l.replaceAction(false, 0, VoiceOverlayLayout.ACT_SEND));
+        assertEquals(VoiceOverlayLayout.ACT_SEND, l.bottomRow.get(0));
+
+        assertTrue(l.moveAction(false, 0, 1));
+        assertEquals(VoiceOverlayLayout.ACT_SEND, l.bottomRow.get(1));
+
+        assertTrue(l.removeAction(false, 1));
+        assertEquals(2, l.bottomRow.size());
+
+        // Fill bottomRow to max and confirm overflow is rejected
+        while (l.bottomRow.size() < VoiceOverlayLayout.MAX_BOTTOM_ROW) {
+            assertTrue(l.addAction(false, VoiceOverlayLayout.ACT_SPACE));
+        }
+        assertFalse(l.addAction(false, VoiceOverlayLayout.ACT_SETTINGS));
+    }
+
+    @Test
+    public void saveAndLoadPersistsToSharedPreferences() {
+        VoiceOverlayLayout custom = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_EDITOR);
+        custom.surfaceStyle = VoiceOverlayLayout.STYLE_CAPSULE;
+        custom.accentColor = VoiceOverlayLayout.ACCENT_EMERALD;
+        custom.replaceAction(true, 0, VoiceOverlayLayout.ACT_MULTI_LANG);
+        VoiceOverlayLayout.save(context, custom);
+
+        VoiceOverlayLayout restored = VoiceOverlayLayout.load(context);
+        assertEquals(VoiceOverlayLayout.STYLE_CAPSULE, restored.surfaceStyle);
+        assertEquals(VoiceOverlayLayout.ACCENT_EMERALD, restored.accentColor);
+        assertEquals(VoiceOverlayLayout.ACT_MULTI_LANG, restored.toolsRow.get(0));
+    }
+}

@@ -43,6 +43,10 @@ import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 public final class GigaAmSettingsActivity extends Activity {
     private static final String ONNX_BASE_URL =
             "https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28/resolve/c31066d47cb52bca492b1f770c087fe95cdbe913/";
+    private static final String MULTILINGUAL_BASE_URL =
+            "https://huggingface.co/Gramjr/GigaAM-Multilingual-v2-sherpa-onnx/resolve/main/";
+    private static final String MULTILINGUAL_GGUF_BASE_URL =
+            "https://huggingface.co/ai-babai/gigaam-multilingual-v2-gguf/resolve/main/";
     private static final String[] ONNX_FILES = {
             "encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"
     };
@@ -58,13 +62,23 @@ public final class GigaAmSettingsActivity extends Activity {
             "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
     private static final String[][] TINYASR_PACKS = {
             {"en-ru-uk", "EN / RU / UK (~32 МБ)", "ru"},
+            {"uz", "UZ — Узбекский (~33 МБ)", "uz"},
+            {"kk-ky", "KK / KY — Казахский / Киргизский (~36 МБ)", "kk"},
+            {"tr-az", "TR / AZ (~30 МБ)", "tr"},
+            {"be", "BE — Белорусский (~35 МБ)", "be"},
+            {"ka-hy", "KA / HY — Грузинский / Армянский (~35 МБ)", "ka"},
+            {"tg", "TG — Таджикский (~35 МБ)", "tg"},
+            {"tk", "TK — Туркменский (~35 МБ)", "tk"},
+            {"tt-ba", "TT / BA — Татарский / Башкирский (~36 МБ)", "tt"},
             {"en-es-it-pt", "EN / ES / IT / PT (~31 МБ)", "en"},
             {"fr-de", "FR / DE (~31 МБ)", "de"},
             {"pl-cs-sk", "PL / CS / SK (~30 МБ)", "pl"},
-            {"tr-az", "TR / AZ (~31 МБ)", "tr"},
+            {"bg-sr-hr-bs-sl-mk", "BG / SR / HR / BS / SL / MK (~35 МБ)", "bg"},
+            {"ar", "AR (~30 МБ)", "ar"},
+            {"he", "HE (~36 МБ)", "he"},
             {"zh", "ZH (~36 МБ)", "zh"},
             {"ja", "JA (~37 МБ)", "ja"},
-            {"ko", "KO (~35 МБ)", "ko"}
+            {"ko", "KO (~36 МБ)", "ko"}
     };
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -85,16 +99,22 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnCloudKeys;
     private Button btnDeleteOnnx;
     private Button btnDeleteGguf;
+    private Button btnDeleteMultilingual;
     private Button btnDeleteTinyAsr;
     private Button btnDeleteUk;
     private Button btnMigratePrivate;
     private Button btnCloudLang;
+    private Button btnMultilingualVariant;
+    private Button btnMultilingualLang;
     private Button btnTinyAsrPack;
     private Button btnDownloadOnnx;
     private Button btnDownloadGguf;
+    private Button btnDownloadMultilingual;
     private Button btnDownloadTinyAsr;
     private Button btnDownloadUk;
     private Button btnCancel;
+    private Button btnOverlayPreset;
+    private Button btnOverlayReset;
 
     private static final String[][] CLOUD_LANGUAGES = {
             {"auto", "Автоопределение (Auto)", "Auto-detect (Auto)", "Detección automática (Auto)"},
@@ -203,6 +223,10 @@ public final class GigaAmSettingsActivity extends Activity {
         rbGguf.setId(2);
         rbGguf.setText("GigaAM v4 Dev");
 
+        RadioButton rbMultilingual = new RadioButton(this);
+        rbMultilingual.setId(9);
+        rbMultilingual.setText(I18n.tr("GigaAM Multilingual v2 (21 язык, 445–795 МБ)", "GigaAM Multilingual v2 (21 langs, 445–795 MB)", "GigaAM Multilingual v2 (21 idiomas, 445–795 MB)"));
+
         RadioButton rbTinyAsr = new RadioButton(this);
         rbTinyAsr.setId(8);
         rbTinyAsr.setText(I18n.tr("TinyASR (Telegram, ~32 МБ, 75 языков)", "TinyASR (Telegram, ~32 MB, 75 langs)", "TinyASR (Telegram, ~32 MB, 75 idiomas)"));
@@ -229,6 +253,7 @@ public final class GigaAmSettingsActivity extends Activity {
 
         group.addView(rbGiga);
         group.addView(rbGguf);
+        group.addView(rbMultilingual);
         group.addView(rbTinyAsr);
         group.addView(rbDeepgram);
         group.addView(rbGroq);
@@ -237,6 +262,7 @@ public final class GigaAmSettingsActivity extends Activity {
         String cur = GigaAmVoiceConfig.getEngine(this);
         int checkedId = 1;
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(cur)) checkedId = 2;
+        else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(cur)) checkedId = 9;
         else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(cur)) checkedId = 8;
         else if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(cur)) checkedId = -1;
         else if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(cur)) checkedId = 5;
@@ -251,6 +277,7 @@ public final class GigaAmSettingsActivity extends Activity {
                 punctuation.setText(punctuationStatus(id));
                 String nextEngine;
                 if (id == 2) nextEngine = GigaAmVoiceConfig.ENGINE_GGUF;
+                else if (id == 9) nextEngine = GigaAmVoiceConfig.ENGINE_MULTILINGUAL;
                 else if (id == 8) nextEngine = GigaAmVoiceConfig.ENGINE_TINYASR;
                 else if (id == 5) nextEngine = GigaAmVoiceConfig.ENGINE_DEEPGRAM;
                 else if (id == 6) nextEngine = GigaAmVoiceConfig.ENGINE_GROQ;
@@ -376,6 +403,29 @@ public final class GigaAmSettingsActivity extends Activity {
         cbOverlay.setOnCheckedChangeListener((btn, checked) ->
                 GigaAmVoiceConfig.setVoiceOverlayEnabled(this, checked));
         root.addView(cbOverlay);
+
+        btnOverlayPreset = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnOverlayPreset, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.SETTINGS);
+        configureWrapButton(btnOverlayPreset, 42);
+        btnOverlayPreset.setOnClickListener(v -> showOverlayPresetDialog());
+        root.addView(btnOverlayPreset, wrapButtonLp(0, 6));
+
+        btnOverlayReset = new Button(this);
+        btnOverlayReset.setText(I18n.tr(
+                "Сбросить раскладку панели диктовки",
+                "Reset dictation panel layout",
+                "Restablecer diseño del panel de dictado"));
+        ModUiStyle.styleDangerButton(btnOverlayReset, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.RESET);
+        configureWrapButton(btnOverlayReset, 40);
+        btnOverlayReset.setOnClickListener(v -> {
+            VoiceOverlayLayout.reset(this);
+            refreshStatus();
+            Toast.makeText(this, I18n.tr(
+                    "Панель диктовки сброшена к стандарту",
+                    "Dictation panel reset to Standard",
+                    "Panel restablecido al estándar"), Toast.LENGTH_SHORT).show();
+        });
+        root.addView(btnOverlayReset, wrapButtonLp(0, 8));
 
         CheckBox cbSpaceRight = new CheckBox(this);
         cbSpaceRight.setText(I18n.tr("Диктовка по правой части пробела (удержание)", "Dictate by holding right side of spacebar", "Dictar manteniendo el lado derecho de la barra espaciadora"));
@@ -510,6 +560,39 @@ public final class GigaAmSettingsActivity extends Activity {
                 GigaAmVoiceConfig.findGgufModelFile(this),
                 () -> GigaAmVoiceConfig.deleteGgufModel(this)));
         root.addView(btnDeleteGguf, wrapButtonLp(6, 0));
+
+        btnMultilingualVariant = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnMultilingualVariant, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnMultilingualVariant, 42);
+        btnMultilingualVariant.setOnClickListener(v -> showMultilingualVariantDialog());
+        root.addView(btnMultilingualVariant, wrapButtonLp(10, 0));
+
+        btnMultilingualLang = new Button(this);
+        ModUiStyle.styleSecondaryButton(btnMultilingualLang, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
+        configureWrapButton(btnMultilingualLang, 42);
+        btnMultilingualLang.setOnClickListener(v -> showMultilingualLangDialog());
+        root.addView(btnMultilingualLang, wrapButtonLp(8, 0));
+
+        btnDownloadMultilingual = new Button(this);
+        btnDownloadMultilingual.setText(I18n.tr("Скачать GigaAM Multilingual v2 (Q4_K_M, ~445 МиБ)", "Download GigaAM Multilingual v2 (Q4_K_M, ~445 MiB)", "Descargar GigaAM Multilingual v2 (Q4_K_M, ~445 MiB)"));
+        ModUiStyle.styleSecondaryButton(btnDownloadMultilingual, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.IMPORT);
+        configureWrapButton(btnDownloadMultilingual, 44);
+        btnDownloadMultilingual.setOnClickListener(v -> startMultilingualDownload());
+        root.addView(btnDownloadMultilingual, wrapButtonLp(6, 0));
+
+        btnDeleteMultilingual = new Button(this);
+        btnDeleteMultilingual.setText(I18n.tr("Удалить GigaAM Multilingual v2", "Delete GigaAM Multilingual v2", "Eliminar GigaAM Multilingual v2"));
+        ModUiStyle.styleDangerButton(btnDeleteMultilingual, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.DELETE);
+        configureWrapButton(btnDeleteMultilingual, 40);
+        btnDeleteMultilingual.setOnClickListener(v -> {
+            String mv = GigaAmVoiceConfig.getMultilingualVariant(this);
+            String ml = GigaAmVoiceConfig.getMultilingualVariantShortLabel(mv);
+            confirmDeleteModel(
+                    "GigaAM Multilingual v2 (" + ml + ")",
+                    GigaAmVoiceConfig.findMultilingualLocation(this, mv),
+                    () -> GigaAmVoiceConfig.deleteMultilingualVariant(this, mv));
+        });
+        root.addView(btnDeleteMultilingual, wrapButtonLp(6, 0));
 
         btnTinyAsrPack = new Button(this);
         ModUiStyle.styleSecondaryButton(btnTinyAsrPack, this, 12, app.morphe.extension.swiftkey.ModUiIcons.Icon.GLOBE);
@@ -717,6 +800,7 @@ public final class GigaAmSettingsActivity extends Activity {
         switch (id) {
             case 4: return I18n.tr("Пунктуация: недоступна в украинской модели CTC", "Punctuation: unavailable in Ukrainian CTC", "Puntuación: no disponible en CTC ucraniano");
             case 2: return I18n.tr("Пунктуация: автоматическая в GigaAM v4 Dev", "Punctuation: automatic in GigaAM v4 Dev", "Puntuación: automática en GigaAM v4 Dev");
+            case 9: return I18n.tr("Пунктуация: автоматическая, 21 язык с автоопределением (RU, EN, UZ, KK, DE, FR, ES и др.)", "Punctuation: automatic, 21 languages with auto-detect (RU, EN, UZ, KK, DE, FR, ES, etc.)", "Puntuación: automática, 21 idiomas con autodetección (RU, EN, UZ, KK, DE, FR, ES, etc.)");
             case 8: return I18n.tr("TinyASR (Telegram): ~32 МБ, сверхбыстрый офлайн с пунктуацией и Silero VAD", "TinyASR (Telegram): ~32 MB, ultra-fast offline with punctuation & Silero VAD", "TinyASR (Telegram): ~32 MB, ultra rápido sin conexión con puntuación");
             case 5: return I18n.tr("Облако Deepgram Nova-3: 30+ языков, автопунктуация (нужен API-ключ)", "Cloud Deepgram Nova-3: 30+ languages, auto-punctuation (API key required)", "Nube Deepgram Nova-3: 30+ idiomas, puntuación automática (requiere clave API)");
             case 6: return I18n.tr("Облако Groq Whisper v3 Turbo: 90+ языков, очень быстрый (нужен API-ключ)", "Cloud Groq Whisper v3 Turbo: 90+ languages, ultra-fast (API key required)", "Nube Groq Whisper v3 Turbo: 90+ idiomas, muy rápido (requiere clave API)");
@@ -865,6 +949,36 @@ public final class GigaAmSettingsActivity extends Activity {
         return code;
     }
 
+    private void showOverlayPresetDialog() {
+        VoiceOverlayLayout cur = VoiceOverlayLayout.load(this);
+        String[] presets = VoiceOverlayLayout.ALL_PRESETS;
+        String[] labels = {
+                I18n.tr("Стандарт · классическая раскладка", "Standard · classic full layout", "Estándar · clásico"),
+                I18n.tr("Минимализм · компактная капсула", "Minimal · compact capsule", "Minimal · cápsula compacta"),
+                I18n.tr("Редактор · вставка, отмена, знаки, отправка", "Editor · paste, undo, punct, send", "Editor · edición avanzada"),
+                I18n.tr("Одна рука · крупная пауза справа, Стекло", "One-hand · large right pause, Glass", "Una mano · pausa grande")
+        };
+        int checked = 0;
+        for (int i = 0; i < presets.length; i++) {
+            if (presets[i].equals(cur.presetId)) {
+                checked = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Пресет панели диктовки", "Dictation panel preset", "Preajuste del panel"))
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    VoiceOverlayLayout next = VoiceOverlayLayout.forPreset(presets[which]);
+                    VoiceOverlayLayout.save(this, next);
+                    refreshStatus();
+                    dialog.dismiss();
+                    Toast.makeText(this, I18n.tr("Применён пресет: ", "Preset applied: ", "Aplicado: ")
+                            + VoiceOverlayLayout.getPresetLabel(next.presetId), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(I18n.tr("Закрыть", "Close", "Cerrar"), null)
+                .show();
+    }
+
     private void refreshStatus() {
         if (conflictBannerHost != null) {
             conflictBannerHost.removeAllViews();
@@ -896,6 +1010,13 @@ public final class GigaAmSettingsActivity extends Activity {
             } else {
                 engineNotReadyBanner.setVisibility(View.GONE);
             }
+        }
+        if (btnOverlayPreset != null) {
+            VoiceOverlayLayout ov = VoiceOverlayLayout.load(this);
+            btnOverlayPreset.setText(I18n.tr("Панель диктовки: ", "Dictation panel: ", "Panel de dictado: ")
+                    + VoiceOverlayLayout.getPresetLabel(ov.presetId) + " · "
+                    + VoiceOverlayLayout.getStyleLabel(ov.surfaceStyle) + " · "
+                    + VoiceOverlayLayout.getHeightLabel(ov.heightMode));
         }
         String setLabel = I18n.tr("задан", "set", "configurada");
         String unsetLabel = I18n.tr("не задан", "not set", "sin configurar");
@@ -935,6 +1056,14 @@ public final class GigaAmSettingsActivity extends Activity {
         }
         File onnxDir = GigaAmVoiceConfig.findModelDirectory(this);
         File ggufFile = GigaAmVoiceConfig.findGgufModelFile(this);
+        String multiVariant = GigaAmVoiceConfig.getMultilingualVariant(this);
+        String multiLabel = GigaAmVoiceConfig.getMultilingualVariantShortLabel(multiVariant);
+        File multiLoc = GigaAmVoiceConfig.findMultilingualLocation(this, multiVariant);
+        String multiSizeHint = GigaAmVoiceConfig.MULTILINGUAL_VARIANT_Q8.equals(multiVariant)
+                ? I18n.tr("~795 МиБ", "~795 MiB", "~795 MiB")
+                : (GigaAmVoiceConfig.MULTILINGUAL_VARIANT_ONNX.equals(multiVariant)
+                ? I18n.tr("~757 МБ", "~757 MB", "~757 MB")
+                : I18n.tr("~445 МиБ", "~445 MiB", "~445 MiB"));
         File tinyModel = GigaAmVoiceConfig.isTinyAsrReady(this) ? GigaAmVoiceConfig.findTinyAsrModelFile(this) : null;
         File ukDir = GigaAmVoiceConfig.findUkrainianModelDirectory(this);
         String tinyPack = GigaAmVoiceConfig.getTinyAsrPack(this);
@@ -942,6 +1071,7 @@ public final class GigaAmSettingsActivity extends Activity {
         statusView.setText(
                 "GigaAM v4: " + formatModelStatus(onnxDir)
                         + "\nGigaAM v4 Dev: " + formatModelStatus(ggufFile)
+                        + "\nGigaAM Multilingual v2 (" + multiLabel + "): " + formatModelStatus(multiLoc)
                         + "\nTinyASR (" + tinyPack + "): " + formatModelStatus(tinyModel)
         );
         if (btnTinyAsrPack != null) {
@@ -959,6 +1089,35 @@ public final class GigaAmSettingsActivity extends Activity {
         btnDownloadGguf.setText(ggufFile != null
                 ? I18n.tr("Переустановить GigaAM v4 Dev (~250 МБ)", "Reinstall GigaAM v4 Dev (~250 MB)", "Reinstalar GigaAM v4 Dev (~250 MB)")
                 : I18n.tr("Скачать GigaAM v4 Dev (~250 МБ)", "Download GigaAM v4 Dev (~250 MB)", "Descargar GigaAM v4 Dev (~250 MB)"));
+        if (btnMultilingualVariant != null) {
+            btnMultilingualVariant.setText(I18n.tr(
+                    "Вариант Multilingual v2: " + multiLabel + " (" + multiSizeHint + ")",
+                    "Multilingual v2 variant: " + multiLabel + " (" + multiSizeHint + ")",
+                    "Variante Multilingual v2: " + multiLabel + " (" + multiSizeHint + ")"));
+        }
+        boolean multiIsGguf = GigaAmVoiceConfig.isMultilingualGgufVariant(multiVariant);
+        if (btnMultilingualLang != null) {
+            if (multiIsGguf) {
+                String multiLangLabel = GigaAmVoiceConfig.getMultilingualLangDisplayLabel(
+                        GigaAmVoiceConfig.getMultilingualLang(this));
+                btnMultilingualLang.setText(I18n.tr(
+                        "Язык Multilingual v2: " + multiLangLabel,
+                        "Multilingual v2 language: " + multiLangLabel,
+                        "Idioma Multilingual v2: " + multiLangLabel));
+                btnMultilingualLang.setAlpha(1.0f);
+            } else {
+                btnMultilingualLang.setText(I18n.tr(
+                        "Язык Multilingual v2: только авто (ONNX)",
+                        "Multilingual v2 language: auto only (ONNX)",
+                        "Idioma Multilingual v2: solo auto (ONNX)"));
+                btnMultilingualLang.setAlpha(0.55f);
+            }
+        }
+        if (btnDownloadMultilingual != null) {
+            btnDownloadMultilingual.setText(multiLoc != null
+                    ? I18n.tr("Переустановить Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")", "Reinstall Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")", "Reinstalar Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")")
+                    : I18n.tr("Скачать Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")", "Download Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")", "Descargar Multilingual v2 (" + multiLabel + ", " + multiSizeHint + ")"));
+        }
         if (btnDownloadTinyAsr != null) {
             btnDownloadTinyAsr.setText(tinyModel != null
                     ? I18n.tr("Переустановить TinyASR (" + tinyPack + ", ~33 МБ)", "Reinstall TinyASR (" + tinyPack + ", ~33 MB)", "Reinstalar TinyASR (" + tinyPack + ", ~33 MB)")
@@ -970,6 +1129,9 @@ public final class GigaAmSettingsActivity extends Activity {
         boolean busy = downloading.get();
         btnDownloadOnnx.setEnabled(!busy);
         btnDownloadGguf.setEnabled(!busy);
+        if (btnMultilingualVariant != null) btnMultilingualVariant.setEnabled(!busy);
+        if (btnMultilingualLang != null) btnMultilingualLang.setEnabled(!busy && multiIsGguf);
+        if (btnDownloadMultilingual != null) btnDownloadMultilingual.setEnabled(!busy);
         if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!busy);
         btnDownloadUk.setEnabled(!busy);
         if (btnMigratePrivate != null) {
@@ -1003,6 +1165,14 @@ public final class GigaAmSettingsActivity extends Activity {
             btnDeleteGguf.setVisibility(ggufFile != null ? View.VISIBLE : View.GONE);
             btnDeleteGguf.setEnabled(!busy);
         }
+        if (btnDeleteMultilingual != null) {
+            btnDeleteMultilingual.setVisibility(multiLoc != null ? View.VISIBLE : View.GONE);
+            btnDeleteMultilingual.setText(I18n.tr(
+                    "Удалить Multilingual v2 (" + multiLabel + ")",
+                    "Delete Multilingual v2 (" + multiLabel + ")",
+                    "Eliminar Multilingual v2 (" + multiLabel + ")"));
+            btnDeleteMultilingual.setEnabled(!busy);
+        }
         if (btnDeleteTinyAsr != null) {
             btnDeleteTinyAsr.setVisibility(tinyModel != null ? View.VISIBLE : View.GONE);
             btnDeleteTinyAsr.setEnabled(!busy);
@@ -1021,7 +1191,9 @@ public final class GigaAmSettingsActivity extends Activity {
             return;
         }
         View target = btnDownloadOnnx;
-        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng) && btnDownloadTinyAsr != null) {
+        if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng) && btnDownloadMultilingual != null) {
+            target = btnDownloadMultilingual;
+        } else if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng) && btnDownloadTinyAsr != null) {
             target = btnDownloadTinyAsr;
         } else if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng) && btnDownloadGguf != null) {
             target = btnDownloadGguf;
@@ -1103,6 +1275,121 @@ public final class GigaAmSettingsActivity extends Activity {
                 });
             }
         }, "gigaam-onnx-dl").start();
+    }
+
+    private void showMultilingualVariantDialog() {
+        final String[] variants = {
+                GigaAmVoiceConfig.MULTILINGUAL_VARIANT_Q4,
+                GigaAmVoiceConfig.MULTILINGUAL_VARIANT_Q8,
+                GigaAmVoiceConfig.MULTILINGUAL_VARIANT_ONNX
+        };
+        String cur = GigaAmVoiceConfig.getMultilingualVariant(this);
+        int checked = 0;
+        String[] labels = new String[variants.length];
+        for (int i = 0; i < variants.length; i++) {
+            if (variants[i].equals(cur)) checked = i;
+            boolean ready = GigaAmVoiceConfig.isMultilingualVariantReady(this, variants[i]);
+            String mark = ready ? " [✓]" : "";
+            if (GigaAmVoiceConfig.MULTILINGUAL_VARIANT_Q4.equals(variants[i])) {
+                labels[i] = I18n.tr(
+                        "Q4_K_M (~445 МиБ) — оптимально, WER 4.64%" + mark,
+                        "Q4_K_M (~445 MiB) — best for phones, WER 4.64%" + mark,
+                        "Q4_K_M (~445 MiB) — óptimo, WER 4.64%" + mark);
+            } else if (GigaAmVoiceConfig.MULTILINGUAL_VARIANT_Q8.equals(variants[i])) {
+                labels[i] = I18n.tr(
+                        "Q8_0 (~795 МиБ) — макс. точность, больше ОЗУ" + mark,
+                        "Q8_0 (~795 MiB) — max accuracy, heavier RAM" + mark,
+                        "Q8_0 (~795 MiB) — máx. precisión, más RAM" + mark);
+            } else {
+                labels[i] = I18n.tr(
+                        "ONNX INT8 (~757 МБ) — sherpa-onnx (4 файла)" + mark,
+                        "ONNX INT8 (~757 MB) — sherpa-onnx (4 files)" + mark,
+                        "ONNX INT8 (~757 MB) — sherpa-onnx (4 archivos)" + mark);
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Вариант GigaAM Multilingual v2", "GigaAM Multilingual v2 variant", "Variante GigaAM Multilingual v2"))
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    GigaAmVoiceConfig.setMultilingualVariant(this, variants[which]);
+                    dialog.dismiss();
+                    refreshStatus();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showMultilingualLangDialog() {
+        String[] codes = GigaAmVoiceConfig.MULTILINGUAL_LANG_CODES;
+        String[] nativeLabels = GigaAmVoiceConfig.MULTILINGUAL_LANG_LABELS;
+        final String[] values = new String[codes.length + 1];
+        final String[] labels = new String[codes.length + 1];
+        values[0] = GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO;
+        labels[0] = GigaAmVoiceConfig.getMultilingualLangDisplayLabel(GigaAmVoiceConfig.MULTILINGUAL_LANG_AUTO);
+        String cur = GigaAmVoiceConfig.getMultilingualLang(this);
+        int checked = 0;
+        for (int i = 0; i < codes.length; i++) {
+            values[i + 1] = codes[i];
+            labels[i + 1] = nativeLabels[i];
+            if (codes[i].equals(cur)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Язык GigaAM Multilingual v2", "GigaAM Multilingual v2 language", "Idioma GigaAM Multilingual v2"))
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    GigaAmVoiceConfig.setMultilingualLang(this, values[which]);
+                    dialog.dismiss();
+                    refreshStatus();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void startMultilingualDownload() {
+        if (!downloading.compareAndSet(false, true)) return;
+        cancelled.set(false);
+        final String variant = GigaAmVoiceConfig.getMultilingualVariant(this);
+        final String label = GigaAmVoiceConfig.getMultilingualVariantShortLabel(variant);
+        setProgressUi(true, 0, I18n.tr("Загрузка GigaAM Multilingual v2 (" + label + ")...", "Downloading GigaAM Multilingual v2 (" + label + ")...", "Descargando GigaAM Multilingual v2 (" + label + ")..."));
+        scrollToView(statusView);
+        new Thread(() -> {
+            File targetDir = GigaAmVoiceConfig.getTargetMultilingualDir(GigaAmSettingsActivity.this);
+            if (!targetDir.exists()) targetDir.mkdirs();
+            try {
+                if (GigaAmVoiceConfig.isMultilingualGgufVariant(variant)) {
+                    String name = GigaAmVoiceConfig.getMultilingualGgufFileName(variant);
+                    File outFile = new File(targetDir, name);
+                    downloadUrlToFile(MULTILINGUAL_GGUF_BASE_URL + name, outFile, (done, total) -> {
+                        int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                        String mb = String.format(I18n.tr("%.1f / %.1f МБ", "%.1f / %.1f MB", "%.1f / %.1f MB"), done / 1048576f, Math.max(total, 1) / 1048576f);
+                        setProgressUi(true, pct, "Multilingual v2 (" + label + ") " + mb);
+                    });
+                } else {
+                    for (int i = 0; i < ONNX_FILES.length; i++) {
+                        if (cancelled.get()) throw new RuntimeException(I18n.tr("Отменено пользователем", "Cancelled by the user", "Cancelado por el usuario"));
+                        String name = ONNX_FILES[i];
+                        File outFile = new File(targetDir, name);
+                        final int idx = i + 1;
+                        downloadUrlToFile(MULTILINGUAL_BASE_URL + name, outFile, (done, total) -> {
+                            int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
+                            String mb = String.format(I18n.tr("%.1f / %.1f МБ", "%.1f / %.1f MB", "%.1f / %.1f MB"), done / 1048576f, Math.max(total, 1) / 1048576f);
+                            setProgressUi(true, pct, "Multilingual v2 [" + idx + "/" + ONNX_FILES.length + "] " + name + " (" + mb + ")");
+                        });
+                    }
+                }
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 100, I18n.tr("GigaAM Multilingual v2 (" + label + ") успешно скачана!", "GigaAM Multilingual v2 (" + label + ") downloaded!", "¡GigaAM Multilingual v2 (" + label + ") descargado!"));
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            } catch (Throwable t) {
+                mainHandler.post(() -> {
+                    downloading.set(false);
+                    setProgressUi(false, 0, I18n.tr("Ошибка загрузки Multilingual v2: ", "Multilingual v2 download failed: ", "Error al descargar Multilingual v2: ") + t.getMessage());
+                    progressText.setVisibility(View.VISIBLE);
+                    refreshStatus();
+                });
+            }
+        }, "gigaam-multi-v2-dl").start();
     }
 
     private void startGgufDownload() {
@@ -1312,6 +1599,12 @@ public final class GigaAmSettingsActivity extends Activity {
             progressText.setText(text);
             btnDownloadOnnx.setEnabled(!downloading.get());
             btnDownloadGguf.setEnabled(!downloading.get());
+            if (btnMultilingualVariant != null) btnMultilingualVariant.setEnabled(!downloading.get());
+            if (btnMultilingualLang != null) {
+                btnMultilingualLang.setEnabled(!downloading.get()
+                        && GigaAmVoiceConfig.isMultilingualGgufVariant(GigaAmVoiceConfig.getMultilingualVariant(this)));
+            }
+            if (btnDownloadMultilingual != null) btnDownloadMultilingual.setEnabled(!downloading.get());
             if (btnDownloadTinyAsr != null) btnDownloadTinyAsr.setEnabled(!downloading.get());
             btnDownloadUk.setEnabled(!downloading.get());
             btnCancel.setVisibility(downloading.get() ? View.VISIBLE : View.GONE);

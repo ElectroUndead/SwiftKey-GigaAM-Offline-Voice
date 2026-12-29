@@ -1,0 +1,499 @@
+package hooman.morphe.extension.swiftkey.gigaam;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import app.morphe.extension.swiftkey.I18n;
+
+/**
+ * Serializable layout and appearance configuration for {@link GigaAmVoiceOverlay}.
+ * Stored as JSON inside {@link GigaAmVoiceConfig#PREFS_NAME} so it persists across sessions
+ * and is automatically included in ModBackup's voice_prefs.json export.
+ */
+public final class VoiceOverlayLayout {
+    public static final String PREF_KEY = "voice_overlay_layout_json";
+
+    // Presets
+    public static final String PRESET_STANDARD = "standard";
+    public static final String PRESET_MINIMAL = "minimal";
+    public static final String PRESET_EDITOR = "editor";
+    public static final String PRESET_ONE_HAND = "one_hand";
+    public static final String PRESET_CUSTOM = "custom";
+
+    // Height modes
+    public static final String HEIGHT_COMPACT = "compact";
+    public static final String HEIGHT_STANDARD = "standard";
+    public static final String HEIGHT_TALL = "tall";
+
+    // Surface styles
+    public static final String STYLE_CARD = "card";
+    public static final String STYLE_GLASS = "glass";
+    public static final String STYLE_CAPSULE = "capsule";
+
+    // Accent colors
+    public static final String ACCENT_RED = "red";
+    public static final String ACCENT_BLUE = "blue";
+    public static final String ACCENT_EMERALD = "emerald";
+    public static final String ACCENT_VIOLET = "violet";
+    public static final String ACCENT_AMBER = "amber";
+    public static final String ACCENT_MONO = "mono";
+
+    // Pause alignment & size
+    public static final String ALIGN_LEFT = "left";
+    public static final String ALIGN_CENTER = "center";
+    public static final String ALIGN_RIGHT = "right";
+
+    public static final String PAUSE_S = "s";
+    public static final String PAUSE_M = "m";
+    public static final String PAUSE_L = "l";
+
+    // Action IDs
+    public static final String ACT_SELECT = "select";
+    public static final String ACT_COPY = "copy";
+    public static final String ACT_PASTE = "paste";
+    public static final String ACT_CLEAR = "clear";
+    public static final String ACT_CLEAR_ALL = "clear_all";
+    public static final String ACT_AI = "ai";
+    public static final String ACT_NEWLINE = "newline";
+    public static final String ACT_SEND = "send";
+    public static final String ACT_PUNCT = "punct";
+    public static final String ACT_SPACE = "space";
+    public static final String ACT_MULTI_LANG = "multi_lang";
+    public static final String ACT_UNDO = "undo";
+    public static final String ACT_BACKSPACE_WORD = "backspace_word";
+    public static final String ACT_CANCEL = "cancel";
+    public static final String ACT_DONE = "done";
+    public static final String ACT_SETTINGS = "settings";
+
+    public static final int MAX_TOOLS_ROW = 6;
+    public static final int MAX_BOTTOM_ROW = 5;
+
+    public static final List<String> ALL_ACTIONS = Collections.unmodifiableList(Arrays.asList(
+            ACT_SELECT,
+            ACT_COPY,
+            ACT_PASTE,
+            ACT_CLEAR,
+            ACT_CLEAR_ALL,
+            ACT_AI,
+            ACT_NEWLINE,
+            ACT_SEND,
+            ACT_PUNCT,
+            ACT_SPACE,
+            ACT_MULTI_LANG,
+            ACT_UNDO,
+            ACT_BACKSPACE_WORD,
+            ACT_CANCEL,
+            ACT_DONE,
+            ACT_SETTINGS
+    ));
+
+    private static final Set<String> VALID_ACTIONS = new LinkedHashSet<>(ALL_ACTIONS);
+
+    public static final String[] ALL_PRESETS = {
+            PRESET_STANDARD, PRESET_MINIMAL, PRESET_EDITOR, PRESET_ONE_HAND
+    };
+
+    public static final String[] ALL_ACCENTS = {
+            ACCENT_RED, ACCENT_BLUE, ACCENT_EMERALD, ACCENT_VIOLET, ACCENT_AMBER, ACCENT_MONO
+    };
+
+    public String presetId = PRESET_STANDARD;
+    public String heightMode = HEIGHT_STANDARD;
+    public String surfaceStyle = STYLE_CARD;
+    public String accentColor = ACCENT_RED;
+    public String pauseAlign = ALIGN_CENTER;
+    public String pauseSize = PAUSE_M;
+
+    public boolean showTopBar = true;
+    public boolean showModePill = true;
+    public boolean showTimer = true;
+    public boolean showStatus = true;
+    public boolean showWaveform = true;
+    public boolean showToolsRow = true;
+    public boolean showBottomRow = true;
+
+    public final List<String> toolsRow = new ArrayList<>();
+    public final List<String> bottomRow = new ArrayList<>();
+
+    public VoiceOverlayLayout() {
+        toolsRow.addAll(Arrays.asList(ACT_SELECT, ACT_COPY, ACT_CLEAR, ACT_AI, ACT_NEWLINE));
+        bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_DONE));
+    }
+
+    public static VoiceOverlayLayout forPreset(String preset) {
+        VoiceOverlayLayout l = new VoiceOverlayLayout();
+        if (PRESET_MINIMAL.equals(preset)) {
+            l.presetId = PRESET_MINIMAL;
+            l.heightMode = HEIGHT_COMPACT;
+            l.surfaceStyle = STYLE_CAPSULE;
+            l.accentColor = ACCENT_RED;
+            l.pauseAlign = ALIGN_CENTER;
+            l.pauseSize = PAUSE_M;
+            l.showTopBar = true;
+            l.showModePill = false;
+            l.showTimer = true;
+            l.showStatus = true;
+            l.showWaveform = true;
+            l.showToolsRow = false;
+            l.showBottomRow = true;
+            l.toolsRow.clear();
+            l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_CLEAR, ACT_NEWLINE));
+            l.bottomRow.clear();
+            l.bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_DONE));
+            return l;
+        }
+        if (PRESET_EDITOR.equals(preset)) {
+            l.presetId = PRESET_EDITOR;
+            l.heightMode = HEIGHT_TALL;
+            l.surfaceStyle = STYLE_CARD;
+            l.accentColor = ACCENT_BLUE;
+            l.pauseAlign = ALIGN_CENTER;
+            l.pauseSize = PAUSE_M;
+            l.showTopBar = true;
+            l.showModePill = true;
+            l.showTimer = true;
+            l.showStatus = true;
+            l.showWaveform = true;
+            l.showToolsRow = true;
+            l.showBottomRow = true;
+            l.toolsRow.clear();
+            l.toolsRow.addAll(Arrays.asList(ACT_SELECT, ACT_COPY, ACT_PASTE, ACT_UNDO, ACT_PUNCT, ACT_AI));
+            l.bottomRow.clear();
+            l.bottomRow.addAll(Arrays.asList(ACT_CLEAR_ALL, ACT_BACKSPACE_WORD, ACT_NEWLINE, ACT_SEND, ACT_DONE));
+            return l;
+        }
+        if (PRESET_ONE_HAND.equals(preset)) {
+            l.presetId = PRESET_ONE_HAND;
+            l.heightMode = HEIGHT_STANDARD;
+            l.surfaceStyle = STYLE_GLASS;
+            l.accentColor = ACCENT_EMERALD;
+            l.pauseAlign = ALIGN_RIGHT;
+            l.pauseSize = PAUSE_L;
+            l.showTopBar = true;
+            l.showModePill = false;
+            l.showTimer = true;
+            l.showStatus = true;
+            l.showWaveform = true;
+            l.showToolsRow = true;
+            l.showBottomRow = true;
+            l.toolsRow.clear();
+            l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_PUNCT, ACT_MULTI_LANG, ACT_CLEAR));
+            l.bottomRow.clear();
+            l.bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_DONE));
+            return l;
+        }
+        l.presetId = PRESET_STANDARD;
+        return l;
+    }
+
+    public VoiceOverlayLayout copy() {
+        VoiceOverlayLayout c = new VoiceOverlayLayout();
+        c.presetId = this.presetId;
+        c.heightMode = this.heightMode;
+        c.surfaceStyle = this.surfaceStyle;
+        c.accentColor = this.accentColor;
+        c.pauseAlign = this.pauseAlign;
+        c.pauseSize = this.pauseSize;
+        c.showTopBar = this.showTopBar;
+        c.showModePill = this.showModePill;
+        c.showTimer = this.showTimer;
+        c.showStatus = this.showStatus;
+        c.showWaveform = this.showWaveform;
+        c.showToolsRow = this.showToolsRow;
+        c.showBottomRow = this.showBottomRow;
+        c.toolsRow.clear();
+        c.toolsRow.addAll(this.toolsRow);
+        c.bottomRow.clear();
+        c.bottomRow.addAll(this.bottomRow);
+        return c;
+    }
+
+    public void markCustom() {
+        this.presetId = PRESET_CUSTOM;
+    }
+
+    public boolean moveAction(boolean isToolsRow, int index, int delta) {
+        List<String> row = isToolsRow ? toolsRow : bottomRow;
+        int target = index + delta;
+        if (index < 0 || index >= row.size() || target < 0 || target >= row.size()) return false;
+        String item = row.remove(index);
+        row.add(target, item);
+        markCustom();
+        return true;
+    }
+
+    public boolean removeAction(boolean isToolsRow, int index) {
+        List<String> row = isToolsRow ? toolsRow : bottomRow;
+        if (index < 0 || index >= row.size()) return false;
+        row.remove(index);
+        markCustom();
+        return true;
+    }
+
+    public boolean replaceAction(boolean isToolsRow, int index, String newActionId) {
+        if (!isValidAction(newActionId)) return false;
+        List<String> row = isToolsRow ? toolsRow : bottomRow;
+        if (index < 0 || index >= row.size()) return false;
+        row.set(index, newActionId);
+        markCustom();
+        return true;
+    }
+
+    public boolean addAction(boolean isToolsRow, String actionId) {
+        if (!isValidAction(actionId)) return false;
+        List<String> row = isToolsRow ? toolsRow : bottomRow;
+        int max = isToolsRow ? MAX_TOOLS_ROW : MAX_BOTTOM_ROW;
+        if (row.size() >= max) return false;
+        row.add(actionId);
+        if (isToolsRow) showToolsRow = true;
+        else showBottomRow = true;
+        markCustom();
+        return true;
+    }
+
+    public static boolean isValidAction(String actionId) {
+        return actionId != null && VALID_ACTIONS.contains(actionId);
+    }
+
+    public int resolveAccentColor(boolean dark) {
+        if (ACCENT_BLUE.equals(accentColor)) return 0xFF2563EB;
+        if (ACCENT_EMERALD.equals(accentColor)) return 0xFF10B981;
+        if (ACCENT_VIOLET.equals(accentColor)) return 0xFF8B5CF6;
+        if (ACCENT_AMBER.equals(accentColor)) return 0xFFF59E0B;
+        if (ACCENT_MONO.equals(accentColor)) return dark ? 0xFFE2E8F0 : 0xFF1F2937;
+        return 0xFFEF4444;
+    }
+
+    public int resolveAccentForeground(boolean dark) {
+        if (ACCENT_MONO.equals(accentColor)) return dark ? 0xFF111827 : 0xFFFFFFFF;
+        if (ACCENT_AMBER.equals(accentColor)) return 0xFF111827;
+        return 0xFFFFFFFF;
+    }
+
+    public int resolveDoneColor(boolean dark) {
+        if (ACCENT_RED.equals(accentColor)) return 0xFF2563EB;
+        return resolveAccentColor(dark);
+    }
+
+    public int resolveDoneForeground(boolean dark) {
+        if (ACCENT_RED.equals(accentColor)) return 0xFFFFFFFF;
+        return resolveAccentForeground(dark);
+    }
+
+    public int resolvePauseDp(boolean compactMode) {
+        if (PAUSE_S.equals(pauseSize)) return compactMode ? 34 : 40;
+        if (PAUSE_L.equals(pauseSize)) return compactMode ? 44 : 58;
+        return compactMode ? 38 : 48;
+    }
+
+    public String toJson() {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("v", 1);
+            obj.put("preset", presetId);
+            obj.put("height", heightMode);
+            obj.put("style", surfaceStyle);
+            obj.put("accent", accentColor);
+            obj.put("pauseAlign", pauseAlign);
+            obj.put("pauseSize", pauseSize);
+            obj.put("showTopBar", showTopBar);
+            obj.put("showModePill", showModePill);
+            obj.put("showTimer", showTimer);
+            obj.put("showStatus", showStatus);
+            obj.put("showWaveform", showWaveform);
+            obj.put("showToolsRow", showToolsRow);
+            obj.put("showBottomRow", showBottomRow);
+            obj.put("toolsRow", new JSONArray(toolsRow));
+            obj.put("bottomRow", new JSONArray(bottomRow));
+            return obj.toString();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    public static VoiceOverlayLayout fromJson(String json) {
+        VoiceOverlayLayout def = forPreset(PRESET_STANDARD);
+        if (json == null || json.trim().isEmpty()) return def;
+        try {
+            JSONObject obj = new JSONObject(json);
+            VoiceOverlayLayout l = new VoiceOverlayLayout();
+            l.presetId = sanitizePreset(obj.optString("preset", PRESET_STANDARD));
+            l.heightMode = sanitizeHeight(obj.optString("height", HEIGHT_STANDARD));
+            l.surfaceStyle = sanitizeStyle(obj.optString("style", STYLE_CARD));
+            l.accentColor = sanitizeAccent(obj.optString("accent", ACCENT_RED));
+            l.pauseAlign = sanitizeAlign(obj.optString("pauseAlign", ALIGN_CENTER));
+            l.pauseSize = sanitizePauseSize(obj.optString("pauseSize", PAUSE_M));
+            l.showTopBar = obj.optBoolean("showTopBar", true);
+            l.showModePill = obj.optBoolean("showModePill", true);
+            l.showTimer = obj.optBoolean("showTimer", true);
+            l.showStatus = obj.optBoolean("showStatus", true);
+            l.showWaveform = obj.optBoolean("showWaveform", true);
+            l.showToolsRow = obj.optBoolean("showToolsRow", true);
+            l.showBottomRow = obj.optBoolean("showBottomRow", true);
+
+            if (obj.has("toolsRow")) {
+                l.toolsRow.clear();
+                parseActionArray(obj.optJSONArray("toolsRow"), l.toolsRow, MAX_TOOLS_ROW);
+            }
+            if (obj.has("bottomRow")) {
+                l.bottomRow.clear();
+                parseActionArray(obj.optJSONArray("bottomRow"), l.bottomRow, MAX_BOTTOM_ROW);
+            }
+            return l;
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
+    private static void parseActionArray(JSONArray arr, List<String> out, int max) {
+        if (arr == null) return;
+        for (int i = 0; i < arr.length() && out.size() < max; i++) {
+            String act = arr.optString(i, null);
+            if (isValidAction(act)) {
+                out.add(act);
+            }
+        }
+    }
+
+    public static VoiceOverlayLayout load(Context ctx) {
+        if (ctx == null) return forPreset(PRESET_STANDARD);
+        try {
+            SharedPreferences sp = ctx.getApplicationContext()
+                    .getSharedPreferences(GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = sp.getString(PREF_KEY, null);
+            return fromJson(raw);
+        } catch (Throwable ignored) {
+            return forPreset(PRESET_STANDARD);
+        }
+    }
+
+    public static void save(Context ctx, VoiceOverlayLayout layout) {
+        if (ctx == null || layout == null) return;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext()
+                    .getSharedPreferences(GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
+            sp.edit().putString(PREF_KEY, layout.toJson()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    public static void reset(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getApplicationContext()
+                    .getSharedPreferences(GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
+            sp.edit().remove(PREF_KEY).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    public static String getPresetLabel(String preset) {
+        if (PRESET_MINIMAL.equals(preset)) return I18n.tr("Минимализм", "Minimal", "Minimal");
+        if (PRESET_EDITOR.equals(preset)) return I18n.tr("Редактор", "Editor", "Editor");
+        if (PRESET_ONE_HAND.equals(preset)) return I18n.tr("Одна рука", "One-hand", "Una mano");
+        if (PRESET_CUSTOM.equals(preset)) return I18n.tr("Свой", "Custom", "Propio");
+        return I18n.tr("Стандарт", "Standard", "Estándar");
+    }
+
+    public static String getHeightLabel(String mode) {
+        if (HEIGHT_COMPACT.equals(mode)) return I18n.tr("Компакт", "Compact", "Compacto");
+        if (HEIGHT_TALL.equals(mode)) return I18n.tr("Высокая", "Tall", "Alto");
+        return I18n.tr("Стандарт", "Standard", "Estándar");
+    }
+
+    public static String getStyleLabel(String style) {
+        if (STYLE_GLASS.equals(style)) return I18n.tr("Стекло", "Glass", "Cristal");
+        if (STYLE_CAPSULE.equals(style)) return I18n.tr("Капсула", "Capsule", "Cápsula");
+        return I18n.tr("Карточка", "Card", "Tarjeta");
+    }
+
+    public static String getAlignLabel(String align) {
+        if (ALIGN_LEFT.equals(align)) return I18n.tr("Слева", "Left", "Izq.");
+        if (ALIGN_RIGHT.equals(align)) return I18n.tr("Справа", "Right", "Der.");
+        return I18n.tr("Центр", "Center", "Centro");
+    }
+
+    public static String getActionLabel(String actionId) {
+        if (ACT_SELECT.equals(actionId)) return I18n.tr("Выделить", "Select", "Selec.");
+        if (ACT_COPY.equals(actionId)) return I18n.tr("Копировать", "Copy", "Copiar");
+        if (ACT_PASTE.equals(actionId)) return I18n.tr("Вставить", "Paste", "Pegar");
+        if (ACT_CLEAR.equals(actionId)) return I18n.tr("Стереть", "Clear", "Borrar");
+        if (ACT_CLEAR_ALL.equals(actionId)) return I18n.tr("Очистить всё", "Clear all", "Borrar todo");
+        if (ACT_AI.equals(actionId)) return "✨ AI";
+        if (ACT_NEWLINE.equals(actionId)) return I18n.tr("↵ Перенос", "↵ Newline", "↵ Salto");
+        if (ACT_SEND.equals(actionId)) return I18n.tr("Отправить", "Send", "Enviar");
+        if (ACT_PUNCT.equals(actionId)) return ".,?!";
+        if (ACT_SPACE.equals(actionId)) return I18n.tr("Пробел", "Space", "Espacio");
+        if (ACT_MULTI_LANG.equals(actionId)) return I18n.tr("Язык Multi", "Multi lang", "Idioma");
+        if (ACT_UNDO.equals(actionId)) return I18n.tr("Отмена ввод.", "Undo", "Deshacer");
+        if (ACT_BACKSPACE_WORD.equals(actionId)) return I18n.tr("⌫ Слово", "⌫ Word", "⌫ Palabra");
+        if (ACT_CANCEL.equals(actionId)) return I18n.tr("Отмена", "Cancel", "Cancelar");
+        if (ACT_DONE.equals(actionId)) return I18n.tr("Готово", "Done", "Listo");
+        if (ACT_SETTINGS.equals(actionId)) return I18n.tr("Настройки", "Settings", "Ajustes");
+        return actionId != null ? actionId : "";
+    }
+
+    public static String getActionShortLabel(String actionId) {
+        if (ACT_SELECT.equals(actionId)) return I18n.tr("Выделить", "Select", "Selec.");
+        if (ACT_COPY.equals(actionId)) return I18n.tr("Копир.", "Copy", "Copiar");
+        if (ACT_PASTE.equals(actionId)) return I18n.tr("Вставить", "Paste", "Pegar");
+        if (ACT_CLEAR.equals(actionId)) return I18n.tr("Стереть", "Clear", "Borrar");
+        if (ACT_CLEAR_ALL.equals(actionId)) return I18n.tr("Всё ✕", "All ✕", "Todo ✕");
+        if (ACT_AI.equals(actionId)) return "✨ AI";
+        if (ACT_NEWLINE.equals(actionId)) return "↵";
+        if (ACT_SEND.equals(actionId)) return I18n.tr("Отпр.", "Send", "Env.");
+        if (ACT_PUNCT.equals(actionId)) return ".,?!";
+        if (ACT_SPACE.equals(actionId)) return I18n.tr("Пробел", "Space", "Esp.");
+        if (ACT_MULTI_LANG.equals(actionId)) return I18n.tr("Язык", "Lang", "Idiom.");
+        if (ACT_UNDO.equals(actionId)) return I18n.tr("Назад", "Undo", "Desh.");
+        if (ACT_BACKSPACE_WORD.equals(actionId)) return "⌫";
+        if (ACT_CANCEL.equals(actionId)) return I18n.tr("Отмена", "Cancel", "Canc.");
+        if (ACT_DONE.equals(actionId)) return I18n.tr("Готово", "Done", "Listo");
+        if (ACT_SETTINGS.equals(actionId)) return I18n.tr("Настр.", "Gear", "Ajus.");
+        return actionId != null ? actionId : "";
+    }
+
+    private static String sanitizePreset(String p) {
+        if (PRESET_MINIMAL.equals(p) || PRESET_EDITOR.equals(p)
+                || PRESET_ONE_HAND.equals(p) || PRESET_CUSTOM.equals(p)) {
+            return p;
+        }
+        return PRESET_STANDARD;
+    }
+
+    private static String sanitizeHeight(String h) {
+        if (HEIGHT_COMPACT.equals(h) || HEIGHT_TALL.equals(h)) return h;
+        return HEIGHT_STANDARD;
+    }
+
+    private static String sanitizeStyle(String s) {
+        if (STYLE_GLASS.equals(s) || STYLE_CAPSULE.equals(s)) return s;
+        return STYLE_CARD;
+    }
+
+    private static String sanitizeAccent(String a) {
+        if (ACCENT_BLUE.equals(a) || ACCENT_EMERALD.equals(a)
+                || ACCENT_VIOLET.equals(a) || ACCENT_AMBER.equals(a) || ACCENT_MONO.equals(a)) {
+            return a;
+        }
+        return ACCENT_RED;
+    }
+
+    private static String sanitizeAlign(String a) {
+        if (ALIGN_LEFT.equals(a) || ALIGN_RIGHT.equals(a)) return a;
+        return ALIGN_CENTER;
+    }
+
+    private static String sanitizePauseSize(String s) {
+        if (PAUSE_S.equals(s) || PAUSE_L.equals(s)) return s;
+        return PAUSE_M;
+    }
+}
