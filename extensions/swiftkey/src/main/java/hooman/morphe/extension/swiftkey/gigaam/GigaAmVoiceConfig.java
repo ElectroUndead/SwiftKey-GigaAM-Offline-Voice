@@ -409,9 +409,33 @@ public final class GigaAmVoiceConfig {
         return new File(context.getExternalFilesDir(null), "tinyasr");
     }
 
+    public static final String TINYASR_VARIANT_SEP = "+";
+    public static final String TINYASR_PACK_RUIT = "en-ru-uk+ruit";
+    /** Community fine-tune of Telegram TinyASR for conversational Russian + IT terms (Apache-2.0, alesha-pro). */
+    public static final String TINYASR_RUIT_URL =
+            "https://huggingface.co/alesha-pro/TinyASR-RU-IT/resolve/main/en-ru-uk.tzf.gz";
+
+    /** Language codes of a pack id, ignoring any "+variant" suffix ("en-ru-uk+ruit" -> en, ru, uk). */
+    public static String[] tinyAsrPackLangs(String pack) {
+        String base = pack == null ? "" : pack;
+        int plus = base.indexOf(TINYASR_VARIANT_SEP);
+        if (plus >= 0) base = base.substring(0, plus);
+        return base.split("-");
+    }
+
+    public static boolean isTinyAsrVariantPack(String pack) {
+        return pack != null && pack.contains(TINYASR_VARIANT_SEP);
+    }
+
+    /** File name (without extension) used on disk for a pack; variants never overwrite the stock pack. */
+    public static String tinyAsrPackFileBase(String pack) {
+        return pack == null ? "en-ru-uk" : pack.replace(TINYASR_VARIANT_SEP, "_");
+    }
+
     public static File findTinyAsrModelFile(Context context) {
         String pack = getTinyAsrPack(context);
-        String expected = pack + ".tzf";
+        String expected = tinyAsrPackFileBase(pack) + ".tzf";
+        boolean variant = isTinyAsrVariantPack(pack);
         File ext = Environment.getExternalStorageDirectory();
         File shared = new File(ext, "Download/GigaAM/tinyasr");
         File priv = context != null ? new File(context.getExternalFilesDir(null), "tinyasr") : null;
@@ -423,6 +447,7 @@ public final class GigaAmVoiceConfig {
             if (dir == null || !dir.isDirectory()) continue;
             File exact = new File(dir, expected);
             if (exact.isFile() && exact.length() > 1000000L) return exact;
+            if (variant) continue; // never silently fall back to the stock model for a variant pack
             File[] files = dir.listFiles();
             if (files == null) continue;
             for (File f : files) {

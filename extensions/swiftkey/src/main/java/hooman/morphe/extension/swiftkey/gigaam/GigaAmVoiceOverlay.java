@@ -2338,7 +2338,7 @@ public final class GigaAmVoiceOverlay {
             if (isTiny) {
                 String curLang = GigaAmVoiceConfig.getTinyAsrLang(ims);
                 String pack = GigaAmVoiceConfig.getTinyAsrPack(ims);
-                String[] packLangs = pack.split("-");
+                String[] packLangs = GigaAmVoiceConfig.tinyAsrPackLangs(pack);
                 java.util.ArrayList<String> allCodes = new java.util.ArrayList<>();
                 allCodes.add(GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE);
                 allCodes.add(GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT);

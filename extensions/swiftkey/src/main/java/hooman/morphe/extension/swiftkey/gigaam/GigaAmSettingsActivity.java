@@ -84,6 +84,7 @@ public final class GigaAmSettingsActivity extends Activity {
             "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
     private static final String[][] TINYASR_PACKS = {
             {"en-ru-uk", "EN / RU / UK (~32 МБ)", "ru"},
+            {"en-ru-uk+ruit", "RU + IT · дообучен на разговорный русский и IT-термины (~32 МБ, alesha-pro)", "ru"},
             {"uz", "UZ · Узбекский (~33 МБ)", "uz"},
             {"kk-ky", "KK / KY · Казахский / Киргизский (~36 МБ)", "kk"},
             {"tr-az", "TR / AZ (~30 МБ)", "tr"},
@@ -2504,7 +2505,7 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private void showTinyAsrLangDialog(String pack, String defaultLang) {
-        String[] packLangs = pack.split("-");
+        String[] packLangs = GigaAmVoiceConfig.tinyAsrPackLangs(pack);
         String[] codes = new String[packLangs.length + 2];
         String[] labels = new String[packLangs.length + 2];
         codes[0] = GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE;
@@ -2775,8 +2776,11 @@ public final class GigaAmSettingsActivity extends Activity {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
                     setProgressUi(true, pct, "TinyASR [1/3] silero_vad.onnx");
                 });
-                File modelFile = new File(targetDir, pack + ".tzf");
-                downloadGzipUrlToFile(TINYASR_BASE_URL + pack + ".tzf.gz", modelFile, (done, total) -> {
+                File modelFile = new File(targetDir, GigaAmVoiceConfig.tinyAsrPackFileBase(pack) + ".tzf");
+                String modelUrl = GigaAmVoiceConfig.isTinyAsrVariantPack(pack)
+                        ? GigaAmVoiceConfig.TINYASR_RUIT_URL
+                        : TINYASR_BASE_URL + pack + ".tzf.gz";
+                downloadGzipUrlToFile(modelUrl, modelFile, (done, total) -> {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
                     String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);
                     setProgressUi(true, pct, "TinyASR [2/3] " + pack + ".tzf (" + mb + ")");

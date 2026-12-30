@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T23:05:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-Pre-Release-1",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 1 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): major performance and stability candidate — eliminates hot-path allocations across 9 keyboard/visual/voice classes, hardens voice input (relayout recording fix, AudioRecord error loop fix, streaming phrase preservation, 12s decode timeout, short-word VAD fix, layout-aware TinyLID >= 0.72 threshold), adds human-readable Voice Diagnostics and unified ModJournal logging across all 7 sections, completes 100% ModBackup coverage with custom toolbar settings, and adds Pre-Release version support to the in-app updater.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-Pre-Release-1/swiftkey-reborn-patches-0.8.2-Pre-Release-1.mpp",
+  "created_at": "2026-12-31T00:10:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.2",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 2 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds the community TinyASR RU+IT language pack (fine-tuned for conversational Russian and IT terms, alesha-pro, Apache-2.0), makes the Text Editor follow the active theme colors and fixes its Clipboard button, fixes the in-app updater so Pre-Release notes always appear, plus the Pre-Release-1 performance and voice-stability fixes (hot-path UI optimizations, voice recording/streaming fixes, layout-aware TinyLID, readable diagnostics and journal, full toolbar backup).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.2/swiftkey-reborn-patches-0.8.2-pre-release.2.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-Pre-Release-1"
+  "version": "0.8.2-pre-release.2"
 }
