@@ -10,12 +10,30 @@ import org.json.JSONObject;
 public final class TinyAsrNative {
     public static volatile int loadState;
     public static final float MIN_LID_CONFIDENCE = 0.45f;
+    public static final int LID_SPEECH_BYTES = 22400; // ~0.7 s at 16 kHz PCM16
+    public static final long LID_MAX_WAIT_MS = 1600L; // hard ceiling so Auto-Voice never stalls
 
     private TinyAsrNative() {}
 
     /** Rejects low-confidence TinyLID guesses caused by silence or background noise. */
     public static boolean shouldAcceptLidResult(String lang, float probability) {
         return lang != null && !lang.trim().isEmpty() && probability >= MIN_LID_CONFIDENCE;
+    }
+
+    /**
+     * Sensitive speech-energy trigger for TinyLID that stays immune to high RMS noise-gate
+     * settings or voice-poisoned noiseFloor calibration (TinyLID runs Silero neural VAD itself).
+     */
+    public static boolean isLidSpeechEnergy(float rmsDb, float noiseFloorDb) {
+        float floor = Float.isNaN(noiseFloorDb) ? 1.0f : Math.min(noiseFloorDb, 3.0f);
+        float thresh = Math.max(1.0f, Math.min(floor + 1.0f, 3.8f));
+        return rmsDb >= thresh;
+    }
+
+    /** True when the initial Auto-Voice probe buffer should be sent to TinyLID now. */
+    public static boolean shouldFlushLidProbe(boolean speechDetected, int bufferedBytes, long waitedMs) {
+        if (bufferedBytes < LID_SPEECH_BYTES) return false;
+        return speechDetected || waitedMs >= LID_MAX_WAIT_MS;
     }
 
     public static boolean ensureLoaded() {

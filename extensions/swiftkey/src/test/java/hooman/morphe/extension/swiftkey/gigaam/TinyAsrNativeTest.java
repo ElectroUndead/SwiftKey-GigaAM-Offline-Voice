@@ -96,4 +96,20 @@ public class TinyAsrNativeTest {
         assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.45f));
         assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.7851f));
     }
+
+    @Test
+    public void tinyLidProbeTriggersOnSoftSpeechAndNeverStallsPastDeadline() {
+        // High calibrated noiseFloor (e.g. user spoke immediately during calibration) must not block LID trigger
+        assertTrue(TinyAsrNative.isLidSpeechEnergy(4.0f, 6.0f));
+        assertTrue(TinyAsrNative.isLidSpeechEnergy(2.5f, 1.2f));
+        assertFalse(TinyAsrNative.isLidSpeechEnergy(0.5f, 1.0f));
+
+        // Fires immediately once ~0.7s speech buffered
+        assertFalse(TinyAsrNative.shouldFlushLidProbe(true, 16000, 500L));
+        assertTrue(TinyAsrNative.shouldFlushLidProbe(true, TinyAsrNative.LID_SPEECH_BYTES, 700L));
+        // Even if RMS stays below threshold (very quiet mic), hard deadline opens TinyLID instead of hanging
+        assertFalse(TinyAsrNative.shouldFlushLidProbe(false, TinyAsrNative.LID_SPEECH_BYTES, 900L));
+        assertTrue(TinyAsrNative.shouldFlushLidProbe(
+                false, TinyAsrNative.LID_SPEECH_BYTES, TinyAsrNative.LID_MAX_WAIT_MS));
+    }
 }

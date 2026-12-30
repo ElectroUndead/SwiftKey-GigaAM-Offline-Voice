@@ -543,6 +543,8 @@ public final class GigaAmRecognitionService extends RecognitionService {
             }
             if (lid != null && !lid.lang.isEmpty()) {
                 Log.i(TAG, "TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability + " -> fallback=" + fallbackResolved);
+            } else {
+                Log.i(TAG, "TinyLID no speech/empty -> fallback=" + fallbackResolved);
             }
             return fallbackResolved;
         }
