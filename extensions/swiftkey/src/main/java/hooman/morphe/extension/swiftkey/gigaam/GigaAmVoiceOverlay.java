@@ -3251,7 +3251,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void pasteClipboard(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             resetCurrentPhraseBuffer();
             ic.finishComposingText();
@@ -3300,7 +3300,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void insertSmartPunctuation(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             resetCurrentPhraseBuffer();
             ic.finishComposingText();
@@ -3332,7 +3332,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void insertSpace(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             resetCurrentPhraseBuffer();
             ic.finishComposingText();
@@ -3343,7 +3343,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void performUndo(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             resetCurrentPhraseBuffer();
             ic.finishComposingText();
@@ -3703,7 +3703,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void selectDictatedOrAll(InputMethodService ims, boolean forceAll) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             int promoted = GigaAmVoiceHook.consumeStreamingPartialLengthSync();
             if (promoted > 0) {
@@ -3732,7 +3732,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void copyDictatedOrSelection(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             int promoted = GigaAmVoiceHook.consumeStreamingPartialLengthSync();
             if (promoted > 0) {
@@ -3858,7 +3858,7 @@ public final class GigaAmVoiceOverlay {
         undoClearedText = "";
         try {
             resetCurrentPhraseBuffer();
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic != null) {
                 ic.finishComposingText();
                 ic.commitText(text, 1);
@@ -3875,7 +3875,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void clearDictated(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             activeChunkEpoch.incrementAndGet();
             resetAudioRequested.set(true);
@@ -3929,7 +3929,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void clearAllField(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             String prevEditor = "";
             try {
@@ -3967,7 +3967,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void insertNewline(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             // Lock in the already-streamed phrase and drop its audio from pcm so it is never re-decoded on the new line.
             resetCurrentPhraseBuffer();
@@ -3979,7 +3979,7 @@ public final class GigaAmVoiceOverlay {
 
     private static void deleteLastWord(InputMethodService ims) {
         try {
-            InputConnection ic = ims.getCurrentInputConnection();
+            InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
             if (ic == null) return;
             resetCurrentPhraseBuffer();
             ic.beginBatchEdit();
@@ -4015,7 +4015,7 @@ public final class GigaAmVoiceOverlay {
             showToast(ims, I18n.tr("Укажите API-ключ Groq в настройках", "Set Groq API key in settings", "Configura la clave API de Groq"));
             return;
         }
-        InputConnection ic = ims.getCurrentInputConnection();
+        InputConnection ic = GigaAmVoiceHook.resolveActiveInputConnection(ims);
         if (ic == null) return;
 
         // Promote any active streaming partial so it is included in the text to refine
@@ -4088,7 +4088,7 @@ public final class GigaAmVoiceOverlay {
                         return;
                     }
                     try {
-                        InputConnection curIc = ims.getCurrentInputConnection();
+                        InputConnection curIc = GigaAmVoiceHook.resolveActiveInputConnection(ims);
                         if (curIc != null) {
                             curIc.beginBatchEdit();
                             try {

@@ -78,6 +78,19 @@ private val installAlongsideManifestPatch = resourcePatch {
                 }
             }
 
+            // Rewrite URI schemes bound to the original package (such as MSAL's
+            // BrowserTabActivity redirect scheme "<pkg>-auth" and deep-link "<pkg>")
+            // so the clone never triggers MSAL's multiple_apps_listening_url_scheme
+            // failure when installed alongside the primary Beta package.
+            for (i in 0 until document.getElementsByTagName("data").length) {
+                val data = document.getElementsByTagName("data").item(i) as Element
+                val scheme = data.getAttribute("android:scheme")
+                when (scheme) {
+                    "$ORIGINAL_PACKAGE-auth" -> data.setAttribute("android:scheme", "$newPackage-auth")
+                    ORIGINAL_PACKAGE -> data.setAttribute("android:scheme", newPackage)
+                }
+            }
+
             // The switch keyboard menu uses the IME service's label, falling back to the app's.
             val application = document.getElementsByTagName("application").item(0) as? Element
                 ?: throw PatchException("SwiftKey: expected an application element.")
@@ -152,11 +165,33 @@ val installAlongsidePatch = bytecodePatch(
             val mutableClass = mutableClassDefBy(type)
             for (method in mutableClass.methods) {
                 method.implementation ?: continue
-                method.instructions.toList().forEachIndexed { index, instruction ->
+                val instructions = method.instructions.toList()
+                val methodStrings = instructions.mapNotNull { ins ->
+                    if (ins.opcode.referenceType != ReferenceType.STRING) null
+                    else ((ins as? ReferenceInstruction)?.reference as? StringReference)?.string
+                }.toSet()
+                // In SwiftKey's MSAL runtime config builder (writes msal_browser_config.json):
+                // 1) Switch authorization_user_agent from "BROWSER" to "WEBVIEW" so the clone
+                //    completes OAuth inside MSAL's embedded WebView (no BrowserTabActivity
+                //    scheme conflict with the primary Beta package).
+                // 2) Keep the original redirect_uri prefix ("com.touchtype.swiftkey.beta-auth://auth")
+                //    because Microsoft Azure AD only whitelists the official redirect URI.
+                val isMsalConfigBuilder = "msal_browser_config.json" in methodStrings &&
+                    "authorization_user_agent" in methodStrings &&
+                    "-auth://auth" in methodStrings
+
+                instructions.forEachIndexed { index, instruction ->
                     if (instruction.opcode.referenceType != ReferenceType.STRING) return@forEachIndexed
                     val reference = (instruction as? ReferenceInstruction)?.reference as? StringReference
                         ?: return@forEachIndexed
-                    val replacement = replacements[reference.string] ?: return@forEachIndexed
+                    val replacement = if (isMsalConfigBuilder) {
+                        when (reference.string) {
+                            "BROWSER" -> "WEBVIEW"
+                            else -> null
+                        }
+                    } else {
+                        replacements[reference.string]
+                    } ?: return@forEachIndexed
                     val oneRegister = instruction as? OneRegisterInstruction ?: return@forEachIndexed
                     method.replaceInstruction(
                         index,

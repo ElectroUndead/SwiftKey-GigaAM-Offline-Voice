@@ -19,9 +19,11 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.InputMethodSubtype;
+import android.widget.EditText;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
@@ -45,6 +47,88 @@ public final class GigaAmVoiceHook {
     public static InputMethodService getActiveInputMethodService() {
         WeakReference<InputMethodService> ref = activeIms;
         return ref == null ? null : ref.get();
+    }
+
+    /**
+     * Resolves the active {@link InputConnection} for voice dictation and overlay actions.
+     * When SwiftKey has an internal editor open inside the IME window (such as Translator's
+     * {@code KeyboardTextFieldEditText}, or emoji/GIF/sticker search), returns an
+     * {@link InputConnection} backed by that {@link EditText} so dictated text flows into
+     * SwiftKey's live Translator / search bar instead of bypassing it directly into the host app.
+     * Otherwise falls back to {@link InputMethodService#getCurrentInputConnection()}.
+     */
+    public static InputConnection resolveActiveInputConnection(InputMethodService ims) {
+        if (ims == null) return null;
+        try {
+            EditText internal = findActiveInternalEditText(ims);
+            if (internal != null) {
+                InputConnection internalIc = createInternalEditTextConnection(internal);
+                if (internalIc != null) {
+                    return internalIc;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "resolveActiveInputConnection: internal EditText lookup failed", t);
+        }
+        return ims.getCurrentInputConnection();
+    }
+
+    static EditText findActiveInternalEditText(InputMethodService ims) {
+        if (ims == null) return null;
+        Dialog dlg = ims.getWindow();
+        if (dlg == null) return null;
+        Window win = dlg.getWindow();
+        if (win == null) return null;
+        return findActiveInternalEditTextInTree(win.getDecorView());
+    }
+
+    static EditText findActiveInternalEditTextInTree(View root) {
+        if (root == null) return null;
+        EditText[] fallback = new EditText[1];
+        EditText preferred = searchInternalEditText(root, fallback);
+        return preferred != null ? preferred : fallback[0];
+    }
+
+    private static EditText searchInternalEditText(View v, EditText[] fallback) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return null;
+        if ("swiftkey_gigaam_voice_overlay".equals(v.getTag())) return null;
+        if (v instanceof EditText) {
+            EditText et = (EditText) v;
+            if (et.isShown() && et.isEnabled() && et.getWidth() > 0 && et.getHeight() > 0) {
+                String clsName = et.getClass().getName();
+                if (clsName.endsWith(".KeyboardTextFieldEditText")
+                        || "KeyboardTextFieldEditText".equals(et.getClass().getSimpleName())) {
+                    return et;
+                }
+                if (fallback[0] == null && et.isFocusable()) {
+                    fallback[0] = et;
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = vg.getChildCount() - 1; i >= 0; i--) {
+                EditText found = searchInternalEditText(vg.getChildAt(i), fallback);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    static InputConnection createInternalEditTextConnection(EditText et) {
+        if (et == null || !et.isEnabled()) return null;
+        android.text.Editable editable = et.getText();
+        if (editable != null) {
+            int selStart = android.text.Selection.getSelectionStart(editable);
+            int selEnd = android.text.Selection.getSelectionEnd(editable);
+            if (selStart < 0 || selEnd < 0) {
+                android.text.Selection.setSelection(editable, editable.length());
+            }
+        }
+        EditorInfo ei = new EditorInfo();
+        Context ctx = et.getContext();
+        if (ctx != null) ei.packageName = ctx.getPackageName();
+        return et.onCreateInputConnection(ei);
     }
 
     public static void setInputMethodService(InputMethodService ims) {
@@ -231,7 +315,7 @@ public final class GigaAmVoiceHook {
         new Handler(Looper.getMainLooper()).post(() -> {
             streamingPartialText = "";
             try {
-                InputConnection ic = ims.getCurrentInputConnection();
+                InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
                     ic.finishComposingText();
                 }
@@ -247,7 +331,7 @@ public final class GigaAmVoiceHook {
         new Handler(Looper.getMainLooper()).post(() -> {
             if (epochRef != null && epochRef.get() != expectedEpoch) return;
             try {
-                InputConnection ic = ims.getCurrentInputConnection();
+                InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
                     if (value.equals(streamingPartialText)) return;
                     ic.beginBatchEdit();
@@ -277,7 +361,7 @@ public final class GigaAmVoiceHook {
         new Handler(Looper.getMainLooper()).post(() -> {
             if (epochRef != null && epochRef.get() != expectedEpoch) return;
             try {
-                InputConnection ic = ims.getCurrentInputConnection();
+                InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
                     ic.beginBatchEdit();
                     try {
@@ -304,7 +388,7 @@ public final class GigaAmVoiceHook {
         final String value = text == null ? "" : text;
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                InputConnection ic = ims.getCurrentInputConnection();
+                InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
                     if (value.equals(streamingPartialText)) return;
                     ic.beginBatchEdit();
@@ -336,7 +420,7 @@ public final class GigaAmVoiceHook {
         }
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                InputConnection ic = ims.getCurrentInputConnection();
+                InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
                     ic.beginBatchEdit();
                     try {
@@ -470,7 +554,7 @@ public final class GigaAmVoiceHook {
         }
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                InputConnection ic = ims.getCurrentInputConnection();
+                InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
                     // Solidify any composing word first (e.g. an open two-thumb swipe word):
                     // commitText would replace the composing region and lose it.
