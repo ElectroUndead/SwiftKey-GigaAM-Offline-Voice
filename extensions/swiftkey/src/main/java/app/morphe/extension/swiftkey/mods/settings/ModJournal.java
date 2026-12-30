@@ -19,7 +19,8 @@ public final class ModJournal {
         BACKUP_SAVED, BACKUP_RESTORED, BACKUP_ERROR,
         CLIPBOARD_SYNC, CLIPBOARD_ERROR,
         TTS_SPEAK, TTS_ERROR,
-        UPDATE_CHECK, UPDATE_DOWNLOAD, UPDATE_INSTALL, UPDATE_ERROR
+        UPDATE_CHECK, UPDATE_DOWNLOAD, UPDATE_INSTALL, UPDATE_ERROR,
+        EDITOR_THEME
     }
 
     private static final int LIMIT = 200;
@@ -102,6 +103,8 @@ public final class ModJournal {
                 return ts + "  \uD83D\uDCE6 Установка обновления" + tail;
             case UPDATE_ERROR:
                 return ts + "  \u274C Обновление (ошибка)" + tail;
+            case EDITOR_THEME:
+                return ts + "  \uD83C\uDFA8 Редактор текста: палитра" + tail;
             default:
                 return ts + "  " + event.name() + tail;
         }
