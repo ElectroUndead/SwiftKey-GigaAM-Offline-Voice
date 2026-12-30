@@ -43,6 +43,8 @@ private const val PREFERENCE_GROUP = "Landroidx/preference/PreferenceGroup;"
 private const val PREFERENCE_SCREEN = "Landroidx/preference/PreferenceScreen;"
 private const val HOME_SCREEN_FRAGMENT = "Lcom/touchtype/materialsettingsx/HomeScreenFragment;"
 private const val KEYBOARD_SERVICE = "Lcom/touchtype/KeyboardService;"
+private const val WEBVIEW_AUTH_IME_GUARD = "Lapp/morphe/extension/swiftkey/mods/WebViewAuthImeGuard;"
+private const val MSAL_AUTH_ACTIVITY = "Lcom/microsoft/identity/common/internal/providers/oauth2/AuthorizationActivity;"
 
 // The Mods screen's host: a plain Activity SwiftKey declares but never shows (see ModsSettingsScreen).
 // A manifest entry of our own would need the resources decoded.
@@ -496,9 +498,44 @@ val modsSettingsScreenPatch = bytecodePatch(
         }
 
         // Load the settings when the keyboard starts, so the hooks read them from the first key press.
-        mutableClassDefBy(KEYBOARD_SERVICE)
-            .methods.single { it.name == "onCreate" && it.parameterTypes.isEmpty() }
+        val kbClass = mutableClassDefBy(KEYBOARD_SERVICE)
+        kbClass.methods.single { it.name == "onCreate" && it.parameterTypes.isEmpty() }
             .addInstructions(0, "invoke-static { p0 }, $MOD_SETTINGS->init(Landroid/content/Context;)V")
+
+        // Guard against the 4-second same-process IME/WebView deadlock during MSAL WebView sign-in
+        // (RemoteInputConnection.getExtractedText / getTextBeforeCursor blocking the shared UI thread).
+        if (kbClass.methods.none { it.name == "getCurrentInputConnection" && it.parameterTypes.isEmpty() }) {
+            val superCls = kbClass.superclass ?: "Landroid/inputmethodservice/InputMethodService;"
+            val wrappedIc = MutableMethod(
+                ImmutableMethod(
+                    kbClass.type,
+                    "getCurrentInputConnection",
+                    emptyList(),
+                    "Landroid/view/inputmethod/InputConnection;",
+                    AccessFlags.PUBLIC.value,
+                    emptySet(),
+                    emptySet(),
+                    ImmutableMethodImplementation(2, emptyList(), emptyList(), emptyList()),
+                ),
+            ).apply {
+                addInstructions(
+                    0,
+                    """
+                        invoke-super { p0 }, $superCls->getCurrentInputConnection()Landroid/view/inputmethod/InputConnection;
+                        move-result-object v0
+                        invoke-static { p0, v0 }, $WEBVIEW_AUTH_IME_GUARD->wrapIfNeeded(Landroid/inputmethodservice/InputMethodService;Landroid/view/inputmethod/InputConnection;)Landroid/view/inputmethod/InputConnection;
+                        move-result-object v0
+                        return-object v0
+                    """.trimIndent(),
+                )
+            }
+            kbClass.methods.add(wrappedIc)
+        }
+        classDefByOrNull(MSAL_AUTH_ACTIVITY)?.let {
+            mutableClassDefBy(MSAL_AUTH_ACTIVITY).methods
+                .firstOrNull { m -> m.name == "onCreate" && m.parameterTypes.map(CharSequence::toString) == listOf("Landroid/os/Bundle;") }
+                ?.addInstructions(0, "invoke-static { p0 }, $WEBVIEW_AUTH_IME_GUARD->onAuthActivityCreated(Landroid/app/Activity;)V")
+        }
 
         // The host builds the Mods screen when started for it, instead of running its own onCreate.
         val hostFingerprintMethod = HostActivityOnCreate.method
