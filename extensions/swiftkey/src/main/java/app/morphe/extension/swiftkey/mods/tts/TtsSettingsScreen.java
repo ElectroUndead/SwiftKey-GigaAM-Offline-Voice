@@ -211,6 +211,8 @@ public final class TtsSettingsScreen {
         TextView screenStatusTv = new TextView(activity);
         screenStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         screenStatusTv.setTypeface(Typeface.DEFAULT_BOLD);
+        screenStatusTv.setPadding(0, dp(activity, 2), 0, dp(activity, 2));
+        screenStatusTv.setOnClickListener(v -> TtsScreenReaderService.openAccessibilitySettings(activity));
         LinearLayout.LayoutParams ssLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ssLp.topMargin = dp(activity, 6);
@@ -218,9 +220,9 @@ public final class TtsSettingsScreen {
 
         TextView screenDesc = new TextView(activity);
         screenDesc.setText(I18n.tr(
-                "Выделите начало строки (1–2 слова) в браузере или Telegram → «Озвучить (SwiftKey)» — текст дочитается сам. Для Android 13+: если служба серая, нажмите «Инфо о приложении» → ⋮ → Разрешить ограниченные настройки.",
-                "Select the start of a line (1–2 words) in any browser or app → «Read aloud (SwiftKey)» to read the rest automatically. On Android 13+: if grayed out, open App Info → ⋮ → Allow restricted settings.",
-                "Selecciona 1–2 palabras al inicio de una línea → «Leer en voz alta (SwiftKey)» para leer el resto automáticamente. En Android 13+: Info de la app → ⋮ → Permitir ajustes restringidos."));
+                "Выделите начало строки (1–2 слова) в браузере или Telegram → «🔊 Озвучить» — текст дочитается сам. Для Android 13+: если служба серая, нажмите «Инфо о приложении» → ⋮ → Разрешить ограниченные настройки.",
+                "Select the start of a line (1–2 words) in any browser or app → «🔊 Read aloud» to read the rest automatically. On Android 13+: if grayed out, open App Info → ⋮ → Allow restricted settings.",
+                "Selecciona 1–2 palabras al inicio de una línea → «🔊 Leer» para leer el resto automáticamente. En Android 13+: Info de la app → ⋮ → Permitir ajustes restringidos."));
         screenDesc.setTextColor(secondaryText);
         screenDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         LinearLayout.LayoutParams sdLp = new LinearLayout.LayoutParams(
@@ -246,12 +248,12 @@ public final class TtsSettingsScreen {
         final Runnable refreshScreenCard = () -> {
             boolean enabled = TtsScreenReaderService.isEnabled(activity);
             screenStatusTv.setText(enabled
-                    ? I18n.tr("● Спец. возможности: Включено",
-                            "● Accessibility service: Active",
-                            "● Accesibilidad: Activo")
-                    : I18n.tr("○ Спец. возможности: Выключено (для сайтов/чатов)",
-                            "○ Accessibility service: Off (needed for websites/apps)",
-                            "○ Accesibilidad: Inactivo (necesario en webs/apps)"));
+                    ? I18n.tr("● Спец. возможности: Включено ›",
+                            "● Accessibility service: Active ›",
+                            "● Accesibilidad: Activo ›")
+                    : I18n.tr("○ Спец. возможности: Выключено — нажмите, чтобы включить ›",
+                            "○ Accessibility service: Off — tap to enable ›",
+                            "○ Accesibilidad: Inactivo — pulsa para activar ›"));
             screenStatusTv.setTextColor(enabled ? accent : secondaryText);
 
             String curExpand = prefs.getString(

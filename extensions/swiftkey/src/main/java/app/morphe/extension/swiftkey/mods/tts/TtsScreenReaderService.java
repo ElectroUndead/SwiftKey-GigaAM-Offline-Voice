@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -136,14 +137,29 @@ public final class TtsScreenReaderService extends AccessibilityService {
         return false;
     }
 
-    /** Opens Android Accessibility Settings so the user can enable the optional screen reader. */
+    /**
+     * Opens Android Accessibility Settings with deep-link highlight extras pointing directly
+     * at our {@link TtsScreenReaderService} entry (supported on AOSP/Pixel/Samsung/Vivo/MIUI;
+     * falls back gracefully to the Accessibility menu on OEMs that ignore the extras).
+     */
     public static void openAccessibilitySettings(Context context) {
         if (context == null) return;
         try {
             Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            String componentKey = new ComponentName(context, TtsScreenReaderService.class).flattenToString();
+            Bundle args = new Bundle();
+            args.putString(":settings:fragment_args_key", componentKey);
+            intent.putExtra(":settings:fragment_args_key", componentKey);
+            intent.putExtra(":settings:show_fragment_args", args);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         } catch (Throwable ignored) {
+            try {
+                Intent fallback = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(fallback);
+            } catch (Throwable ignored2) {
+            }
         }
     }
 
