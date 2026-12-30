@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T05:05:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.15",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.15 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): customizable eyes-free voice overlay gestures (4th \"Gestures\" tab in Voice Overlay Editor, 6 configurable gesture slots with 12 actions, horizontal swipe-left directly from the Done button, pull-back cancel with live Material 3 feedback pill, multi-touch/edge/resting-thumb/mount-grace guards, and draggable/resizable Custom Gesture Zone with visible/invisible mode and smart tap pass-through over underlying buttons), plus all v0.8.2-beta.14 TTS Studio & customizable Text Editing Panel features.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.15/swiftkey-reborn-patches-0.8.2-beta.15.mpp",
+  "created_at": "2026-12-30T05:24:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.16",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.16 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes SpacebarSwipeGuard ±45° angle lock so it anchors strictly to KeyboardFrame's bottom spacebar row (never intercepting Flow swipes from the ZXCV bottom letter row) and dispatches ACTION_CANCEL on upward spacebar drags to prevent phantom long-press popups, plus all v0.8.2-beta.15 customizable eyes-free voice overlay gestures and v0.8.2-beta.14 TTS Studio & Material 3 Text Editing Panel.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.16/swiftkey-reborn-patches-0.8.2-beta.16.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.15"
+  "version": "0.8.2-beta.16"
 }
