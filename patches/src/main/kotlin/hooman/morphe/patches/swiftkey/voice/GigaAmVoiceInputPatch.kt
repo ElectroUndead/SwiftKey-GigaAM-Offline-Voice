@@ -103,6 +103,7 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
             "libtranscribe.so",
             "libtranscribe_jni.so",
             "libtinyasr_jni.so",
+            "libsilero_ort_jni.so",
         )
         val cl = object {}.javaClass.classLoader
         for (lib in libs) {

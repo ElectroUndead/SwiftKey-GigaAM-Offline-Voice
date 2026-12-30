@@ -344,6 +344,69 @@ public final class TtsSettingsScreen {
         engineCard.addView(engineListBox);
         list.addView(engineCard, cardMarginLp(activity));
 
+        // 2a. Built-in RuVoice / Silero v5 (48 kHz, 5 Russian voices, runs on bundled ONNX Runtime)
+        LinearLayout sileroCard = ModUiStyle.card(activity);
+        LinearLayout sileroHeader = new LinearLayout(activity);
+        sileroHeader.setOrientation(LinearLayout.HORIZONTAL);
+        sileroHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sileroTitle = new TextView(activity);
+        sileroTitle.setText(I18n.tr(
+                "RuVoice · Silero v5 (48 кГц)",
+                "RuVoice · Silero v5 (48 kHz)",
+                "RuVoice · Silero v5 (48 kHz)"));
+        sileroTitle.setTextColor(accent);
+        sileroTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        sileroTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        sileroHeader.addView(sileroTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView sileroBadge = new TextView(activity);
+        sileroBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        sileroBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        sileroBadge.setPadding(dp(activity, 9), dp(activity, 3), dp(activity, 9), dp(activity, 3));
+        sileroHeader.addView(sileroBadge);
+        sileroCard.addView(sileroHeader);
+
+        TextView sileroSub = new TextView(activity);
+        sileroSub.setText(I18n.tr(
+                "Те самые 5 студийных голосов RuVoice (Xenia, Baya, Kseniya, Aidar, Eugene) прямо внутри SwiftKey с авто-ударениями и «ё». Одна загрузка (~96 МБ) открывает все 5 голосов.",
+                "All 5 studio Russian voices from RuVoice (Xenia, Baya, Kseniya, Aidar, Eugene, 48 kHz) built right into SwiftKey with neural stress & ё restoration. One ~96 MB download unlocks all 5 voices.",
+                "Las 5 voces rusas de estudio de RuVoice (48 kHz) integradas en SwiftKey. Una sola descarga (~96 MB) desbloquea las 5 voces."));
+        sileroSub.setTextColor(secondaryText);
+        sileroSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        LinearLayout.LayoutParams sileroSubLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sileroSubLp.topMargin = dp(activity, 4);
+        sileroSubLp.bottomMargin = dp(activity, 8);
+        sileroCard.addView(sileroSub, sileroSubLp);
+
+        LinearLayout sileroDlRow = new LinearLayout(activity);
+        sileroDlRow.setOrientation(LinearLayout.HORIZONTAL);
+        sileroDlRow.setGravity(Gravity.CENTER_VERTICAL);
+        sileroDlRow.setVisibility(View.GONE);
+        sileroDlRow.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        sileroDlRow.setBackground(ModUiStyle.roundedRect(
+                ModUiStyle.pageBgColor(activity), dp(activity, 10), dp(activity, 1), accent));
+        TextView sileroDlStatus = new TextView(activity);
+        sileroDlStatus.setTextColor(primaryText);
+        sileroDlStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        sileroDlRow.addView(sileroDlStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView sileroDlCancel = new TextView(activity);
+        sileroDlCancel.setText(I18n.tr("Отмена", "Cancel", "Cancelar"));
+        sileroDlCancel.setTextColor(accent);
+        sileroDlCancel.setTypeface(Typeface.DEFAULT_BOLD);
+        sileroDlCancel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        sileroDlCancel.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 4), dp(activity, 4));
+        sileroDlCancel.setOnClickListener(v -> SileroTtsEngine.cancelDownload());
+        sileroDlRow.addView(sileroDlCancel);
+        LinearLayout.LayoutParams sdrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sdrLp.bottomMargin = dp(activity, 8);
+        sileroCard.addView(sileroDlRow, sdrLp);
+
+        LinearLayout sileroContentBox = new LinearLayout(activity);
+        sileroContentBox.setOrientation(LinearLayout.VERTICAL);
+        sileroCard.addView(sileroContentBox);
+        list.addView(sileroCard, cardMarginLp(activity));
+
         // 2b. Built-in Sherpa-ONNX offline voices catalog (download/select/audition/delete, +0 MB APK size)
         LinearLayout builtinCard = ModUiStyle.card(activity);
         TextView biTitle = new TextView(activity);
@@ -489,6 +552,25 @@ public final class TtsSettingsScreen {
         final Runnable[] refreshUi = new Runnable[1];
 
         Runnable reloadVoices = () -> {
+            if (TtsBridge.shouldUseBuiltinSilero(activity)) {
+                cachedVoices.clear();
+                SileroTtsEngine.Speaker spk = SileroTtsEngine.resolveActiveSpeaker();
+                boolean installed = SileroTtsEngine.isInstalled(activity);
+                currentVoiceView.setText(installed
+                        ? "RuVoice · " + spk.displayName()
+                        : I18n.tr("Пакет RuVoice (Silero v5) не скачан",
+                                "RuVoice (Silero v5) pack not downloaded",
+                                "Paquete RuVoice (Silero v5) no descargado"));
+                voiceCountView.setText(installed
+                        ? I18n.tr("5 голосов Silero v5 (48 кГц) · выбор выше",
+                                "5 Silero v5 voices (48 kHz) · select above",
+                                "5 voces Silero v5 (48 kHz) · elige arriba")
+                        : I18n.tr("Нажмите «Скачать RuVoice» в карточке выше (~96 МБ)",
+                                "Tap Download RuVoice in the card above (~96 MB)",
+                                "Pulsa Descargar RuVoice arriba (~96 MB)"));
+                pickVoiceBtn.setVisibility(View.GONE);
+                return;
+            }
             if (TtsBridge.shouldUseBuiltinSherpa(activity)) {
                 cachedVoices.clear();
                 SherpaTtsEngine.VoiceModel activeVm = SherpaTtsEngine.resolveActiveVoice(activity);
@@ -560,6 +642,132 @@ public final class TtsSettingsScreen {
         };
 
         List<TtsBridge.EngineEntry> installedEngines = TtsBridge.listInstalledEngines(activity);
+        final Runnable[] refreshSileroCard = new Runnable[1];
+        refreshSileroCard[0] = () -> {
+            sileroContentBox.removeAllViews();
+            boolean installed = SileroTtsEngine.isInstalled(activity);
+            boolean busyDl = SileroTtsEngine.isDownloading();
+            boolean sileroActive = TtsBridge.shouldUseBuiltinSilero(activity);
+            boolean dark = ModUiStyle.isDark(activity);
+
+            if (installed) {
+                sileroBadge.setText(I18n.tr("Установлено", "Installed", "Instalado"));
+                sileroBadge.setTextColor(dark ? Color.parseColor("#A7F3D0") : Color.parseColor("#065F46"));
+                sileroBadge.setBackground(ModUiStyle.roundedRect(
+                        dark ? Color.parseColor("#133829") : Color.parseColor("#D1FAE5"), dp(activity, 99), 0, 0));
+
+                String selectedSpeaker = prefs.getString(
+                        ModSettings.TTS_SILERO_SPEAKER_ID, ModSettings.TTS_SILERO_SPEAKER_ID_DEFAULT);
+                for (SileroTtsEngine.Speaker spk : SileroTtsEngine.SPEAKERS) {
+                    boolean active = sileroActive && spk.id.equals(selectedSpeaker);
+                    int rowBg = active ? accent : (dark ? Color.parseColor("#232836") : Color.parseColor("#F3F6FC"));
+                    int rowStroke = active ? accent : stroke;
+                    int rowFg = active ? ModUiStyle.onColor(accent) : primaryText;
+
+                    LinearLayout row = new LinearLayout(activity);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+                    row.setBackground(ModUiStyle.roundedRect(rowBg, dp(activity, 12), dp(activity, 1), rowStroke));
+
+                    TextView nameTv = new TextView(activity);
+                    nameTv.setText((active ? "✓  " : "") + spk.displayName());
+                    nameTv.setTextColor(rowFg);
+                    nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                    nameTv.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                    nameTv.setSingleLine(true);
+                    nameTv.setEllipsize(TextUtils.TruncateAt.END);
+                    row.addView(nameTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                    row.setOnClickListener(v -> {
+                        prefs.edit()
+                                .putString(ModSettings.TTS_SILERO_SPEAKER_ID, spk.id)
+                                .putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_BUILTIN_SILERO)
+                                .apply();
+                        refreshUi[0].run();
+                    });
+
+                    TextView playBtn = new TextView(activity);
+                    playBtn.setText("▶");
+                    playBtn.setGravity(Gravity.CENTER);
+                    playBtn.setTextColor(rowFg);
+                    playBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    playBtn.setBackground(ModUiStyle.roundedRect(
+                            active ? 0x26000000 : (dark ? 0xFF282F40 : 0xFFE8EEF8),
+                            dp(activity, 10), 0, 0));
+                    playBtn.setOnClickListener(v -> {
+                        prefs.edit()
+                                .putString(ModSettings.TTS_SILERO_SPEAKER_ID, spk.id)
+                                .putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_BUILTIN_SILERO)
+                                .apply();
+                        refreshUi[0].run();
+                        String sample = (sampleInput.getText() != null && sampleInput.getText().length() > 0)
+                                ? sampleInput.getText().toString()
+                                : "Привет! Это встроенный голос RuVoice на базе Silero v5.";
+                        TtsBridge.speakText(activity, sample);
+                    });
+                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36));
+                    pLp.setMarginStart(dp(activity, 6));
+                    row.addView(playBtn, pLp);
+
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 48));
+                    rLp.topMargin = dp(activity, 6);
+                    sileroContentBox.addView(row, rLp);
+                }
+
+                Button delPackBtn = new Button(activity);
+                delPackBtn.setText(I18n.tr("Удалить пакет RuVoice (~96 МБ)", "Delete RuVoice pack (~96 MB)", "Eliminar paquete RuVoice"));
+                configureBtn(delPackBtn, 12.5f);
+                ModUiStyle.styleSecondaryButton(delPackBtn, activity, 12);
+                delPackBtn.setOnClickListener(v -> {
+                    SileroTtsEngine.deletePack(activity);
+                    Toast.makeText(activity, I18n.tr("Пакет RuVoice удалён", "RuVoice pack deleted", "Paquete eliminado"), Toast.LENGTH_SHORT).show();
+                    refreshUi[0].run();
+                });
+                LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42));
+                delLp.topMargin = dp(activity, 8);
+                sileroContentBox.addView(delPackBtn, delLp);
+            } else {
+                sileroBadge.setText(I18n.tr("Не скачан", "Not installed", "No instalado"));
+                sileroBadge.setTextColor(secondaryText);
+                sileroBadge.setBackground(ModUiStyle.roundedRect(
+                        dark ? Color.parseColor("#2A2F3D") : Color.parseColor("#E5E7EB"), dp(activity, 99), 0, 0));
+
+                Button dlPackBtn = new Button(activity);
+                dlPackBtn.setText(busyDl
+                        ? I18n.tr("Загрузка RuVoice (Silero v5)…", "Downloading RuVoice (Silero v5)…", "Descargando…")
+                        : I18n.tr("Скачать RuVoice · Silero v5 (~96 МБ)", "Download RuVoice · Silero v5 (~96 MB)", "Descargar RuVoice (~96 MB)"));
+                configureBtn(dlPackBtn, 13.5f);
+                ModUiStyle.stylePrimaryButton(dlPackBtn, activity, 12, ModUiIcons.Icon.SPEAKER);
+                dlPackBtn.setEnabled(!busyDl);
+                dlPackBtn.setAlpha(busyDl ? 0.6f : 1f);
+                dlPackBtn.setOnClickListener(v -> {
+                    if (SileroTtsEngine.isDownloading()) return;
+                    sileroDlRow.setVisibility(View.VISIBLE);
+                    sileroDlStatus.setText(I18n.tr("Подготовка загрузки RuVoice…", "Preparing RuVoice download…", "Preparando…"));
+                    SileroTtsEngine.downloadPack(activity, new SherpaTtsEngine.DownloadListener() {
+                        @Override
+                        public void onProgress(String statusText) {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            sileroDlRow.setVisibility(View.VISIBLE);
+                            sileroDlStatus.setText(statusText);
+                        }
+
+                        @Override
+                        public void onFinished(boolean success, String message) {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            sileroDlRow.setVisibility(View.GONE);
+                            Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                            refreshUi[0].run();
+                        }
+                    });
+                    refreshSileroCard[0].run();
+                });
+                sileroContentBox.addView(dlPackBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, btnH));
+            }
+        };
+
         final Runnable[] refreshBuiltinVoices = new Runnable[1];
         refreshBuiltinVoices[0] = () -> {
             builtinVoicesBox.removeAllViews();
@@ -723,6 +931,22 @@ public final class TtsSettingsScreen {
                     prefs.getString(ModSettings.TTS_ENGINE, ModSettings.TTS_ENGINE_DEFAULT));
             int installedBuiltinCount = SherpaTtsEngine.listInstalledModels(activity).size();
             SherpaTtsEngine.VoiceModel activeVm = SherpaTtsEngine.resolveActiveVoice(activity);
+            boolean sileroInstalled = SileroTtsEngine.isInstalled(activity);
+            SileroTtsEngine.Speaker activeSpk = SileroTtsEngine.resolveActiveSpeaker();
+
+            addEngineOptionRow(activity, engineListBox,
+                    I18n.tr("Встроенный RuVoice (Silero v5 · 48 кГц)",
+                            "Built-in RuVoice (Silero v5 · 48 kHz)",
+                            "RuVoice integrado (Silero v5 · 48 kHz)"),
+                    sileroInstalled
+                            ? I18n.tr("5 голосов офлайн · голос: " + activeSpk.displayName(),
+                                    "5 offline voices · voice: " + activeSpk.displayName(),
+                                    "5 voces · voz: " + activeSpk.displayName())
+                            : I18n.tr("Скачайте пакет ниже (~96 МБ) — 5 студийных голосов",
+                                    "Download pack below (~96 MB) — 5 studio Russian voices",
+                                    "Descarga abajo (~96 MB) — 5 voces rusas"),
+                    TtsBridge.ENGINE_BUILTIN_SILERO.equals(currentMode),
+                    () -> selectEngine(prefs, TtsBridge.ENGINE_BUILTIN_SILERO, refreshUi[0]));
 
             addEngineOptionRow(activity, engineListBox,
                     I18n.tr("Встроенный офлайн-TTS (Sherpa-ONNX)",
@@ -740,9 +964,9 @@ public final class TtsSettingsScreen {
 
             addEngineOptionRow(activity, engineListBox,
                     I18n.tr("Автовыбор", "Auto", "Auto"),
-                    I18n.tr("Встроенный → MyTTS → системный",
-                            "Built-in → MyTTS → system TTS",
-                            "Integrado → MyTTS → sistema"),
+                    I18n.tr("RuVoice → Sherpa → MyTTS → системный",
+                            "RuVoice → Sherpa → MyTTS → system TTS",
+                            "RuVoice → Sherpa → MyTTS → sistema"),
                     TtsBridge.ENGINE_AUTO.equals(currentMode),
                     () -> selectEngine(prefs, TtsBridge.ENGINE_AUTO, refreshUi[0]));
             addEngineOptionRow(activity, engineListBox,
@@ -760,6 +984,7 @@ public final class TtsSettingsScreen {
                         active,
                         () -> selectEngine(prefs, eng.packageName, refreshUi[0]));
             }
+            refreshSileroCard[0].run();
             refreshBuiltinVoices[0].run();
             reloadVoices.run();
             refreshScreenCard.run();

@@ -26,7 +26,7 @@ public final class TtsSystemService extends TextToSpeechService {
 
     @Override
     protected int onIsLanguageAvailable(String lang, String country, String variant) {
-        if (!SherpaTtsEngine.hasAnyInstalledVoice(this)) {
+        if (!SileroTtsEngine.isInstalled(this) && !SherpaTtsEngine.hasAnyInstalledVoice(this)) {
             return TextToSpeech.LANG_MISSING_DATA;
         }
         String l = lang != null ? lang.toLowerCase() : "";
@@ -38,6 +38,9 @@ public final class TtsSystemService extends TextToSpeechService {
 
     @Override
     protected String[] onGetLanguage() {
+        if (TtsBridge.shouldUseBuiltinSilero(this) && SileroTtsEngine.isInstalled(this)) {
+            return new String[]{"rus", "RUS", ""};
+        }
         SherpaTtsEngine.VoiceModel v = SherpaTtsEngine.resolveActiveVoice(this);
         if (v != null && "en".equals(v.lang)) return new String[]{"eng", "USA", ""};
         if (v != null && "uk".equals(v.lang)) return new String[]{"ukr", "UKR", ""};
@@ -78,7 +81,8 @@ public final class TtsSystemService extends TextToSpeechService {
         float speed = reqRate > 0 ? Math.max(0.5f, Math.min(2.0f, reqRate / 100f)) : ModSettings.ttsSpeechRate();
         final boolean[] started = {false};
 
-        boolean ok = SherpaTtsEngine.synthesizeForSystemService(this, text, speed, cancelled, (sr, pcm, len) -> {
+        boolean useSilero = TtsBridge.shouldUseBuiltinSilero(this) && SileroTtsEngine.isInstalled(this);
+        SherpaTtsEngine.PcmChunkSink sink = (sr, pcm, len) -> {
             if (cancelled.get()) return false;
             if (!started[0]) {
                 callback.start(sr, AudioFormat.ENCODING_PCM_16BIT, 1);
@@ -94,7 +98,11 @@ public final class TtsSystemService extends TextToSpeechService {
                 off += n;
             }
             return !cancelled.get();
-        });
+        };
+
+        boolean ok = useSilero
+                ? SileroTtsEngine.synthesizeForSystemService(this, text, speed, cancelled, sink)
+                : SherpaTtsEngine.synthesizeForSystemService(this, text, speed, cancelled, sink);
 
         if (ok || started[0]) {
             callback.done();
