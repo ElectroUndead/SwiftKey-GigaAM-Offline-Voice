@@ -245,10 +245,15 @@ public final class SherpaTtsEngine {
     }
 
     public static boolean deleteVoice(Context context, String voiceId) {
-        synchronized (MODEL_LOCK) {
-            if (voiceId != null && voiceId.equals(cachedVoiceId)) {
-                releaseCachedModelLocked();
-            }
+        if (voiceId != null && voiceId.equals(cachedVoiceId)) {
+            stop();
+            SYNTH_EXEC.execute(() -> {
+                synchronized (MODEL_LOCK) {
+                    if (voiceId.equals(cachedVoiceId)) {
+                        releaseCachedModelLocked();
+                    }
+                }
+            });
         }
         boolean deletedAny = false;
         List<File> dirs = new ArrayList<>();
@@ -494,39 +499,28 @@ public final class SherpaTtsEngine {
                     String chunkText = chunks.get(i);
                     if (chunkText == null || chunkText.trim().isEmpty()) continue;
 
-                    GenerationConfig genCfg = buildGenerationConfig(tts, voice, chunkText, speed);
-                    if (genCfg != null) {
-                        tts.generateWithConfigAndCallback("", genCfg, samples -> {
-                            if (playGeneration.get() != gen) return 0;
-                            if (samples != null && samples.length > 0) {
-                                short[] pcm = floatToPcm16(samples);
-                                try {
-                                    playTrack.write(pcm, 0, pcm.length);
-                                } catch (Throwable ignored) {
-                                    return 0;
-                                }
-                            }
-                            return playGeneration.get() == gen ? 1 : 0;
-                        });
+                    // Synthesize sentence-by-sentence via generateWithConfig (avoids JNI Function1
+                    // invoke([F)Ljava/lang/Integer; erasure crash on Java lambdas) while streaming
+                    // each sentence immediately into AudioTrack with instant Stop support.
+                    List<GenerationConfig> sentenceCfgs = buildSentenceConfigs(tts, voice, chunkText, speed);
+                    if (sentenceCfgs != null && !sentenceCfgs.isEmpty()) {
+                        for (GenerationConfig scfg : sentenceCfgs) {
+                            if (playGeneration.get() != gen) break;
+                            GeneratedAudio audio = tts.generateWithConfig("", scfg);
+                            if (playGeneration.get() != gen) break;
+                            writeAudioToTrack(playTrack, audio, gen);
+                        }
                     } else {
-                        tts.generateWithCallback(chunkText, voice.defaultSpeakerId, speed, samples -> {
-                            if (playGeneration.get() != gen) return 0;
-                            if (samples != null && samples.length > 0) {
-                                short[] pcm = floatToPcm16(samples);
-                                try {
-                                    playTrack.write(pcm, 0, pcm.length);
-                                } catch (Throwable ignored) {
-                                    return 0;
-                                }
-                            }
-                            return playGeneration.get() == gen ? 1 : 0;
-                        });
+                        GeneratedAudio audio = tts.generate(chunkText, voice.defaultSpeakerId, speed);
+                        if (playGeneration.get() == gen) {
+                            writeAudioToTrack(playTrack, audio, gen);
+                        }
                     }
                 }
                 if (playGeneration.get() == gen) {
                     // Pad brief trailing silence so the final word drains before AudioTrack.release()
                     try {
-                        short[] tail = new short[Math.max(2205, sr / 5)];
+                        short[] tail = new short[Math.max(2205, sr / 4)];
                         playTrack.write(tail, 0, tail.length);
                     } catch (Throwable ignored) {
                     }
@@ -633,29 +627,27 @@ public final class SherpaTtsEngine {
             if (tts == null) return false;
             final int sr = tts.sampleRate() > 0 ? tts.sampleRate() : 22050;
             float clampedSpeed = Math.max(0.5f, Math.min(2.0f, speed));
-            GenerationConfig genCfg = buildGenerationConfig(tts, voice, text, clampedSpeed);
-            if (genCfg != null) {
-                tts.generateWithConfigAndCallback("", genCfg, samples -> {
-                    if (cancelled.get()) return 0;
-                    if (samples != null && samples.length > 0) {
-                        byte[] pcmBytes = floatToPcm16LeBytes(samples);
+            List<GenerationConfig> sentenceCfgs = buildSentenceConfigs(tts, voice, text, clampedSpeed);
+            if (sentenceCfgs != null && !sentenceCfgs.isEmpty()) {
+                for (GenerationConfig scfg : sentenceCfgs) {
+                    if (cancelled.get()) return false;
+                    GeneratedAudio audio = tts.generateWithConfig("", scfg);
+                    if (cancelled.get()) return false;
+                    if (audio != null && audio.getSamples() != null && audio.getSamples().length > 0) {
+                        byte[] pcmBytes = floatToPcm16LeBytes(audio.getSamples());
                         if (!sink.onPcmBytes(sr, pcmBytes, pcmBytes.length)) {
-                            return 0;
+                            return false;
                         }
                     }
-                    return cancelled.get() ? 0 : 1;
-                });
+                }
             } else {
-                tts.generateWithCallback(text, voice.defaultSpeakerId, clampedSpeed, samples -> {
-                    if (cancelled.get()) return 0;
-                    if (samples != null && samples.length > 0) {
-                        byte[] pcmBytes = floatToPcm16LeBytes(samples);
-                        if (!sink.onPcmBytes(sr, pcmBytes, pcmBytes.length)) {
-                            return 0;
-                        }
+                GeneratedAudio audio = tts.generate(text, voice.defaultSpeakerId, clampedSpeed);
+                if (!cancelled.get() && audio != null && audio.getSamples() != null && audio.getSamples().length > 0) {
+                    byte[] pcmBytes = floatToPcm16LeBytes(audio.getSamples());
+                    if (!sink.onPcmBytes(sr, pcmBytes, pcmBytes.length)) {
+                        return false;
                     }
-                    return cancelled.get() ? 0 : 1;
-                });
+                }
             }
             return !cancelled.get();
         } catch (Throwable t) {
@@ -686,6 +678,46 @@ public final class SherpaTtsEngine {
             if ("uk".equals(voice.lang)) return "uk";
         }
         return "en-us";
+    }
+
+    private static void writeAudioToTrack(AudioTrack track, GeneratedAudio audio, int gen) {
+        if (track == null || audio == null) return;
+        float[] samples = audio.getSamples();
+        if (samples == null || samples.length == 0) return;
+        short[] pcm = floatToPcm16(samples);
+        int off = 0;
+        while (off < pcm.length && playGeneration.get() == gen) {
+            int n = Math.min(2205, pcm.length - off);
+            try {
+                int written = track.write(pcm, off, n);
+                if (written <= 0) break;
+                off += written;
+            } catch (Throwable ignored) {
+                break;
+            }
+        }
+    }
+
+    private static List<GenerationConfig> buildSentenceConfigs(
+            OfflineTts tts, VoiceModel voice, String text, float speed) {
+        String espeakDir = cachedEspeakDataDir;
+        if (espeakDir == null || espeakDir.isEmpty()) return null;
+        String espeakVoice = resolveEspeakVoice(tts, voice);
+        int[][] codepoints = EspeakPhonemizer.phonemizeToCodepoints(espeakDir, espeakVoice, text);
+        if (codepoints == null || codepoints.length == 0) return null;
+        float clampedSpeed = Math.max(0.5f, Math.min(2.5f, speed));
+        int sid = voice != null ? voice.defaultSpeakerId : 0;
+        List<GenerationConfig> list = new ArrayList<>(codepoints.length);
+        for (int[] sent : codepoints) {
+            if (sent == null || sent.length == 0) continue;
+            GenerationConfig cfg = new GenerationConfig();
+            cfg.setSid(sid);
+            cfg.setSpeed(clampedSpeed);
+            cfg.setSilenceScale(0.2f);
+            cfg.setPhonemeCodepoints(new int[][]{sent});
+            list.add(cfg);
+        }
+        return list.isEmpty() ? null : list;
     }
 
     private static GenerationConfig buildGenerationConfig(
