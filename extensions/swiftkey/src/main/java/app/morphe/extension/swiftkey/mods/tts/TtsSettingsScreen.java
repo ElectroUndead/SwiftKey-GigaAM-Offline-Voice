@@ -149,6 +149,38 @@ public final class TtsSettingsScreen {
                         "Barra compacta con velocidad (1.0×..2.0×) y Parar al leer."),
                 prefs.getBoolean(ModSettings.TTS_MINI_PLAYER, ModSettings.TTS_MINI_PLAYER_DEFAULT),
                 checked -> prefs.edit().putBoolean(ModSettings.TTS_MINI_PLAYER, checked).apply());
+
+        TextView sysHint = new TextView(activity);
+        sysHint.setText(I18n.tr(
+                "Без клавиатуры (сайты и приложения): выделите текст → «Озвучить (SwiftKey)» или «Поделиться», либо добавьте плитку «Озвучить буфер» в шторку быстрых настроек.",
+                "Without keyboard (websites & apps): select text → «Read aloud (SwiftKey)» or Share, or add the «Read clipboard» Quick Settings tile.",
+                "Sin teclado (webs y apps): selecciona texto → «Leer en voz alta (SwiftKey)» o Compartir, o añade el mosaico «Leer portapapeles»."));
+        sysHint.setTextColor(secondaryText);
+        sysHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shLp.topMargin = dp(activity, 10);
+        optsCard.addView(sysHint, shLp);
+
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !TtsNotificationHelper.canPostNotifications(activity)) {
+            Button permBtn = new Button(activity);
+            permBtn.setText(I18n.tr(
+                    "Разрешить уведомление плеера (Стоп в шторке)",
+                    "Allow playback notification (Stop in shade)",
+                    "Permitir notificación del reproductor"));
+            configureBtn(permBtn, 12.5f);
+            ModUiStyle.styleSecondaryButton(permBtn, activity, 12);
+            permBtn.setPadding(dp(activity, 10), 0, dp(activity, 10), 0);
+            permBtn.setOnClickListener(v -> {
+                try {
+                    activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 49109);
+                } catch (Throwable ignored) {
+                }
+            });
+            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, btnH);
+            pbLp.topMargin = dp(activity, 8);
+            optsCard.addView(permBtn, pbLp);
+        }
         list.addView(optsCard, cardMarginLp(activity));
 
         // 2. Engine selector card (symmetric 2-line rows for every engine)

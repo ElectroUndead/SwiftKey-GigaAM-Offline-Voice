@@ -94,6 +94,7 @@ public final class TtsBridge {
     private static final List<VoicesCallback> pendingVoiceCallbacks = new ArrayList<>();
     private static volatile boolean speaking = false;
     private static volatile long lastSpeakStartMs = 0L;
+    private static volatile Context lastAppContext = null;
 
     // Active chunked playback tracking for live mini-player & on-the-fly speed changes
     private static List<String> activeChunks = Collections.emptyList();
@@ -452,6 +453,7 @@ public final class TtsBridge {
     /** Speaks an arbitrary text string using the configured engine, voice, rate, and pitch. */
     public static boolean speakText(Context context, String rawText) {
         if (context == null) return false;
+        rememberContext(context);
         String prepared = prepareTextForSpeech(rawText);
         if (prepared.isEmpty()) return false;
 
@@ -493,11 +495,40 @@ public final class TtsBridge {
 
     /** Restarts playback from the current chunk so live speed changes take effect immediately. */
     public static void restartFromCurrentChunk(Context context) {
+        rememberContext(context);
         synchronized (LOCK) {
             if (tts == null || !ttsReady || activeChunks == null || activeChunks.isEmpty()) return;
             int startIdx = Math.max(0, Math.min(activeChunkIndex, activeChunks.size() - 1));
             speakChunksLocked(activeChunks, startIdx);
         }
+    }
+
+    /** Advances playback speed to the next preset step and restarts from the current chunk. */
+    public static int cycleSpeedAndRestart(Context context) {
+        rememberContext(context);
+        int next = TtsMiniPlayer.nextSpeedPercent(ModSettings.ttsSpeechRatePercent());
+        if (context != null) {
+            ModSettings.preferences(context).edit().putInt(ModSettings.TTS_SPEECH_RATE, next).apply();
+        }
+        restartFromCurrentChunk(context);
+        return next;
+    }
+
+    private static void rememberContext(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        lastAppContext = app != null ? app : context;
+    }
+
+    private static void notifyPlaybackUi(boolean active, int currentChunkOneBased, int totalChunks) {
+        Context ctx = lastAppContext;
+        if (ctx == null) return;
+        if (active) {
+            TtsNotificationHelper.showOrUpdate(ctx, currentChunkOneBased, totalChunks);
+        } else {
+            TtsNotificationHelper.cancel(ctx);
+        }
+        TtsQuickTileService.requestSync(ctx);
     }
 
     /** Extracts text from IME (blocking password fields), synthesizes to .m4a, and opens Share. */
@@ -603,6 +634,7 @@ public final class TtsBridge {
             }
         }
         TtsMiniPlayer.hide();
+        notifyPlaybackUi(false, 0, 0);
     }
 
     public static void shutdown() {
@@ -610,6 +642,7 @@ public final class TtsBridge {
             shutdownLocked();
         }
         TtsMiniPlayer.hide();
+        notifyPlaybackUi(false, 0, 0);
     }
 
     private static void shutdownLocked() {
@@ -834,6 +867,7 @@ public final class TtsBridge {
                             if (ims != null) {
                                 TtsMiniPlayer.showOrUpdate(ims, idx + 1, activeChunks.size());
                             }
+                            notifyPlaybackUi(true, idx + 1, activeChunks.size());
                         }
                     }
                 }
@@ -849,6 +883,7 @@ public final class TtsBridge {
                         if (utteranceId == null || utteranceId.equals(lastUtteranceId)) {
                             speaking = false;
                             TtsMiniPlayer.hide();
+                            notifyPlaybackUi(false, 0, 0);
                         }
                     }
                 }
@@ -875,6 +910,7 @@ public final class TtsBridge {
                         }
                         speaking = false;
                         TtsMiniPlayer.hide();
+                        notifyPlaybackUi(false, 0, 0);
                     }
                 }
             });
@@ -892,6 +928,7 @@ public final class TtsBridge {
             } else {
                 speaking = false;
                 TtsMiniPlayer.hide();
+                notifyPlaybackUi(false, 0, 0);
             }
         }
         if (failedExport != null) {
@@ -970,11 +1007,13 @@ public final class TtsBridge {
                 if (ims != null) {
                     TtsMiniPlayer.showOrUpdate(ims, activeChunkIndex + 1, chunks.size());
                 }
+                notifyPlaybackUi(true, activeChunkIndex + 1, chunks.size());
             }
             return ok;
         } catch (Throwable t) {
             speaking = false;
             TtsMiniPlayer.hide();
+            notifyPlaybackUi(false, 0, 0);
             Log.e(TAG, "TTS speak failed", t);
             return false;
         }
@@ -1127,7 +1166,7 @@ public final class TtsBridge {
         return Character.isLetterOrDigit(ch) || ch == '-' || ch == '\'' || ch == '\u0301';
     }
 
-    private static String readClipboardText(Context ctx) {
+    public static String readClipboardText(Context ctx) {
         try {
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm == null || !cm.hasPrimaryClip()) return null;

@@ -117,10 +117,8 @@ public final class TtsMiniPlayer {
                 speedBtn.setPadding(dp(ims, 10), dp(ims, 5), dp(ims, 10), dp(ims, 5));
                 speedBtn.setBackground(ModUiStyle.roundedRect(chipBg, dp(ims, 11), dp(ims, 1), barStroke));
                 speedBtn.setOnClickListener(v -> {
-                    int next = nextSpeedPercent(ModSettings.ttsSpeechRatePercent());
-                    ModSettings.preferences(ims).edit().putInt(ModSettings.TTS_SPEECH_RATE, next).apply();
+                    int next = TtsBridge.cycleSpeedAndRestart(ims);
                     speedBtn.setText(formatSpeedLabel(next));
-                    TtsBridge.restartFromCurrentChunk(ims);
                 });
                 LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, dp(ims, 30));

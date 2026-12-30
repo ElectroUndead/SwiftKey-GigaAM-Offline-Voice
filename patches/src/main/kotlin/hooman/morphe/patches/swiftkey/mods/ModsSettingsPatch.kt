@@ -22,6 +22,8 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import hooman.morphe.patches.swiftkey.Localized
+import hooman.morphe.patches.swiftkey.addLocalizedStrings
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
 // Adapted from gusruben/swiftkey-mods, GPL-3.0; Morphe integration by ElectroUndead.
@@ -157,8 +159,52 @@ private val ttsQueriesResourcePatch = resourcePatch {
     compatibleWith(swiftKeyCompatibility)
 
     execute {
+        // Monochrome white speaker vector used for Quick Settings tile and playback notification.
+        get("res/drawable/swiftkey_tts_tile_icon.xml").apply { parentFile.mkdirs() }.writeText("""
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:width="24dp"
+                android:height="24dp"
+                android:viewportWidth="24"
+                android:viewportHeight="24">
+                <path
+                    android:fillColor="#FFFFFFFF"
+                    android:pathData="M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z"/>
+            </vector>
+        """.trimIndent())
+
+        addLocalizedStrings(mapOf(
+            "swiftkey_tts_process_text_label" to Localized(
+                ru = "Озвучить (SwiftKey)",
+                en = "Read aloud (SwiftKey)",
+                es = "Leer en voz alta (SwiftKey)",
+            ),
+            "swiftkey_tts_tile_label" to Localized(
+                ru = "Озвучить буфер",
+                en = "Read clipboard",
+                es = "Leer portapapeles",
+            ),
+        ))
+
         document("AndroidManifest.xml").use { doc ->
             val manifest = doc.documentElement
+
+            // Ensure POST_NOTIFICATIONS is declared so Android 13+ can show the Stop playback notification.
+            val postNotifPerm = "android.permission.POST_NOTIFICATIONS"
+            val existingPerms = doc.getElementsByTagName("uses-permission")
+            var hasPostNotif = false
+            for (i in 0 until existingPerms.length) {
+                val el = existingPerms.item(i) as? org.w3c.dom.Element
+                if (el?.getAttribute("android:name") == postNotifPerm) {
+                    hasPostNotif = true
+                    break
+                }
+            }
+            if (!hasPostNotif) {
+                val permEl = doc.createElement("uses-permission")
+                permEl.setAttribute("android:name", postNotifPerm)
+                manifest.appendChild(permEl)
+            }
+
             val existingQueries = doc.getElementsByTagName("queries")
             val queriesEl = if (existingQueries.length > 0) {
                 existingQueries.item(0) as org.w3c.dom.Element
@@ -200,7 +246,7 @@ private val ttsQueriesResourcePatch = resourcePatch {
                 queriesEl.appendChild(intentEl)
             }
 
-            // Register TtsAudioProvider for content:// sharing of synthesized .m4a/.wav audio
+            // Register TtsAudioProvider, TtsProcessTextActivity, TtsControlReceiver, and TtsQuickTileService.
             val pkgName = manifest.getAttribute("package")
             val appEl = doc.getElementsByTagName("application").item(0) as? org.w3c.dom.Element
             val providerName = "app.morphe.extension.swiftkey.mods.tts.TtsAudioProvider"
@@ -221,6 +267,97 @@ private val ttsQueriesResourcePatch = resourcePatch {
                     provEl.setAttribute("android:exported", "false")
                     provEl.setAttribute("android:grantUriPermissions", "true")
                     appEl.appendChild(provEl)
+                }
+
+                val processActName = "app.morphe.extension.swiftkey.mods.tts.TtsProcessTextActivity"
+                val existingActs = appEl.getElementsByTagName("activity")
+                var hasProcessAct = false
+                for (i in 0 until existingActs.length) {
+                    val el = existingActs.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == processActName) {
+                        hasProcessAct = true
+                        break
+                    }
+                }
+                if (!hasProcessAct) {
+                    val actEl = doc.createElement("activity").apply {
+                        setAttribute("android:name", processActName)
+                        setAttribute("android:exported", "true")
+                        setAttribute("android:label", "@string/swiftkey_tts_process_text_label")
+                        setAttribute("android:icon", "@drawable/swiftkey_tts_tile_icon")
+                        setAttribute("android:theme", "@android:style/Theme.Translucent.NoTitleBar")
+                        setAttribute("android:excludeFromRecents", "true")
+                        setAttribute("android:noHistory", "true")
+                        setAttribute("android:taskAffinity", "")
+                    }
+                    // 1) Text-selection context menu ("PROCESS_TEXT")
+                    actEl.appendChild(doc.createElement("intent-filter").apply {
+                        appendChild(doc.createElement("action").apply {
+                            setAttribute("android:name", "android.intent.action.PROCESS_TEXT")
+                        })
+                        appendChild(doc.createElement("category").apply {
+                            setAttribute("android:name", "android.intent.category.DEFAULT")
+                        })
+                        appendChild(doc.createElement("data").apply {
+                            setAttribute("android:mimeType", "text/plain")
+                        })
+                    })
+                    // 2) Android Share sheet ("SEND" text/plain)
+                    actEl.appendChild(doc.createElement("intent-filter").apply {
+                        appendChild(doc.createElement("action").apply {
+                            setAttribute("android:name", "android.intent.action.SEND")
+                        })
+                        appendChild(doc.createElement("category").apply {
+                            setAttribute("android:name", "android.intent.category.DEFAULT")
+                        })
+                        appendChild(doc.createElement("data").apply {
+                            setAttribute("android:mimeType", "text/plain")
+                        })
+                    })
+                    appEl.appendChild(actEl)
+                }
+
+                val receiverName = "app.morphe.extension.swiftkey.mods.tts.TtsControlReceiver"
+                val existingRecvs = appEl.getElementsByTagName("receiver")
+                var hasReceiver = false
+                for (i in 0 until existingRecvs.length) {
+                    val el = existingRecvs.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == receiverName) {
+                        hasReceiver = true
+                        break
+                    }
+                }
+                if (!hasReceiver) {
+                    appEl.appendChild(doc.createElement("receiver").apply {
+                        setAttribute("android:name", receiverName)
+                        setAttribute("android:exported", "false")
+                    })
+                }
+
+                val tileServiceName = "app.morphe.extension.swiftkey.mods.tts.TtsQuickTileService"
+                val existingSvcs = appEl.getElementsByTagName("service")
+                var hasTileService = false
+                for (i in 0 until existingSvcs.length) {
+                    val el = existingSvcs.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == tileServiceName) {
+                        hasTileService = true
+                        break
+                    }
+                }
+                if (!hasTileService) {
+                    val svcEl = doc.createElement("service").apply {
+                        setAttribute("android:name", tileServiceName)
+                        setAttribute("android:exported", "true")
+                        setAttribute("android:label", "@string/swiftkey_tts_tile_label")
+                        setAttribute("android:icon", "@drawable/swiftkey_tts_tile_icon")
+                        setAttribute("android:permission", "android.permission.BIND_QUICK_SETTINGS_TILE")
+                    }
+                    svcEl.appendChild(doc.createElement("intent-filter").apply {
+                        appendChild(doc.createElement("action").apply {
+                            setAttribute("android:name", "android.service.quicksettings.action.QS_TILE")
+                        })
+                    })
+                    appEl.appendChild(svcEl)
                 }
             }
         }

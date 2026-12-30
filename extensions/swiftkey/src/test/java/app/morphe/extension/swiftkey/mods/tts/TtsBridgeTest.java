@@ -158,4 +158,35 @@ public class TtsBridgeTest {
         Intent stressEmpty = TtsBridge.buildAddStressIntent("   ");
         assertFalse(stressEmpty.hasExtra(TtsBridge.EXTRA_WORD));
     }
+
+    @Test
+    public void processTextAndShareIntentsExtractPlainAndSpannableText() {
+        Intent processPlain = new Intent(Intent.ACTION_PROCESS_TEXT);
+        processPlain.putExtra(Intent.EXTRA_PROCESS_TEXT, "  Привет из браузера  ");
+        assertEquals("Привет из браузера", TtsProcessTextActivity.extractIntentText(processPlain));
+
+        Intent processSpannable = new Intent(Intent.ACTION_PROCESS_TEXT);
+        processSpannable.putExtra(Intent.EXTRA_PROCESS_TEXT, new android.text.SpannableString("  Выделенный абзац "));
+        assertEquals("Выделенный абзац", TtsProcessTextActivity.extractIntentText(processSpannable));
+
+        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        shareIntent.putExtra(Intent.EXTRA_TEXT, "  Пост из Telegram канала  ");
+        assertEquals("Пост из Telegram канала", TtsProcessTextActivity.extractIntentText(shareIntent));
+
+        Intent blankIntent = new Intent(Intent.ACTION_PROCESS_TEXT);
+        blankIntent.putExtra(Intent.EXTRA_PROCESS_TEXT, "   ");
+        assertNull(TtsProcessTextActivity.extractIntentText(blankIntent));
+        assertNull(TtsProcessTextActivity.extractIntentText(null));
+    }
+
+    @Test
+    public void notificationTitleFormatsEngineAndMultiChunkProgress() {
+        String single = TtsNotificationHelper.buildTitle("MyTTS", 1, 1);
+        assertTrue(single.contains("MyTTS"));
+        assertFalse(single.contains("(1/1)"));
+
+        String multi = TtsNotificationHelper.buildTitle("MyTTS", 2, 5);
+        assertTrue(multi.contains("MyTTS"));
+        assertTrue(multi.contains("(2/5)"));
+    }
 }
