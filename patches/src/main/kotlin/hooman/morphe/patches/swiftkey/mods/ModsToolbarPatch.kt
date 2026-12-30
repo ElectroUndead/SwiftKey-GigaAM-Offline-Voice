@@ -132,6 +132,7 @@ internal val modsToolbarPatch = bytecodePatch(description = "Supports extra tool
             }
         }
         if (consumers == 0) throw PatchException("No toolbar icon consumers found")
+        registerToolbarItem("addTts")
     }
 }
 

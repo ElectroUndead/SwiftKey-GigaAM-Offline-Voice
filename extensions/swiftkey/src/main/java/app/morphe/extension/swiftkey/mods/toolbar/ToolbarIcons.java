@@ -28,6 +28,7 @@ public final class ToolbarIcons {
     private static final int PASTE = 0x7e000006;
     private static final int SELECT_ALL = 0x7e000007;
     public static final int EDITOR = 0x7e000008;
+    public static final int TTS = 0x7e000009;
 
     public static int textActionIcon(int id) {
         return COPY + id - ToolbarItems.COPY;
@@ -104,6 +105,12 @@ public final class ToolbarIcons {
             case EDITOR:
                 polygon(path, 4, 3, 15, 3, 15, 5, 6, 5, 6, 19, 18, 19, 18, 13, 20, 13, 20, 21, 4, 21);
                 polygon(path, 9, 12, 17, 4, 20, 7, 12, 15, 8, 16);
+                return path;
+            case TTS:
+                // Speaker cone + two sound wave bars on 24x24 grid
+                polygon(path, 3, 9, 7, 9, 12, 4.5f, 12, 19.5f, 7, 15, 3, 15);
+                polygon(path, 14.5f, 8.2f, 16.2f, 7.2f, 17.2f, 9.6f, 17.2f, 14.4f, 16.2f, 16.8f, 14.5f, 15.8f, 15.3f, 14.0f, 15.3f, 10.0f);
+                polygon(path, 18.0f, 5.5f, 19.7f, 4.5f, 21.2f, 8.5f, 21.2f, 15.5f, 19.7f, 19.5f, 18.0f, 18.5f, 19.3f, 15.0f, 19.3f, 9.0f);
                 return path;
             default:
                 return null;

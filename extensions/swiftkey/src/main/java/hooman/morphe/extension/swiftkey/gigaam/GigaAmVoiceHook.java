@@ -81,13 +81,13 @@ public final class GigaAmVoiceHook {
                                 if (app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager.handleWindowTouch(ims, win, ev)) {
                                     return true;
                                 }
-                                if (app.morphe.extension.swiftkey.mods.input.SpacebarSwipeGuard.shouldFilterTouch(ims, win, ev)) {
-                                    return true;
-                                }
                                 if (app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.handleWindowTouch(ims, win, ev)) {
                                     return true;
                                 }
                                 if (GigaAmVoiceOverlay.handleSpacebarTouch(ims, win, ev)) {
+                                    return true;
+                                }
+                                if (app.morphe.extension.swiftkey.mods.input.SpacebarSwipeGuard.shouldFilterTouch(ims, win, ev)) {
                                     return true;
                                 }
                             }

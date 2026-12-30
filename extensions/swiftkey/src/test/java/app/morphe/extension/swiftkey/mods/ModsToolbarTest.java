@@ -26,7 +26,8 @@ public class ModsToolbarTest {
     @Test public void specialIconsRenderInTheCustomEditor() {
         Context context = RuntimeEnvironment.getApplication();
         for (int id : new int[]{ToolbarIcons.CAPITAL_I_ON, ToolbarIcons.CAPITAL_I_OFF,
-                ToolbarIcons.TWO_THUMB_ON, ToolbarIcons.TWO_THUMB_OFF}) {
+                ToolbarIcons.TWO_THUMB_ON, ToolbarIcons.TWO_THUMB_OFF,
+                ToolbarIcons.EDITOR, ToolbarIcons.TTS}) {
             ImageView image = new ImageView(context);
             ToolbarIcons.setImageResource(image, id);
             assertNotNull(image.getDrawable());
@@ -55,6 +56,14 @@ public class ModsToolbarTest {
         assertEquals(registered, ToolbarItems.addTextActions(registered));
         assertEquals(Arrays.asList(2, 36, 25, 92, 93, 94),
                 ToolbarItems.addTextActions(Arrays.asList(2, 36, 25)));
+        assertEquals(Arrays.asList(2, 25, 0), stock);
+    }
+
+    @Test public void ttsButtonPreservesStockOrderAndIsNotDuplicated() {
+        List<Integer> stock = Arrays.asList(2, 25, 0);
+        List<Integer> once = ToolbarItems.addTts(stock);
+        assertEquals(Arrays.asList(2, 25, 0, ToolbarItems.TTS), once);
+        assertEquals(once, ToolbarItems.addTts(once));
         assertEquals(Arrays.asList(2, 25, 0), stock);
     }
 

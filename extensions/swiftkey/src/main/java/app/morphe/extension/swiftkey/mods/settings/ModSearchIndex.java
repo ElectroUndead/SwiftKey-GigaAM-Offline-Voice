@@ -154,10 +154,19 @@ public final class ModSearchIndex {
         list.add(new Entry(
                 "text_edit_panel",
                 "Панель редактирования текста", "Text editing panel", "Panel de edición de texto",
-                "Свайп вниз по пробелу для курсора, выделения и буфера обмена.",
-                "Swipe down on spacebar for cursor, selection, and clipboard panel.",
-                "Desliza abajo en espacio para cursor, selección y portapapeles.",
-                "панель редактирования курсор выделение буфер обмена свайп вниз text edit panel cursor selection clipboard",
+                "Свайп вниз по пробелу, настройка кнопок, перестановка ячеек и долгие нажатия.",
+                "Swipe down on spacebar, customizable buttons, cell swap, and long-press actions.",
+                "Desliza abajo en espacio, botones personalizables, orden y pulsación larga.",
+                "панель редактирования курсор выделение буфер обмена свайп вниз кнопки ячейки долгое нажатие text edit panel cursor selection clipboard customize buttons cells long press",
+                SECTION_TYPING));
+
+        list.add(new Entry(
+                "tts_mytts",
+                "Озвучка текста (MyTTS / TTS)", "Text-to-Speech (MyTTS / TTS)", "Texto a voz (MyTTS / TTS)",
+                "Офлайн-озвучка выделенного текста и буфера через MyTTS или системный TTS.",
+                "Read selected text or clipboard aloud via MyTTS or system TTS engine.",
+                "Lee texto seleccionado o portapapeles en voz alta con MyTTS o TTS del sistema.",
+                "озвучка озвучить голос mytts tts text to speech чтение текста ударение выбрать голос speak read aloud voice stress",
                 SECTION_TYPING));
 
         list.add(new Entry(

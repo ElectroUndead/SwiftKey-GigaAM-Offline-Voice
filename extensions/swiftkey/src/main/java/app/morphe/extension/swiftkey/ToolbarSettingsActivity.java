@@ -685,6 +685,8 @@ public final class ToolbarSettingsActivity extends Activity {
                 catalog.put(id, new Item(id, ToolbarItems.textActionLabel(id), ToolbarIcons.textActionIcon(id)));
             }
         }
+        catalog.put(ToolbarItems.TTS, new Item(ToolbarItems.TTS,
+                ToolbarItems.textActionLabel(ToolbarItems.TTS), ToolbarIcons.TTS));
         // Keep an unknown saved entry visible so the user can remove it.
         for (int id : selected) if (!catalog.containsKey(id)) catalog.put(id, new Item(id, I18n.tr("Элемент ", "Item ", "Elemento ") + id, 0));
     }

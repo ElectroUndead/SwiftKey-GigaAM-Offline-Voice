@@ -149,11 +149,65 @@ val exportModScreensDebugPatch = resourcePatch(
     }
 }
 
+/**
+ * Adds Android 11+ package visibility queries for TTS services and MyTTS so SwiftKey
+ * can bind TextToSpeech engines and launch MyTTS helper dialogs.
+ */
+private val ttsQueriesResourcePatch = resourcePatch {
+    compatibleWith(swiftKeyCompatibility)
+
+    execute {
+        document("AndroidManifest.xml").use { doc ->
+            val manifest = doc.documentElement
+            val existingQueries = doc.getElementsByTagName("queries")
+            val queriesEl = if (existingQueries.length > 0) {
+                existingQueries.item(0) as org.w3c.dom.Element
+            } else {
+                doc.createElement("queries").also { manifest.appendChild(it) }
+            }
+
+            val myTtsPkg = "com.andreykamd.mykeyboard.tts"
+            val packages = queriesEl.getElementsByTagName("package")
+            var hasMyTts = false
+            for (i in 0 until packages.length) {
+                val el = packages.item(i) as? org.w3c.dom.Element
+                if (el?.getAttribute("android:name") == myTtsPkg) {
+                    hasMyTts = true
+                    break
+                }
+            }
+            if (!hasMyTts) {
+                val pkgEl = doc.createElement("package")
+                pkgEl.setAttribute("android:name", myTtsPkg)
+                queriesEl.appendChild(pkgEl)
+            }
+
+            val ttsAction = "android.intent.action.TTS_SERVICE"
+            val actions = queriesEl.getElementsByTagName("action")
+            var hasTtsAction = false
+            for (i in 0 until actions.length) {
+                val el = actions.item(i) as? org.w3c.dom.Element
+                if (el?.getAttribute("android:name") == ttsAction) {
+                    hasTtsAction = true
+                    break
+                }
+            }
+            if (!hasTtsAction) {
+                val intentEl = doc.createElement("intent")
+                val actionEl = doc.createElement("action")
+                actionEl.setAttribute("android:name", ttsAction)
+                intentEl.appendChild(actionEl)
+                queriesEl.appendChild(intentEl)
+            }
+        }
+    }
+}
+
 val modsSettingsScreenPatch = bytecodePatch(
     description = "Adds a mod settings screen to SwiftKey settings: toggles for rainbow swipe trail, key ripple, watermark hints, capital I and two-finger input.",
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch)
+    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch, ttsQueriesResourcePatch)
     extendWith("extensions/swiftkey.mpe")
 
     execute {

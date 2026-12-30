@@ -23,6 +23,8 @@ public final class GestureZone {
     public static final String ACTION_CURSOR_START = "CURSOR_START";
     public static final String ACTION_CURSOR_END = "CURSOR_END";
     public static final String ACTION_HIDE_KEYBOARD = "HIDE_KEYBOARD";
+    public static final String ACTION_TTS_SPEAK = "TTS_SPEAK";
+    public static final String ACTION_TTS_PICK_VOICE = "TTS_PICK_VOICE";
 
     public static final String[] ALL_ACTIONS = {
             ACTION_NONE,
@@ -35,7 +37,9 @@ public final class GestureZone {
             ACTION_DELETE_WORD,
             ACTION_CURSOR_START,
             ACTION_CURSOR_END,
-            ACTION_HIDE_KEYBOARD
+            ACTION_HIDE_KEYBOARD,
+            ACTION_TTS_SPEAK,
+            ACTION_TTS_PICK_VOICE
     };
 
     public static final float MIN_SIZE = 0.08f;
@@ -163,6 +167,10 @@ public final class GestureZone {
                 return I18n.tr("Курсор в конец", "Cursor to end", "Cursor al final");
             case ACTION_HIDE_KEYBOARD:
                 return I18n.tr("Скрыть клавиатуру", "Hide keyboard", "Ocultar teclado");
+            case ACTION_TTS_SPEAK:
+                return I18n.tr("TTS: Озвучить / Стоп", "TTS: Speak / Stop", "TTS: Leer / Detener");
+            case ACTION_TTS_PICK_VOICE:
+                return I18n.tr("MyTTS: Выбор голоса", "MyTTS: Pick voice", "MyTTS: Elegir voz");
             case ACTION_NONE:
             default:
                 return I18n.tr("Нет действия", "None", "Ninguna");

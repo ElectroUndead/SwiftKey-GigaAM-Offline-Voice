@@ -15,6 +15,7 @@ import java.util.function.Supplier;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbMode;
 import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
 import hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook;
@@ -30,6 +31,7 @@ public final class ToolbarItems {
     public static final int COPY = 92;
     public static final int PASTE = 93;
     public static final int SELECT_ALL = 94;
+    public static final int TTS = 95;
 
     private static final String TAG = "SwiftKeyMods";
     // Same telemetry slot as the autocorrect button; the item needs one.
@@ -54,6 +56,10 @@ public final class ToolbarItems {
         return add(items, TwoThumbMode.TOOLBAR_ITEM_ID);
     }
 
+    public static List<Integer> addTts(List<Integer> items) {
+        return add(items, TTS);
+    }
+
     public static List<Integer> addTextActions(List<Integer> items) {
         List<Integer> list = new ArrayList<>(items);
         for (int id : new int[]{EDITOR, COPY, PASTE, SELECT_ALL}) {
@@ -64,10 +70,11 @@ public final class ToolbarItems {
 
     public static String textActionLabel(int id) {
         switch (id) {
-            case EDITOR: return I18n.tr("Редактор", "Editor", "Editor");
+            case EDITOR: return I18n.tr("Редактор текста", "Text editor", "Editor de texto");
             case COPY: return I18n.tr("Копировать", "Copy", "Copiar");
             case PASTE: return I18n.tr("Вставить", "Paste", "Pegar");
             case SELECT_ALL: return I18n.tr("Выделить всё", "Select all", "Seleccionar todo");
+            case TTS: return I18n.tr("Озвучка (TTS)", "Read aloud (TTS)", "Leer en voz alta (TTS)");
             default: throw new IllegalArgumentException("Unknown text action: " + id);
         }
     }
@@ -80,6 +87,18 @@ public final class ToolbarItems {
     public static Object create(Class<?> itemClass, int id) {
         if (id == CapitalIPatch.TOOLBAR_ITEM_ID) return CapitalIPatch.createToolbarItem(itemClass);
         if (id == TwoThumbMode.TOOLBAR_ITEM_ID) return TwoThumbMode.createToolbarItem(itemClass);
+        if (id == TTS) {
+            String label = textActionLabel(TTS);
+            return toggleItem(itemClass, id, () -> ToolbarIcons.TTS, () -> label, label,
+                    () -> {
+                        InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
+                        if (ims != null) TtsBridge.speakOrStop(ims);
+                    },
+                    () -> {
+                        InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
+                        if (ims != null) TtsBridge.showQuickMenu(ims);
+                    });
+        }
         if (id >= COPY && id <= SELECT_ALL && TextEditOverlay.isPatchEnabled()) {
             String label = textActionLabel(id);
             return toggleItem(itemClass, id, () -> ToolbarIcons.textActionIcon(id), () -> label, label,
@@ -99,7 +118,10 @@ public final class ToolbarItems {
         InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
         if (ims == null || !ims.isInputViewShown()) return;
         switch (id) {
-            case EDITOR: TextEditOverlay.show(ims); break;
+            case EDITOR:
+                if (TextEditOverlay.isVisible()) TextEditOverlay.hide(ims);
+                else TextEditOverlay.show(ims);
+                break;
             case COPY: TextEditOverlay.performCopy(ims); break;
             case PASTE: TextEditOverlay.performPaste(ims); break;
             case SELECT_ALL: TextEditOverlay.performSelectAll(ims); break;
@@ -113,6 +135,11 @@ public final class ToolbarItems {
      */
     public static Object toggleItem(Class<?> itemClass, int id, Supplier<Integer> icon, Supplier<String> description,
                                     String caption, Runnable click) {
+        return toggleItem(itemClass, id, icon, description, caption, click, null);
+    }
+
+    public static Object toggleItem(Class<?> itemClass, int id, Supplier<Integer> icon, Supplier<String> description,
+                                    String caption, Runnable click, Runnable longClick) {
         try {
             if (itemConstructor == null) {
                 for (Constructor<?> constructor : itemClass.getDeclaredConstructors()) {
@@ -132,7 +159,7 @@ public final class ToolbarItems {
                     description,
                     captionSupplier, // Label in the expanded tool grid.
                     listener(types[6], click), // Click.
-                    listener(types[7], null), // Long click: not handled.
+                    listener(types[7], longClick), // Long click.
                     listener(types[8], null), // Before either click.
                     Collections.emptyList(), // Observables; the button redraws itself after a click.
                     always, // Visible.
@@ -157,9 +184,13 @@ public final class ToolbarItems {
                         return "ModsToolbarListener";
                 }
             }
-            if (action != null) action.run();
+            boolean handled = false;
+            if (action != null) {
+                action.run();
+                handled = true;
+            }
             // The long click listener returns whether it handled the click.
-            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+            return method.getReturnType() == boolean.class ? Boolean.valueOf(handled) : null;
         };
         return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler);
     }

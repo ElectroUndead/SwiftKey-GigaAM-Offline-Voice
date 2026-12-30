@@ -35,6 +35,12 @@ public final class ModSettings {
     public static final String TWO_THUMB_MODE = "revanced_two_thumb_mode";
     /** 5x6 text editing overlay opened by swiping down on the spacebar. */
     public static final String TEXT_EDIT_PANEL = "revanced_text_edit_panel";
+    /** Custom JSON layout for the 5x6 text editing overlay. */
+    public static final String TEXT_EDIT_LAYOUT_JSON = "revanced_text_edit_layout_json";
+    /** Long-pressing a non-repeatable button without a hold action opens quick cell config. */
+    public static final String TEXT_EDIT_LONG_PRESS_CONFIG = "revanced_text_edit_long_press_config";
+    /** Preferred TTS engine mode: "auto", "mytts", or "system". */
+    public static final String TTS_ENGINE = "revanced_tts_engine";
     /** Keys Cafe style touch/swipe effects overlay. */
     public static final String KEYS_CAFE_ENABLED = "revanced_keys_cafe_enabled";
     public static final String KEYS_CAFE_EFFECT = "revanced_keys_cafe_effect";
@@ -80,6 +86,9 @@ public final class ModSettings {
     public static final boolean CAPITALIZE_I_DEFAULT = true;
     public static final boolean TWO_THUMB_MODE_DEFAULT = false;
     public static final boolean TEXT_EDIT_PANEL_DEFAULT = true;
+    public static final String TEXT_EDIT_LAYOUT_JSON_DEFAULT = "";
+    public static final boolean TEXT_EDIT_LONG_PRESS_CONFIG_DEFAULT = true;
+    public static final String TTS_ENGINE_DEFAULT = "auto";
     public static final boolean KEYS_CAFE_ENABLED_DEFAULT = true;
     public static final String KEYS_CAFE_EFFECT_DEFAULT = "NEON_GLOW";
     public static final String KEYS_CAFE_PALETTE_DEFAULT = "NEON";
@@ -126,6 +135,9 @@ public final class ModSettings {
     private static volatile boolean flowHighSensitivity;
     private static volatile boolean twoThumbMode = TWO_THUMB_MODE_DEFAULT;
     private static volatile boolean textEditPanel = TEXT_EDIT_PANEL_DEFAULT;
+    private static volatile String textEditLayoutJson = TEXT_EDIT_LAYOUT_JSON_DEFAULT;
+    private static volatile boolean textEditLongPressConfig = TEXT_EDIT_LONG_PRESS_CONFIG_DEFAULT;
+    private static volatile String ttsEngine = TTS_ENGINE_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
     private static volatile String keysCafeEffect = KEYS_CAFE_EFFECT_DEFAULT;
     private static volatile String keysCafePalette = KEYS_CAFE_PALETTE_DEFAULT;
@@ -190,6 +202,9 @@ public final class ModSettings {
         watermarkOffsetY = p.getInt(WATERMARK_OFFSET_Y, WATERMARK_OFFSET_Y_DEFAULT);
         twoThumbMode = p.getBoolean(TWO_THUMB_MODE, TWO_THUMB_MODE_DEFAULT);
         textEditPanel = p.getBoolean(TEXT_EDIT_PANEL, TEXT_EDIT_PANEL_DEFAULT);
+        textEditLayoutJson = p.getString(TEXT_EDIT_LAYOUT_JSON, TEXT_EDIT_LAYOUT_JSON_DEFAULT);
+        textEditLongPressConfig = p.getBoolean(TEXT_EDIT_LONG_PRESS_CONFIG, TEXT_EDIT_LONG_PRESS_CONFIG_DEFAULT);
+        ttsEngine = p.getString(TTS_ENGINE, TTS_ENGINE_DEFAULT);
         keysCafeEnabled = p.getBoolean(KEYS_CAFE_ENABLED, KEYS_CAFE_ENABLED_DEFAULT);
         keysCafeEffect = p.getString(KEYS_CAFE_EFFECT, KEYS_CAFE_EFFECT_DEFAULT);
         keysCafePalette = p.getString(KEYS_CAFE_PALETTE, KEYS_CAFE_PALETTE_DEFAULT);
@@ -320,6 +335,21 @@ public final class ModSettings {
     /** 5x6 text editing overlay (swipe down on spacebar). */
     public static boolean textEditPanel() {
         return textEditPanel;
+    }
+
+    /** Custom JSON layout for the text editing overlay (empty = default layout). */
+    public static String textEditLayoutJson() {
+        return textEditLayoutJson != null ? textEditLayoutJson : TEXT_EDIT_LAYOUT_JSON_DEFAULT;
+    }
+
+    /** Whether long-pressing an unassigned non-repeatable cell opens quick cell configuration. */
+    public static boolean textEditLongPressConfig() {
+        return textEditLongPressConfig;
+    }
+
+    /** Preferred TTS engine mode ("auto", "mytts", or "system"). */
+    public static String ttsEngine() {
+        return ttsEngine != null ? ttsEngine : TTS_ENGINE_DEFAULT;
     }
 
     /** Keys Cafe style touch/swipe effects overlay. */

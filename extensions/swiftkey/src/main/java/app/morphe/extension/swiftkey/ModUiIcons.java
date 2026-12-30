@@ -64,7 +64,8 @@ public final class ModUiIcons {
         IMPORT,
         LOG,
         TRASH,
-        KEY
+        KEY,
+        SPEAKER
     }
 
     private ModUiIcons() {}
@@ -450,6 +451,13 @@ public final class ModUiIcons {
                 c.drawLine(12.7f, 12, 20.5f, 12, p);
                 c.drawLine(17, 12, 17, 15.2f, p);
                 c.drawLine(20, 12, 20, 14.5f, p);
+                break;
+            case SPEAKER:
+                path.moveTo(4, 9.5f); path.lineTo(7.5f, 9.5f); path.lineTo(12, 5.5f);
+                path.lineTo(12, 18.5f); path.lineTo(7.5f, 14.5f); path.lineTo(4, 14.5f); path.close();
+                c.drawPath(path, p);
+                c.drawArc(new RectF(13.2f, 8.2f, 17.4f, 15.8f), -55, 110, false, p);
+                c.drawArc(new RectF(14.5f, 5.2f, 20.6f, 18.8f), -55, 110, false, p);
                 break;
         }
     }

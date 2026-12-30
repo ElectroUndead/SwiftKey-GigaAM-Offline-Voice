@@ -14,6 +14,8 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 
+import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -305,6 +307,12 @@ public final class GestureZonesManager {
         if (GestureZone.ACTION_HIDE_KEYBOARD.equals(actionId)) {
             ims.requestHideSelf(0);
             return true;
+        }
+        if (GestureZone.ACTION_TTS_SPEAK.equals(actionId)) {
+            return TtsBridge.speakOrStop(ims);
+        }
+        if (GestureZone.ACTION_TTS_PICK_VOICE.equals(actionId)) {
+            return TtsBridge.openPickVoice(ims);
         }
 
         InputConnection ic = ims.getCurrentInputConnection();

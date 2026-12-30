@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -34,13 +35,20 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import app.morphe.extension.swiftkey.I18n;
+import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
+import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 
 import java.lang.ref.WeakReference;
+import java.util.List;
 
 /**
  * Native 5x6 text editing overlay inspired by My Keyboard:
@@ -52,12 +60,17 @@ import java.lang.ref.WeakReference;
 public final class TextEditOverlay {
     private static final String TAG = "SwiftKeyTextEdit";
     private static final String OVERLAY_TAG = "swiftkey_studio_text_edit_overlay";
+    private static final String CELL_MENU_TAG = "swiftkey_studio_text_edit_cell_menu";
 
     private static volatile boolean visible = false;
     private static volatile boolean selectMode = false;
     private static int selAnchor = -1;
     private static WeakReference<View> overlayRef = new WeakReference<>(null);
-    private static WeakReference<TextView> selectBtnRef = new WeakReference<>(null);
+    private static WeakReference<View> selectBtnRef = new WeakReference<>(null);
+    private static int swapSourceRow = -1;
+    private static int swapSourceCol = -1;
+    private static int lastPanelH = 0;
+    private static int lastBottomInset = 0;
 
     // Spacebar swipe-down gesture tracking
     private static boolean trackingSwipe = false;
@@ -221,8 +234,13 @@ public final class TextEditOverlay {
 
                 selectMode = false;
                 selAnchor = -1;
+                swapSourceRow = -1;
+                swapSourceCol = -1;
                 int panelH = computeKeyboardBodyHeight(ims, inputArea);
                 int bottomInset = resolveBottomInset(inputArea);
+                lastPanelH = panelH;
+                lastBottomInset = bottomInset;
+                dismissCellMenu(inputArea);
                 View panel = buildPanel(ims, panelH, bottomInset);
                 panel.setTag(OVERLAY_TAG);
 
@@ -232,11 +250,38 @@ public final class TextEditOverlay {
                 inputArea.addView(panel, lp);
                 overlayRef = new WeakReference<>(panel);
                 visible = true;
-                Log.i(TAG, "TextEditOverlay shown (5x6, panelH=" + panelH
+                Log.i(TAG, "TextEditOverlay shown (customizable 5x6, panelH=" + panelH
                         + ", inputH=" + inputArea.getHeight()
                         + ", bottomInset=" + bottomInset + ")");
             } catch (Throwable t) {
                 Log.e(TAG, "Failed to show TextEditOverlay", t);
+            }
+        });
+    }
+
+    private static void rebuildPanelLive(InputMethodService ims) {
+        if (ims == null) return;
+        HANDLER.post(() -> {
+            try {
+                Dialog dlg = ims.getWindow();
+                if (dlg == null || dlg.getWindow() == null) return;
+                ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+                if (inputArea == null) return;
+                dismissCellMenu(inputArea);
+                View existing = inputArea.findViewWithTag(OVERLAY_TAG);
+                if (existing != null) inputArea.removeView(existing);
+                int panelH = lastPanelH > 0 ? lastPanelH : computeKeyboardBodyHeight(ims, inputArea);
+                int bottomInset = lastBottomInset >= 0 ? lastBottomInset : resolveBottomInset(inputArea);
+                View panel = buildPanel(ims, panelH, bottomInset);
+                panel.setTag(OVERLAY_TAG);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, panelH);
+                lp.gravity = Gravity.BOTTOM;
+                inputArea.addView(panel, lp);
+                overlayRef = new WeakReference<>(panel);
+                visible = true;
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed to rebuild TextEditOverlay", t);
             }
         });
     }
@@ -246,6 +291,8 @@ public final class TextEditOverlay {
             visible = false;
             selectMode = false;
             selAnchor = -1;
+            swapSourceRow = -1;
+            swapSourceCol = -1;
             View v = overlayRef.get();
             if (v != null && v.getParent() instanceof ViewGroup) {
                 ((ViewGroup) v.getParent()).removeView(v);
@@ -260,11 +307,18 @@ public final class TextEditOverlay {
                         if (inputArea != null) {
                             View existing = inputArea.findViewWithTag(OVERLAY_TAG);
                             if (existing != null) inputArea.removeView(existing);
+                            dismissCellMenu(inputArea);
                         }
                     }
                 } catch (Throwable ignored) {}
             }
         });
+    }
+
+    private static void dismissCellMenu(ViewGroup inputArea) {
+        if (inputArea == null) return;
+        View menu = inputArea.findViewWithTag(CELL_MENU_TAG);
+        if (menu != null) inputArea.removeView(menu);
     }
 
     private static View findKeyboardFrame(InputMethodService ims, View inputArea) {
@@ -313,102 +367,283 @@ public final class TextEditOverlay {
     private static int currentIconTopPadPx = 0;
     private static float currentLabelScale = 1f;
 
+    /** Material 3 surface color shared by live {@link TextEditOverlay} and {@link TextEditCustomizerScreen}. */
+    static int panelSurfaceColor(Context ctx) {
+        return ModUiStyle.isDark(ctx) ? Color.parseColor("#11131A") : Color.parseColor("#EEF1F7");
+    }
+
+    private static boolean isNavClusterAction(String actionId) {
+        if (actionId == null) return false;
+        switch (actionId) {
+            case TextEditLayout.ACT_UP:
+            case TextEditLayout.ACT_DOWN:
+            case TextEditLayout.ACT_LEFT:
+            case TextEditLayout.ACT_RIGHT:
+            case TextEditLayout.ACT_WORD_LEFT:
+            case TextEditLayout.ACT_WORD_RIGHT:
+            case TextEditLayout.ACT_LINE_START:
+            case TextEditLayout.ACT_LINE_END:
+            case TextEditLayout.ACT_DOC_START:
+            case TextEditLayout.ACT_DOC_END:
+            case TextEditLayout.ACT_SELECT_MODE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean isAccentTonalAction(String actionId) {
+        if (actionId == null) return false;
+        switch (actionId) {
+            case TextEditLayout.ACT_CLOSE_ABC:
+            case TextEditLayout.ACT_TTS_SPEAK:
+            case TextEditLayout.ACT_TTS_PICK_VOICE:
+            case TextEditLayout.ACT_TTS_ADD_STRESS:
+            case TextEditLayout.ACT_TTS_OPEN_APP:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static int blendOver(int fgArgb, int bgRgb) {
+        float a = Color.alpha(fgArgb) / 255f;
+        int r = Math.round(Color.red(fgArgb) * a + Color.red(bgRgb) * (1f - a));
+        int g = Math.round(Color.green(fgArgb) * a + Color.green(bgRgb) * (1f - a));
+        int b = Math.round(Color.blue(fgArgb) * a + Color.blue(bgRgb) * (1f - a));
+        return Color.rgb(r, g, b);
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
+    private static Drawable keyCapNormalBg(Context ctx, TextEditLayout.Cell cell,
+                                           boolean isSwapSelected, boolean isSelectActive, boolean isPreview) {
+        boolean dark = ModUiStyle.isDark(ctx);
+        int accent = ModUiStyle.accentColor(ctx);
+        int surface = panelSurfaceColor(ctx);
+        float radius = dp(ctx, 12);
+        int stroke1 = dp(ctx, 1);
+
+        if (isSwapSelected) {
+            return ModUiStyle.roundedRect(accent, radius, dp(ctx, 2), Color.WHITE);
+        }
+        if (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(cell.action)) {
+            return ModUiStyle.roundedRect(accent, radius, stroke1, accent);
+        }
+        if (TextEditLayout.ACT_EMPTY.equals(cell.action)) {
+            if (!isPreview) return null;
+            int emptyStroke = dark ? Color.parseColor("#232836") : Color.parseColor("#D5DCEB");
+            return ModUiStyle.roundedRect(Color.TRANSPARENT, radius, stroke1, emptyStroke);
+        }
+        if (isAccentTonalAction(cell.action)) {
+            int fill = blendOver(withAlpha(accent, dark ? 0x33 : 0x24), surface);
+            int stroke = blendOver(withAlpha(accent, dark ? 0x66 : 0x4C), surface);
+            return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+        }
+        if (TextEditLayout.ACT_SPACE.equals(cell.action)) {
+            int fill = dark ? Color.parseColor("#202533") : Color.parseColor("#FFFFFF");
+            int stroke = dark ? Color.parseColor("#353E54") : Color.parseColor("#CBD5E6");
+            return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+        }
+        if (isNavClusterAction(cell.action)) {
+            int fill = dark ? Color.parseColor("#222838") : Color.parseColor("#E3EAF6");
+            int stroke = dark ? Color.parseColor("#30384E") : Color.parseColor("#CFD9EC");
+            return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+        }
+        int fill = dark ? Color.parseColor("#1B1F2A") : Color.parseColor("#FFFFFF");
+        int stroke = dark ? Color.parseColor("#282E3E") : Color.parseColor("#DCE3F0");
+        return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+    }
+
+    private static Drawable keyCapPressedBg(Context ctx) {
+        boolean dark = ModUiStyle.isDark(ctx);
+        int accent = ModUiStyle.accentColor(ctx);
+        int surface = panelSurfaceColor(ctx);
+        int fill = blendOver(withAlpha(accent, dark ? 0x52 : 0x3A), surface);
+        return ModUiStyle.roundedRect(fill, dp(ctx, 12), dp(ctx, 1), accent);
+    }
+
+    private static int keyCapFgColor(Context ctx, TextEditLayout.Cell cell,
+                                     boolean isSwapSelected, boolean isSelectActive) {
+        boolean dark = ModUiStyle.isDark(ctx);
+        int accent = ModUiStyle.accentColor(ctx);
+        if (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(cell.action))) {
+            return ModUiStyle.onColor(accent);
+        }
+        if (TextEditLayout.ACT_EMPTY.equals(cell.action)) {
+            return dark ? Color.parseColor("#4B5563") : Color.parseColor("#9CA3AF");
+        }
+        if (isAccentTonalAction(cell.action)) {
+            return dark ? blendOver(withAlpha(Color.WHITE, 0x85), accent) : blendOver(withAlpha(Color.BLACK, 0x55), accent);
+        }
+        return dark ? Color.parseColor("#E8ECF5") : Color.parseColor("#1B1F2A");
+    }
+
+    /**
+     * Single shared Material 3 keycap builder used by BOTH the live {@link TextEditOverlay}
+     * and the {@link TextEditCustomizerScreen} preview so they match 1-to-1 pixel-for-pixel.
+     */
+    static FrameLayout createKeyCapView(Context ctx, TextEditLayout.Cell cell,
+                                        boolean isSwapSelected, boolean isSelectActive,
+                                        boolean isPreview, int iconPx, float labelScale) {
+        boolean dark = ModUiStyle.isDark(ctx);
+        int accent = ModUiStyle.accentColor(ctx);
+        String actionId = cell.action;
+        String longActionId = cell.longAction;
+        boolean hasLongAction = !TextEditLayout.ACT_NONE.equals(longActionId);
+
+        FrameLayout container = new FrameLayout(ctx);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, cell.weight);
+        int m = dp(ctx, 3);
+        lp.setMargins(m, dp(ctx, 2), m, dp(ctx, 2));
+        container.setLayoutParams(lp);
+        container.setBackground(keyCapNormalBg(ctx, cell, isSwapSelected, isSelectActive, isPreview));
+
+        int fgColor = keyCapFgColor(ctx, cell, isSwapSelected, isSelectActive);
+        Drawable iconDrawable = iconForAction(ctx, actionId, fgColor);
+
+        if (iconDrawable != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setScaleType(ImageView.ScaleType.FIT_XY);
+            iv.setImageDrawable(iconDrawable);
+            FrameLayout.LayoutParams iLp = new FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER);
+            if (hasLongAction) iLp.topMargin = dp(ctx, 3);
+            container.addView(iv, iLp);
+        } else {
+            String label = TextEditLayout.ACT_EMPTY.equals(actionId)
+                    ? (isPreview ? "·" : "")
+                    : labelForAction(actionId);
+            TextView tv = new TextView(ctx);
+            tv.setText(label);
+            tv.setGravity(Gravity.CENTER);
+            tv.setSingleLine(true);
+            tv.setTextColor(fgColor);
+            tv.setTypeface(TextEditLayout.ACT_CLOSE_ABC.equals(actionId) ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            float baseSp = label.length() >= 4 ? 13f : (label.length() == 3 ? 15f : 18f);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * labelScale);
+            if (hasLongAction) tv.setPadding(0, dp(ctx, 4), 0, 0);
+            container.addView(tv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        // Top-right corner hint showing the actual symbol or mini vector icon of the long-press action
+        if (hasLongAction) {
+            int hintColor = (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(actionId)))
+                    ? withAlpha(ModUiStyle.onColor(accent), 0xCC)
+                    : (dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent);
+            Drawable longIcon = iconForAction(ctx, longActionId, hintColor);
+            if (longIcon != null) {
+                int miniPx = Math.max(dp(ctx, 9), Math.round(iconPx * 0.48f));
+                ImageView hintIv = new ImageView(ctx);
+                hintIv.setScaleType(ImageView.ScaleType.FIT_XY);
+                hintIv.setImageDrawable(longIcon);
+                FrameLayout.LayoutParams hLp = new FrameLayout.LayoutParams(miniPx, miniPx, Gravity.TOP | Gravity.END);
+                hLp.setMargins(0, dp(ctx, 3), dp(ctx, 4), 0);
+                container.addView(hintIv, hLp);
+            } else {
+                String hintText = TextEditLayout.isTextAction(longActionId)
+                        ? TextEditLayout.shortLabel(longActionId)
+                        : labelForAction(longActionId);
+                TextView hintTv = new TextView(ctx);
+                hintTv.setText(hintText);
+                hintTv.setSingleLine(true);
+                hintTv.setIncludeFontPadding(false);
+                hintTv.setTextColor(hintColor);
+                hintTv.setTypeface(Typeface.DEFAULT_BOLD);
+                hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintText.length() >= 3 ? 8.5f : 9.5f);
+                FrameLayout.LayoutParams hLp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.END);
+                hLp.setMargins(0, dp(ctx, 2), dp(ctx, 5), 0);
+                container.addView(hintTv, hLp);
+            }
+        }
+        return container;
+    }
+
     private static View buildPanel(InputMethodService ims, int panelH, int bottomInset) {
         Context ctx = ims;
+        boolean dark = ModUiStyle.isDark(ctx);
+        int accent = ModUiStyle.accentColor(ctx);
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0B0C0F"));
+        root.setBackgroundColor(panelSurfaceColor(ctx));
         int pad = dp(ctx, 6);
-        int bottomPad = Math.max(dp(ctx, 6), bottomInset + dp(ctx, 4));
-        int topPad = panelH < dp(ctx, 190) ? dp(ctx, 2) : dp(ctx, 4);
+        int bottomPad = Math.max(dp(ctx, 8), bottomInset + dp(ctx, 8));
+        int topPad = panelH < dp(ctx, 190) ? dp(ctx, 4) : dp(ctx, 6);
         root.setPadding(pad, topPad, pad, bottomPad);
         root.setClickable(true);
         root.setFocusable(true);
 
-        int availH = Math.max(dp(ctx, 120), panelH - topPad - bottomPad - dp(ctx, 14));
-        int rowH = availH / 5;
-        currentIconSizePx = Math.max(dp(ctx, 16), Math.min(dp(ctx, 25), Math.round(rowH * 0.64f)));
+        boolean swapping = swapSourceRow >= 0 && swapSourceCol >= 0;
+        int bannerReserve = swapping ? dp(ctx, 30) : 0;
+        if (swapping) {
+            TextView swapBanner = new TextView(ctx);
+            swapBanner.setText(I18n.tr(
+                    "Нажмите на другую ячейку для обмена • Отмена",
+                    "Tap another cell to swap • Cancel",
+                    "Toca otra celda para intercambiar • Cancelar"));
+            swapBanner.setTextColor(dark ? Color.parseColor("#DBEAFE") : accent);
+            swapBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            swapBanner.setTypeface(Typeface.DEFAULT_BOLD);
+            swapBanner.setGravity(Gravity.CENTER);
+            swapBanner.setBackground(ModUiStyle.roundedRect(
+                    blendOver(withAlpha(accent, dark ? 0x38 : 0x22), panelSurfaceColor(ctx)),
+                    dp(ctx, 10), dp(ctx, 1), accent));
+            swapBanner.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
+            swapBanner.setOnClickListener(v -> {
+                swapSourceRow = -1;
+                swapSourceCol = -1;
+                rebuildPanelLive(ims);
+            });
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 26));
+            bLp.bottomMargin = dp(ctx, 4);
+            root.addView(swapBanner, bLp);
+        }
+
+        List<List<TextEditLayout.Cell>> rows = TextEditLayout.load(ctx);
+        int availH = Math.max(dp(ctx, 120), panelH - topPad - bottomPad - bannerReserve - dp(ctx, 14));
+        int rowH = availH / Math.max(1, rows.size());
+        currentIconSizePx = Math.max(dp(ctx, 16), Math.min(dp(ctx, 23), Math.round(rowH * 0.56f)));
         currentIconTopPadPx = Math.max(0, (rowH - currentIconSizePx) / 2);
-        currentLabelScale = Math.max(0.75f, Math.min(1f, rowH / (float) dp(ctx, 46)));
+        currentLabelScale = Math.max(0.78f, Math.min(1f, rowH / (float) dp(ctx, 46)));
+        selectBtnRef = new WeakReference<>(null);
 
-        // Row 1: Undo, Redo, Doc Start, Doc End, Select Line, Clipboard
-        LinearLayout r1 = makeRow(ctx);
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.UNDO), () -> performUndo(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.REDO), () -> performRedo(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.DOC_START), () -> moveToDocStart(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.DOC_END), () -> moveToDocEnd(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_LINE), () -> selectCurrentLine(ims)));
-        r1.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.CLIPBOARD), () -> openClipboard(ims)));
-        root.addView(r1, rowLp(ctx));
-
-        // Row 2: Tab, Backspace, Cut, Paste, Select All, Copy
-        LinearLayout r2 = makeRow(ctx);
-        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.TAB), () -> {
-            InputConnection c = ic(ims);
-            if (c != null) c.commitText("\t", 1);
-        }));
-        r2.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.BACKSPACE), () -> sendKey(ims, KeyEvent.KEYCODE_DEL, 0)));
-        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.CUT), () -> performCut(ims)));
-        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.PASTE), () -> performPaste(ims)));
-        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_ALL), () -> performSelectAll(ims)));
-        r2.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.COPY), () -> performCopy(ims)));
-        root.addView(r2, rowLp(ctx));
-
-        // Row 3: Enter, Del Word Left, Del Word Right | Home, Up, End
-        LinearLayout r3 = makeRow(ctx);
-        r3.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.ENTER), () -> sendKey(ims, KeyEvent.KEYCODE_ENTER, 0)));
-        r3.addView(makeKey(ctx, "a←", 1f, true, false, null, () -> deleteWordLeft(ims)));
-        r3.addView(makeKey(ctx, "→b", 1f, true, false, null, () -> deleteWordRight(ims)));
-        r3.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.LINE_START), () -> moveLineEdge(ims, true)));
-        r3.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.UP), () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r3.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.LINE_END), () -> moveLineEdge(ims, false)));
-        root.addView(r3, rowLp(ctx));
-
-        // Row 4: ABC, Case Toggle (Aa), Select Word | Left, Select Toggle (<···>), Right
-        LinearLayout r4 = makeRow(ctx);
-        r4.addView(makeKey(ctx, I18n.tr("АБВ", "ABC", "ABC"), 1f, false, false, null, () -> hide(ims)));
-        r4.addView(makeKey(ctx, "Aa", 1f, false, false, null, () -> toggleCase(ims)));
-        r4.addView(makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_WORD), () -> selectCurrentWord(ims)));
-        r4.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.LEFT), () -> moveHorizontal(ims, -1, false)));
-        TextView selBtn = makeKey(ctx, "", 1f, false, false, icon(ctx, IconType.SELECT_MODE), () -> {
-            selectMode = !selectMode;
-            if (selectMode) {
-                ExtractedText et = getExtracted(ims);
-                selAnchor = (et != null) ? Math.max(0, et.selectionStart) : -1;
-            } else {
-                selAnchor = -1;
+        for (int r = 0; r < rows.size(); r++) {
+            List<TextEditLayout.Cell> rowCells = rows.get(r);
+            LinearLayout rowView = makeRow(ctx);
+            for (int c = 0; c < rowCells.size(); c++) {
+                TextEditLayout.Cell cell = rowCells.get(c);
+                View keyView = makeCellView(ims, cell, r, c);
+                if (TextEditLayout.ACT_SELECT_MODE.equals(cell.action)) {
+                    selectBtnRef = new WeakReference<>(keyView);
+                }
+                rowView.addView(keyView);
             }
-            updateSelectButtonStyle();
-        });
-        selectBtnRef = new WeakReference<>(selBtn);
-        r4.addView(selBtn);
-        r4.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.RIGHT), () -> moveHorizontal(ims, 1, false)));
-        root.addView(r4, rowLp(ctx));
-
-        // Row 5: Wide Spacebar (weight 3) | Word Left, Down, Word Right
-        LinearLayout r5 = makeRow(ctx);
-        r5.addView(makeKey(ctx, "", 3f, false, true, icon(ctx, IconType.SPACE), () -> {
-            InputConnection c = ic(ims);
-            if (c != null) c.commitText(" ", 1);
-        }));
-        r5.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.WORD_LEFT), () -> moveHorizontal(ims, -1, true)));
-        r5.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.DOWN), () -> sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0)));
-        r5.addView(makeKey(ctx, "", 1f, true, false, icon(ctx, IconType.WORD_RIGHT), () -> moveHorizontal(ims, 1, true)));
-        root.addView(r5, rowLp(ctx));
+            root.addView(rowView, rowLp(ctx));
+        }
 
         return root;
     }
 
     private static void updateSelectButtonStyle() {
-        TextView btn = selectBtnRef.get();
+        View btn = selectBtnRef.get();
         if (btn == null) return;
         Context ctx = btn.getContext();
-        if (selectMode) {
-            btn.setBackground(makeBorderBg(ctx, "#1E293B", "#60A5FA"));
-            btn.setTextColor(Color.parseColor("#93C5FD"));
-        } else {
-            btn.setBackground(null);
-            btn.setTextColor(Color.parseColor("#E5E7EB"));
+        TextEditLayout.Cell tagCell = (btn.getTag() instanceof TextEditLayout.Cell)
+                ? (TextEditLayout.Cell) btn.getTag()
+                : new TextEditLayout.Cell(TextEditLayout.ACT_SELECT_MODE, TextEditLayout.ACT_NONE, 1);
+        btn.setBackground(keyCapNormalBg(ctx, tagCell, false, selectMode, false));
+        int fg = keyCapFgColor(ctx, tagCell, false, selectMode);
+        if (btn instanceof ViewGroup && ((ViewGroup) btn).getChildCount() > 0) {
+            View first = ((ViewGroup) btn).getChildAt(0);
+            if (first instanceof ImageView) {
+                Drawable d = iconForAction(ctx, TextEditLayout.ACT_SELECT_MODE, fg);
+                if (d != null) ((ImageView) first).setImageDrawable(d);
+            }
         }
     }
 
@@ -426,47 +661,52 @@ public final class TextEditOverlay {
         return lp;
     }
 
-    private static TextView makeKey(Context ctx, String label, float weight, boolean repeatable,
-                                    boolean bordered, Drawable icon, Runnable action) {
-        TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTextColor(Color.parseColor("#E5E7EB"));
-        float baseSp = label.length() >= 3 ? 17f : 20f;
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * currentLabelScale);
-        tv.setTypeface(Typeface.DEFAULT);
-        if (icon != null) {
-            int sz = currentIconSizePx > 0 ? currentIconSizePx : dp(ctx, 25);
-            int topIconPad = currentIconSizePx > 0 ? currentIconTopPadPx : dp(ctx, 9);
-            icon.setBounds(0, 0, sz, sz);
-            tv.setText("");
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1f);
-            tv.setCompoundDrawables(null, icon, null, null);
-            tv.setCompoundDrawablePadding(0);
-            tv.setPadding(0, topIconPad, 0, 0);
-        }
-        Drawable normalBg = bordered ? makeBorderBg(ctx, "#111318", "#4B5563") : null;
-        Drawable pressedBg = makeBorderBg(ctx, "#2A3242", "#60A5FA");
-        tv.setBackground(normalBg);
+    private static View makeCellView(InputMethodService ims, TextEditLayout.Cell cell, int rowIdx, int colIdx) {
+        Context ctx = ims;
+        String actionId = cell.action;
+        String longActionId = cell.longAction;
+        boolean hasLongAction = !TextEditLayout.ACT_NONE.equals(longActionId);
+        boolean repeatable = !hasLongAction && TextEditLayout.isRepeatableByDefault(actionId);
+        boolean isSwapSource = swapSourceRow == rowIdx && swapSourceCol == colIdx;
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
-        int m = dp(ctx, 2);
-        lp.setMargins(m, m, m, m);
-        tv.setLayoutParams(lp);
+        int iconPx = currentIconSizePx > 0 ? currentIconSizePx : dp(ctx, 22);
+        FrameLayout container = createKeyCapView(ctx, cell, isSwapSource, selectMode, false, iconPx, currentLabelScale);
+        container.setTag(cell);
+
+        Drawable normalBg = keyCapNormalBg(ctx, cell, isSwapSource, selectMode, false);
+        Drawable pressedBg = keyCapPressedBg(ctx);
+
+        if (swapSourceRow >= 0 && swapSourceCol >= 0) {
+            container.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (swapSourceRow == rowIdx && swapSourceCol == colIdx) {
+                    swapSourceRow = -1;
+                    swapSourceCol = -1;
+                } else {
+                    List<List<TextEditLayout.Cell>> updated = TextEditLayout.load(ims);
+                    TextEditLayout.swapCells(updated, swapSourceRow, swapSourceCol, rowIdx, colIdx);
+                    TextEditLayout.save(ims, updated);
+                    swapSourceRow = -1;
+                    swapSourceCol = -1;
+                }
+                rebuildPanelLive(ims);
+            });
+            return container;
+        }
 
         if (repeatable) {
             final Runnable[] repeatTask = new Runnable[1];
             repeatTask[0] = () -> {
-                tv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                action.run();
+                container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                executeAction(ims, actionId);
                 HANDLER.postDelayed(repeatTask[0], 70L);
             };
-            tv.setOnTouchListener((v, ev) -> {
+            container.setOnTouchListener((v, ev) -> {
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
                     v.setBackground(pressedBg);
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    action.run();
+                    executeAction(ims, actionId);
                     HANDLER.postDelayed(repeatTask[0], 320L);
                     return true;
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -477,23 +717,510 @@ public final class TextEditOverlay {
                 return false;
             });
         } else {
-            tv.setOnTouchListener((v, ev) -> {
+            final boolean[] longFired = {false};
+            final boolean[] cancelled = {false};
+            final Runnable longTask = () -> {
+                if (cancelled[0]) return;
+                longFired[0] = true;
+                container.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                restoreCellBg(container, normalBg);
+                if (hasLongAction) {
+                    executeAction(ims, longActionId);
+                } else if (ModSettings.textEditLongPressConfig()) {
+                    showInlineCellMenu(ims, rowIdx, colIdx);
+                }
+            };
+            container.setOnTouchListener((v, ev) -> {
                 int a = ev.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
+                    longFired[0] = false;
+                    cancelled[0] = false;
                     v.setBackground(pressedBg);
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    if (v == selectBtnRef.get() && selectMode) {
-                        updateSelectButtonStyle();
-                    } else {
-                        v.setBackground(normalBg);
+                    if (hasLongAction || ModSettings.textEditLongPressConfig()) {
+                        HANDLER.postDelayed(longTask, hasLongAction ? 420L : 480L);
                     }
+                    return true;
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    if (ev.getX() < -dp(ctx, 8) || ev.getX() > v.getWidth() + dp(ctx, 8)
+                            || ev.getY() < -dp(ctx, 8) || ev.getY() > v.getHeight() + dp(ctx, 8)) {
+                        cancelled[0] = true;
+                        HANDLER.removeCallbacks(longTask);
+                        restoreCellBg(v, normalBg);
+                    }
+                    return true;
+                } else if (a == MotionEvent.ACTION_UP) {
+                    HANDLER.removeCallbacks(longTask);
+                    restoreCellBg(v, normalBg);
+                    if (!longFired[0] && !cancelled[0]) {
+                        executeAction(ims, actionId);
+                    }
+                    return true;
+                } else if (a == MotionEvent.ACTION_CANCEL) {
+                    cancelled[0] = true;
+                    HANDLER.removeCallbacks(longTask);
+                    restoreCellBg(v, normalBg);
+                    return true;
                 }
                 return false;
             });
-            tv.setOnClickListener(v -> action.run());
         }
-        return tv;
+        return container;
+    }
+
+    private static void restoreCellBg(View v, Drawable normalBg) {
+        if (v == selectBtnRef.get() && selectMode) {
+            updateSelectButtonStyle();
+        } else {
+            v.setBackground(normalBg);
+        }
+    }
+
+    private static void executeAction(InputMethodService ims, String actionId) {
+        if (ims == null || actionId == null) return;
+        if (TextEditLayout.isTextAction(actionId)) {
+            InputConnection c = ic(ims);
+            if (c != null) {
+                String payload = TextEditLayout.textPayload(actionId);
+                if (isPairSymbol(payload)) {
+                    CharSequence sel = c.getSelectedText(0);
+                    if (sel != null && sel.length() > 0) {
+                        c.commitText(payload.charAt(0) + sel.toString() + payload.charAt(1), 1);
+                    } else {
+                        c.commitText(payload, 1);
+                        sendKey(ims, KeyEvent.KEYCODE_DPAD_LEFT, 0);
+                    }
+                } else {
+                    c.commitText(payload, 1);
+                }
+            }
+            return;
+        }
+        switch (actionId) {
+            case TextEditLayout.ACT_NONE:
+            case TextEditLayout.ACT_EMPTY:
+                return;
+            case TextEditLayout.ACT_UNDO:
+                performUndo(ims);
+                break;
+            case TextEditLayout.ACT_REDO:
+                performRedo(ims);
+                break;
+            case TextEditLayout.ACT_DOC_START:
+                moveToDocStart(ims);
+                break;
+            case TextEditLayout.ACT_DOC_END:
+                moveToDocEnd(ims);
+                break;
+            case TextEditLayout.ACT_SELECT_LINE:
+                selectCurrentLine(ims);
+                break;
+            case TextEditLayout.ACT_CLIPBOARD:
+                openClipboard(ims);
+                break;
+            case TextEditLayout.ACT_TAB: {
+                InputConnection c = ic(ims);
+                if (c != null) c.commitText("\t", 1);
+                break;
+            }
+            case TextEditLayout.ACT_BACKSPACE:
+                sendKey(ims, KeyEvent.KEYCODE_DEL, 0);
+                break;
+            case TextEditLayout.ACT_CUT:
+                performCut(ims);
+                break;
+            case TextEditLayout.ACT_PASTE:
+                performPaste(ims);
+                break;
+            case TextEditLayout.ACT_SELECT_ALL:
+                performSelectAll(ims);
+                break;
+            case TextEditLayout.ACT_COPY:
+                performCopy(ims);
+                break;
+            case TextEditLayout.ACT_ENTER:
+                sendKey(ims, KeyEvent.KEYCODE_ENTER, 0);
+                break;
+            case TextEditLayout.ACT_DEL_WORD_LEFT:
+                deleteWordLeft(ims);
+                break;
+            case TextEditLayout.ACT_DEL_WORD_RIGHT:
+                deleteWordRight(ims);
+                break;
+            case TextEditLayout.ACT_LINE_START:
+                moveLineEdge(ims, true);
+                break;
+            case TextEditLayout.ACT_UP:
+                sendKey(ims, KeyEvent.KEYCODE_DPAD_UP, selectMode ? KeyEvent.META_SHIFT_ON : 0);
+                break;
+            case TextEditLayout.ACT_LINE_END:
+                moveLineEdge(ims, false);
+                break;
+            case TextEditLayout.ACT_CLOSE_ABC:
+                hide(ims);
+                break;
+            case TextEditLayout.ACT_TOGGLE_CASE:
+                toggleCase(ims);
+                break;
+            case TextEditLayout.ACT_SELECT_WORD:
+                selectCurrentWord(ims);
+                break;
+            case TextEditLayout.ACT_LEFT:
+                moveHorizontal(ims, -1, false);
+                break;
+            case TextEditLayout.ACT_SELECT_MODE:
+                selectMode = !selectMode;
+                if (selectMode) {
+                    ExtractedText et = getExtracted(ims);
+                    selAnchor = (et != null) ? Math.max(0, et.selectionStart) : -1;
+                } else {
+                    selAnchor = -1;
+                }
+                updateSelectButtonStyle();
+                break;
+            case TextEditLayout.ACT_RIGHT:
+                moveHorizontal(ims, 1, false);
+                break;
+            case TextEditLayout.ACT_SPACE: {
+                InputConnection c = ic(ims);
+                if (c != null) c.commitText(" ", 1);
+                break;
+            }
+            case TextEditLayout.ACT_WORD_LEFT:
+                moveHorizontal(ims, -1, true);
+                break;
+            case TextEditLayout.ACT_DOWN:
+                sendKey(ims, KeyEvent.KEYCODE_DPAD_DOWN, selectMode ? KeyEvent.META_SHIFT_ON : 0);
+                break;
+            case TextEditLayout.ACT_WORD_RIGHT:
+                moveHorizontal(ims, 1, true);
+                break;
+            case TextEditLayout.ACT_TTS_SPEAK:
+                TtsBridge.speakOrStop(ims);
+                break;
+            case TextEditLayout.ACT_TTS_PICK_VOICE:
+                TtsBridge.openPickVoice(ims);
+                break;
+            case TextEditLayout.ACT_TTS_ADD_STRESS:
+                TtsBridge.openAddStress(ims);
+                break;
+            case TextEditLayout.ACT_TTS_OPEN_APP:
+                TtsBridge.openMyTtsApp(ims);
+                break;
+            case TextEditLayout.ACT_HIDE_KEYBOARD:
+                hide(ims);
+                ims.requestHideSelf(0);
+                break;
+            case TextEditLayout.ACT_OPEN_SETTINGS:
+                hide(ims);
+                try {
+                    Intent i = ModsSettingsScreen.typingIntent(ims);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ims.startActivity(i);
+                } catch (Throwable ignored) {
+                }
+                break;
+        }
+    }
+
+    /**
+     * Inline cell quick-config overlay displayed inside {@code inputArea} on long-press of an
+     * unassigned non-repeatable cell.
+     */
+    private static void showInlineCellMenu(InputMethodService ims, int rowIdx, int colIdx) {
+        HANDLER.post(() -> {
+            try {
+                Dialog dlg = ims.getWindow();
+                if (dlg == null || dlg.getWindow() == null) return;
+                ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+                if (inputArea == null) return;
+
+                List<List<TextEditLayout.Cell>> rows = TextEditLayout.load(ims);
+                if (rowIdx < 0 || rowIdx >= rows.size()) return;
+                List<TextEditLayout.Cell> row = rows.get(rowIdx);
+                if (colIdx < 0 || colIdx >= row.size()) return;
+                TextEditLayout.Cell cell = row.get(colIdx);
+
+                dismissCellMenu(inputArea);
+
+                boolean dark = ModUiStyle.isDark(ims);
+                int accent = ModUiStyle.accentColor(ims);
+                int sheetBg = dark ? Color.parseColor("#181C24") : Color.parseColor("#F5F7FC");
+                int sheetStroke = dark ? Color.parseColor("#2B3140") : Color.parseColor("#D5DCEB");
+
+                FrameLayout scrim = new FrameLayout(ims);
+                scrim.setTag(CELL_MENU_TAG);
+                scrim.setBackgroundColor(dark ? 0xA6000000 : 0x73000000);
+                scrim.setClickable(true);
+                scrim.setOnClickListener(v -> dismissCellMenu(inputArea));
+
+                LinearLayout card = new LinearLayout(ims);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(ims, 14), dp(ims, 12), dp(ims, 14), dp(ims, 12));
+                card.setBackground(ModUiStyle.roundedRect(sheetBg, dp(ims, 20), dp(ims, 1), sheetStroke));
+                card.setClickable(true);
+
+                TextView title = new TextView(ims);
+                title.setText(I18n.tr("Ячейка: ", "Cell: ", "Celda: ") + TextEditLayout.fullLabel(cell.action));
+                title.setTextColor(accent);
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+                title.setPadding(dp(ims, 4), 0, dp(ims, 4), dp(ims, 8));
+                card.addView(title);
+
+                addInlineMenuButton(ims, card,
+                        I18n.tr("Изменить основное действие", "Change primary action", "Cambiar acción principal"),
+                        () -> showInlineActionPicker(ims, inputArea, rowIdx, colIdx, false));
+                addInlineMenuButton(ims, card,
+                        I18n.tr("Назначить действие / символ на удержание", "Assign long-press action / symbol", "Asignar pulsación larga / símbolo"),
+                        () -> showInlineActionPicker(ims, inputArea, rowIdx, colIdx, true));
+                addInlineMenuButton(ims, card,
+                        I18n.tr("Поменять местами с другой ячейкой", "Swap with another cell", "Intercambiar con otra celda"),
+                        () -> {
+                            dismissCellMenu(inputArea);
+                            swapSourceRow = rowIdx;
+                            swapSourceCol = colIdx;
+                            rebuildPanelLive(ims);
+                        });
+                addInlineMenuButton(ims, card,
+                        I18n.tr("Открыть редактор всей панели", "Open full panel editor", "Abrir editor completo"),
+                        () -> {
+                            dismissCellMenu(inputArea);
+                            executeAction(ims, TextEditLayout.ACT_OPEN_SETTINGS);
+                        });
+
+                FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+                int margin = dp(ims, 14);
+                cLp.setMargins(margin, dp(ims, 6), margin, dp(ims, 6));
+                scrim.addView(card, cLp);
+
+                inputArea.addView(scrim, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed to show inline cell menu", t);
+            }
+        });
+    }
+
+    private static void showInlineActionPicker(InputMethodService ims, ViewGroup inputArea,
+                                               int rowIdx, int colIdx, boolean forLongPress) {
+        dismissCellMenu(inputArea);
+        boolean dark = ModUiStyle.isDark(ims);
+        int accent = ModUiStyle.accentColor(ims);
+        int sheetBg = dark ? Color.parseColor("#181C24") : Color.parseColor("#F5F7FC");
+        int sheetStroke = dark ? Color.parseColor("#2B3140") : Color.parseColor("#D5DCEB");
+
+        FrameLayout scrim = new FrameLayout(ims);
+        scrim.setTag(CELL_MENU_TAG);
+        scrim.setBackgroundColor(dark ? 0xBD000000 : 0x80000000);
+        scrim.setClickable(true);
+        scrim.setOnClickListener(v -> dismissCellMenu(inputArea));
+
+        LinearLayout card = new LinearLayout(ims);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(ims, 14), dp(ims, 12), dp(ims, 14), dp(ims, 12));
+        card.setBackground(ModUiStyle.roundedRect(sheetBg, dp(ims, 20), dp(ims, 1), sheetStroke));
+        card.setClickable(true);
+
+        TextView title = new TextView(ims);
+        title.setText(forLongPress
+                ? I18n.tr("Долгое нажатие", "Long-press action", "Pulsación larga")
+                : I18n.tr("Основное действие", "Primary action", "Acción principal"));
+        title.setTextColor(accent);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(ims, 4), 0, dp(ims, 4), dp(ims, 8));
+        card.addView(title);
+
+        ScrollView scroll = new ScrollView(ims);
+        LinearLayout list = new LinearLayout(ims);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        String[] actions = forLongPress ? TextEditLayout.ALL_LONG_ACTIONS : TextEditLayout.ALL_PRIMARY_ACTIONS;
+        for (String actionId : actions) {
+            addInlineMenuButton(ims, list, TextEditLayout.fullLabel(actionId), () -> {
+                if (TextEditLayout.ACT_CUSTOM_SYMBOL.equals(actionId)) {
+                    showInlineSymbolPicker(ims, inputArea, rowIdx, colIdx, forLongPress);
+                    return;
+                }
+                applyInlineCellAction(ims, inputArea, rowIdx, colIdx, forLongPress, actionId);
+            });
+        }
+        scroll.addView(list);
+        card.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(ims, 200)));
+
+        FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        int margin = dp(ims, 14);
+        cLp.setMargins(margin, dp(ims, 6), margin, dp(ims, 6));
+        scrim.addView(card, cLp);
+        inputArea.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private static void showInlineSymbolPicker(InputMethodService ims, ViewGroup inputArea,
+                                               int rowIdx, int colIdx, boolean forLongPress) {
+        dismissCellMenu(inputArea);
+        boolean dark = ModUiStyle.isDark(ims);
+        int accent = ModUiStyle.accentColor(ims);
+        int sheetBg = dark ? Color.parseColor("#181C24") : Color.parseColor("#F5F7FC");
+        int sheetStroke = dark ? Color.parseColor("#2B3140") : Color.parseColor("#D5DCEB");
+        int chipBg = dark ? Color.parseColor("#23293A") : Color.parseColor("#FFFFFF");
+        int chipStroke = dark ? Color.parseColor("#323B50") : Color.parseColor("#D5DCEB");
+        int textPrimary = ModUiStyle.primaryTextColor(ims);
+
+        FrameLayout scrim = new FrameLayout(ims);
+        scrim.setTag(CELL_MENU_TAG);
+        scrim.setBackgroundColor(dark ? 0xBD000000 : 0x80000000);
+        scrim.setClickable(true);
+        scrim.setOnClickListener(v -> dismissCellMenu(inputArea));
+
+        LinearLayout card = new LinearLayout(ims);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(ims, 14), dp(ims, 12), dp(ims, 14), dp(ims, 12));
+        card.setBackground(ModUiStyle.roundedRect(sheetBg, dp(ims, 20), dp(ims, 1), sheetStroke));
+        card.setClickable(true);
+
+        TextView title = new TextView(ims);
+        title.setText(I18n.tr("Выберите символ (свой текст — в редакторе настроек)",
+                "Pick a symbol (custom text in panel settings)",
+                "Elige un símbolo (texto propio en ajustes)"));
+        title.setTextColor(accent);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(ims, 2), 0, dp(ims, 2), dp(ims, 8));
+        card.addView(title);
+
+        String[] symbols = TextEditLayout.QUICK_SYMBOLS;
+        int cols = 6;
+        for (int i = 0; i < symbols.length; i += cols) {
+            LinearLayout symRow = new LinearLayout(ims);
+            symRow.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < cols; c++) {
+                int idx = i + c;
+                if (idx < symbols.length) {
+                    String sym = symbols[idx];
+                    TextView chip = new TextView(ims);
+                    chip.setText(sym);
+                    chip.setGravity(Gravity.CENTER);
+                    chip.setTextColor(textPrimary);
+                    chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+                    chip.setBackground(ModUiStyle.roundedRect(chipBg, dp(ims, 10), dp(ims, 1), chipStroke));
+                    chip.setOnClickListener(v -> applyInlineCellAction(
+                            ims, inputArea, rowIdx, colIdx, forLongPress, TextEditLayout.makeTextAction(sym)));
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(ims, 40), 1f);
+                    int m = dp(ims, 3);
+                    clp.setMargins(m, m, m, m);
+                    symRow.addView(chip, clp);
+                } else {
+                    symRow.addView(new View(ims), new LinearLayout.LayoutParams(0, dp(ims, 40), 1f));
+                }
+            }
+            card.addView(symRow);
+        }
+
+        FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        int margin = dp(ims, 14);
+        cLp.setMargins(margin, dp(ims, 6), margin, dp(ims, 6));
+        scrim.addView(card, cLp);
+        inputArea.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private static void applyInlineCellAction(InputMethodService ims, ViewGroup inputArea,
+                                              int rowIdx, int colIdx, boolean forLongPress, String actionId) {
+        List<List<TextEditLayout.Cell>> updated = TextEditLayout.load(ims);
+        if (rowIdx >= 0 && rowIdx < updated.size()) {
+            List<TextEditLayout.Cell> r = updated.get(rowIdx);
+            if (colIdx >= 0 && colIdx < r.size()) {
+                if (forLongPress) {
+                    r.get(colIdx).longAction = TextEditLayout.normalizeLong(actionId);
+                } else {
+                    r.get(colIdx).action = TextEditLayout.normalizePrimary(actionId);
+                }
+                TextEditLayout.save(ims, updated);
+            }
+        }
+        dismissCellMenu(inputArea);
+        rebuildPanelLive(ims);
+    }
+
+    private static void addInlineMenuButton(Context ctx, LinearLayout parent, String text, Runnable action) {
+        boolean dark = ModUiStyle.isDark(ctx);
+        int fill = dark ? Color.parseColor("#232836") : Color.parseColor("#FFFFFF");
+        int stroke = dark ? Color.parseColor("#32394A") : Color.parseColor("#DCE3F0");
+        TextView btn = new TextView(ctx);
+        btn.setText(text);
+        btn.setTextColor(ModUiStyle.primaryTextColor(ctx));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        btn.setPadding(dp(ctx, 13), dp(ctx, 10), dp(ctx, 13), dp(ctx, 10));
+        btn.setBackground(ModUiStyle.roundedRect(fill, dp(ctx, 12), dp(ctx, 1), stroke));
+        btn.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(ctx, 6);
+        parent.addView(btn, lp);
+    }
+
+    private static boolean isPairSymbol(String s) {
+        return "«»".equals(s) || "()".equals(s) || "[]".equals(s)
+                || "{}".equals(s) || "\"\"".equals(s) || "''".equals(s);
+    }
+
+    static Drawable iconForAction(Context ctx, String actionId) {
+        return iconForAction(ctx, actionId, Color.parseColor("#E5E7EB"));
+    }
+
+    static Drawable iconForAction(Context ctx, String actionId, int color) {
+        if (actionId == null || TextEditLayout.isTextAction(actionId)) return null;
+        switch (actionId) {
+            case TextEditLayout.ACT_UNDO: return icon(ctx, IconType.UNDO, color);
+            case TextEditLayout.ACT_REDO: return icon(ctx, IconType.REDO, color);
+            case TextEditLayout.ACT_DOC_START: return icon(ctx, IconType.DOC_START, color);
+            case TextEditLayout.ACT_DOC_END: return icon(ctx, IconType.DOC_END, color);
+            case TextEditLayout.ACT_SELECT_LINE: return icon(ctx, IconType.SELECT_LINE, color);
+            case TextEditLayout.ACT_CLIPBOARD: return icon(ctx, IconType.CLIPBOARD, color);
+            case TextEditLayout.ACT_TAB: return icon(ctx, IconType.TAB, color);
+            case TextEditLayout.ACT_BACKSPACE: return icon(ctx, IconType.BACKSPACE, color);
+            case TextEditLayout.ACT_CUT: return icon(ctx, IconType.CUT, color);
+            case TextEditLayout.ACT_PASTE: return icon(ctx, IconType.PASTE, color);
+            case TextEditLayout.ACT_SELECT_ALL: return icon(ctx, IconType.SELECT_ALL, color);
+            case TextEditLayout.ACT_COPY: return icon(ctx, IconType.COPY, color);
+            case TextEditLayout.ACT_ENTER: return icon(ctx, IconType.ENTER, color);
+            case TextEditLayout.ACT_LINE_START: return icon(ctx, IconType.LINE_START, color);
+            case TextEditLayout.ACT_UP: return icon(ctx, IconType.UP, color);
+            case TextEditLayout.ACT_LINE_END: return icon(ctx, IconType.LINE_END, color);
+            case TextEditLayout.ACT_SELECT_WORD: return icon(ctx, IconType.SELECT_WORD, color);
+            case TextEditLayout.ACT_LEFT: return icon(ctx, IconType.LEFT, color);
+            case TextEditLayout.ACT_SELECT_MODE: return icon(ctx, IconType.SELECT_MODE, color);
+            case TextEditLayout.ACT_RIGHT: return icon(ctx, IconType.RIGHT, color);
+            case TextEditLayout.ACT_SPACE: return icon(ctx, IconType.SPACE, color);
+            case TextEditLayout.ACT_WORD_LEFT: return icon(ctx, IconType.WORD_LEFT, color);
+            case TextEditLayout.ACT_DOWN: return icon(ctx, IconType.DOWN, color);
+            case TextEditLayout.ACT_WORD_RIGHT: return icon(ctx, IconType.WORD_RIGHT, color);
+            case TextEditLayout.ACT_TTS_SPEAK: return icon(ctx, IconType.TTS_SPEAK, color);
+            case TextEditLayout.ACT_TTS_PICK_VOICE: return icon(ctx, IconType.TTS_PICK_VOICE, color);
+            case TextEditLayout.ACT_TTS_OPEN_APP: return icon(ctx, IconType.TTS_OPEN_APP, color);
+            case TextEditLayout.ACT_HIDE_KEYBOARD: return icon(ctx, IconType.HIDE_KEYBOARD, color);
+            case TextEditLayout.ACT_OPEN_SETTINGS: return icon(ctx, IconType.OPEN_SETTINGS, color);
+            default: return null;
+        }
+    }
+
+    static String labelForAction(String actionId) {
+        if (actionId == null) return "";
+        switch (actionId) {
+            case TextEditLayout.ACT_DEL_WORD_LEFT: return "a←";
+            case TextEditLayout.ACT_DEL_WORD_RIGHT: return "→b";
+            case TextEditLayout.ACT_CLOSE_ABC: return I18n.tr("АБВ", "ABC", "ABC");
+            case TextEditLayout.ACT_TOGGLE_CASE: return "Aa";
+            case TextEditLayout.ACT_TTS_ADD_STRESS: return "а́";
+            case TextEditLayout.ACT_EMPTY: return "";
+            default: return TextEditLayout.shortLabel(actionId);
+        }
     }
 
     private static GradientDrawable makeBorderBg(Context ctx, String fillHex, String strokeHex) {
@@ -840,38 +1567,40 @@ public final class TextEditOverlay {
         TAB, BACKSPACE, CUT, PASTE, SELECT_ALL, COPY,
         ENTER, LINE_START, UP, LINE_END,
         SELECT_WORD, LEFT, SELECT_MODE, RIGHT,
-        SPACE, WORD_LEFT, DOWN, WORD_RIGHT
+        SPACE, WORD_LEFT, DOWN, WORD_RIGHT,
+        TTS_SPEAK, TTS_PICK_VOICE, TTS_OPEN_APP, HIDE_KEYBOARD, OPEN_SETTINGS
     }
 
-    private static Drawable icon(Context ctx, IconType type) {
-        return new KeyIconDrawable(ctx, type);
+    private static Drawable icon(Context ctx, IconType type, int color) {
+        return new KeyIconDrawable(ctx, type, color);
     }
 
-    /** Uniform 24x24 vector line-art icons matching My Keyboard's monolithic style. */
+    /** Uniform 24x24 vector line-art icons scaling stroke proportionally for main and corner hints. */
     private static final class KeyIconDrawable extends Drawable {
         private final Paint paint;
         private final Paint fillPaint;
         private final IconType type;
 
-        KeyIconDrawable(Context ctx, IconType type) {
+        KeyIconDrawable(Context ctx, IconType type, int color) {
             this.type = type;
             float d = ctx.getResources().getDisplayMetrics().density;
             paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(Color.parseColor("#E5E7EB"));
+            paint.setColor(color);
             paint.setStrokeWidth(Math.max(2f, d * 1.8f));
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
 
             fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             fillPaint.setStyle(Paint.Style.FILL);
-            fillPaint.setColor(Color.parseColor("#E5E7EB"));
+            fillPaint.setColor(color);
         }
 
         @Override
         public void draw(Canvas c) {
             Rect b = getBounds();
             float s = Math.min(b.width(), b.height()) / 24f;
+            paint.setStrokeWidth(Math.max(1.4f, s * 2.0f));
             float ox = b.left + (b.width() - 24f * s) * 0.5f;
             float oy = b.top + (b.height() - 24f * s) * 0.5f;
             c.save();
@@ -1025,6 +1754,43 @@ public final class TextEditOverlay {
                     c.drawLine(5 * s, 12 * s, 19 * s, 12 * s, paint);
                     p.moveTo(13 * s, 6 * s); p.lineTo(19 * s, 12 * s); p.lineTo(13 * s, 18 * s);
                     c.drawPath(p, paint);
+                    break;
+                case TTS_SPEAK:
+                    p.moveTo(4 * s, 9.5f * s); p.lineTo(7.5f * s, 9.5f * s); p.lineTo(12 * s, 5.5f * s);
+                    p.lineTo(12 * s, 18.5f * s); p.lineTo(7.5f * s, 14.5f * s); p.lineTo(4 * s, 14.5f * s); p.close();
+                    c.drawPath(p, paint);
+                    c.drawArc(new RectF(13.2f * s, 8.2f * s, 17.4f * s, 15.8f * s), -55, 110, false, paint);
+                    c.drawArc(new RectF(14.5f * s, 5.2f * s, 20.6f * s, 18.8f * s), -55, 110, false, paint);
+                    break;
+                case TTS_PICK_VOICE:
+                    c.drawCircle(9.5f * s, 8.5f * s, 3.2f * s, paint);
+                    c.drawArc(new RectF(4 * s, 13.5f * s, 15 * s, 21.5f * s), 180, 180, false, paint);
+                    c.drawArc(new RectF(14.5f * s, 6.5f * s, 19.5f * s, 13.5f * s), -55, 110, false, paint);
+                    c.drawArc(new RectF(16f * s, 4.5f * s, 21.8f * s, 15.5f * s), -55, 110, false, paint);
+                    break;
+                case TTS_OPEN_APP:
+                    c.drawRoundRect(new RectF(4 * s, 5 * s, 20 * s, 19 * s), 2.5f * s, 2.5f * s, paint);
+                    c.drawLine(8 * s, 10 * s, 8 * s, 14 * s, paint);
+                    c.drawLine(12 * s, 8 * s, 12 * s, 16 * s, paint);
+                    c.drawLine(16 * s, 10 * s, 16 * s, 14 * s, paint);
+                    break;
+                case HIDE_KEYBOARD:
+                    c.drawRoundRect(new RectF(3.5f * s, 4.5f * s, 20.5f * s, 13.5f * s), 2 * s, 2 * s, paint);
+                    c.drawLine(8 * s, 9 * s, 16 * s, 9 * s, paint);
+                    p.moveTo(8.5f * s, 17 * s); p.lineTo(12 * s, 20.2f * s); p.lineTo(15.5f * s, 17 * s);
+                    c.drawPath(p, paint);
+                    break;
+                case OPEN_SETTINGS:
+                    c.drawCircle(12 * s, 12 * s, 3.2f * s, paint);
+                    c.drawCircle(12 * s, 12 * s, 7.2f * s, paint);
+                    for (int i = 0; i < 8; i++) {
+                        double a = i * Math.PI / 4.0;
+                        float x1 = (float) (12 + Math.cos(a) * 7.2) * s;
+                        float y1 = (float) (12 + Math.sin(a) * 7.2) * s;
+                        float x2 = (float) (12 + Math.cos(a) * 9.5) * s;
+                        float y2 = (float) (12 + Math.sin(a) * 9.5) * s;
+                        c.drawLine(x1, y1, x2, y2, paint);
+                    }
                     break;
             }
             c.restore();
