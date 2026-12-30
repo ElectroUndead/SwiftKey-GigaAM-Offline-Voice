@@ -1600,12 +1600,16 @@ public final class GigaAmVoiceOverlay {
         wrapper.setClickable(true);
         wrapper.setFocusable(true);
 
+        final VoiceOverlayGestureController.CustomGestureRectOverlay[] customRectOverlayRef = {null};
         LinearLayout root = new LinearLayout(ims);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClickable(true);
         root.setFocusable(true);
         if (!isPreview) {
             root.setOnLongClickListener(v -> {
+                if (customRectOverlayRef[0] != null && customRectOverlayRef[0].isTrackingLongPress()) {
+                    return false;
+                }
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 openLayoutEditor(ims, null);
                 return true;
@@ -1866,7 +1870,8 @@ public final class GigaAmVoiceOverlay {
                 if (act == MotionEvent.ACTION_DOWN) {
                     draggingHandle = true;
                     wState[0] = ev.getRawX();
-                    wState[1] = root.getWidth() > 0 ? root.getWidth() : cardWFinal;
+                    View cardHost = customRectOverlayRef[0] != null ? customRectOverlayRef[0] : root;
+                    wState[1] = cardHost.getWidth() > 0 ? cardHost.getWidth() : cardWFinal;
                     wState[2] = layout.widthPercent;
                     wMoved[0] = false;
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -1879,8 +1884,12 @@ public final class GigaAmVoiceOverlay {
                     }
                     if (wMoved[0]) {
                         int targetW = Math.max(minCardW, Math.min(availW, Math.round(wState[1] + dx)));
-                        cardLp.width = targetW;
-                        root.setLayoutParams(cardLp);
+                        View cardHost = customRectOverlayRef[0] != null ? customRectOverlayRef[0] : root;
+                        ViewGroup.LayoutParams hostLp = cardHost.getLayoutParams();
+                        if (hostLp != null) {
+                            hostLp.width = targetW;
+                            cardHost.setLayoutParams(hostLp);
+                        }
                         if (auroraRef[0] != null) {
                             ViewGroup.LayoutParams alp = auroraRef[0].getLayoutParams();
                             if (alp != null) {
@@ -1964,9 +1973,10 @@ public final class GigaAmVoiceOverlay {
 
         // Preview header bar when inspecting live layout from editor
         final TextView[] prevRectToggleRef = {null};
-        final VoiceOverlayGestureController.CustomGestureRectOverlay[] customRectOverlayRef = {null};
+        final LinearLayout[] prevBarRef = {null};
         if (isPreview) {
             LinearLayout prevBar = new LinearLayout(ims);
+            prevBarRef[0] = prevBar;
             prevBar.setOrientation(LinearLayout.HORIZONTAL);
             prevBar.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -2729,7 +2739,9 @@ public final class GigaAmVoiceOverlay {
                             d,
                             isPreview,
                             gestureListener,
-                            () -> draggingHandle,
+                            () -> draggingHandle
+                                    || enginePickerScroll.getVisibility() == View.VISIBLE
+                                    || multiLangScroll.getVisibility() == View.VISIBLE,
                             () -> {
                                 if (isPreview) {
                                     int wp = Math.round((layout.gestureRectRight - layout.gestureRectLeft) * 100f);
@@ -2740,13 +2752,25 @@ public final class GigaAmVoiceOverlay {
                                 }
                             },
                             android.os.SystemClock.uptimeMillis());
-            FrameLayout.LayoutParams roLp = new FrameLayout.LayoutParams(
-                    cardLp.width, ViewGroup.LayoutParams.MATCH_PARENT);
-            roLp.gravity = cardLp.gravity;
-            if (isPreview) {
-                roLp.topMargin = dp(d, 38); // Never cover Preview's top Back / Toggle / Save bar
+            if (isPreview && prevBarRef[0] != null) {
+                rectOverlay.setTopExclusionView(prevBarRef[0]);
             }
-            wrapper.addView(rectOverlay, roLp);
+            int rootIdx = wrapper.indexOfChild(root);
+            FrameLayout.LayoutParams curRootLp = (FrameLayout.LayoutParams) root.getLayoutParams();
+            FrameLayout.LayoutParams ovLp = new FrameLayout.LayoutParams(
+                    curRootLp != null ? curRootLp.width : cardLp.width,
+                    curRootLp != null ? curRootLp.height : ViewGroup.LayoutParams.MATCH_PARENT,
+                    curRootLp != null ? curRootLp.gravity : cardLp.gravity);
+            if (curRootLp != null) {
+                ovLp.leftMargin = curRootLp.leftMargin;
+                ovLp.topMargin = curRootLp.topMargin;
+                ovLp.rightMargin = curRootLp.rightMargin;
+                ovLp.bottomMargin = curRootLp.bottomMargin;
+            }
+            wrapper.removeView(root);
+            rectOverlay.addView(root, 0, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            wrapper.addView(rectOverlay, Math.max(0, rootIdx), ovLp);
             customRectOverlayRef[0] = rectOverlay;
         }
 

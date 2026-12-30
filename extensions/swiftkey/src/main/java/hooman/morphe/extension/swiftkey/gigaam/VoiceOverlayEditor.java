@@ -1379,8 +1379,8 @@ final class VoiceOverlayEditor {
 
             TextView borderChip = makeChip(ctx,
                     working.gestureRectShowBorder
-                            ? I18n.tr("Рамка: Вкл", "Border: On", "Borde: Sí")
-                            : I18n.tr("Рамка: Выкл", "Border: Off", "Borde: No"),
+                            ? I18n.tr("Зона: Видимая", "Zone: Visible", "Zona: Visible")
+                            : I18n.tr("Зона: Невидимая", "Zone: Invisible", "Zona: Invisible"),
                     working.gestureRectShowBorder ? pal.accent : pal.card,
                     working.gestureRectShowBorder ? pal.accent : pal.stroke,
                     working.gestureRectShowBorder ? pal.accentFg : pal.fg,
@@ -1418,9 +1418,9 @@ final class VoiceOverlayEditor {
         TextView hint = new TextView(ctx);
         hint.setText(VoiceOverlayLayout.GEST_AREA_RECT.equals(working.gestureAreaMode)
                 ? I18n.tr(
-                        "В «Просмотре» перетащите прямоугольник в удобное место и потяните за правый нижний угол для размера. Жесты сработают только внутри него.",
-                        "In Preview, drag the rectangle to move it and pull the bottom-right handle to resize. Gestures only trigger inside it.",
-                        "En Vista previa, arrastra la zona y ajusta su tamaño desde la esquina inferior derecha.")
+                        "В «Просмотре» перетащите зону и потяните угол для размера. Во время диктовки она может быть невидимой. Если «Тап» выключен, кнопки под зоной нажимаются свободно, а свайпы работают поверх них.",
+                        "In Preview, drag the zone and pull the bottom-right corner to resize. It can stay invisible during dictation; when Tap is Off, taps pass through to buttons underneath while swipes trigger gestures.",
+                        "En Vista previa, arrastra la zona y ajusta su esquina. Puede ser invisible al dictar; con Toque desactivado, los botones debajo funcionan y los deslizamientos activan gestos.")
                 : I18n.tr(
                         "Проведите по центру панели (по волне) или влево прямо от кнопки «Готово». Верните палец назад — отмена. Можно проверить в «Просмотре».",
                         "Swipe across the center waveform or left directly from the Done button. Drag back to cancel. Try it live in Preview.",
@@ -1437,7 +1437,9 @@ final class VoiceOverlayEditor {
                 I18n.tr("→  Свайп вправо", "→  Swipe right", "→  Deslizar der."),
                 I18n.tr("↑  Свайп вверх", "↑  Swipe up", "↑  Deslizar arriba"),
                 I18n.tr("↓  Свайп вниз", "↓  Swipe down", "↓  Deslizar abajo"),
-                I18n.tr("●  Тап по центру", "●  Tap center", "●  Toque centro"),
+                VoiceOverlayLayout.GEST_AREA_RECT.equals(working.gestureAreaMode)
+                        ? I18n.tr("●  Тап в зоне", "●  Tap in zone", "●  Toque en zona")
+                        : I18n.tr("●  Тап по центру", "●  Tap center", "●  Toque centro"),
                 I18n.tr("◉  Долгий тап", "◉  Long press", "◉  Pulsación larga")
         };
         final String[] slotValues = {

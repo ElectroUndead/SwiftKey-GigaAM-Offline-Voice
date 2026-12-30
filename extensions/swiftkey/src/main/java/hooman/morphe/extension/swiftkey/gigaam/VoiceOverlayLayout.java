@@ -196,7 +196,7 @@ public final class VoiceOverlayLayout {
     // Eyes-free gestures on the voice overlay
     public boolean gesturesEnabled = true;
     public String gestureAreaMode = GEST_AREA_CENTER;
-    public boolean gestureRectShowBorder = true;
+    public boolean gestureRectShowBorder = false;
     public float gestureRectLeft = 0.48f;
     public float gestureRectTop = 0.24f;
     public float gestureRectRight = 0.98f;
@@ -405,7 +405,7 @@ public final class VoiceOverlayLayout {
     public void resetGesturesToDefault() {
         this.gesturesEnabled = true;
         this.gestureAreaMode = GEST_AREA_CENTER;
-        this.gestureRectShowBorder = true;
+        this.gestureRectShowBorder = false;
         resetGestureRectToDefault();
         this.gestureSwipeLeft = ACT_DONE;
         this.gestureSwipeRight = ACT_BACKSPACE_WORD;
@@ -671,7 +671,7 @@ public final class VoiceOverlayLayout {
             }
             l.gesturesEnabled = obj.optBoolean("gesturesEnabled", true);
             l.gestureAreaMode = sanitizeGestureAreaMode(obj.optString("gestureArea", GEST_AREA_CENTER));
-            l.gestureRectShowBorder = obj.optBoolean("gestureRectBorder", true);
+            l.gestureRectShowBorder = obj.optBoolean("gestureRectBorder", false);
             l.gestureRectLeft = (float) obj.optDouble("gestureRectL", 0.48);
             l.gestureRectTop = (float) obj.optDouble("gestureRectT", 0.24);
             l.gestureRectRight = (float) obj.optDouble("gestureRectR", 0.98);

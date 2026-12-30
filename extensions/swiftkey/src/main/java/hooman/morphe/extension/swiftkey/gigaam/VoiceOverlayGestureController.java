@@ -615,12 +615,15 @@ final class VoiceOverlayGestureController {
     }
 
     /**
-     * Rectangular custom gesture zone overlay mounted over the voice overlay card when
+     * Rectangular custom gesture zone container wrapping the voice overlay card when
      * {@link VoiceOverlayLayout#GEST_AREA_RECT} is selected.
      *
-     * <p>Touches outside the configured rectangle return {@code false} immediately so underlying
-     * buttons and controls remain 100% interactive. In Preview edit mode ({@code editBoundsMode}),
-     * dragging inside moves the rectangle and dragging its bottom-right corner handle resizes it.</p>
+     * <p>Touches outside the configured rectangle pass straight through to child views. When
+     * {@link VoiceOverlayLayout#gestureTap} is {@link VoiceOverlayLayout#GEST_NONE}, taps inside
+     * the rectangle also pass straight through to underlying buttons/widgets, while drags beyond
+     * {@code touchSlop} intercept cleanly (cancelling the child press) to fire swipe gestures.
+     * In Preview edit mode ({@code editBoundsMode}), dragging inside moves the rectangle and
+     * dragging its bottom-right corner handle resizes it.</p>
      */
     static final class CustomGestureRectOverlay extends FrameLayout {
         private final VoiceOverlayLayout layout;
@@ -641,12 +644,15 @@ final class VoiceOverlayGestureController {
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF drawRect = new RectF();
 
+        private View topExclusionView = null;
         private boolean editBoundsMode;
         private int editDragKind = 0; // 0=none, 1=move, 2=resize-br
+        private long editDownEventTime = Long.MIN_VALUE;
         private float editStartX = 0f;
         private float editStartY = 0f;
         private float startL, startT, startR, startB;
 
+        private boolean intercepted = false;
         private boolean tracking = false;
         private boolean dragging = false;
         private boolean longPressFired = false;
@@ -654,7 +660,7 @@ final class VoiceOverlayGestureController {
         private int activePointerId = MotionEvent.INVALID_POINTER_ID;
         private float downRawX = 0f;
         private float downRawY = 0f;
-        private long downEventTime = 0L;
+        private long downEventTime = Long.MIN_VALUE;
         private long lastFiredEventTime = Long.MIN_VALUE;
         private int armedDir = DIR_NONE;
         private String armedAction = VoiceOverlayLayout.GEST_NONE;
@@ -699,6 +705,10 @@ final class VoiceOverlayGestureController {
             addView(pillTv, lp);
         }
 
+        void setTopExclusionView(View view) {
+            this.topExclusionView = view;
+        }
+
         void setEditBoundsMode(boolean editing) {
             this.editBoundsMode = editing;
             cancelActiveGesture();
@@ -708,6 +718,33 @@ final class VoiceOverlayGestureController {
 
         boolean isEditBoundsMode() {
             return editBoundsMode;
+        }
+
+        boolean isTrackingLongPress() {
+            return tracking && !dragging && !multiTouchAborted
+                    && VoiceOverlayLayout.isActiveGestureAction(
+                            resolveActionForDirection(layout, DIR_LONG_PRESS));
+        }
+
+        private int getTopExclusionPx() {
+            View v = topExclusionView;
+            if (v == null || v.getVisibility() != View.VISIBLE) return 0;
+            int bottom = v.getBottom();
+            if (bottom <= 0) return Math.round(42f * d);
+            int y = bottom;
+            View cur = v;
+            while (cur.getParent() instanceof View && cur.getParent() != this) {
+                cur = (View) cur.getParent();
+                y += cur.getTop();
+            }
+            return y;
+        }
+
+        private boolean hasAnySwipeAction() {
+            return VoiceOverlayLayout.isActiveGestureAction(resolveActionForDirection(layout, DIR_LEFT))
+                    || VoiceOverlayLayout.isActiveGestureAction(resolveActionForDirection(layout, DIR_RIGHT))
+                    || VoiceOverlayLayout.isActiveGestureAction(resolveActionForDirection(layout, DIR_UP))
+                    || VoiceOverlayLayout.isActiveGestureAction(resolveActionForDirection(layout, DIR_DOWN));
         }
 
         private void computeRectPx(RectF out) {
@@ -721,8 +758,22 @@ final class VoiceOverlayGestureController {
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
+        protected void dispatchDraw(Canvas canvas) {
+            int count = getChildCount();
+            long drawingTime = getDrawingTime();
+            for (int i = 0; i < count; i++) {
+                View child = getChildAt(i);
+                if (child != pillTv && child.getVisibility() == View.VISIBLE) {
+                    drawChild(canvas, child, drawingTime);
+                }
+            }
+            drawGestureRectOverlay(canvas);
+            if (pillTv.getVisibility() == View.VISIBLE) {
+                drawChild(canvas, pillTv, drawingTime);
+            }
+        }
+
+        private void drawGestureRectOverlay(Canvas canvas) {
             if (!layout.isCustomGestureRectMode()) return;
             if (!editBoundsMode && !layout.gestureRectShowBorder) return;
             int w = getWidth();
@@ -756,6 +807,171 @@ final class VoiceOverlayGestureController {
             }
         }
 
+        private boolean beginEditDown(MotionEvent ev, int w, int h) {
+            float x = ev.getX();
+            float y = ev.getY();
+            computeRectPx(drawRect);
+            float cornerHit = 26f * d;
+            boolean onCorner = Math.hypot(x - drawRect.right, y - drawRect.bottom) <= cornerHit;
+            boolean inside = drawRect.contains(x, y);
+            if (!onCorner && !inside) {
+                editDragKind = 0;
+                return false;
+            }
+            editDragKind = onCorner ? 2 : 1;
+            editDownEventTime = ev.getEventTime();
+            editStartX = x;
+            editStartY = y;
+            startL = layout.gestureRectLeft;
+            startT = layout.gestureRectTop;
+            startR = layout.gestureRectRight;
+            startB = layout.gestureRectBottom;
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            return true;
+        }
+
+        private boolean tryBeginGestureTracking(MotionEvent ev, int w, int h) {
+            if (listener == null) return false;
+            if (busyCheck != null && busyCheck.isBusy()) {
+                resetState();
+                return false;
+            }
+            if (mountUptimeMs > 0L && ev.getDownTime() >= mountUptimeMs
+                    && (ev.getDownTime() - mountUptimeMs) < MOUNT_GRACE_MS) {
+                resetState();
+                return false;
+            }
+            float nx = ev.getX() / Math.max(1f, (float) w);
+            float ny = ev.getY() / Math.max(1f, (float) h);
+            if (!layout.isPointInGestureRect(nx, ny)) {
+                resetState();
+                return false;
+            }
+            activePointerId = ev.getPointerId(0);
+            downRawX = ev.getRawX();
+            downRawY = ev.getRawY();
+            downEventTime = ev.getEventTime();
+            tracking = true;
+            dragging = false;
+            longPressFired = false;
+            multiTouchAborted = false;
+            armedDir = DIR_NONE;
+            armedAction = VoiceOverlayLayout.GEST_NONE;
+            scheduleLongPressIfEnabled();
+            return true;
+        }
+
+        private void updateDragState(float dx, float dy, int w) {
+            int rectW = Math.round((layout.gestureRectRight - layout.gestureRectLeft) * w);
+            float armThresh = effectiveSwipeThresholdPx(rectW, d);
+            float cancelThresh = Math.min(cancelThresholdPx, armThresh * 0.62f);
+            float thresh = armedDir != DIR_NONE ? cancelThresh : armThresh;
+            int dir = classifySwipe(dx, dy, thresh);
+            String action = resolveActionForDirection(layout, dir);
+            if (dir != DIR_NONE && VoiceOverlayLayout.isActiveGestureAction(action)) {
+                if (dir != armedDir) {
+                    armedDir = dir;
+                    armedAction = action;
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    showArmedPill(dir, action);
+                }
+            } else if (armedDir != DIR_NONE) {
+                armedDir = DIR_NONE;
+                armedAction = VoiceOverlayLayout.GEST_NONE;
+                hidePillImmediate();
+            }
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            if (!layout.isCustomGestureRectMode()) return false;
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return false;
+            int act = ev.getActionMasked();
+            int topExcl = getTopExclusionPx();
+
+            if (editBoundsMode) {
+                if (act == MotionEvent.ACTION_DOWN) {
+                    if (topExcl > 0 && ev.getY() < topExcl) {
+                        editDragKind = 0;
+                        return false;
+                    }
+                    return beginEditDown(ev, w, h);
+                }
+                return editDragKind != 0;
+            }
+
+            if (listener == null) return false;
+            if (act == MotionEvent.ACTION_DOWN) {
+                if (topExcl > 0 && ev.getY() < topExcl) {
+                    resetState();
+                    return false;
+                }
+                if (!tryBeginGestureTracking(ev, w, h)) {
+                    return false;
+                }
+                boolean hasTap = VoiceOverlayLayout.isActiveGestureAction(
+                        resolveActionForDirection(layout, DIR_TAP));
+                if (hasTap) {
+                    intercepted = true;
+                    return true;
+                }
+                // Pass-through mode (Tap = Off): let underlying buttons receive taps normally,
+                // intercepting only if the user drags past touchSlop into a swipe (or long-press fires).
+                intercepted = false;
+                return false;
+            }
+            if (!tracking) return false;
+
+            if (act == MotionEvent.ACTION_POINTER_DOWN) {
+                handler.removeCallbacks(longPressRunnable);
+                hidePillImmediate();
+                multiTouchAborted = true;
+                tracking = false;
+                dragging = false;
+                intercepted = false;
+                armedDir = DIR_NONE;
+                armedAction = VoiceOverlayLayout.GEST_NONE;
+                return false;
+            }
+            if (act == MotionEvent.ACTION_MOVE) {
+                if (multiTouchAborted) return false;
+                if (longPressFired) {
+                    intercepted = true;
+                    return true;
+                }
+                if (busyCheck != null && busyCheck.isBusy()) {
+                    cancelActiveGesture();
+                    return false;
+                }
+                if (ev.findPointerIndex(activePointerId) < 0) {
+                    cancelActiveGesture();
+                    return false;
+                }
+                float dx = ev.getRawX() - downRawX;
+                float dy = ev.getRawY() - downRawY;
+                if (!dragging && Math.hypot(dx, dy) >= touchSlop && hasAnySwipeAction()) {
+                    dragging = true;
+                    intercepted = true;
+                    handler.removeCallbacks(longPressRunnable);
+                    updateDragState(dx, dy, w);
+                    return true;
+                }
+                return false;
+            }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                boolean suppressChildClick = (act == MotionEvent.ACTION_UP && longPressFired);
+                handler.removeCallbacks(longPressRunnable);
+                if (!suppressChildClick) {
+                    hidePillImmediate();
+                }
+                resetState();
+                return suppressChildClick;
+            }
+            return false;
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
             if (!layout.isCustomGestureRectMode()) return false;
@@ -773,20 +989,10 @@ final class VoiceOverlayGestureController {
             float x = ev.getX();
             float y = ev.getY();
             if (act == MotionEvent.ACTION_DOWN) {
-                computeRectPx(drawRect);
-                float cornerHit = 26f * d;
-                boolean onCorner = Math.hypot(x - drawRect.right, y - drawRect.bottom) <= cornerHit;
-                boolean inside = drawRect.contains(x, y);
-                if (!onCorner && !inside) return false;
-                editDragKind = onCorner ? 2 : 1;
-                editStartX = x;
-                editStartY = y;
-                startL = layout.gestureRectLeft;
-                startT = layout.gestureRectTop;
-                startR = layout.gestureRectRight;
-                startB = layout.gestureRectBottom;
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                return true;
+                if (editDragKind != 0 && editDownEventTime == ev.getEventTime()) {
+                    return true;
+                }
+                return beginEditDown(ev, w, h);
             }
             if (act == MotionEvent.ACTION_MOVE && editDragKind != 0) {
                 float dnx = (x - editStartX) / Math.max(1f, (float) w);
@@ -813,6 +1019,7 @@ final class VoiceOverlayGestureController {
             if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                 boolean was = editDragKind != 0;
                 editDragKind = 0;
+                editDownEventTime = Long.MIN_VALUE;
                 return was;
             }
             return editDragKind != 0;
@@ -822,28 +1029,14 @@ final class VoiceOverlayGestureController {
             if (listener == null) return false;
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
-                if (busyCheck != null && busyCheck.isBusy()) return false;
-                if (mountUptimeMs > 0L && ev.getDownTime() >= mountUptimeMs
-                        && (ev.getDownTime() - mountUptimeMs) < MOUNT_GRACE_MS) {
+                if (tracking && downEventTime == ev.getEventTime()) {
+                    intercepted = true;
+                    return true;
+                }
+                if (!tryBeginGestureTracking(ev, w, h)) {
                     return false;
                 }
-                float nx = ev.getX() / Math.max(1f, (float) w);
-                float ny = ev.getY() / Math.max(1f, (float) h);
-                if (!layout.isPointInGestureRect(nx, ny)) {
-                    resetState();
-                    return false; // Outside custom rect: pass straight through to underlying buttons/waveform
-                }
-                activePointerId = ev.getPointerId(0);
-                downRawX = ev.getRawX();
-                downRawY = ev.getRawY();
-                downEventTime = ev.getEventTime();
-                tracking = true;
-                dragging = false;
-                longPressFired = false;
-                multiTouchAborted = false;
-                armedDir = DIR_NONE;
-                armedAction = VoiceOverlayLayout.GEST_NONE;
-                scheduleLongPressIfEnabled();
+                intercepted = true;
                 return true;
             }
             if (act == MotionEvent.ACTION_POINTER_DOWN) {
@@ -852,6 +1045,7 @@ final class VoiceOverlayGestureController {
                 multiTouchAborted = true;
                 tracking = false;
                 dragging = false;
+                intercepted = false;
                 armedDir = DIR_NONE;
                 armedAction = VoiceOverlayLayout.GEST_NONE;
                 return true;
@@ -873,24 +1067,7 @@ final class VoiceOverlayGestureController {
                     handler.removeCallbacks(longPressRunnable);
                 }
                 if (dragging) {
-                    int rectW = Math.round((layout.gestureRectRight - layout.gestureRectLeft) * w);
-                    float armThresh = effectiveSwipeThresholdPx(rectW, d);
-                    float cancelThresh = Math.min(cancelThresholdPx, armThresh * 0.62f);
-                    float thresh = armedDir != DIR_NONE ? cancelThresh : armThresh;
-                    int dir = classifySwipe(dx, dy, thresh);
-                    String action = resolveActionForDirection(layout, dir);
-                    if (dir != DIR_NONE && VoiceOverlayLayout.isActiveGestureAction(action)) {
-                        if (dir != armedDir) {
-                            armedDir = dir;
-                            armedAction = action;
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                            showArmedPill(dir, action);
-                        }
-                    } else if (armedDir != DIR_NONE) {
-                        armedDir = DIR_NONE;
-                        armedAction = VoiceOverlayLayout.GEST_NONE;
-                        hidePillImmediate();
-                    }
+                    updateDragState(dx, dy, w);
                 }
                 return true;
             }
@@ -939,6 +1116,7 @@ final class VoiceOverlayGestureController {
 
         private void fireLongPress() {
             if (!tracking || dragging || multiTouchAborted || longPressFired) return;
+            if (busyCheck != null && busyCheck.isBusy()) return;
             String lpAct = resolveActionForDirection(layout, DIR_LONG_PRESS);
             if (!VoiceOverlayLayout.isActiveGestureAction(lpAct)) return;
             longPressFired = true;
@@ -992,11 +1170,13 @@ final class VoiceOverlayGestureController {
         }
 
         private void resetState() {
+            intercepted = false;
             tracking = false;
             dragging = false;
             longPressFired = false;
             multiTouchAborted = false;
             activePointerId = MotionEvent.INVALID_POINTER_ID;
+            downEventTime = Long.MIN_VALUE;
             armedDir = DIR_NONE;
             armedAction = VoiceOverlayLayout.GEST_NONE;
         }

@@ -907,10 +907,11 @@ public final class VoiceOverlayLayoutTest {
 
     @Test
     public void voiceOverlayGesturesSerializeRoundTripAndDefaultSafely() {
-        // Legacy JSON without gesture fields must hydrate with intuitive safe defaults (swipe-up OFF)
+        // Legacy JSON without gesture fields must hydrate with intuitive safe defaults (swipe-up OFF, zone invisible)
         VoiceOverlayLayout legacy = VoiceOverlayLayout.fromJson("{\"v\":2,\"preset\":\"minimal\"}");
         assertTrue(legacy.gesturesEnabled);
         assertEquals(VoiceOverlayLayout.GEST_AREA_CENTER, legacy.gestureAreaMode);
+        assertFalse(legacy.gestureRectShowBorder);
         assertEquals(VoiceOverlayLayout.ACT_DONE, legacy.gestureSwipeLeft);
         assertEquals(VoiceOverlayLayout.ACT_BACKSPACE_WORD, legacy.gestureSwipeRight);
         assertEquals(VoiceOverlayLayout.GEST_NONE, legacy.gestureSwipeUp);
@@ -922,7 +923,7 @@ public final class VoiceOverlayLayoutTest {
         VoiceOverlayLayout custom = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
         custom.gesturesEnabled = false;
         custom.gestureAreaMode = VoiceOverlayLayout.GEST_AREA_RECT;
-        custom.gestureRectShowBorder = false;
+        custom.gestureRectShowBorder = true;
         custom.gestureRectLeft = 0.25f;
         custom.gestureRectTop = 0.30f;
         custom.gestureRectRight = 0.85f;
@@ -937,7 +938,7 @@ public final class VoiceOverlayLayoutTest {
         VoiceOverlayLayout rt = VoiceOverlayLayout.fromJson(custom.toJson());
         assertFalse(rt.gesturesEnabled);
         assertEquals(VoiceOverlayLayout.GEST_AREA_RECT, rt.gestureAreaMode);
-        assertFalse(rt.gestureRectShowBorder);
+        assertTrue(rt.gestureRectShowBorder);
         assertEquals(0.25f, rt.gestureRectLeft, 0.005f);
         assertEquals(0.30f, rt.gestureRectTop, 0.005f);
         assertEquals(0.85f, rt.gestureRectRight, 0.005f);
@@ -1188,6 +1189,113 @@ public final class VoiceOverlayLayoutTest {
         ov.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 220f, 200f, 0));
         ov.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 220f, 200f, 0));
         assertTrue("Dragging left in edit mode must decrease gestureRectLeft", layout.gestureRectLeft < oldLeft - 0.1f);
+    }
+
+    @Test
+    public void customGestureRectPassesTapsThroughWhenTapDisabledAndInterceptsSwipes() {
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        layout.gestureAreaMode = VoiceOverlayLayout.GEST_AREA_RECT;
+        layout.gestureTap = VoiceOverlayLayout.GEST_NONE;
+        layout.gestureSwipeLeft = VoiceOverlayLayout.ACT_DONE;
+        layout.gestureRectLeft = 0.20f;
+        layout.gestureRectTop = 0.20f;
+        layout.gestureRectRight = 0.95f;
+        layout.gestureRectBottom = 0.95f;
+        VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(true, layout);
+        float d = context.getResources().getDisplayMetrics().density;
+        final List<String> fired = new ArrayList<>();
+        final int[] childClicks = {0};
+        final int[] topBarClicks = {0};
+        final boolean[] pickerOpen = {false};
+
+        android.app.Activity act = org.robolectric.Robolectric.buildActivity(android.app.Activity.class)
+                .create().start().resume().visible().get();
+        final List<Integer> childTouchActions = new ArrayList<>();
+
+        VoiceOverlayGestureController.CustomGestureRectOverlay ov =
+                new VoiceOverlayGestureController.CustomGestureRectOverlay(
+                        act, layout, pal, d, false,
+                        (dir, a) -> fired.add(dir + ":" + a),
+                        () -> pickerOpen[0], null, 0L);
+
+        android.widget.FrameLayout content = new android.widget.FrameLayout(act);
+        TextView topBarBtn = new TextView(act);
+        topBarBtn.setClickable(true);
+        topBarBtn.setOnClickListener(v -> topBarClicks[0]++);
+        content.addView(topBarBtn, new android.widget.FrameLayout.LayoutParams(400, 60));
+
+        TextView underlyingBtn = new TextView(act);
+        underlyingBtn.setClickable(true);
+        underlyingBtn.setOnClickListener(v -> childClicks[0]++);
+        underlyingBtn.setOnTouchListener((v, ev) -> {
+            childTouchActions.add(ev.getActionMasked());
+            return false;
+        });
+        android.widget.FrameLayout.LayoutParams btnLp = new android.widget.FrameLayout.LayoutParams(240, 240);
+        btnLp.leftMargin = 100;
+        btnLp.topMargin = 100;
+        content.addView(underlyingBtn, btnLp);
+
+        ov.addView(content, 0, new android.widget.FrameLayout.LayoutParams(400, 400));
+        ov.setTopExclusionView(topBarBtn);
+        act.setContentView(ov, new android.widget.FrameLayout.LayoutParams(400, 400));
+
+        ov.measure(
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY));
+        ov.layout(0, 0, 400, 400);
+
+        // 1. Short tap on underlying button inside rect passes through when gestureTap == GEST_NONE
+        long t = 1000L;
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 220f, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 220f, 220f, 0));
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals("Tap inside rect must click underlying button when Tap=Off", 1, childClicks[0]);
+        assertTrue("No gesture should fire on pass-through tap", fired.isEmpty());
+
+        // 2. Swipe left starting right on top of the underlying button cancels button click and fires swipe
+        childTouchActions.clear();
+        t = 2000L;
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 280f, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 15, android.view.MotionEvent.ACTION_MOVE, 280f - 80f * d, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 35, android.view.MotionEvent.ACTION_UP, 280f - 80f * d, 220f, 0));
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue("Underlying button must receive ACTION_CANCEL on swipe intercept",
+                childTouchActions.contains(android.view.MotionEvent.ACTION_CANCEL));
+        assertEquals("Swipe over button must NOT trigger button click", 1, childClicks[0]);
+        assertEquals(1, fired.size());
+        assertEquals(VoiceOverlayGestureController.DIR_LEFT + ":" + VoiceOverlayLayout.ACT_DONE, fired.get(0));
+
+        // 3. When picker/handle is busy, even a swipe yields completely to underlying views
+        pickerOpen[0] = true;
+        t = 3000L;
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 280f, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 15, android.view.MotionEvent.ACTION_MOVE, 280f - 80f * d, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 35, android.view.MotionEvent.ACTION_UP, 280f - 80f * d, 220f, 0));
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals("Busy picker must suppress gesture firing", 1, fired.size());
+        assertEquals("Busy picker must yield touch cleanly to underlying view", 2, childClicks[0]);
+        pickerOpen[0] = false;
+
+        // 4. When gestureTap is active, tapping inside rect intercepts and fires gesture instead of child button
+        int clicksBeforeStep4 = childClicks[0];
+        layout.gestureTap = VoiceOverlayLayout.GEST_PAUSE;
+        t = 4000L;
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 220f, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 220f, 220f, 0));
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals("Active tap gesture must intercept instead of clicking child", clicksBeforeStep4, childClicks[0]);
+        assertEquals(2, fired.size());
+        assertEquals(VoiceOverlayGestureController.DIR_TAP + ":" + VoiceOverlayLayout.GEST_PAUSE, fired.get(1));
+
+        // 5. In edit-bounds mode, tapping topExclusionView (Preview bar) still clicks topBar even if rect reaches top
+        layout.gestureRectTop = 0.0f;
+        ov.setEditBoundsMode(true);
+        t = 5000L;
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 120f, 30f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 30, android.view.MotionEvent.ACTION_UP, 120f, 30f, 0));
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals("Preview top bar must remain clickable in edit-bounds mode", 1, topBarClicks[0]);
     }
 
     private static TextView findTextViewContaining(View root, String needle) {
