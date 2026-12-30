@@ -51,7 +51,7 @@ public final class ModUpdater {
     public static final String YADISK_PUBLIC_FOLDER = "https://yadi.sk/d/JdJRbO2WQrChTQ";
     private static final String YADISK_API_BASE = "https://cloud-api.yandex.net/v1/disk/public/resources";
     private static final String GITHUB_RELEASES_API =
-            "https://api.github.com/repos/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases?per_page=10";
+            "https://api.github.com/repos/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases?per_page=40";
     private static final String GITHUB_RELEASES_PAGE =
             "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases";
 
@@ -624,20 +624,31 @@ public final class ModUpdater {
         List<GitHubRelease> result = new ArrayList<>();
         if (json == null || json.isEmpty() || limit <= 0) return result;
         try {
+            // GitHub orders the list by tag name, not by date (e.g. "Pre-Release-1" lands below all
+            // "beta.N"), so collect every match and sort newest-first by publish timestamp.
             JSONArray arr = new JSONArray(json);
-            for (int i = 0; i < arr.length() && result.size() < limit; i++) {
+            List<String[]> keyed = new ArrayList<>();
+            List<GitHubRelease> all = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
                 JSONObject rel = arr.optJSONObject(i);
                 if (rel == null || rel.optBoolean("draft", false)) continue;
                 boolean pre = rel.optBoolean("prerelease", false);
                 if (pre == wantBeta) {
                     String pub = rel.optString("published_at", "");
                     String date = pub.length() >= 10 ? pub.substring(0, 10) : "";
-                    result.add(new GitHubRelease(
+                    keyed.add(new String[]{pub});
+                    all.add(new GitHubRelease(
                             rel.optString("tag_name", ""),
                             rel.optString("html_url", ""),
                             rel.optString("body", ""),
                             date));
                 }
+            }
+            Integer[] order = new Integer[all.size()];
+            for (int i = 0; i < order.length; i++) order[i] = i;
+            java.util.Arrays.sort(order, (a, b) -> keyed.get(b)[0].compareTo(keyed.get(a)[0]));
+            for (int i = 0; i < order.length && result.size() < limit; i++) {
+                result.add(all.get(order[i]));
             }
         } catch (Throwable t) {
             Log.w(TAG, "Failed to parse GitHub releases JSON", t);

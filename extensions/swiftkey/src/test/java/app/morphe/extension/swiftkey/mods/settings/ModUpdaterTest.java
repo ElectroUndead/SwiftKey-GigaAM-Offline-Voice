@@ -103,6 +103,19 @@ public class ModUpdaterTest {
     }
 
     @Test
+    public void sortsGitHubReleasesByPublishDateNotApiOrder() {
+        String ghJson = "["
+                + "{\"tag_name\":\"v0.8.2-beta.24\",\"prerelease\":true,\"draft\":false,\"published_at\":\"2026-12-30T19:10:25Z\"},"
+                + "{\"tag_name\":\"v0.8.2-Pre-Release-1\",\"prerelease\":true,\"draft\":false,\"published_at\":\"2026-12-30T20:35:46Z\"},"
+                + "{\"tag_name\":\"v0.8.2-beta.23\",\"prerelease\":true,\"draft\":false,\"published_at\":\"2026-12-30T18:15:03Z\"}"
+                + "]";
+        java.util.List<ModUpdater.GitHubRelease> list = ModUpdater.parseRecentGitHubReleasesJson(ghJson, true, 2);
+        assertEquals(2, list.size());
+        assertEquals("v0.8.2-Pre-Release-1", list.get(0).tagName);
+        assertEquals("v0.8.2-beta.24", list.get(1).tagName);
+    }
+
+    @Test
     public void cleansMarkdownReleaseNotesAndStripsDownloadFooter() {
         String raw = "## Что нового в `v0.8.2-beta.23`\n\n"
                 + "- **AGSL шейдер (`KeyPressRipple`)**: работает в 120 FPS.\n"
