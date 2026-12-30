@@ -202,7 +202,9 @@ public final class KeysCafeEffects {
         if (keyboardFrame == null || ev == null) return;
         if (!isPatchEnabled()) return;
         if (!ModSettings.keysCafeEnabled()) {
-            detachUnderlayIfPresent(keyboardFrame);
+            if (!ModSettings.keyRipple()) {
+                detachUnderlayIfPresent(keyboardFrame);
+            }
             return;
         }
         if (!(keyboardFrame instanceof ViewGroup)) return;
@@ -288,6 +290,18 @@ public final class KeysCafeEffects {
             cached.restoreBaseBackgroundAndDetach();
             cachedUnderlayRef.clear();
             cachedFrameRef.clear();
+        }
+    }
+
+    /**
+     * Ensures the shared under-key effect layer is attached to {@code frame} and schedules
+     * a VSYNC redraw for {@link KeyPressRipple}. Safe to call even when Keys Cafe itself is off.
+     */
+    static void scheduleRippleUnderlay(ViewGroup frame) {
+        if (frame == null || !frame.isShown() || frame.getWidth() <= 0 || frame.getHeight() <= 0) return;
+        KeysCafeUnderlayView underlay = ensureUnderlayView(frame);
+        if (underlay != null) {
+            underlay.scheduleFrame();
         }
     }
 
@@ -605,15 +619,16 @@ public final class KeysCafeEffects {
                 bg.draw(canvas);
             }
 
-            if (!ModSettings.keysCafeEnabled()) {
+            boolean cafeActive = isPatchEnabled() && ModSettings.keysCafeEnabled();
+            if (!cafeActive) {
                 bursts.clear();
                 trail.clear();
-                return;
             }
-            if (bursts.isEmpty() && trail.isEmpty()) return;
+            boolean hasRipples = KeyPressRipple.hasActiveRipples();
+            if ((!cafeActive || (bursts.isEmpty() && trail.isEmpty())) && !hasRipples) return;
 
             long now = SystemClock.uptimeMillis();
-            float intensity = ModSettings.keysCafeIntensity();
+            float intensity = cafeActive ? ModSettings.keysCafeIntensity() : 0f;
             float d = density();
             boolean active = false;
 
@@ -622,78 +637,85 @@ public final class KeysCafeEffects {
                 canvas.clipRect(clipL, clipT, clipR, clipB);
             }
             try {
-                // 1. Draw bursts strictly underneath the keys
-                for (int i = bursts.size() - 1; i >= 0; i--) {
-                    Burst b = bursts.get(i);
-                    float t = (now - b.startMs) / (float) b.durationMs;
-                    if (t >= 1f) {
-                        bursts.remove(i);
-                        continue;
-                    }
-                    if (t < 0f) t = 0f;
-                    float ease = 1f - (1f - t) * (1f - t);
-                    int alpha = clampAlpha((1f - t) * 235f * intensity);
-                    int rgb = b.color & 0x00FFFFFF;
-
-                    if (isUnderKeyEffect(b.effect)) {
-                        float fade = (1f - t) * (1f - t * 0.45f) * intensity;
-                        drawGlowBurst(canvas, bitmapPaint, dst, b, ease, fade);
-                    } else if (EFFECT_SPARKS.equals(b.effect) && b.dx != null) {
-                        fillPaint.setColor((alpha << 24) | rgb);
-                        float gravityY = t * t * 16f * d;
-                        float r = Math.max(1.4f, (4.2f - 2.2f * t) * d);
-                        for (int p = 0; p < b.dx.length; p++) {
-                            float px = b.x + b.dx[p] * ease;
-                            float py = b.y + b.dy[p] * ease + gravityY;
-                            canvas.drawCircle(px, py, r, fillPaint);
+                if (cafeActive) {
+                    // 1. Draw bursts strictly underneath the keys
+                    for (int i = bursts.size() - 1; i >= 0; i--) {
+                        Burst b = bursts.get(i);
+                        float t = (now - b.startMs) / (float) b.durationMs;
+                        if (t >= 1f) {
+                            bursts.remove(i);
+                            continue;
                         }
-                    } else if (EFFECT_BUBBLES.equals(b.effect) && b.dx != null) {
-                        strokePaint.setColor((alpha << 24) | rgb);
-                        strokePaint.setStrokeWidth(2.2f * d);
-                        float r = (4.5f + 7.5f * ease) * d;
-                        for (int p = 0; p < b.dx.length; p++) {
-                            float px = b.x + b.dx[p] * ease;
-                            float py = b.y - b.dy[p] * ease;
-                            canvas.drawCircle(px, py, r, strokePaint);
-                        }
-                    } else {
-                        // RIPPLE: wide luminous ring expanding underneath surrounding keys
-                        float r = (14f + 56f * ease) * d;
-                        strokePaint.setColor((alpha << 24) | rgb);
-                        strokePaint.setStrokeWidth((4.0f - 2.4f * t) * d);
-                        canvas.drawCircle(b.x, b.y, r, strokePaint);
-                    }
-                    active = true;
-                }
-                bitmapPaint.setColorFilter(null);
-                bitmapPaint.setAlpha(255);
-
-                // 2. Draw comet swipe trail strictly underneath the keys
-                for (int i = trail.size() - 1; i >= 0; i--) {
-                    if (now - trail.get(i).timeMs >= TRAIL_LIFE_MS) {
-                        trail.remove(i);
-                    }
-                }
-                if (trail.size() >= 2) {
-                    active = true;
-                    for (int i = 1; i < trail.size(); i++) {
-                        TrailPoint a = trail.get(i - 1);
-                        TrailPoint b = trail.get(i);
-                        float life = 1f - (now - b.timeMs) / (float) TRAIL_LIFE_MS;
-                        if (life <= 0f) continue;
+                        if (t < 0f) t = 0f;
+                        float ease = 1f - (1f - t) * (1f - t);
+                        int alpha = clampAlpha((1f - t) * 235f * intensity);
                         int rgb = b.color & 0x00FFFFFF;
-                        // Soft outer backlit halo + crisp glowing core
-                        strokePaint.setColor((clampAlpha(life * 95f * intensity) << 24) | rgb);
-                        strokePaint.setStrokeWidth((6f + 14f * life) * d);
-                        canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
 
-                        strokePaint.setColor((clampAlpha(life * 235f * intensity) << 24) | rgb);
-                        strokePaint.setStrokeWidth((2.0f + 7.0f * life) * d);
-                        canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
+                        if (isUnderKeyEffect(b.effect)) {
+                            float fade = (1f - t) * (1f - t * 0.45f) * intensity;
+                            drawGlowBurst(canvas, bitmapPaint, dst, b, ease, fade);
+                        } else if (EFFECT_SPARKS.equals(b.effect) && b.dx != null) {
+                            fillPaint.setColor((alpha << 24) | rgb);
+                            float gravityY = t * t * 16f * d;
+                            float r = Math.max(1.4f, (4.2f - 2.2f * t) * d);
+                            for (int p = 0; p < b.dx.length; p++) {
+                                float px = b.x + b.dx[p] * ease;
+                                float py = b.y + b.dy[p] * ease + gravityY;
+                                canvas.drawCircle(px, py, r, fillPaint);
+                            }
+                        } else if (EFFECT_BUBBLES.equals(b.effect) && b.dx != null) {
+                            strokePaint.setColor((alpha << 24) | rgb);
+                            strokePaint.setStrokeWidth(2.2f * d);
+                            float r = (4.5f + 7.5f * ease) * d;
+                            for (int p = 0; p < b.dx.length; p++) {
+                                float px = b.x + b.dx[p] * ease;
+                                float py = b.y - b.dy[p] * ease;
+                                canvas.drawCircle(px, py, r, strokePaint);
+                            }
+                        } else {
+                            // RIPPLE: wide luminous ring expanding underneath surrounding keys
+                            float r = (14f + 56f * ease) * d;
+                            strokePaint.setColor((alpha << 24) | rgb);
+                            strokePaint.setStrokeWidth((4.0f - 2.4f * t) * d);
+                            canvas.drawCircle(b.x, b.y, r, strokePaint);
+                        }
+                        active = true;
                     }
-                } else if (trail.isEmpty()) {
-                    lastTrailX = Float.NaN;
-                    lastTrailY = Float.NaN;
+                    bitmapPaint.setColorFilter(null);
+                    bitmapPaint.setAlpha(255);
+
+                    // 2. Draw comet swipe trail strictly underneath the keys
+                    for (int i = trail.size() - 1; i >= 0; i--) {
+                        if (now - trail.get(i).timeMs >= TRAIL_LIFE_MS) {
+                            trail.remove(i);
+                        }
+                    }
+                    if (trail.size() >= 2) {
+                        active = true;
+                        for (int i = 1; i < trail.size(); i++) {
+                            TrailPoint a = trail.get(i - 1);
+                            TrailPoint b = trail.get(i);
+                            float life = 1f - (now - b.timeMs) / (float) TRAIL_LIFE_MS;
+                            if (life <= 0f) continue;
+                            int rgb = b.color & 0x00FFFFFF;
+                            // Soft outer backlit halo + crisp glowing core
+                            strokePaint.setColor((clampAlpha(life * 95f * intensity) << 24) | rgb);
+                            strokePaint.setStrokeWidth((6f + 14f * life) * d);
+                            canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
+
+                            strokePaint.setColor((clampAlpha(life * 235f * intensity) << 24) | rgb);
+                            strokePaint.setStrokeWidth((2.0f + 7.0f * life) * d);
+                            canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
+                        }
+                    } else if (trail.isEmpty()) {
+                        lastTrailX = Float.NaN;
+                        lastTrailY = Float.NaN;
+                    }
+                }
+
+                // 3. Draw KeyPressRipple rainbow rings strictly underneath the keys (zero clipOutPath!)
+                if (hasRipples) {
+                    active |= KeyPressRipple.drawUnderlay(canvas, now);
                 }
             } finally {
                 canvas.restoreToCount(save);

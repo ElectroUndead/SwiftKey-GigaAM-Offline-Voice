@@ -37,6 +37,7 @@ final class GlassTilt implements SensorEventListener {
     private final Sensor sensor;
     private final Map<View, Boolean> views = new WeakHashMap<>();
     private boolean registered;
+    private boolean invalidatingFromTilt;
     private long lastDraw;
     private long lastInvalidate;
 
@@ -74,7 +75,9 @@ final class GlassTilt implements SensorEventListener {
                 instance = new GlassTilt(sensors, sensor);
             }
             instance.views.put(view, Boolean.TRUE);
-            instance.lastDraw = SystemClock.uptimeMillis();
+            if (!instance.invalidatingFromTilt) {
+                instance.lastDraw = SystemClock.uptimeMillis();
+            }
             if (!instance.registered) {
                 instance.registered = instance.sensors.registerListener(instance, instance.sensor,
                         SensorManager.SENSOR_DELAY_UI);
@@ -104,8 +107,13 @@ final class GlassTilt implements SensorEventListener {
         y = fy;
         if (!moved || now - lastInvalidate < FRAME_MS) return;
         lastInvalidate = now;
-        for (View view : new ArrayList<>(views.keySet())) {
-            if (view != null && view.isAttachedToWindow()) view.invalidate();
+        invalidatingFromTilt = true;
+        try {
+            for (View view : new ArrayList<>(views.keySet())) {
+                if (view != null && view.isAttachedToWindow()) view.invalidate();
+            }
+        } finally {
+            invalidatingFromTilt = false;
         }
     }
 
