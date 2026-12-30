@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T17:45:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.20",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.20 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes the 4-second main-thread IME/WebView deadlock during Microsoft Account (MSAL) sign-in (WebViewAuthImeGuard) and stops DefaultLanguagesPatch from injecting a phantom <en> spacebar layout whenever any Latin-script language (e.g. O'zbekcha, Türkçe, Deutsch, English UK) is already enabled.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.20/swiftkey-reborn-patches-0.8.2-beta.20.mpp",
+  "created_at": "2026-12-30T18:06:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.21",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.21 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes a Resources$NotFoundException crash when opening the layout picker on non-Russian system locales (missing default string/custom_layout_en_kirhe), plus all v0.8.2-beta.20 fixes (WebViewAuthImeGuard MSAL sign-in freeze fix and DefaultLanguagesPatch phantom <en> fix).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.21/swiftkey-reborn-patches-0.8.2-beta.21.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.20"
+  "version": "0.8.2-beta.21"
 }
