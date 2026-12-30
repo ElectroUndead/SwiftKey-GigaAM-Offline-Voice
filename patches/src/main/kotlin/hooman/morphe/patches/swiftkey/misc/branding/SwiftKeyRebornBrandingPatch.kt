@@ -50,6 +50,21 @@ private val rebornBrandingResourcesPatch = resourcePatch(
                 nameChoice
             }
 
+            // Append mod version to versionName (e.g. 9.13.22.5-v0.8.2-beta.18) so every build
+            // is clearly identifiable in Android App Info / APK installer, while leaving
+            // android:versionCode untouched so users can freely roll back between betas without uninstalling.
+            val modVersion = object {}.javaClass.classLoader
+                ?.getResourceAsStream("swiftkey/mod-version.txt")
+                ?.bufferedReader()?.use { it.readText().trim() }
+                .orEmpty()
+            if (modVersion.isNotEmpty()) {
+                val curVerName = manifest.getAttribute("android:versionName").trim()
+                val suffix = "-v$modVersion"
+                if (curVerName.isNotEmpty() && !curVerName.endsWith(suffix)) {
+                    manifest.setAttribute("android:versionName", "$curVerName$suffix")
+                }
+            }
+
             val application = document.getElementsByTagName("application").item(0) as? Element
             val origAppLabel = application?.getAttribute("android:label") ?: ""
             if (application != null && (origAppLabel.startsWith("@") || origAppLabel.contains("Microsoft SwiftKey"))) {

@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T16:15:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.17",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.17 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): built-in offline TTS Studio with RuVoice / Silero v5 (48 kHz) and Sherpa-ONNX Piper INT8 voices (native espeak-ng phonemizer, system TextToSpeechService), smart WebView/Chromium screen & selection-to-end reading (priority '🔊 Озвучить' menu & Quick Settings tile), TTS notification -/+ speed controls & Material 3 floating speed slider sheet, Microsoft account sign-in fix for Clone, SwiftKey Translator dictation routing, and TinyASR Auto-Voice (TinyLID) stall fix.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.17/swiftkey-reborn-patches-0.8.2-beta.17.mpp",
+  "created_at": "2026-12-30T16:48:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.18",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.18 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): tapping TinyASR / Multi v2 in the voice overlay now immediately reveals the inline language selector strip; fixes truncated button labels (e.g. 'Авто·гол...') on wide custom system fonts with FitTextView and balanced weights; moves our 5x6 Text Edit Panel to dedicated toolbar ID 96 so stock Microsoft AI Editor (ID 36) and Copilot (ID 29) remain intact; and stamps the mod version into android:versionName (keeping versionCode stock for effortless rollback).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.18/swiftkey-reborn-patches-0.8.2-beta.18.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.17"
+  "version": "0.8.2-beta.18"
 }

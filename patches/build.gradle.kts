@@ -5,8 +5,20 @@ java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaV
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_11; freeCompilerArgs.add("-Xcontext-parameters") } }
 dependencies { compileOnly(files(rootProject.extra["desktopJar"])) }
 val extensionBundle = project(":extensions:swiftkey").layout.buildDirectory.file("bundle/swiftkey.mpe")
+val modVersionStr = project.version.toString()
+val generatedVersionRes = layout.buildDirectory.dir("generated/mod-version-res")
+val generatePatchVersion = tasks.register("generatePatchVersion") {
+    inputs.property("modVersion", modVersionStr)
+    outputs.dir(generatedVersionRes)
+    doLast {
+        val out = generatedVersionRes.get().file("swiftkey/mod-version.txt").asFile
+        out.parentFile.mkdirs()
+        out.writeText(modVersionStr)
+    }
+}
+sourceSets.main { resources.srcDir(generatePatchVersion) }
 tasks.jar {
-    dependsOn(":extensions:swiftkey:bundle")
+    dependsOn(":extensions:swiftkey:bundle", generatePatchVersion)
     from(extensionBundle) { into("extensions") }
     manifest.attributes(mapOf("Name" to "SwiftKey Reborn — Offline Voice & Mods", "Version" to project.version,
         "Description" to "SwiftKey Reborn: offline GigaAM dictation (ONNX / GGUF / Ukrainian), Theme Studio, Layout Studio, Liquid Glass, Keys Cafe, 67 extra themes, 29+ layouts and SwiftKey mods",
