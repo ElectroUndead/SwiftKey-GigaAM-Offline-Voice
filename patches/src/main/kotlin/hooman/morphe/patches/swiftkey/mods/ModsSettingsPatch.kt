@@ -186,9 +186,9 @@ private val ttsQueriesResourcePatch = resourcePatch {
 
         addLocalizedStrings(mapOf(
             "swiftkey_tts_process_text_label" to Localized(
-                ru = "Озвучить (SwiftKey)",
-                en = "Read aloud (SwiftKey)",
-                es = "Leer en voz alta (SwiftKey)",
+                ru = "🔊 Озвучить",
+                en = "🔊 Read aloud",
+                es = "🔊 Leer",
             ),
             "swiftkey_tts_tile_label" to Localized(
                 ru = "Озвучить буфер",
@@ -318,7 +318,10 @@ private val ttsQueriesResourcePatch = resourcePatch {
                         setAttribute("android:taskAffinity", "")
                     }
                     // 1) Text-selection context menu ("PROCESS_TEXT")
+                    // priority="999" (highest non-system priority) + leading symbol keeps
+                    // SwiftKey's Read Aloud item first among all PROCESS_TEXT actions.
                     actEl.appendChild(doc.createElement("intent-filter").apply {
+                        setAttribute("android:priority", "999")
                         appendChild(doc.createElement("action").apply {
                             setAttribute("android:name", "android.intent.action.PROCESS_TEXT")
                         })
