@@ -77,7 +77,7 @@ public final class TtsBridge {
     public static final String ENGINE_SYSTEM = "system";
 
     private static final int MAX_CHUNK_CHARS = 1800;
-    private static final int MAX_TOTAL_CHARS = 20000;
+    static final int MAX_TOTAL_CHARS = 20000;
     private static final long SPEAK_GRACE_MS = 900L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -1073,6 +1073,15 @@ public final class TtsBridge {
                 if (sel != null) selected = sel.toString();
             } catch (Throwable ignored) {
             }
+            if (selected != null && !selected.trim().isEmpty()
+                    && !ModSettings.TTS_EXPAND_EXACT.equals(ModSettings.ttsSelectionExpand())) {
+                try {
+                    CharSequence after = ic.getTextAfterCursor(8192, 0);
+                    selected = expandSelectionInField(
+                            selected, after != null ? after.toString() : "", ModSettings.ttsSelectionExpand());
+                } catch (Throwable ignored) {
+                }
+            }
             try {
                 ExtractedText et = ic.getExtractedText(new ExtractedTextRequest(), 0);
                 if (et != null && et.text != null) {
@@ -1103,6 +1112,23 @@ public final class TtsBridge {
         if (!f.isEmpty()) return f;
         String c = sanitizeText(clipboardText);
         return c.isEmpty() ? null : c;
+    }
+
+    /**
+     * Expands a short selection inside an editable field using {@code textAfterCursor}:
+     * {@code paragraph} appends up to the next newline, {@code screen} appends the rest of the field,
+     * and {@code exact} keeps only the selected fragment.
+     */
+    public static String expandSelectionInField(String selected, String textAfterCursor, String expandMode) {
+        if (selected == null) return "";
+        if (ModSettings.TTS_EXPAND_EXACT.equals(expandMode)) return selected;
+        if (textAfterCursor == null || textAfterCursor.isEmpty()) return selected;
+        if (ModSettings.TTS_EXPAND_SCREEN.equals(expandMode)) {
+            return selected + textAfterCursor;
+        }
+        int nl = textAfterCursor.indexOf('\n');
+        String restOfLine = nl >= 0 ? textAfterCursor.substring(0, nl) : textAfterCursor;
+        return selected + restOfLine;
     }
 
     public static String sanitizeText(String text) {

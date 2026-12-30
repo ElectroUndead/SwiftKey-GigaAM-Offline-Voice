@@ -172,6 +172,18 @@ private val ttsQueriesResourcePatch = resourcePatch {
             </vector>
         """.trimIndent())
 
+        // AccessibilityService metadata for optional on-demand TTS screen reading (expanding short selections).
+        get("res/xml/swiftkey_tts_accessibility.xml").apply { parentFile.mkdirs() }.writeText("""
+            <?xml version="1.0" encoding="utf-8"?>
+            <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+                android:description="@string/swiftkey_tts_accessibility_desc"
+                android:accessibilityEventTypes="typeWindowStateChanged"
+                android:accessibilityFeedbackType="feedbackSpoken"
+                android:notificationTimeout="300"
+                android:canRetrieveWindowContent="true"
+                android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews" />
+        """.trimIndent())
+
         addLocalizedStrings(mapOf(
             "swiftkey_tts_process_text_label" to Localized(
                 ru = "Озвучить (SwiftKey)",
@@ -182,6 +194,16 @@ private val ttsQueriesResourcePatch = resourcePatch {
                 ru = "Озвучить буфер",
                 en = "Read clipboard",
                 es = "Leer portapapeles",
+            ),
+            "swiftkey_tts_accessibility_label" to Localized(
+                ru = "SwiftKey Reborn — Озвучка с экрана",
+                en = "SwiftKey Reborn — Screen Reader TTS",
+                es = "SwiftKey Reborn — Lectura de pantalla",
+            ),
+            "swiftkey_tts_accessibility_desc" to Localized(
+                ru = "Позволяет дочитывать строку, абзац или экран целиком, когда вы выделяете начало текста и нажимаете «Озвучить (SwiftKey)». Текст никуда не отправляется и считывается только по вашему нажатию.",
+                en = "Lets SwiftKey read the rest of a line, paragraph, or screen when you select the start of text and tap «Read aloud (SwiftKey)». Text is never sent anywhere and is only read on demand.",
+                es = "Permite leer el resto de una línea, párrafo o pantalla al seleccionar el inicio del texto y pulsar «Leer en voz alta (SwiftKey)». Solo se lee bajo demanda.",
             ),
         ))
 
@@ -358,6 +380,35 @@ private val ttsQueriesResourcePatch = resourcePatch {
                         })
                     })
                     appEl.appendChild(svcEl)
+                }
+
+                val accServiceName = "app.morphe.extension.swiftkey.mods.tts.TtsScreenReaderService"
+                var hasAccService = false
+                val allSvcs = appEl.getElementsByTagName("service")
+                for (i in 0 until allSvcs.length) {
+                    val el = allSvcs.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == accServiceName) {
+                        hasAccService = true
+                        break
+                    }
+                }
+                if (!hasAccService) {
+                    val accEl = doc.createElement("service").apply {
+                        setAttribute("android:name", accServiceName)
+                        setAttribute("android:exported", "true")
+                        setAttribute("android:label", "@string/swiftkey_tts_accessibility_label")
+                        setAttribute("android:permission", "android.permission.BIND_ACCESSIBILITY_SERVICE")
+                    }
+                    accEl.appendChild(doc.createElement("intent-filter").apply {
+                        appendChild(doc.createElement("action").apply {
+                            setAttribute("android:name", "android.accessibilityservice.AccessibilityService")
+                        })
+                    })
+                    accEl.appendChild(doc.createElement("meta-data").apply {
+                        setAttribute("android:name", "android.accessibilityservice")
+                        setAttribute("android:resource", "@xml/swiftkey_tts_accessibility")
+                    })
+                    appEl.appendChild(accEl)
                 }
             }
         }

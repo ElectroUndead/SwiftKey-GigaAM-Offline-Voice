@@ -196,6 +196,127 @@ public final class TtsSettingsScreen {
         }
         list.addView(optsCard, cardMarginLp(activity));
 
+        // 1c. Screen reader & selection expansion card (read whole line/paragraph/screen from 1-2 selected words)
+        LinearLayout screenCard = ModUiStyle.card(activity);
+        TextView screenTitle = new TextView(activity);
+        screenTitle.setText(I18n.tr(
+                "Дочитывание с экрана (сайты и приложения)",
+                "Screen reading & selection expansion",
+                "Lectura de pantalla y expansión"));
+        screenTitle.setTextColor(accent);
+        screenTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        screenTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        screenCard.addView(screenTitle);
+
+        TextView screenStatusTv = new TextView(activity);
+        screenStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        screenStatusTv.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams ssLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ssLp.topMargin = dp(activity, 6);
+        screenCard.addView(screenStatusTv, ssLp);
+
+        TextView screenDesc = new TextView(activity);
+        screenDesc.setText(I18n.tr(
+                "Выделите начало строки (1–2 слова) в браузере или Telegram → «Озвучить (SwiftKey)» — текст дочитается сам. Для Android 13+: если служба серая, нажмите «Инфо о приложении» → ⋮ → Разрешить ограниченные настройки.",
+                "Select the start of a line (1–2 words) in any browser or app → «Read aloud (SwiftKey)» to read the rest automatically. On Android 13+: if grayed out, open App Info → ⋮ → Allow restricted settings.",
+                "Selecciona 1–2 palabras al inicio de una línea → «Leer en voz alta (SwiftKey)» para leer el resto automáticamente. En Android 13+: Info de la app → ⋮ → Permitir ajustes restringidos."));
+        screenDesc.setTextColor(secondaryText);
+        screenDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        LinearLayout.LayoutParams sdLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sdLp.topMargin = dp(activity, 4);
+        sdLp.bottomMargin = dp(activity, 8);
+        screenCard.addView(screenDesc, sdLp);
+
+        // 3-way segmented mode row: Exact | Paragraph | Screen
+        LinearLayout expandRow = new LinearLayout(activity);
+        expandRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] expandValues = {
+                ModSettings.TTS_EXPAND_EXACT,
+                ModSettings.TTS_EXPAND_PARAGRAPH,
+                ModSettings.TTS_EXPAND_SCREEN
+        };
+        String[] expandLabels = {
+                I18n.tr("Только выд.", "Exact only", "Solo sel."),
+                I18n.tr("До абзаца", "To paragraph", "Al párrafo"),
+                I18n.tr("Весь экран", "Full screen", "Pantalla")
+        };
+        final TextView[] expandChips = new TextView[3];
+        final Runnable refreshScreenCard = () -> {
+            boolean enabled = TtsScreenReaderService.isEnabled(activity);
+            screenStatusTv.setText(enabled
+                    ? I18n.tr("● Спец. возможности: Включено",
+                            "● Accessibility service: Active",
+                            "● Accesibilidad: Activo")
+                    : I18n.tr("○ Спец. возможности: Выключено (для сайтов/чатов)",
+                            "○ Accessibility service: Off (needed for websites/apps)",
+                            "○ Accesibilidad: Inactivo (necesario en webs/apps)"));
+            screenStatusTv.setTextColor(enabled ? accent : secondaryText);
+
+            String curExpand = prefs.getString(
+                    ModSettings.TTS_SELECTION_EXPAND, ModSettings.TTS_SELECTION_EXPAND_DEFAULT);
+            for (int i = 0; i < expandChips.length; i++) {
+                TextView chip = expandChips[i];
+                if (chip == null) continue;
+                boolean active = expandValues[i].equals(curExpand);
+                int bg = active ? accent : ModUiStyle.pageBgColor(activity);
+                int fg = active ? ModUiStyle.onColor(accent) : primaryText;
+                chip.setTextColor(fg);
+                chip.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                chip.setBackground(ModUiStyle.roundedRect(bg, dp(activity, 10), dp(activity, 1), active ? accent : stroke));
+            }
+        };
+        for (int i = 0; i < expandValues.length; i++) {
+            final String val = expandValues[i];
+            TextView chip = new TextView(activity);
+            chip.setText(expandLabels[i]);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            chip.setPadding(dp(activity, 6), 0, dp(activity, 6), 0);
+            chip.setOnClickListener(v -> {
+                prefs.edit().putString(ModSettings.TTS_SELECTION_EXPAND, val).apply();
+                refreshScreenCard.run();
+            });
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, dp(activity, 38), 1f);
+            if (i < expandValues.length - 1) cLp.setMarginEnd(dp(activity, 6));
+            expandRow.addView(chip, cLp);
+            expandChips[i] = chip;
+        }
+        LinearLayout.LayoutParams erLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        erLp.bottomMargin = dp(activity, 8);
+        screenCard.addView(expandRow, erLp);
+
+        LinearLayout accBtns = new LinearLayout(activity);
+        accBtns.setOrientation(LinearLayout.HORIZONTAL);
+        Button openAccBtn = new Button(activity);
+        openAccBtn.setText(I18n.tr("Спец. возможности", "Accessibility", "Accesibilidad"));
+        configureBtn(openAccBtn, 12.5f);
+        ModUiStyle.stylePrimaryButton(openAccBtn, activity, 12);
+        openAccBtn.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+        openAccBtn.setOnClickListener(v -> TtsScreenReaderService.openAccessibilitySettings(activity));
+
+        Button appInfoBtn = new Button(activity);
+        appInfoBtn.setText(I18n.tr("Инфо о приложении", "App Info", "Info de app"));
+        configureBtn(appInfoBtn, 12.5f);
+        ModUiStyle.styleSecondaryButton(appInfoBtn, activity, 12);
+        appInfoBtn.setPadding(dp(activity, 8), 0, dp(activity, 8), 0);
+        appInfoBtn.setOnClickListener(v -> TtsScreenReaderService.openAppDetailsSettings(activity));
+
+        LinearLayout.LayoutParams oaLp = new LinearLayout.LayoutParams(0, btnH, 1f);
+        oaLp.setMarginEnd(dp(activity, 8));
+        accBtns.addView(openAccBtn, oaLp);
+        accBtns.addView(appInfoBtn, new LinearLayout.LayoutParams(0, btnH, 1f));
+        screenCard.addView(accBtns);
+
+        screenCard.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+            if (hasFocus) refreshScreenCard.run();
+        });
+        list.addView(screenCard, cardMarginLp(activity));
+
         // 2. Engine selector card (symmetric 2-line rows for every engine)
         LinearLayout engineCard = ModUiStyle.card(activity);
         TextView engTitle = new TextView(activity);
@@ -393,6 +514,7 @@ public final class TtsSettingsScreen {
                         () -> selectEngine(prefs, eng.packageName, refreshUi[0]));
             }
             reloadVoices.run();
+            refreshScreenCard.run();
         };
 
         pickVoiceBtn.setOnClickListener(v -> {

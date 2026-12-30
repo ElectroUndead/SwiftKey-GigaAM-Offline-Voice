@@ -95,6 +95,14 @@ public final class TtsQuickTileService extends TileService {
             syncTile();
             return;
         }
+        if (TtsScreenReaderService.isConnected()) {
+            String screenText = TtsScreenReaderService.readVisibleScreen(this);
+            if (screenText != null && !screenText.isEmpty()) {
+                TtsBridge.speakText(this, screenText);
+                syncTile();
+                return;
+            }
+        }
         // Android 10+ may restrict background clipboard reads when SwiftKey is not the active IME;
         // briefly open an invisible 1-frame focus trampoline to read the clipboard and start TTS.
         launchClipboardTrampoline();
