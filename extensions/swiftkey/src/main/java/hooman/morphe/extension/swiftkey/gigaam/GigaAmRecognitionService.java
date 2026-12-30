@@ -567,18 +567,25 @@ public final class GigaAmRecognitionService extends RecognitionService {
             String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
             String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
             TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
-            if (lid != null && !lid.lang.trim().isEmpty() && lid.probability >= minConfidence) {
+            if (lid != null && !lid.lang.trim().isEmpty()) {
                 String picked = TinyAsrNative.pickSupportedLang(cands, lid.lang);
-                Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability
-                        + " samples=" + samples.length + " -> " + picked);
-                return new LidProbeResult(picked, true, lid.probability);
-            }
-            if (lid != null && !lid.lang.isEmpty()) {
-                Log.i(TAG, "TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability
-                        + " (min=" + minConfidence + ", samples=" + samples.length + ") -> fallback=" + fallbackResolved);
+                boolean sameAsFallback = picked.equalsIgnoreCase(fallbackResolved);
+                float reqConf = sameAsFallback ? minConfidence : Math.max(minConfidence, TinyAsrNative.MIN_LID_CROSS_LANG_CONFIDENCE);
+                if (lid.probability >= reqConf) {
+                    Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability
+                            + " (req=" + reqConf + ", fb=" + fallbackResolved + ", samples=" + samples.length + ") -> " + picked);
+                    ModJournal.record(ModJournal.Event.VOICE_ONNX,
+                            String.format(java.util.Locale.US, "lid=%s:%.2f(fb=%s)->%s", lid.lang, lid.probability, fallbackResolved, picked));
+                    return new LidProbeResult(picked, true, lid.probability);
+                }
+                Log.i(TAG, "TinyLID rejected lang=" + lid.lang + " p=" + lid.probability
+                        + " (req=" + reqConf + ", fb=" + fallbackResolved + ", samples=" + samples.length + ") -> fallback=" + fallbackResolved);
+                ModJournal.record(ModJournal.Event.VOICE_ONNX,
+                        String.format(java.util.Locale.US, "lid=%s:%.2f<%.2f(fb=%s)->fb", lid.lang, lid.probability, reqConf, fallbackResolved));
                 return new LidProbeResult(fallbackResolved, false, lid.probability);
             }
             Log.i(TAG, "TinyLID no speech/empty (samples=" + samples.length + ") -> fallback=" + fallbackResolved);
+            ModJournal.record(ModJournal.Event.VOICE_ONNX, "lid=empty(fb=" + fallbackResolved + ")->fb");
             return new LidProbeResult(fallbackResolved, false, 0f);
         }
     }
@@ -644,11 +651,11 @@ public final class GigaAmRecognitionService extends RecognitionService {
             String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
             String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
             TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
-            if (lid != null && TinyAsrNative.shouldAcceptLidResult(lid.lang, lid.probability)) {
+            if (lid != null && TinyAsrNative.shouldAcceptLidResult(lid.lang, lid.probability, resolvedLang)) {
                 resolvedLang = TinyAsrNative.pickSupportedLang(cands, lid.lang);
                 Log.i(TAG, "TinyASR batch TinyLID -> " + resolvedLang + " (p=" + lid.probability + ")");
             } else if (lid != null && !lid.lang.isEmpty()) {
-                Log.i(TAG, "TinyASR batch TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability
+                Log.i(TAG, "TinyASR batch TinyLID rejected lang=" + lid.lang + " p=" + lid.probability
                         + " -> keeping fallback=" + resolvedLang);
             }
         }

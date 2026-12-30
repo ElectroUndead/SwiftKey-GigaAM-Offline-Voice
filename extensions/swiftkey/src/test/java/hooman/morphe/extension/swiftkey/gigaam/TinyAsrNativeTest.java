@@ -95,6 +95,12 @@ public class TinyAsrNativeTest {
         assertFalse(TinyAsrNative.shouldAcceptLidResult(null, 0.99f));
         assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.45f));
         assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.7851f));
+        // Layout-aware threshold: overriding Russian keyboard to English requires >= 0.72
+        assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.50f, "ru"));
+        assertFalse(TinyAsrNative.shouldAcceptLidResult("en", 0.55f, "ru"));
+        assertFalse(TinyAsrNative.shouldAcceptLidResult("en", 0.71f, "ru"));
+        assertTrue(TinyAsrNative.shouldAcceptLidResult("en", 0.72f, "ru"));
+        assertTrue(TinyAsrNative.shouldAcceptLidResult("ru", 0.85f, "en"));
     }
 
     @Test

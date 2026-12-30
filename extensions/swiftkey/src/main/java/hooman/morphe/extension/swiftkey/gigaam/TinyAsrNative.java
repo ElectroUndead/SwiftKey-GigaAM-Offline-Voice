@@ -10,7 +10,8 @@ import org.json.JSONObject;
 public final class TinyAsrNative {
     public static volatile int loadState;
     public static final float MIN_LID_CONFIDENCE = 0.45f;
-    public static final float LID_RETRY_CONFIDENCE = 0.55f;
+    public static final float MIN_LID_CROSS_LANG_CONFIDENCE = 0.72f;
+    public static final float LID_RETRY_CONFIDENCE = 0.72f;
     public static final int LID_SPEECH_BYTES = 28800; // ~0.9 s at 16 kHz PCM16 (enough syllables for reliable LID)
     public static final int LID_SPEECH_MIN_FRAMES = 3; // ~150 ms sustained voice (ignores 50 ms mic-tap clicks)
     public static final long LID_MAX_WAIT_MS = 2200L; // hard ceiling so Auto-Voice never stalls
@@ -20,6 +21,20 @@ public final class TinyAsrNative {
     /** Rejects low-confidence TinyLID guesses caused by silence or background noise. */
     public static boolean shouldAcceptLidResult(String lang, float probability) {
         return lang != null && !lang.trim().isEmpty() && probability >= MIN_LID_CONFIDENCE;
+    }
+
+    /**
+     * Layout-aware LID acceptance: confirming the active keyboard layout's language accepts
+     * {@code >= 0.45}, whereas overriding the keyboard layout to another language (e.g. Russian
+     * keyboard -> English) requires {@code >= 0.72} so brief noise, breaths, or loanwords do not
+     * hijack dictation into the wrong language.
+     */
+    public static boolean shouldAcceptLidResult(String lang, float probability, String fallbackLang) {
+        if (lang == null || lang.trim().isEmpty()) return false;
+        boolean sameAsLayout = fallbackLang != null && !fallbackLang.trim().isEmpty()
+                && lang.trim().equalsIgnoreCase(fallbackLang.trim());
+        float threshold = sameAsLayout ? MIN_LID_CONFIDENCE : MIN_LID_CROSS_LANG_CONFIDENCE;
+        return probability >= threshold;
     }
 
     /**
