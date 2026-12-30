@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T17:10:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.19",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.19 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): exposes stock Microsoft Writing Assistant / Editor (ID 36) directly in the top-level toolbar & overflow menu alongside our 5x6 Text Edit Panel (ID 96) and stock Copilot (ID 29), plus all v0.8.2-beta.18 features (instant inline language strip on TinyASR / Multi v2 tap, FitTextView fix for truncated button labels on wide fonts, and mod versionName stamping with stock versionCode for effortless rollback).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.19/swiftkey-reborn-patches-0.8.2-beta.19.mpp",
+  "created_at": "2026-12-30T17:45:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.20",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.20 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes the 4-second main-thread IME/WebView deadlock during Microsoft Account (MSAL) sign-in (WebViewAuthImeGuard) and stops DefaultLanguagesPatch from injecting a phantom <en> spacebar layout whenever any Latin-script language (e.g. O'zbekcha, Türkçe, Deutsch, English UK) is already enabled.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.20/swiftkey-reborn-patches-0.8.2-beta.20.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.19"
+  "version": "0.8.2-beta.20"
 }
