@@ -146,4 +146,64 @@ public class TtsScreenReaderServiceTest {
         assertEquals("По вашим запросам\nВторая строка",
                 TtsBridge.expandSelectionInField("По ва", "шим запросам\nВторая строка", ModSettings.TTS_EXPAND_SCREEN));
     }
+
+    @Test
+    public void floatingSelectionPopupWindowDoesNotShadowBrowserArticleWindow() {
+        // Window 0 (higher Z-order): floating text-selection toolbar with menu labels
+        List<TtsScreenReaderService.ScreenBlock> popupWindow = Arrays.asList(
+                new TtsScreenReaderService.ScreenBlock(
+                        "Копировать Поделиться Выделить все Озвучить Поиск в интернете",
+                        false, false, 900, 1020, true));
+        // Window 1 (underneath): Brave webpage with the actual article
+        List<TtsScreenReaderService.ScreenBlock> browserWindow =
+                TtsScreenReaderService.groupSegmentsIntoBlocks(sampleBrowserSegments(), 3.0f);
+
+        String expanded = TtsScreenReaderService.expandSelectionAcrossWindows(
+                Arrays.asList(popupWindow, browserWindow),
+                "По ва",
+                ModSettings.TTS_EXPAND_SCREEN,
+                true);
+        assertTrue(expanded != null && expanded.startsWith("По вашим запросам самыми известными"));
+        assertTrue(expanded.contains("Автор сама озвучивает свои истории"));
+
+        List<TtsScreenReaderService.ScreenBlock> richest =
+                TtsScreenReaderService.pickRichestWindowBlocks(Arrays.asList(popupWindow, browserWindow));
+        assertEquals(browserWindow, richest);
+    }
+
+    @Test
+    public void chromiumClampedBelowTheFoldParagraphsKeepBoundariesAndContinueArticle() {
+        // Models Chromium/Brave where:
+        // - Scrolled-above paragraph is clamped at viewport top (y=276..276, group 1)
+        // - Paragraph 1 starts visible on screen and wraps onto clamped viewport bottom (y=2156..2156, group 2)
+        // - Paragraph 2 is completely below the fold (y=2156..2156, group 3)
+        List<TtsScreenReaderService.TextSegment> segs = Arrays.asList(
+                new TtsScreenReaderService.TextSegment("Imperial old header above fold.", 70, 276, 900, 276, false, false, 1, false),
+                new TtsScreenReaderService.TextSegment("Imperial", 70, 1881, 236, 1941, false, false, 2, true),
+                new TtsScreenReaderService.TextSegment("are set to sign felps, according to", 240, 1881, 900, 2151, false, false, 2, true),
+                new TtsScreenReaderService.TextSegment("Dust2 Brasil.", 70, 2156, 312, 2156, false, false, 2, false),
+                new TtsScreenReaderService.TextSegment("The move would represent a significant overhaul.", 70, 2156, 950, 2156, false, false, 3, false)
+        );
+        List<TtsScreenReaderService.ScreenBlock> blocks =
+                TtsScreenReaderService.groupSegmentsIntoBlocks(segs, 3.0f);
+
+        assertEquals(3, blocks.size());
+        // Paragraph mode: anchors on visible Paragraph 1 (NOT scrolled-above header!) and includes clamped tail "Dust2 Brasil."
+        String para = TtsScreenReaderService.expandSelectionFromBlocks(
+                blocks, "Imperial", ModSettings.TTS_EXPAND_PARAGRAPH, true);
+        assertEquals("Imperial are set to sign felps, according to Dust2 Brasil.", para);
+
+        // Screen/article mode: continues seamlessly into below-the-fold Paragraph 2!
+        String full = TtsScreenReaderService.expandSelectionFromBlocks(
+                blocks, "Imperial", ModSettings.TTS_EXPAND_SCREEN, true);
+        assertTrue(full.startsWith("Imperial are set to sign felps, according to Dust2 Brasil."));
+        assertTrue(full.contains("The move would represent a significant overhaul."));
+        assertFalse(full.contains("old header above fold"));
+
+        // Quick tile screen reader skips scrolled-above-viewport block and reads visible + below-the-fold
+        String screenRead = TtsScreenReaderService.extractReadableScreenText(blocks, 2344);
+        assertFalse(screenRead.contains("old header above fold"));
+        assertTrue(screenRead.contains("Imperial are set to sign felps"));
+        assertTrue(screenRead.contains("The move would represent a significant overhaul."));
+    }
 }

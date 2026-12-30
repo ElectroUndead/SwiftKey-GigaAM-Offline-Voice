@@ -88,7 +88,7 @@ public final class TtsProcessTextActivity extends Activity {
             if (intent != null && Intent.ACTION_PROCESS_TEXT.equals(intent.getAction())) {
                 String expandMode = ModSettings.ttsSelectionExpand();
                 if (!ModSettings.TTS_EXPAND_EXACT.equals(expandMode) && TtsScreenReaderService.isConnected()) {
-                    boolean readOnly = intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false);
+                    boolean readOnly = intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
                     String expanded = TtsScreenReaderService.expandSelectionOnScreen(
                             this, text, expandMode, readOnly);
                     if (expanded != null && !expanded.isEmpty()) {

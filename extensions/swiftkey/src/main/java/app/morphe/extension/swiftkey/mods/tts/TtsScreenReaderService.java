@@ -52,8 +52,15 @@ public final class TtsScreenReaderService extends AccessibilityService {
         final int bottom;
         final boolean editable;
         final boolean heading;
+        final int blockGroupId;
+        final boolean onScreen;
 
         TextSegment(String text, int left, int top, int right, int bottom, boolean editable, boolean heading) {
+            this(text, left, top, right, bottom, editable, heading, 0, right > left && bottom > top);
+        }
+
+        TextSegment(String text, int left, int top, int right, int bottom,
+                boolean editable, boolean heading, int blockGroupId, boolean onScreen) {
             this.text = text;
             this.left = left;
             this.top = top;
@@ -61,6 +68,8 @@ public final class TtsScreenReaderService extends AccessibilityService {
             this.bottom = bottom;
             this.editable = editable;
             this.heading = heading;
+            this.blockGroupId = blockGroupId;
+            this.onScreen = onScreen;
         }
     }
 
@@ -70,13 +79,19 @@ public final class TtsScreenReaderService extends AccessibilityService {
         final boolean heading;
         final int top;
         final int bottom;
+        final boolean onScreen;
 
         ScreenBlock(String text, boolean editable, boolean heading, int top, int bottom) {
+            this(text, editable, heading, top, bottom, bottom > top);
+        }
+
+        ScreenBlock(String text, boolean editable, boolean heading, int top, int bottom, boolean onScreen) {
             this.text = text;
             this.editable = editable;
             this.heading = heading;
             this.top = top;
             this.bottom = bottom;
+            this.onScreen = onScreen;
         }
     }
 
@@ -192,33 +207,95 @@ public final class TtsScreenReaderService extends AccessibilityService {
 
         float density = context != null && context.getResources() != null
                 ? context.getResources().getDisplayMetrics().density : 2.75f;
-        List<ScreenBlock> blocks = svc.captureUnderlyingAppBlocks(density);
-        if (blocks.isEmpty()) {
-            Log.i(TAG, "expandSelectionOnScreen: 0 blocks captured");
+        List<List<ScreenBlock>> windowBlockLists = svc.captureAllUnderlyingWindows(density);
+        if (windowBlockLists.isEmpty()) {
+            Log.i(TAG, "expandSelectionOnScreen: 0 windows/blocks captured");
             return null;
         }
-        String expanded = expandSelectionFromBlocks(blocks, selected, expandMode, preferReadOnly);
+        String expanded = expandSelectionAcrossWindows(windowBlockLists, selected, expandMode, preferReadOnly);
         Log.i(TAG, "expandSelectionOnScreen: mode=" + expandMode
-                + " blocks=" + blocks.size()
+                + " windows=" + windowBlockLists.size()
                 + " inChars=" + selected.length()
                 + " outChars=" + (expanded != null ? expanded.length() : 0));
         return expanded;
     }
 
     /**
-     * Captures readable non-editable blocks from the topmost underlying app window (used as a
-     * fallback by {@link TtsQuickTileService} when the clipboard is empty).
+     * Searches all captured non-ignored application windows for {@code selected} and returns
+     * the richest expansion. Checking every window prevents floating text-selection popup
+     * toolbars (which sit above the browser at higher Z-order while {@code ACTION_PROCESS_TEXT}
+     * is firing) from shadowing the actual webpage/article window underneath.
+     */
+    static String expandSelectionAcrossWindows(
+            List<List<ScreenBlock>> windowBlockLists,
+            String selected,
+            String expandMode,
+            boolean preferReadOnly) {
+        if (windowBlockLists == null || windowBlockLists.isEmpty()) return null;
+        String best = null;
+        for (List<ScreenBlock> blocks : windowBlockLists) {
+            String candidate = expandSelectionFromBlocks(blocks, selected, expandMode, preferReadOnly);
+            if (candidate != null && !candidate.isEmpty()) {
+                if (best == null || candidate.length() > best.length()) {
+                    best = candidate;
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Captures readable non-editable blocks from the richest underlying app window (used by
+     * {@link TtsQuickTileService} in «Озвучить экран» mode or as a clipboard fallback).
      */
     public static String readVisibleScreen(Context context) {
         TtsScreenReaderService svc = activeRef.get();
         if (svc == null) return null;
         float density = context != null && context.getResources() != null
                 ? context.getResources().getDisplayMetrics().density : 2.75f;
-        List<ScreenBlock> blocks = svc.captureUnderlyingAppBlocks(density);
-        if (blocks.isEmpty()) return null;
+        int screenHeight = context != null && context.getResources() != null
+                ? context.getResources().getDisplayMetrics().heightPixels : 2200;
+        List<List<ScreenBlock>> windowBlockLists = svc.captureAllUnderlyingWindows(density);
+        if (windowBlockLists.isEmpty()) return null;
+
+        List<ScreenBlock> richest = pickRichestWindowBlocks(windowBlockLists);
+        return extractReadableScreenText(richest, screenHeight);
+    }
+
+    static List<ScreenBlock> pickRichestWindowBlocks(List<List<ScreenBlock>> windowBlockLists) {
+        List<ScreenBlock> best = Collections.emptyList();
+        int bestChars = -1;
+        for (List<ScreenBlock> blocks : windowBlockLists) {
+            if (blocks == null || blocks.isEmpty()) continue;
+            int chars = 0;
+            for (ScreenBlock b : blocks) {
+                if (b == null || b.editable || b.text == null) continue;
+                int len = b.text.trim().length();
+                if (len >= 4) chars += len;
+            }
+            if (chars > bestChars) {
+                bestChars = chars;
+                best = blocks;
+            }
+        }
+        return best;
+    }
+
+    static String extractReadableScreenText(List<ScreenBlock> blocks, int screenHeight) {
+        if (blocks == null || blocks.isEmpty()) return null;
+        int midY = Math.max(200, screenHeight / 2);
+        boolean seenOnScreen = false;
+        for (ScreenBlock b : blocks) {
+            if (b != null && !b.editable && b.onScreen) {
+                seenOnScreen = true;
+                break;
+            }
+        }
         StringBuilder sb = new StringBuilder();
         for (ScreenBlock b : blocks) {
-            if (b.editable) continue;
+            if (b == null || b.editable) continue;
+            // Skip Chromium off-screen nodes that were scrolled above the current viewport
+            if (seenOnScreen && !b.onScreen && b.top < midY) continue;
             String t = b.text != null ? b.text.trim() : "";
             if (t.length() < 4) continue;
             if (sb.length() > 0) sb.append('\n');
@@ -229,8 +306,9 @@ public final class TtsScreenReaderService extends AccessibilityService {
         return res.isEmpty() ? null : res;
     }
 
-    private List<ScreenBlock> captureUnderlyingAppBlocks(float density) {
+    private List<List<ScreenBlock>> captureAllUnderlyingWindows(float density) {
         String selfPkg = getPackageName();
+        int minBlockWidthPx = Math.round(180f * Math.max(0.5f, density));
         List<AccessibilityWindowInfo> candidates = new ArrayList<>();
         try {
             List<AccessibilityWindowInfo> windows = getWindows();
@@ -244,7 +322,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
         } catch (Throwable ignored) {
         }
 
-        // Highest Z-order application windows first (browser/app sitting directly under translucent Activity).
+        // Highest Z-order application windows first.
         Collections.sort(candidates, new Comparator<AccessibilityWindowInfo>() {
             @Override
             public int compare(AccessibilityWindowInfo a, AccessibilityWindowInfo b) {
@@ -252,9 +330,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
             }
         });
 
-        // Pick the non-self application window with the richest readable text content
-        // (avoids tiny floating overlays or translucent wrappers masking the browser behind them).
-        List<TextSegment> bestSegments = Collections.emptyList();
+        List<List<ScreenBlock>> results = new ArrayList<>();
         for (AccessibilityWindowInfo w : candidates) {
             AccessibilityNodeInfo root = null;
             try {
@@ -267,23 +343,25 @@ public final class TtsScreenReaderService extends AccessibilityService {
                 List<TextSegment> visibleSegs = new ArrayList<>();
                 List<TextSegment> allSegs = new ArrayList<>();
                 int[] counter = {0};
-                collectSegments(root, 0, counter, visibleSegs, allSegs);
+                int[] nextGroup = {0};
+                collectSegments(root, 0, counter, 0, nextGroup, minBlockWidthPx, visibleSegs, allSegs);
                 List<TextSegment> picked = !visibleSegs.isEmpty() ? visibleSegs : allSegs;
-                if (picked.size() > bestSegments.size()) {
-                    bestSegments = picked;
-                }
-                if (bestSegments.size() >= 8) {
-                    break;
+                if (!picked.isEmpty()) {
+                    List<ScreenBlock> blocks = groupSegmentsIntoBlocks(picked, density);
+                    if (!blocks.isEmpty()) {
+                        results.add(blocks);
+                        Log.i(TAG, "captureWindow: pkg=" + pkg
+                                + " segments=" + picked.size()
+                                + " blocks=" + blocks.size());
+                    }
                 }
             } catch (Throwable ignored) {
             } finally {
                 safeRecycle(root);
             }
         }
-        if (!bestSegments.isEmpty()) {
-            Log.i(TAG, "captureUnderlyingAppBlocks: windows=" + candidates.size()
-                    + " segments=" + bestSegments.size());
-            return groupSegmentsIntoBlocks(bestSegments, density);
+        if (!results.isEmpty()) {
+            return results;
         }
 
         // Fallback to active window if getWindows() returned nothing useful
@@ -296,10 +374,14 @@ public final class TtsScreenReaderService extends AccessibilityService {
                     List<TextSegment> visibleSegs = new ArrayList<>();
                     List<TextSegment> allSegs = new ArrayList<>();
                     int[] counter = {0};
-                    collectSegments(active, 0, counter, visibleSegs, allSegs);
+                    int[] nextGroup = {0};
+                    collectSegments(active, 0, counter, 0, nextGroup, minBlockWidthPx, visibleSegs, allSegs);
                     List<TextSegment> picked = !visibleSegs.isEmpty() ? visibleSegs : allSegs;
                     if (!picked.isEmpty()) {
-                        return groupSegmentsIntoBlocks(picked, density);
+                        List<ScreenBlock> blocks = groupSegmentsIntoBlocks(picked, density);
+                        if (!blocks.isEmpty()) {
+                            results.add(blocks);
+                        }
                     }
                 }
             }
@@ -307,7 +389,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
         } finally {
             safeRecycle(active);
         }
-        return Collections.emptyList();
+        return results;
     }
 
     private static boolean isIgnoredOverlayPackage(CharSequence pkgCs, String selfPkg) {
@@ -325,24 +407,41 @@ public final class TtsScreenReaderService extends AccessibilityService {
             AccessibilityNodeInfo node,
             int depth,
             int[] counter,
+            int blockGroupId,
+            int[] nextBlockGroupId,
+            int minBlockWidthPx,
             List<TextSegment> visibleOut,
             List<TextSegment> allOut) {
         if (node == null || depth > MAX_DEPTH || counter[0] >= MAX_NODES) return;
         counter[0]++;
         if (node.isPassword()) return;
 
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+
+        // Assign a distinct blockGroupId to wide empty container Views (such as Chromium <p>/<div>
+        // paragraph wrappers) so off-screen below-the-fold paragraphs clamped to viewport bottom
+        // (height == 0) still keep clean paragraph boundaries instead of merging together.
+        int childGroupId = blockGroupId;
+        int childCount = node.getChildCount();
+        String ownText = cleanNodeText(node.getText());
+        String ownDesc = cleanNodeText(node.getContentDescription());
+        if (childCount > 0 && ownText.isEmpty() && ownDesc.isEmpty() && r.width() >= minBlockWidthPx) {
+            childGroupId = ++nextBlockGroupId[0];
+        }
+
         // IMPORTANT: Do NOT prune recursion on !node.isVisibleToUser().
         // In Chromium/Brave WebView (and whenever our translucent TtsProcessTextActivity sits
         // on top), intermediate DOM wrapper containers frequently report visibleToUser=false
-        // even though their child article text nodes have valid on-screen bounds.
+        // even though their child article text nodes have valid bounds.
         int beforeChildren = allOut.size();
-        int childCount = node.getChildCount();
         for (int i = 0; i < childCount && counter[0] < MAX_NODES; i++) {
             AccessibilityNodeInfo child = null;
             try {
                 child = node.getChild(i);
                 if (child != null) {
-                    collectSegments(child, depth + 1, counter, visibleOut, allOut);
+                    collectSegments(child, depth + 1, counter, childGroupId, nextBlockGroupId,
+                            minBlockWidthPx, visibleOut, allOut);
                 }
             } catch (Throwable ignored) {
             } finally {
@@ -350,12 +449,11 @@ public final class TtsScreenReaderService extends AccessibilityService {
             }
         }
 
-        String text = cleanNodeText(node.getText());
+        String text = ownText;
         boolean fromDesc = false;
         if (text.isEmpty() && allOut.size() == beforeChildren) {
-            String desc = cleanNodeText(node.getContentDescription());
-            if (desc.length() >= 4 && !isUiChromeWidget(node)) {
-                text = desc;
+            if (ownDesc.length() >= 4 && !isUiChromeWidget(node)) {
+                text = ownDesc;
                 fromDesc = true;
             }
         }
@@ -376,13 +474,14 @@ public final class TtsScreenReaderService extends AccessibilityService {
         // Skip tiny clickable icon buttons / single-symbol chrome unless it's editable text
         if (fromDesc && node.isClickable() && text.length() < 12) return;
 
-        Rect r = new Rect();
-        node.getBoundsInScreen(r);
         boolean heading = Build.VERSION.SDK_INT >= 28 && node.isHeading();
-        TextSegment seg = new TextSegment(text, r.left, r.top, r.right, r.bottom, node.isEditable(), heading);
+        boolean onScreen = r.width() > 0 && r.height() > 0;
+        TextSegment seg = new TextSegment(
+                text, r.left, r.top, r.right, r.bottom, node.isEditable(), heading, blockGroupId, onScreen);
         allOut.add(seg);
-        // Filter collapsed/offscreen nav-drawer items ([0,0][0,0] or zero-height scrolled-off headers)
-        if (r.width() > 0 && r.height() > 0) {
+        // Keep on-screen text AND Chromium below-the-fold article text (width > 0, clamped to
+        // viewport edge with height == 0, top > 0), while dropping collapsed [0,0][0,0] nav drawers.
+        if (r.width() > 0 && (r.height() > 0 || r.top > 0)) {
             visibleOut.add(seg);
         }
     }
@@ -433,10 +532,12 @@ public final class TtsScreenReaderService extends AccessibilityService {
         StringBuilder curBuf = new StringBuilder();
         boolean curEditable = false;
         boolean curHeading = false;
+        boolean curOnScreen = false;
         int curTop = 0;
         int curBottom = 0;
         int prevSegTop = 0;
         int prevSegBottom = 0;
+        int prevBlockGroupId = 0;
         boolean hasCur = false;
 
         for (TextSegment seg : segments) {
@@ -445,10 +546,12 @@ public final class TtsScreenReaderService extends AccessibilityService {
                 curBuf.append(seg.text);
                 curEditable = seg.editable;
                 curHeading = seg.heading;
+                curOnScreen = seg.onScreen;
                 curTop = seg.top;
                 curBottom = seg.bottom;
                 prevSegTop = seg.top;
                 prevSegBottom = seg.bottom;
+                prevBlockGroupId = seg.blockGroupId;
                 hasCur = true;
                 continue;
             }
@@ -457,6 +560,10 @@ public final class TtsScreenReaderService extends AccessibilityService {
             if (curEditable != seg.editable || curHeading || seg.heading) {
                 startNew = true;
             } else if (curBuf.length() > 0 && curBuf.charAt(curBuf.length() - 1) == '\n') {
+                startNew = true;
+            } else if ((prevSegTop == prevSegBottom || seg.top == seg.bottom)
+                    && seg.blockGroupId != prevBlockGroupId) {
+                // Separate clamped off-screen DOM paragraphs (<p> wrappers at viewport bottom/top)
                 startNew = true;
             } else {
                 int prevH = Math.max(1, prevSegBottom - prevSegTop);
@@ -472,27 +579,30 @@ public final class TtsScreenReaderService extends AccessibilityService {
             if (startNew) {
                 String built = curBuf.toString().trim();
                 if (!built.isEmpty()) {
-                    blocks.add(new ScreenBlock(built, curEditable, curHeading, curTop, curBottom));
+                    blocks.add(new ScreenBlock(built, curEditable, curHeading, curTop, curBottom, curOnScreen));
                 }
                 curBuf.setLength(0);
                 curBuf.append(seg.text);
                 curEditable = seg.editable;
                 curHeading = seg.heading;
+                curOnScreen = seg.onScreen;
                 curTop = seg.top;
                 curBottom = seg.bottom;
             } else {
                 appendInlineText(curBuf, seg.text);
+                curOnScreen = curOnScreen || seg.onScreen;
                 curTop = Math.min(curTop, seg.top);
                 curBottom = Math.max(curBottom, seg.bottom);
             }
             prevSegTop = seg.top;
             prevSegBottom = seg.bottom;
+            prevBlockGroupId = seg.blockGroupId;
         }
 
         if (hasCur) {
             String built = curBuf.toString().trim();
             if (!built.isEmpty()) {
-                blocks.add(new ScreenBlock(built, curEditable, curHeading, curTop, curBottom));
+                blocks.add(new ScreenBlock(built, curEditable, curHeading, curTop, curBottom, curOnScreen));
             }
         }
         return blocks;
@@ -572,6 +682,19 @@ public final class TtsScreenReaderService extends AccessibilityService {
 
     private static MatchResult findBestMatch(
             List<ScreenBlock> blocks, String needle, String needleLower, boolean preferReadOnly) {
+        // Prefer physically visible on-screen blocks first (user selected text currently on screen),
+        // falling back to clamped off-screen blocks only if no on-screen match exists.
+        MatchResult onScreenMatch = findBestMatchInScope(blocks, needle, needleLower, preferReadOnly, true);
+        if (onScreenMatch != null) return onScreenMatch;
+        return findBestMatchInScope(blocks, needle, needleLower, preferReadOnly, false);
+    }
+
+    private static MatchResult findBestMatchInScope(
+            List<ScreenBlock> blocks,
+            String needle,
+            String needleLower,
+            boolean preferReadOnly,
+            boolean requireOnScreen) {
         // 4-pass priority:
         // 1) Matching editable flag + case-sensitive + word-start boundary
         // 2) Matching editable flag + case-sensitive anywhere
@@ -588,6 +711,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
             for (int i = 0; i < blocks.size(); i++) {
                 ScreenBlock b = blocks.get(i);
                 if (b == null || b.text == null || b.text.isEmpty()) continue;
+                if (requireOnScreen && !b.onScreen) continue;
                 if (filterEditable && preferReadOnly && b.editable) continue;
 
                 NormalizedText nt = normalizeWithMap(b.text);
