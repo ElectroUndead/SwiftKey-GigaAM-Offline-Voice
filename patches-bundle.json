@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T19:23:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.22",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.22 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): major typing & visual smoothness overhaul — eliminates synchronous /sdcard FUSE I/O on every touch event (10-34ms -> <1ms), eliminates per-tap full-keyboard KeyPressRipple re-measurement (+2.7MB/tap -> +128KB/tap) with shared SweepGradient & cached neighbor clip paths, adds dedicated KeysCafeUnderlayView + VSYNC postOnAnimation across visual effects, and replaces per-segment JNI HSVToColor in RainbowTrailPatch with a precomputed 360-entry RGB LUT.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.22/swiftkey-reborn-patches-0.8.2-beta.22.mpp",
+  "created_at": "2026-12-30T21:14:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.23",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.23 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): rewrites KeyPressRipple with an AGSL RuntimeShader + shared under-key layer (zero clipOutPath/clipPath masks, zero 45-key Shift re-scans, zero per-tap allocations), fixes GlassTilt idle 30 FPS sensor loop, adds automatic All Files Access prompt/banner when Download/GigaAM exists after reinstall + extended voice diagnostics log, and removes the blue toolbar/navbar tint from the Simple Black theme.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.23/swiftkey-reborn-patches-0.8.2-beta.23.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.22"
+  "version": "0.8.2-beta.23"
 }
