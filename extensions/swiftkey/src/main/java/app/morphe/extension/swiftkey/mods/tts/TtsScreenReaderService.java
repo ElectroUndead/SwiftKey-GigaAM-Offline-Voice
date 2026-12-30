@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -36,8 +37,9 @@ import java.util.Locale;
  * </ul>
  */
 public final class TtsScreenReaderService extends AccessibilityService {
-    private static final int MAX_NODES = 1600;
-    private static final int MAX_DEPTH = 42;
+    private static final String TAG = "SwiftKeyScreenTts";
+    private static final int MAX_NODES = 2400;
+    private static final int MAX_DEPTH = 48;
     private static final int MIN_ANCHOR_CHARS = 2;
 
     private static volatile WeakReference<TtsScreenReaderService> activeRef = new WeakReference<>(null);
@@ -191,8 +193,16 @@ public final class TtsScreenReaderService extends AccessibilityService {
         float density = context != null && context.getResources() != null
                 ? context.getResources().getDisplayMetrics().density : 2.75f;
         List<ScreenBlock> blocks = svc.captureUnderlyingAppBlocks(density);
-        if (blocks.isEmpty()) return null;
-        return expandSelectionFromBlocks(blocks, selected, expandMode, preferReadOnly);
+        if (blocks.isEmpty()) {
+            Log.i(TAG, "expandSelectionOnScreen: 0 blocks captured");
+            return null;
+        }
+        String expanded = expandSelectionFromBlocks(blocks, selected, expandMode, preferReadOnly);
+        Log.i(TAG, "expandSelectionOnScreen: mode=" + expandMode
+                + " blocks=" + blocks.size()
+                + " inChars=" + selected.length()
+                + " outChars=" + (expanded != null ? expanded.length() : 0));
+        return expanded;
     }
 
     /**
@@ -242,6 +252,9 @@ public final class TtsScreenReaderService extends AccessibilityService {
             }
         });
 
+        // Pick the non-self application window with the richest readable text content
+        // (avoids tiny floating overlays or translucent wrappers masking the browser behind them).
+        List<TextSegment> bestSegments = Collections.emptyList();
         for (AccessibilityWindowInfo w : candidates) {
             AccessibilityNodeInfo root = null;
             try {
@@ -251,16 +264,26 @@ public final class TtsScreenReaderService extends AccessibilityService {
                 if (pkg != null && selfPkg != null && selfPkg.equals(pkg.toString())) {
                     continue;
                 }
-                List<TextSegment> segments = new ArrayList<>();
+                List<TextSegment> visibleSegs = new ArrayList<>();
+                List<TextSegment> allSegs = new ArrayList<>();
                 int[] counter = {0};
-                collectSegments(root, 0, counter, segments);
-                if (!segments.isEmpty()) {
-                    return groupSegmentsIntoBlocks(segments, density);
+                collectSegments(root, 0, counter, visibleSegs, allSegs);
+                List<TextSegment> picked = !visibleSegs.isEmpty() ? visibleSegs : allSegs;
+                if (picked.size() > bestSegments.size()) {
+                    bestSegments = picked;
+                }
+                if (bestSegments.size() >= 8) {
+                    break;
                 }
             } catch (Throwable ignored) {
             } finally {
                 safeRecycle(root);
             }
+        }
+        if (!bestSegments.isEmpty()) {
+            Log.i(TAG, "captureUnderlyingAppBlocks: windows=" + candidates.size()
+                    + " segments=" + bestSegments.size());
+            return groupSegmentsIntoBlocks(bestSegments, density);
         }
 
         // Fallback to active window if getWindows() returned nothing useful
@@ -270,11 +293,13 @@ public final class TtsScreenReaderService extends AccessibilityService {
             if (active != null) {
                 CharSequence pkg = active.getPackageName();
                 if (pkg == null || selfPkg == null || !selfPkg.equals(pkg.toString())) {
-                    List<TextSegment> segments = new ArrayList<>();
+                    List<TextSegment> visibleSegs = new ArrayList<>();
+                    List<TextSegment> allSegs = new ArrayList<>();
                     int[] counter = {0};
-                    collectSegments(active, 0, counter, segments);
-                    if (!segments.isEmpty()) {
-                        return groupSegmentsIntoBlocks(segments, density);
+                    collectSegments(active, 0, counter, visibleSegs, allSegs);
+                    List<TextSegment> picked = !visibleSegs.isEmpty() ? visibleSegs : allSegs;
+                    if (!picked.isEmpty()) {
+                        return groupSegmentsIntoBlocks(picked, density);
                     }
                 }
             }
@@ -286,20 +311,27 @@ public final class TtsScreenReaderService extends AccessibilityService {
     }
 
     private static void collectSegments(
-            AccessibilityNodeInfo node, int depth, int[] counter, List<TextSegment> out) {
+            AccessibilityNodeInfo node,
+            int depth,
+            int[] counter,
+            List<TextSegment> visibleOut,
+            List<TextSegment> allOut) {
         if (node == null || depth > MAX_DEPTH || counter[0] >= MAX_NODES) return;
         counter[0]++;
         if (node.isPassword()) return;
-        if (!node.isVisibleToUser()) return;
 
-        int beforeChildren = out.size();
+        // IMPORTANT: Do NOT prune recursion on !node.isVisibleToUser().
+        // In Chromium/Brave WebView (and whenever our translucent TtsProcessTextActivity sits
+        // on top), intermediate DOM wrapper containers frequently report visibleToUser=false
+        // even though their child article text nodes have valid on-screen bounds.
+        int beforeChildren = allOut.size();
         int childCount = node.getChildCount();
         for (int i = 0; i < childCount && counter[0] < MAX_NODES; i++) {
             AccessibilityNodeInfo child = null;
             try {
                 child = node.getChild(i);
                 if (child != null) {
-                    collectSegments(child, depth + 1, counter, out);
+                    collectSegments(child, depth + 1, counter, visibleOut, allOut);
                 }
             } catch (Throwable ignored) {
             } finally {
@@ -309,7 +341,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
 
         String text = cleanNodeText(node.getText());
         boolean fromDesc = false;
-        if (text.isEmpty() && out.size() == beforeChildren) {
+        if (text.isEmpty() && allOut.size() == beforeChildren) {
             String desc = cleanNodeText(node.getContentDescription());
             if (desc.length() >= 4 && !isUiChromeWidget(node)) {
                 text = desc;
@@ -319,11 +351,11 @@ public final class TtsScreenReaderService extends AccessibilityService {
         if (text.isEmpty()) return;
 
         // Avoid duplicating container text when child leaf nodes already emitted the same text
-        if (out.size() > beforeChildren) {
+        if (allOut.size() > beforeChildren) {
             StringBuilder childJoined = new StringBuilder();
-            for (int i = beforeChildren; i < out.size(); i++) {
+            for (int i = beforeChildren; i < allOut.size(); i++) {
                 if (childJoined.length() > 0) childJoined.append(' ');
-                childJoined.append(out.get(i).text);
+                childJoined.append(allOut.get(i).text);
             }
             if (normalizeForMatch(childJoined.toString()).contains(normalizeForMatch(text))) {
                 return;
@@ -336,7 +368,12 @@ public final class TtsScreenReaderService extends AccessibilityService {
         Rect r = new Rect();
         node.getBoundsInScreen(r);
         boolean heading = Build.VERSION.SDK_INT >= 28 && node.isHeading();
-        out.add(new TextSegment(text, r.left, r.top, r.right, r.bottom, node.isEditable(), heading));
+        TextSegment seg = new TextSegment(text, r.left, r.top, r.right, r.bottom, node.isEditable(), heading);
+        allOut.add(seg);
+        // Filter collapsed/offscreen nav-drawer items ([0,0][0,0] or zero-height scrolled-off headers)
+        if (r.width() > 0 && r.height() > 0) {
+            visibleOut.add(seg);
+        }
     }
 
     private static boolean isUiChromeWidget(AccessibilityNodeInfo node) {
@@ -357,6 +394,8 @@ public final class TtsScreenReaderService extends AccessibilityService {
         String s = cs.toString()
                 .replace('\u00A0', ' ')
                 .replace("\u00AD", "")
+                .replace("\u2060", "")
+                .replace("\u200B", "")
                 .replace("\r\n", "\n")
                 .replace('\r', '\n');
         return s.trim();
@@ -538,7 +577,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
             for (int i = 0; i < blocks.size(); i++) {
                 ScreenBlock b = blocks.get(i);
                 if (b == null || b.text == null || b.text.isEmpty()) continue;
-                if (filterEditable && b.editable == preferReadOnly) continue;
+                if (filterEditable && preferReadOnly && b.editable) continue;
 
                 NormalizedText nt = normalizeWithMap(b.text);
                 String hay = caseSensitive ? nt.norm : nt.norm.toLowerCase(Locale.ROOT);
@@ -614,7 +653,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
 
         for (int i = 0; i < n; i++) {
             char c = raw.charAt(i);
-            if (c == '\u00AD') continue; // soft hyphen
+            if (c == '\u00AD' || c == '\u2060' || c == '\u200B') continue; // soft hyphen / word joiner / ZWSP
             boolean isWs = Character.isWhitespace(c) || c == '\u00A0';
             if (isWs) {
                 if (!prevSpace) {

@@ -89,13 +89,25 @@ public final class TtsQuickTileService extends TileService {
             syncTile();
             return;
         }
+        // When Screen Reader is active in "Full screen" mode, 1-tap reads the open page/app directly
+        // even if the clipboard has older text; otherwise read clipboard first with screen fallback.
+        boolean preferScreen = TtsScreenReaderService.isConnected()
+                && ModSettings.TTS_EXPAND_SCREEN.equals(ModSettings.ttsSelectionExpand());
+        if (preferScreen) {
+            String screenText = TtsScreenReaderService.readVisibleScreen(this);
+            if (screenText != null && !screenText.isEmpty()) {
+                TtsBridge.speakText(this, screenText);
+                syncTile();
+                return;
+            }
+        }
         String clip = TtsBridge.sanitizeText(TtsBridge.readClipboardText(this));
         if (!clip.isEmpty()) {
             TtsBridge.speakText(this, clip);
             syncTile();
             return;
         }
-        if (TtsScreenReaderService.isConnected()) {
+        if (!preferScreen && TtsScreenReaderService.isConnected()) {
             String screenText = TtsScreenReaderService.readVisibleScreen(this);
             if (screenText != null && !screenText.isEmpty()) {
                 TtsBridge.speakText(this, screenText);
@@ -132,10 +144,14 @@ public final class TtsQuickTileService extends TileService {
         Tile tile = getQsTile();
         if (tile == null) return;
         boolean speaking = TtsBridge.isSpeaking();
+        boolean preferScreen = TtsScreenReaderService.isConnected()
+                && ModSettings.TTS_EXPAND_SCREEN.equals(ModSettings.ttsSelectionExpand());
         tile.setState(speaking ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.setLabel(speaking
                 ? I18n.tr("Стоп озвучка", "Stop reading", "Detener TTS")
-                : I18n.tr("Озвучить буфер", "Read clipboard", "Leer portapapeles"));
+                : (preferScreen
+                        ? I18n.tr("Озвучить экран", "Read screen", "Leer pantalla")
+                        : I18n.tr("Озвучить буфер", "Read clipboard", "Leer portapapeles")));
         if (Build.VERSION.SDK_INT >= 29) {
             tile.setSubtitle(speaking
                     ? I18n.tr("Идёт чтение…", "Reading…", "Leyendo…")
