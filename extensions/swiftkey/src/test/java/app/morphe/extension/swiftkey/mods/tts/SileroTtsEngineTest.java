@@ -104,4 +104,41 @@ public class SileroTtsEngineTest {
             tmp.delete();
         }
     }
+
+    @Test
+    public void splitsParagraphsAndLongSentencesCleanlyAndPreservesAbbreviations() {
+        String text = "Заголовок без точки\n"
+                + "Первое предложение стоит 100 руб. и т.д., а дальше продолжается.\n"
+                + "Очень длинное предложение, которое специально содержит несколько частей, "
+                + "чтобы проверить аккуратную разбивку по запятым, без обрыва посреди слова "
+                + "и без склейки двух разных абзацев в один перегруженный чанк.";
+
+        java.util.List<SileroRuTextProcessor.SentenceUnit> units =
+                SileroRuTextProcessor.splitIntoSentences(text, 120);
+        assertTrue("Expected at least 4 sentence units, got " + units.size(), units.size() >= 4);
+        assertEquals("Заголовок без точки", units.get(0).text);
+        assertTrue("Paragraph boundary must be preserved", units.get(0).paragraphEnd);
+        assertTrue("Abbreviations should not split sentence mid-way: " + units.get(1).text,
+                units.get(1).text.contains("руб. и т.д."));
+        for (SileroRuTextProcessor.SentenceUnit u : units) {
+            assertTrue("Chunk exceeds max length: " + u.text.length(), u.text.length() <= 120);
+        }
+        assertEquals("Заголовок без точки.", SileroRuTextProcessor.ensureTerminalPunctuation(units.get(0).text));
+        assertEquals("Привет!", SileroRuTextProcessor.ensureTerminalPunctuation("Привет!"));
+    }
+
+    @Test
+    public void normalizesParenthesesSlashesSingleLatinAndAppliesEdgeFade() {
+        String norm = SileroRuTextProcessor.normalizeRussian("Версия (v2/beta) - тест");
+        assertFalse("Brackets must not glue words", norm.contains("(") || norm.contains(")"));
+        assertTrue("Contains comma pause from brackets: " + norm, norm.contains(","));
+        assertTrue("Contains en-dash pause: " + norm, norm.contains("–"));
+
+        short[] pcm = new short[1000];
+        java.util.Arrays.fill(pcm, (short) 10000);
+        SileroTtsEngine.applyEdgeFade(pcm, 100);
+        assertEquals(0, pcm[0]);
+        assertEquals(0, pcm[pcm.length - 1]);
+        assertEquals(10000, pcm[500]);
+    }
 }

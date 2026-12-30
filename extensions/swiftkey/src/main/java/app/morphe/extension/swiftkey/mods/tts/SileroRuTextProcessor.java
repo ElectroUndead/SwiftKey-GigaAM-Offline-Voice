@@ -44,8 +44,10 @@ public final class SileroRuTextProcessor {
     private static final Pattern NON_CYRILLIC = Pattern.compile("[^А-Яа-яёЁ]");
     private static final Pattern NUMBER_PATTERN = Pattern.compile(
             "(?<![\\p{L}\\d])([+-])?(\\d{1,9})(?:[.,](\\d{1,4}))?(%|₽|\\$|€)?(?![\\p{L}\\d])");
-    private static final Pattern LATIN_WORD = Pattern.compile("[A-Za-z]{2,}");
+    private static final Pattern LATIN_WORD = Pattern.compile("[A-Za-z]+");
     private static final Pattern MULTI_SPACE = Pattern.compile("\\s+");
+    private static final Pattern ABBREV_ENDING = Pattern.compile(
+            "(?iu)(?:^|[\\s(])(?:т\\.\\s*д|т\\.\\s*п|т\\.\\s*е|др|пр|напр|см|руб|тыс|млн|млрд|мин|сек|г|гг|стр|рис|гл|п|ст|ул|д|кв|им)\\.$");
 
     public interface NgramPredictor {
         int[] predict(long[] ind, long[] offsets);
@@ -114,12 +116,27 @@ public final class SileroRuTextProcessor {
         String s = raw.trim();
         if (s.isEmpty()) return "";
 
-        // Normalize dashes and quotes
+        // Normalize dashes, quotes, and brackets/separators missing from Silero's 47-symbol vocab
+        // so words inside parentheses or separated by slashes never glue together.
         s = s.replace('—', '–')
                 .replace("...", "…")
+                .replace(" - ", " – ")
                 .replace('«', ' ')
                 .replace('»', ' ')
-                .replace('"', ' ');
+                .replace('„', ' ')
+                .replace('“', ' ')
+                .replace('”', ' ')
+                .replace('"', ' ')
+                .replace("(", ", ")
+                .replace(")", ", ")
+                .replace("[", ", ")
+                .replace("]", ", ")
+                .replace('/', ' ')
+                .replace('\\', ' ')
+                .replace('|', ' ')
+                .replaceAll("(?<=[A-Za-z])['’](?=[A-Za-z])", "")
+                .replace('\'', ' ')
+                .replace('’', ' ');
 
         // Common Russian abbreviations (explicit Unicode lookbehind works on both JVM and Android ICU)
         s = s.replaceAll("(?iu)(?<![\\p{L}])и\\s+т\\.\\s*д\\.", "и так далее")
@@ -159,9 +176,173 @@ public final class SileroRuTextProcessor {
         lm.appendTail(lb);
         s = lb.toString();
 
-        // Collapse whitespace
+        // Clean up duplicate punctuation produced by bracket expansion and collapse whitespace
         s = MULTI_SPACE.matcher(s).replaceAll(" ").trim();
+        s = s.replaceAll(",\\s*,+", ",")
+                .replaceAll(",\\s*([.!?;:…])", "$1")
+                .replaceAll("^[,;:\\s]+", "")
+                .trim();
         return s;
+    }
+
+    /**
+     * Ensures a chunk ends with terminal punctuation so Silero v5 finishes the final syllable
+     * cleanly instead of truncating or slurring the last word.
+     */
+    public static String ensureTerminalPunctuation(String text) {
+        if (text == null) return "";
+        String t = text.trim();
+        if (t.isEmpty()) return "";
+        char last = t.charAt(t.length() - 1);
+        if (last == '.' || last == '!' || last == '?' || last == '…' || last == ',' || last == ';' || last == ':') {
+            return t;
+        }
+        return t + ".";
+    }
+
+    /**
+     * Sentence unit returned by {@link #splitIntoSentences(String, int)} with a flag indicating
+     * whether a paragraph break follows (used to insert a slightly longer natural pause).
+     */
+    public static final class SentenceUnit {
+        public final String text;
+        public final boolean paragraphEnd;
+
+        public SentenceUnit(String text, boolean paragraphEnd) {
+            this.text = text;
+            this.paragraphEnd = paragraphEnd;
+        }
+    }
+
+    /**
+     * Splits text into natural Silero v5 sentence chunks ({@code <= maxChars}) respecting
+     * paragraph newlines, sentence punctuation (without breaking common Russian abbreviations),
+     * and clause boundaries (comma/semicolon/colon/dash) for very long sentences.
+     */
+    public static List<SentenceUnit> splitIntoSentences(String raw, int maxChars) {
+        List<SentenceUnit> out = new ArrayList<>();
+        if (raw == null) return out;
+        int limit = Math.max(80, maxChars);
+        String normalizedNewlines = raw.replace("\r\n", "\n").replace('\r', '\n');
+        String[] paragraphs = normalizedNewlines.split("\\n+");
+
+        for (String para : paragraphs) {
+            String p = para.trim();
+            if (p.isEmpty()) continue;
+
+            List<String> rawSentences = splitParagraphToSentences(p);
+            List<String> sized = new ArrayList<>();
+            for (String sent : rawSentences) {
+                if (sent.length() <= limit) {
+                    sized.add(sent);
+                } else {
+                    sized.addAll(splitLongSentenceByClause(sent, limit));
+                }
+            }
+
+            // Merge tiny adjacent fragments within the same paragraph (e.g. "Да." + next sentence)
+            // to avoid choppy micro-utterances, while keeping chunks comfortably under limit.
+            List<String> merged = new ArrayList<>();
+            for (String piece : sized) {
+                if (!merged.isEmpty()) {
+                    String prev = merged.get(merged.size() - 1);
+                    if (prev.length() < 32 && prev.length() + 1 + piece.length() <= limit) {
+                        merged.set(merged.size() - 1, ensureTerminalPunctuation(prev) + " " + piece);
+                        continue;
+                    }
+                }
+                merged.add(piece);
+            }
+
+            for (int i = 0; i < merged.size(); i++) {
+                boolean isLastInPara = (i == merged.size() - 1);
+                out.add(new SentenceUnit(merged.get(i), isLastInPara));
+            }
+        }
+        return out;
+    }
+
+    private static List<String> splitParagraphToSentences(String p) {
+        List<String> result = new ArrayList<>();
+        int start = 0;
+        int len = p.length();
+        for (int i = 0; i < len; i++) {
+            char c = p.charAt(i);
+            if (c != '.' && c != '!' && c != '?' && c != '…') continue;
+
+            // Skip ellipsis runs ("...") until the final dot
+            if (c == '.' && i + 1 < len && p.charAt(i + 1) == '.') continue;
+            // Skip decimal numbers (e.g. "3.5")
+            if (c == '.' && i > 0 && i + 1 < len
+                    && Character.isDigit(p.charAt(i - 1)) && Character.isDigit(p.charAt(i + 1))) {
+                continue;
+            }
+            // Must be followed by whitespace, closing quote/bracket, or end of paragraph
+            int endIdx = i + 1;
+            while (endIdx < len && "»\"”’)]".indexOf(p.charAt(endIdx)) >= 0) {
+                endIdx++;
+            }
+            if (endIdx < len && !Character.isWhitespace(p.charAt(endIdx))) {
+                continue;
+            }
+            // Don't split after common Russian abbreviations like "т.д.", "руб.", "г."
+            if (c == '.') {
+                String prefix = p.substring(start, i + 1);
+                if (ABBREV_ENDING.matcher(prefix).find()) {
+                    continue;
+                }
+            }
+
+            String sent = p.substring(start, endIdx).trim();
+            if (!sent.isEmpty()) result.add(sent);
+            start = endIdx;
+            while (start < len && Character.isWhitespace(p.charAt(start))) start++;
+            i = start - 1;
+        }
+        if (start < len) {
+            String tail = p.substring(start).trim();
+            if (!tail.isEmpty()) result.add(tail);
+        }
+        return result;
+    }
+
+    private static List<String> splitLongSentenceByClause(String s, int limit) {
+        List<String> out = new ArrayList<>();
+        int pos = 0;
+        int len = s.length();
+        while (pos < len) {
+            while (pos < len && Character.isWhitespace(s.charAt(pos))) pos++;
+            if (pos >= len) break;
+            if (len - pos <= limit) {
+                out.add(s.substring(pos).trim());
+                break;
+            }
+            int end = pos + limit;
+            int minSplit = pos + Math.max(40, limit / 3);
+            int splitAt = -1;
+            // Prefer clause punctuation (comma, semicolon, colon, dash)
+            for (int i = end - 1; i >= minSplit; i--) {
+                char c = s.charAt(i);
+                if (c == ',' || c == ';' || c == ':' || c == '–' || c == '—') {
+                    splitAt = i + 1;
+                    break;
+                }
+            }
+            // Fall back to word space
+            if (splitAt < 0) {
+                for (int i = end - 1; i >= minSplit; i--) {
+                    if (Character.isWhitespace(s.charAt(i))) {
+                        splitAt = i;
+                        break;
+                    }
+                }
+            }
+            if (splitAt <= pos) splitAt = end;
+            String part = s.substring(pos, splitAt).trim();
+            if (!part.isEmpty()) out.add(part);
+            pos = splitAt;
+        }
+        return out;
     }
 
     /**

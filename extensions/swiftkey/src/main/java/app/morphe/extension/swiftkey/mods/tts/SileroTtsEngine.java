@@ -2,8 +2,11 @@ package app.morphe.extension.swiftkey.mods.tts;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -25,8 +28,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -42,7 +47,12 @@ public final class SileroTtsEngine {
     public static final int PACK_APPROX_MB = 96;
     private static final String SUBDIR_NAME = "tts";
     private static final String PACK_DIR_NAME = "silero_v5_ru";
-    private static final int MAX_CHUNK_CHARS = 280;
+    private static final int MAX_CHUNK_CHARS = 180;
+    private static final int FADE_SAMPLES = 240; // 5 ms at 48 kHz
+    private static final int SENTENCE_GAP_SAMPLES = 5760; // 120 ms at 48 kHz
+    private static final int PARAGRAPH_GAP_SAMPLES = 11520; // 240 ms at 48 kHz
+    private static final int TAIL_SILENCE_SAMPLES = 12000; // 250 ms drain pad at 48 kHz
+    private static final int PREFETCH_QUEUE_CAPACITY = 3;
 
     public static final String RELEASE_BASE =
             "https://github.com/some1-in-here/silero-tts-onnx/releases/download/v0.5.0/";
@@ -99,6 +109,7 @@ public final class SileroTtsEngine {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService SYNTH_EXEC = Executors.newSingleThreadExecutor();
+    private static final ExecutorService PLAY_EXEC = Executors.newSingleThreadExecutor();
     private static final ExecutorService DL_EXEC = Executors.newSingleThreadExecutor();
 
     private static final Object ENGINE_LOCK = new Object();
@@ -431,6 +442,7 @@ public final class SileroTtsEngine {
         if (nativeHandle == 0L || rawSentence == null) return null;
         String norm = SileroRuTextProcessor.normalizeRussian(rawSentence);
         if (norm.isEmpty()) return null;
+        norm = SileroRuTextProcessor.ensureTerminalPunctuation(norm);
 
         SileroRuTextProcessor proc = textProcessor;
         String stressed = norm;
@@ -440,23 +452,52 @@ public final class SileroTtsEngine {
         }
         long[] ids = SileroRuTextProcessor.tokenizeToIds(stressed);
         if (ids.length <= 2) return null;
-        return SileroNative.nativeSynthesize(nativeHandle, ids, speakerIndex, speed);
+        short[] pcm = SileroNative.nativeSynthesize(nativeHandle, ids, speakerIndex, speed);
+        if (pcm != null && pcm.length > 0) {
+            applyEdgeFade(pcm, FADE_SAMPLES);
+        }
+        return pcm;
     }
 
-    private static List<String> rechunkForSilero(List<String> inputChunks) {
-        List<String> out = new ArrayList<>();
+    /** Applies a short linear fade-in/fade-out at chunk boundaries to eliminate clicks/pops. */
+    static void applyEdgeFade(short[] pcm, int fadeSamples) {
+        if (pcm == null || pcm.length == 0 || fadeSamples <= 0) return;
+        int n = Math.min(fadeSamples, pcm.length / 4);
+        if (n <= 1) return;
+        for (int i = 0; i < n; i++) {
+            float gain = (float) i / (float) n;
+            pcm[i] = (short) Math.round(pcm[i] * gain);
+            int tailIdx = pcm.length - 1 - i;
+            pcm[tailIdx] = (short) Math.round(pcm[tailIdx] * gain);
+        }
+    }
+
+    private static List<SileroRuTextProcessor.SentenceUnit> rechunkForSileroUnits(List<String> inputChunks) {
+        List<SileroRuTextProcessor.SentenceUnit> out = new ArrayList<>();
         if (inputChunks == null) return out;
         for (String chunk : inputChunks) {
             if (chunk == null) continue;
             String trimmed = chunk.trim();
             if (trimmed.isEmpty()) continue;
-            if (trimmed.length() <= MAX_CHUNK_CHARS) {
-                out.add(trimmed);
-            } else {
-                out.addAll(TtsBridge.splitIntoChunks(trimmed, MAX_CHUNK_CHARS));
-            }
+            out.addAll(SileroRuTextProcessor.splitIntoSentences(trimmed, MAX_CHUNK_CHARS));
         }
         return out;
+    }
+
+    private static final class PreparedChunk {
+        final int index;
+        final short[] pcm;
+        final boolean paragraphEnd;
+        final boolean eof;
+        final String error;
+
+        PreparedChunk(int index, short[] pcm, boolean paragraphEnd, boolean eof, String error) {
+            this.index = index;
+            this.pcm = pcm;
+            this.paragraphEnd = paragraphEnd;
+            this.eof = eof;
+            this.error = error;
+        }
     }
 
     public static boolean speakChunks(
@@ -468,41 +509,94 @@ public final class SileroTtsEngine {
         if (!isInstalled(ctx)) return false;
 
         final Context appCtx = ctx.getApplicationContext();
-        final List<String> sileroChunks = rechunkForSilero(chunks);
-        if (sileroChunks.isEmpty()) return false;
+        final List<SileroRuTextProcessor.SentenceUnit> units = rechunkForSileroUnits(chunks);
+        if (units.isEmpty()) return false;
+
+        final List<String> plainChunks = new ArrayList<>(units.size());
+        for (SileroRuTextProcessor.SentenceUnit u : units) plainChunks.add(u.text);
 
         final int seq = sessionSeq.incrementAndGet();
         stopActiveTrackOnly();
 
         lastAppCtx = appCtx;
-        lastChunks = new ArrayList<>(sileroChunks);
-        lastChunkIndex = Math.max(0, Math.min(startIndex, sileroChunks.size() - 1));
+        lastChunks = plainChunks;
+        lastChunkIndex = Math.max(0, Math.min(startIndex, units.size() - 1));
         lastCallbacks = callbacks;
         speaking.set(true);
 
+        final int startIdx = lastChunkIndex;
+        final int total = units.size();
+        final ArrayBlockingQueue<PreparedChunk> queue = new ArrayBlockingQueue<>(PREFETCH_QUEUE_CAPACITY);
+
+        // Producer: synthesizes upcoming sentences ahead of playback into a bounded queue so
+        // AudioTrack never underruns between chunks.
         SYNTH_EXEC.execute(() -> {
-            AudioTrack track = null;
             try {
                 if (sessionSeq.get() != seq) return;
                 if (!ensureEngineLoaded(appCtx)) {
-                    speaking.set(false);
-                    if (callbacks != null) MAIN.post(() -> callbacks.onError(I18n.tr(
+                    offerUntilCancelled(queue, new PreparedChunk(-1, null, false, true, I18n.tr(
                             "Не удалось запустить RuVoice (Silero v5)",
                             "Failed to initialize RuVoice (Silero v5)",
-                            "Error al iniciar RuVoice (Silero v5)")));
+                            "Error al iniciar RuVoice (Silero v5)")), seq);
                     return;
                 }
-
                 Speaker spk = resolveActiveSpeaker();
                 float speed = Math.max(0.5f, Math.min(2.5f, ModSettings.ttsSpeechRate()));
+                for (int i = startIdx; i < total; i++) {
+                    if (sessionSeq.get() != seq) return;
+                    SileroRuTextProcessor.SentenceUnit unit = units.get(i);
+                    long t0 = System.nanoTime();
+                    short[] pcm;
+                    synchronized (ENGINE_LOCK) {
+                        if (sessionSeq.get() != seq) return;
+                        pcm = synthesizeSentenceLocked(unit.text, spk.speakerIndex, speed);
+                    }
+                    if (sessionSeq.get() != seq) return;
+                    if (pcm == null || pcm.length == 0) continue;
+                    long synthMs = (System.nanoTime() - t0) / 1_000_000L;
+                    long audioMs = (pcm.length * 1000L) / SAMPLE_RATE;
+                    Log.i(TAG, "synth " + (i + 1) + "/" + total
+                            + " chars=" + unit.text.length()
+                            + " synthMs=" + synthMs
+                            + " audioMs=" + audioMs);
+                    if (!offerUntilCancelled(queue, new PreparedChunk(i, pcm, unit.paragraphEnd, false, null), seq)) {
+                        return;
+                    }
+                }
+                offerUntilCancelled(queue, new PreparedChunk(total, null, false, true, null), seq);
+            } catch (Throwable t) {
+                Log.e(TAG, "Silero producer failed", t);
+                offerUntilCancelled(queue, new PreparedChunk(-1, null, false, true, t.getMessage()), seq);
+            }
+        });
+
+        // Consumer: streams prefetched PCM smoothly into a 1-second AudioTrack buffer with natural
+        // inter-sentence pauses and full tail drainage before release.
+        PLAY_EXEC.execute(() -> {
+            AudioTrack track = null;
+            AudioManager audioManager = null;
+            AudioFocusRequest focusRequest = null;
+            try {
+                if (sessionSeq.get() != seq) return;
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build();
+                try {
+                    audioManager = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+                    if (audioManager != null && Build.VERSION.SDK_INT >= 26) {
+                        focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                                .setAudioAttributes(attrs)
+                                .build();
+                        audioManager.requestAudioFocus(focusRequest);
+                    }
+                } catch (Throwable ignored) {}
+
                 int minBuf = AudioTrack.getMinBufferSize(
                         SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                int bufBytes = Math.max(minBuf * 2, SAMPLE_RATE / 2 * 2);
+                int bufBytes = Math.max(minBuf * 3, SAMPLE_RATE * 2); // >= 1.0 sec buffer
                 track = new AudioTrack.Builder()
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build())
+                        .setAudioAttributes(attrs)
                         .setAudioFormat(new AudioFormat.Builder()
                                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                                 .setSampleRate(SAMPLE_RATE)
@@ -512,39 +606,60 @@ public final class SileroTtsEngine {
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build();
                 activeTrack = track;
-                track.play();
+                boolean started = false;
+                long totalFramesWritten = 0L;
+                final short[] silenceBuf = new short[4800];
 
-                int total = sileroChunks.size();
-                for (int i = lastChunkIndex; i < total; i++) {
-                    if (sessionSeq.get() != seq) return;
-                    lastChunkIndex = i;
-                    final int curOneBased = i + 1;
+                while (sessionSeq.get() == seq) {
+                    PreparedChunk item = queue.poll(50L, TimeUnit.MILLISECONDS);
+                    if (item == null) continue;
+                    if (item.eof) {
+                        if (item.error != null) {
+                            speaking.set(false);
+                            if (callbacks != null) MAIN.post(() -> callbacks.onError(item.error));
+                            return;
+                        }
+                        break;
+                    }
+
+                    lastChunkIndex = item.index;
+                    final int curOneBased = item.index + 1;
                     if (callbacks != null) MAIN.post(() -> callbacks.onChunkProgress(curOneBased, total));
 
-                    short[] pcm;
-                    synchronized (ENGINE_LOCK) {
-                        if (sessionSeq.get() != seq) return;
-                        pcm = synthesizeSentenceLocked(sileroChunks.get(i), spk.speakerIndex, speed);
+                    if (!started) {
+                        track.play();
+                        started = true;
                     }
+                    totalFramesWritten += writePcmFully(track, item.pcm, seq);
                     if (sessionSeq.get() != seq) return;
-                    if (pcm == null || pcm.length == 0) continue;
 
-                    int off = 0;
-                    while (off < pcm.length && sessionSeq.get() == seq) {
-                        int n = Math.min(4800, pcm.length - off);
-                        int written = track.write(pcm, off, n);
-                        if (written < 0) break;
-                        off += n;
+                    // Natural pause between sentences / paragraphs (scaled gently with speed)
+                    if (item.index < total - 1) {
+                        float rate = Math.max(0.5f, Math.min(2.5f, ModSettings.ttsSpeechRate()));
+                        int baseGap = item.paragraphEnd ? PARAGRAPH_GAP_SAMPLES : SENTENCE_GAP_SAMPLES;
+                        int gapSamples = Math.max(2400, Math.round(baseGap / Math.min(1.6f, rate)));
+                        totalFramesWritten += writeSilenceSamples(track, silenceBuf, gapSamples, seq);
                     }
                 }
 
-                if (sessionSeq.get() == seq) {
+                if (sessionSeq.get() == seq && started) {
+                    // Pad & wait for AudioTrack to finish playing buffered tail so the last word is never cut off
+                    totalFramesWritten += writeSilenceSamples(track, silenceBuf, TAIL_SILENCE_SAMPLES, seq);
+                    long drainDeadline = System.currentTimeMillis() + 1800L;
+                    while (sessionSeq.get() == seq && System.currentTimeMillis() < drainDeadline) {
+                        long played = track.getPlaybackHeadPosition() & 0xFFFFFFFFL;
+                        if (played >= totalFramesWritten - 1200L) break;
+                        Thread.sleep(25L);
+                    }
                     try { track.stop(); } catch (Throwable ignored) {}
+                    speaking.set(false);
+                    if (callbacks != null) MAIN.post(callbacks::onFinished);
+                } else if (sessionSeq.get() == seq) {
                     speaking.set(false);
                     if (callbacks != null) MAIN.post(callbacks::onFinished);
                 }
             } catch (Throwable t) {
-                Log.e(TAG, "Silero speakChunks failed", t);
+                Log.e(TAG, "Silero playback failed", t);
                 if (sessionSeq.get() == seq) {
                     speaking.set(false);
                     if (callbacks != null) MAIN.post(() -> callbacks.onError(t.getMessage()));
@@ -554,12 +669,55 @@ public final class SileroTtsEngine {
                     if (activeTrack == track) activeTrack = null;
                     try { track.release(); } catch (Throwable ignored) {}
                 }
+                if (audioManager != null && focusRequest != null && Build.VERSION.SDK_INT >= 26) {
+                    try { audioManager.abandonAudioFocusRequest(focusRequest); } catch (Throwable ignored) {}
+                }
                 if (sessionSeq.get() == seq) {
                     speaking.set(false);
                 }
             }
         });
         return true;
+    }
+
+    private static boolean offerUntilCancelled(
+            ArrayBlockingQueue<PreparedChunk> queue, PreparedChunk item, int seq) {
+        while (sessionSeq.get() == seq) {
+            try {
+                if (queue.offer(item, 50L, TimeUnit.MILLISECONDS)) return true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static long writePcmFully(AudioTrack track, short[] pcm, int seq) {
+        if (pcm == null || pcm.length == 0) return 0L;
+        int off = 0;
+        long total = 0L;
+        while (off < pcm.length && sessionSeq.get() == seq) {
+            int n = Math.min(4800, pcm.length - off);
+            int written = track.write(pcm, off, n);
+            if (written <= 0) break;
+            off += written;
+            total += written;
+        }
+        return total;
+    }
+
+    private static long writeSilenceSamples(AudioTrack track, short[] silenceBuf, int samples, int seq) {
+        int remaining = samples;
+        long total = 0L;
+        while (remaining > 0 && sessionSeq.get() == seq) {
+            int n = Math.min(silenceBuf.length, remaining);
+            int written = track.write(silenceBuf, 0, n);
+            if (written <= 0) break;
+            remaining -= written;
+            total += written;
+        }
+        return total;
     }
 
     public static void restartFromCurrentChunk() {
@@ -603,16 +761,17 @@ public final class SileroTtsEngine {
         if (ctx == null || text == null || text.trim().isEmpty() || sink == null) return false;
         if (!ensureEngineLoaded(ctx.getApplicationContext())) return false;
         Speaker spk = resolveActiveSpeaker();
-        List<String> chunks = TtsBridge.splitIntoChunks(text, MAX_CHUNK_CHARS);
-        if (chunks.isEmpty()) return false;
+        List<SileroRuTextProcessor.SentenceUnit> units =
+                SileroRuTextProcessor.splitIntoSentences(text, MAX_CHUNK_CHARS);
+        if (units.isEmpty()) return false;
 
         boolean producedAny = false;
-        for (String chunk : chunks) {
+        for (SileroRuTextProcessor.SentenceUnit unit : units) {
             if (cancelled != null && cancelled.get()) return producedAny;
             short[] pcm;
             synchronized (ENGINE_LOCK) {
                 if (cancelled != null && cancelled.get()) return producedAny;
-                pcm = synthesizeSentenceLocked(chunk, spk.speakerIndex, speed);
+                pcm = synthesizeSentenceLocked(unit.text, spk.speakerIndex, speed);
             }
             if (pcm == null || pcm.length == 0) continue;
             byte[] bytes = shortsToPcm16Le(pcm);
@@ -627,7 +786,7 @@ public final class SileroTtsEngine {
     public static void exportChunksToM4aAsync(Context ctx, List<String> chunks, Runnable onDoneToastError) {
         if (ctx == null || chunks == null || chunks.isEmpty()) return;
         final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        final List<String> sileroChunks = rechunkForSilero(chunks);
+        final List<SileroRuTextProcessor.SentenceUnit> units = rechunkForSileroUnits(chunks);
         final float speed = Math.max(0.5f, Math.min(2.5f, ModSettings.ttsSpeechRate()));
         final Speaker spk = resolveActiveSpeaker();
 
@@ -639,10 +798,10 @@ public final class SileroTtsEngine {
                 }
                 File tmpDir = new File(appCtx.getCacheDir(), "silero_tts_export");
                 tmpDir.mkdirs();
-                for (int i = 0; i < sileroChunks.size(); i++) {
+                for (int i = 0; i < units.size(); i++) {
                     short[] pcm;
                     synchronized (ENGINE_LOCK) {
-                        pcm = synthesizeSentenceLocked(sileroChunks.get(i), spk.speakerIndex, speed);
+                        pcm = synthesizeSentenceLocked(units.get(i).text, spk.speakerIndex, speed);
                     }
                     if (pcm == null || pcm.length == 0) continue;
                     File wav = new File(tmpDir, "part_" + System.currentTimeMillis() + "_" + i + ".wav");
