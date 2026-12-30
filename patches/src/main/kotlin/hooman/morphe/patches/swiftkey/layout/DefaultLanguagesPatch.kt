@@ -15,15 +15,16 @@ import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
 // On a fresh install SwiftKey enables only the packs whose DB record is already
 // enabled (device locale pack), so a Russian phone gets Russian alone and the
-// spacebar shows no English (US). Lak0/o;.b() rebuilds the enabled-languages map
-// from the installed packs on every launch; inject the English (US) entry into
-// that map on every build (skipped while the stock map is still empty), using
-// the real catalog pack and the stock Lak0/o;.a() helper. Because the seeding
-// makes the pre-seeding current layout (QWERTY) resolve to the injected English
-// entry, Lob0/y4;.n() is additionally hooked once (marker pref) to reselect the
-// first stock layout as current. Names below are the R8 names of 9.13.21.4
-// (the only compatibleWith target); the shape checks make the patch fail closed
-// if they ever differ.
+// spacebar shows no English (US). Lx30/d1;.U() rebuilds the enabled-languages map
+// from the installed packs on every launch; inject the English (US) entry ONLY
+// when the stock map is non-empty AND contains no Latin-capable layout yet
+// (checked via SwiftKey's own Lik0/a;.h() predicate, so languages like O'zbekcha,
+// English (UK), Deutsch, Türkçe, etc. never get a phantom duplicate <en> entry
+// on the space bar). Because the seeding makes the pre-seeding current layout
+// (QWERTY) resolve to the injected English entry, Lob0/w4;.x() is additionally
+// hooked once (marker pref) to reselect the first stock layout as current. Names
+// below are the R8 names of 9.13.22.5 (the only compatibleWith target); the shape
+// checks make the patch fail closed if they ever differ.
 //
 // Insertion point: Lak0/o;.b() exits its pack loop with a conditional branch
 // straight to the return instruction, so code inserted before the return is
@@ -85,6 +86,23 @@ val defaultLanguagesPatch = bytecodePatch(
             invoke-virtual {v0}, Ljava/util/LinkedHashMap;->size()I
             move-result v9
             if-eqz v9, :done
+            invoke-virtual {v0}, Ljava/util/LinkedHashMap;->keySet()Ljava/util/Set;
+            move-result-object v4
+            invoke-interface {v4}, Ljava/util/Set;->iterator()Ljava/util/Iterator;
+            move-result-object v4
+            :check_latin
+            invoke-interface {v4}, Ljava/util/Iterator;->hasNext()Z
+            move-result v9
+            if-eqz v9, :no_latin
+            invoke-interface {v4}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+            move-result-object v6
+            check-cast v6, Lik0/a;
+            if-eqz v6, :check_latin
+            invoke-virtual {v6}, Lik0/a;->h()Z
+            move-result v9
+            if-nez v9, :done
+            goto :check_latin
+            :no_latin
             iget-object v4, v1, Lfk0/i;->q:Lcom/touchtype/common/languagepacks/v;
             invoke-virtual {v4}, Lcom/touchtype/common/languagepacks/v;->d()Lcom/touchtype/common/languagepacks/z;
             move-result-object v6
