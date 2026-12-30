@@ -211,7 +211,7 @@ public final class TtsSettingsScreen {
             configureBtn(stressBtn, 13f);
             ModUiStyle.styleSecondaryButton(stressBtn, activity, 12);
             stressBtn.setPadding(dp(activity, 10), 0, dp(activity, 10), 0);
-            stressBtn.setOnClickListener(v -> TtsBridge.openAddStress(activity, ""));
+            stressBtn.setOnClickListener(v -> showAddStressWordDialog(activity));
 
             LinearLayout.LayoutParams m1 = new LinearLayout.LayoutParams(0, btnH, 1f);
             m1.setMarginEnd(dp(activity, 8));
@@ -226,6 +226,23 @@ public final class TtsSettingsScreen {
         final Runnable[] refreshUi = new Runnable[1];
 
         Runnable reloadVoices = () -> {
+            if (TtsBridge.isMyTtsActiveEngine(activity)) {
+                cachedVoices.clear();
+                currentVoiceView.setText(I18n.tr(
+                        "Активный режим MyTTS",
+                        "Active MyTTS mode",
+                        "Modo activo de MyTTS"));
+                voiceCountView.setText(I18n.tr(
+                        "PocketTTS, Kokoro, Matcha, Silero, MOSS",
+                        "PocketTTS, Kokoro, Matcha, Silero, MOSS",
+                        "PocketTTS, Kokoro, Matcha, Silero, MOSS"));
+                pickVoiceBtn.setText(I18n.tr(
+                        "Выбрать голос / режим MyTTS",
+                        "Pick MyTTS voice / mode",
+                        "Elegir voz / modo MyTTS"));
+                return;
+            }
+            pickVoiceBtn.setText(I18n.tr("Выбрать голос из списка", "Choose voice", "Elegir voz"));
             voiceCountView.setText(I18n.tr("Загрузка голосов движка…", "Loading engine voices…", "Cargando voces…"));
             TtsBridge.loadAvailableVoices(activity, voices -> {
                 cachedVoices.clear();
@@ -289,13 +306,63 @@ public final class TtsSettingsScreen {
             reloadVoices.run();
         };
 
-        pickVoiceBtn.setOnClickListener(v -> showM3VoicePickerDialog(
-                activity, prefs, cachedVoices,
-                sampleInput.getText() != null ? sampleInput.getText().toString() : "",
-                reloadVoices));
+        pickVoiceBtn.setOnClickListener(v -> {
+            if (TtsBridge.isMyTtsActiveEngine(activity)) {
+                TtsBridge.openMyTtsPickVoiceDialog(activity);
+                return;
+            }
+            showM3VoicePickerDialog(
+                    activity, prefs, cachedVoices,
+                    sampleInput.getText() != null ? sampleInput.getText().toString() : "",
+                    reloadVoices);
+        });
 
         refreshUi[0].run();
         return refreshUi[0];
+    }
+
+    private static void showAddStressWordDialog(Activity activity) {
+        int pageBg = ModUiStyle.pageBgColor(activity);
+        int cardBg = ModUiStyle.cardBgColor(activity);
+        int primaryText = ModUiStyle.primaryTextColor(activity);
+        int secondaryText = ModUiStyle.secondaryTextColor(activity);
+        int stroke = ModUiStyle.strokeColor(activity);
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(pageBg);
+        box.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 12));
+
+        TextView hint = new TextView(activity);
+        hint.setText(I18n.tr(
+                "Введите одно слово — MyTTS откроет диалог расстановки ударения («+» перед ударной гласной).",
+                "Enter a single word — MyTTS will open its stress dialog («+» before the stressed vowel).",
+                "Introduce una palabra y MyTTS abrirá su diálogo de acentuación."));
+        hint.setTextColor(secondaryText);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        box.addView(hint);
+
+        EditText wordInput = new EditText(activity);
+        wordInput.setSingleLine(true);
+        wordInput.setTextColor(primaryText);
+        wordInput.setHintTextColor(secondaryText);
+        wordInput.setHint(I18n.tr("Например: замок", "E.g.: zamok", "Ej.: zamok"));
+        wordInput.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        wordInput.setBackground(ModUiStyle.roundedRect(cardBg, dp(activity, 12), dp(activity, 1), stroke));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(activity, 10);
+        box.addView(wordInput, lp);
+
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Добавить ударение (MyTTS)", "Add word stress (MyTTS)", "Añadir acento (MyTTS)"))
+                .setView(box)
+                .setPositiveButton(I18n.tr("Открыть MyTTS", "Open MyTTS", "Abrir MyTTS"), (d, w) -> {
+                    String word = wordInput.getText() != null ? wordInput.getText().toString().trim() : "";
+                    TtsBridge.openAddStress(activity, word);
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
     }
 
     private static String shortEngineTitle(TtsBridge.EngineEntry eng) {

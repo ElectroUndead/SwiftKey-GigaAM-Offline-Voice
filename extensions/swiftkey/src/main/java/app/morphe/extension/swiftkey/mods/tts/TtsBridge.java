@@ -774,12 +774,25 @@ public final class TtsBridge {
         return intent;
     }
 
+    /** True when the currently configured TTS engine resolves to MyTTS. */
+    public static boolean isMyTtsActiveEngine(Context context) {
+        if (context == null) return false;
+        String mode = normalizeEngineMode(ModSettings.ttsEngine());
+        String resolved = resolveTargetEnginePackage(mode, isMyTtsInstalled(context));
+        return MYTTS_PACKAGE.equals(resolved);
+    }
+
     /**
-     * Opens the in-keyboard Material 3 voice picker when invoked from an {@link InputMethodService}
-     * (falling back to MyTTS {@code PickVoiceActivity} only when called from an Activity without IME).
+     * Opens the appropriate voice picker for the active engine:
+     * - When MyTTS is active: launches MyTTS's translucent {@code PickVoiceActivity} so PocketTTS,
+     *   Kokoro, Matcha, Silero, and MOSS modes can be switched directly.
+     * - For any other engine (Google TTS, Vivo TTS, RHVoice): opens the built-in Material 3 picker.
      */
     public static boolean openPickVoice(Context context) {
         if (context == null) return false;
+        if (isMyTtsActiveEngine(context)) {
+            return openMyTtsPickVoiceDialog(context);
+        }
         if (context instanceof InputMethodService) {
             showInlineVoicePicker((InputMethodService) context);
             return true;
@@ -812,7 +825,15 @@ public final class TtsBridge {
 
     public static boolean openAddStress(InputMethodService ims) {
         if (ims == null) return false;
-        return openAddStress(ims, extractWordForStress(ims));
+        String word = extractWordForStress(ims);
+        if (word == null || word.trim().isEmpty()) {
+            showToast(ims, I18n.tr(
+                    "Поставьте курсор на слово или выделите его для ударения",
+                    "Place cursor on a word or select it to add stress",
+                    "Coloca el cursor en una palabra o selecciónala"));
+            return false;
+        }
+        return openAddStress(ims, word);
     }
 
     public static boolean openAddStress(Context context, String word) {
@@ -824,8 +845,16 @@ public final class TtsBridge {
                     "Instala MyTTS para el diccionario de acentos"));
             return false;
         }
+        String cleanWord = extractWordFromContext(word, "", "");
+        if (cleanWord.isEmpty()) {
+            showToast(context, I18n.tr(
+                    "Введите одно слово без пробелов",
+                    "Enter a single word without spaces",
+                    "Introduce una sola palabra sin espacios"));
+            return false;
+        }
         try {
-            context.startActivity(buildAddStressIntent(word));
+            context.startActivity(buildAddStressIntent(cleanWord));
             return true;
         } catch (Throwable t) {
             Log.e(TAG, "Failed to open MyTTS AddStressActivity", t);
@@ -920,10 +949,21 @@ public final class TtsBridge {
                     dismissQuickMenu(inputArea);
                     speakOrStop(ims);
                 });
-                addMenuRow(ims, card,
-                        I18n.tr("Выбрать голос (Material 3)", "Pick voice (Material 3)", "Elegir voz (Material 3)"),
-                        itemBg, itemStroke, textPrimary,
-                        () -> showInlineVoicePicker(ims));
+                boolean myTtsActive = isMyTtsActiveEngine(ims);
+                if (myTtsActive) {
+                    addMenuRow(ims, card,
+                            I18n.tr("Выбрать голос / режим MyTTS", "Pick MyTTS voice / mode", "Elegir voz / modo MyTTS"),
+                            itemBg, itemStroke, textPrimary,
+                            () -> {
+                                dismissQuickMenu(inputArea);
+                                openMyTtsPickVoiceDialog(ims);
+                            });
+                } else {
+                    addMenuRow(ims, card,
+                            I18n.tr("Выбрать голос (Material 3)", "Pick voice (Material 3)", "Elegir voz (Material 3)"),
+                            itemBg, itemStroke, textPrimary,
+                            () -> showInlineVoicePicker(ims));
+                }
                 addMenuRow(ims, card,
                         I18n.tr("Настройки озвучки (движок, скорость, тон)", "TTS settings (engine, rate, pitch)", "Ajustes TTS (motor, velocidad, tono)"),
                         itemBg, itemStroke, textPrimary,
