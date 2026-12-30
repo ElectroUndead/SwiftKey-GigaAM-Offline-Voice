@@ -293,7 +293,8 @@ Java_app_morphe_extension_swiftkey_mods_tts_SileroNative_nativeSynthesize(
     env->GetLongArrayRegion(jSeq, 0, seq_len, reinterpret_cast<jlong*>(seq.data()));
 
     float clamped_speed = std::max(0.5f, std::min(2.5f, static_cast<float>(speed)));
-    float dur_scale = 1.0f / clamped_speed;
+    // In Silero v5 acoustic_v5_ru.onnx, durs_rate is a speed multiplier (>1 = faster, <1 = slower).
+    float dur_scale = clamped_speed;
 
     int64_t spk[1] = {static_cast<int64_t>(speakerId)};
     std::vector<float> durs_rate(static_cast<size_t>(seq_len), dur_scale);

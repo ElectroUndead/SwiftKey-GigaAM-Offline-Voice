@@ -138,7 +138,12 @@ public final class SileroRuTextProcessor {
                 .replace('\'', ' ')
                 .replace('’', ' ');
 
-        // Common Russian abbreviations (explicit Unicode lookbehind works on both JVM and Android ICU)
+        // Separate digits glued to letters (e.g. "v5" -> "v 5", "4PDA" -> "4 PDA", "MP3" -> "MP 3")
+        // so embedded digits are expanded to words instead of silently dropped by the 47-symbol vocab.
+        s = s.replaceAll("(?<=\\p{L})(?=\\d)", " ")
+                .replaceAll("(?<=\\d)(?=\\p{L})", " ");
+
+        // Common Russian abbreviations and technical units (explicit Unicode lookbehind works on JVM & Android ICU)
         s = s.replaceAll("(?iu)(?<![\\p{L}])и\\s+т\\.\\s*д\\.", "и так далее")
                 .replaceAll("(?iu)(?<![\\p{L}])и\\s+т\\.\\s*п\\.", "и тому подобное")
                 .replaceAll("(?iu)(?<![\\p{L}])т\\.\\s*е\\.", "то есть")
@@ -151,7 +156,20 @@ public final class SileroRuTextProcessor {
                 .replaceAll("(?iu)(?<![\\p{L}])млн\\.", "миллионов")
                 .replaceAll("(?iu)(?<![\\p{L}])млрд\\.", "миллиардов")
                 .replaceAll("(?iu)(?<![\\p{L}])мин\\.", "минут")
-                .replaceAll("(?iu)(?<![\\p{L}])сек\\.", "секунд");
+                .replaceAll("(?iu)(?<![\\p{L}])сек\\.", "секунд")
+                .replaceAll("(?iu)(?<![\\p{L}])кГц(?![\\p{L}])", "килогерц")
+                .replaceAll("(?iu)(?<![\\p{L}])МГц(?![\\p{L}])", "мегагерц")
+                .replaceAll("(?iu)(?<![\\p{L}])ГГц(?![\\p{L}])", "гигагерц")
+                .replaceAll("(?iu)(?<![\\p{L}])Гц(?![\\p{L}])", "герц")
+                .replaceAll("(?iu)(?<![\\p{L}])(?:ТБ|TB)(?![\\p{L}])", "терабайт")
+                .replaceAll("(?iu)(?<![\\p{L}])(?:ГБ|GB)(?![\\p{L}])", "гигабайт")
+                .replaceAll("(?iu)(?<![\\p{L}])(?:МБ|MB)(?![\\p{L}])", "мегабайт")
+                .replaceAll("(?iu)(?<![\\p{L}])(?:КБ|KB)(?![\\p{L}])", "килобайт")
+                .replaceAll("(?iu)(?<![\\p{L}])(?:мс|ms)(?![\\p{L}])", "миллисекунд")
+                .replaceAll("(?iu)(?<=\\d\\s)км(?![\\p{L}])", "километров")
+                .replaceAll("(?iu)(?<=\\d\\s)кг(?![\\p{L}])", "килограмм")
+                .replaceAll("(?iu)(?<=\\d\\s)мм(?![\\p{L}])", "миллиметров")
+                .replaceAll("(?iu)(?<=\\d\\s)см(?![\\p{L}])", "сантиметров");
 
         // Expand numbers + optional decimal/percent/currency
         Matcher nm = NUMBER_PATTERN.matcher(s);
@@ -176,10 +194,11 @@ public final class SileroRuTextProcessor {
         lm.appendTail(lb);
         s = lb.toString();
 
-        // Clean up duplicate punctuation produced by bracket expansion and collapse whitespace
+        // Clean up duplicate punctuation and stray spaces before commas produced by bracket expansion
         s = MULTI_SPACE.matcher(s).replaceAll(" ").trim();
-        s = s.replaceAll(",\\s*,+", ",")
-                .replaceAll(",\\s*([.!?;:…])", "$1")
+        s = s.replaceAll("\\s+([,!?;:…])", "$1")
+                .replaceAll(",\\s*,+", ",")
+                .replaceAll(",\\s*([.!?;:…–])", "$1")
                 .replaceAll("^[,;:\\s]+", "")
                 .trim();
         return s;
@@ -718,22 +737,34 @@ public final class SileroRuTextProcessor {
     public static String transliterateLatinToRu(String word) {
         if (word == null || word.isEmpty()) return "";
         String w = word.toLowerCase(Locale.ROOT);
-        // Common digraphs first
-        w = w.replace("shch", "щ")
+        // Drop silent trailing 'e' in common English words like voice, brave, chrome, apple, mobile
+        if (w.length() >= 4 && w.endsWith("e") && !w.endsWith("ee") && !w.endsWith("ie") && !w.endsWith("le")) {
+            char before = w.charAt(w.length() - 2);
+            if ("aeiouy".indexOf(before) < 0) {
+                w = w.substring(0, w.length() - 1);
+            }
+        }
+        // Common English phonetic clusters first
+        w = w.replace("tion", "шн")
+                .replace("shch", "щ")
                 .replace("sch", "щ")
+                .replace("igh", "ай")
                 .replace("ch", "ч")
                 .replace("sh", "ш")
                 .replace("zh", "ж")
                 .replace("th", "з")
                 .replace("ph", "ф")
+                .replace("wh", "в")
                 .replace("ck", "к")
                 .replace("oo", "у")
                 .replace("ee", "и")
                 .replace("ea", "и")
+                .replace("oi", "ой")
+                .replace("oy", "ой")
+                .replace("ou", "ау")
                 .replace("ai", "ай")
                 .replace("ay", "эй")
                 .replace("ey", "ей")
-                .replace("oy", "ой")
                 .replace("qu", "кв");
         StringBuilder sb = new StringBuilder(w.length() + 4);
         for (int i = 0; i < w.length(); i++) {
@@ -741,7 +772,12 @@ public final class SileroRuTextProcessor {
             switch (c) {
                 case 'a': sb.append('а'); break;
                 case 'b': sb.append('б'); break;
-                case 'c': sb.append(i + 1 < w.length() && "eiy".indexOf(w.charAt(i + 1)) >= 0 ? 'с' : 'к'); break;
+                case 'c': {
+                    boolean soft = (i + 1 < w.length() && "eiy".indexOf(w.charAt(i + 1)) >= 0)
+                            || (i == w.length() - 1 && word.toLowerCase(Locale.ROOT).endsWith("ce"));
+                    sb.append(soft ? 'с' : 'к');
+                    break;
+                }
                 case 'd': sb.append('д'); break;
                 case 'e': sb.append('е'); break;
                 case 'f': sb.append('ф'); break;

@@ -129,10 +129,16 @@ public class SileroTtsEngineTest {
 
     @Test
     public void normalizesParenthesesSlashesSingleLatinAndAppliesEdgeFade() {
-        String norm = SileroRuTextProcessor.normalizeRussian("Версия (v2/beta) - тест");
+        String norm = SileroRuTextProcessor.normalizeRussian("RuVoice (Silero v5 на 48 кГц, 96 МБ, v2/beta) - тест");
         assertFalse("Brackets must not glue words", norm.contains("(") || norm.contains(")"));
+        assertFalse("No space before comma: " + norm, norm.contains(" ,"));
         assertTrue("Contains comma pause from brackets: " + norm, norm.contains(","));
         assertTrue("Contains en-dash pause: " + norm, norm.contains("–"));
+        assertTrue("Expands v5 digit: " + norm, norm.contains("пять"));
+        assertTrue("Expands v2 digit: " + norm, norm.contains("два"));
+        assertTrue("Expands кГц: " + norm, norm.contains("килогерц"));
+        assertTrue("Expands МБ: " + norm, norm.contains("мегабайт"));
+        assertTrue("Transliterates RuVoice cleanly: " + norm, norm.contains("рувойс"));
 
         short[] pcm = new short[1000];
         java.util.Arrays.fill(pcm, (short) 10000);
