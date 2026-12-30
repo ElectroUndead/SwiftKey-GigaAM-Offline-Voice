@@ -20,6 +20,12 @@ public class ModUpdaterTest {
         assertFalse(ModUpdater.isRemoteNewer("v0.8.2-beta.23", "0.8.2"));
         assertTrue(ModUpdater.isRemoteNewer("v0.9.0-beta.1", "0.8.2"));
         assertTrue(ModUpdater.isRemoteNewer("v0.8.2", "0.8.1"));
+        // Pre-Release stage ordering: beta < Pre-Release < rc < stable
+        assertTrue(ModUpdater.isRemoteNewer("v0.8.2-Pre-Release-1", "0.8.2-beta.24"));
+        assertFalse(ModUpdater.isRemoteNewer("v0.8.2-Pre-Release-1", "0.8.2-Pre-Release-1"));
+        assertTrue(ModUpdater.isRemoteNewer("v0.8.2-Pre-Release-2", "0.8.2-Pre-Release-1"));
+        assertTrue(ModUpdater.isRemoteNewer("v0.8.2", "0.8.2-Pre-Release-1"));
+        assertFalse(ModUpdater.isRemoteNewer("v0.8.2-beta.24", "0.8.2-Pre-Release-1"));
     }
 
     @Test
@@ -69,6 +75,10 @@ public class ModUpdaterTest {
                 ModUpdater.extractVersionTagFromFilename("SwiftKey-Reborn-9.13.21.4-v0.8.1-arm64-signed.apk"));
         assertEquals("v0.8.1",
                 ModUpdater.extractVersionTagFromFilename("SwiftKey-Reborn-9.13.21.4-v0.8.1-clone-arm64-signed.apk"));
+        assertEquals("v0.8.2-Pre-Release-1",
+                ModUpdater.extractVersionTagFromFilename("SwiftKey-Reborn-Beta-9.13.22.5-v0.8.2-Pre-Release-1-arm64-signed.apk"));
+        assertEquals("v0.8.2-Pre-Release-1",
+                ModUpdater.extractVersionTagFromFilename("SwiftKey-Reborn-Beta-9.13.22.5-v0.8.2-Pre-Release-1-clone-arm64-signed.apk"));
         assertNull(ModUpdater.extractVersionTagFromFilename("READ.docx"));
     }
 

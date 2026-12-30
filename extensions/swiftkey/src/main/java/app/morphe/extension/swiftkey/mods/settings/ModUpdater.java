@@ -55,9 +55,9 @@ public final class ModUpdater {
     private static final String GITHUB_RELEASES_PAGE =
             "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases";
 
-    // Matches tags like v0.8.2-beta.23, v0.8.1, v1.0.0-rc.1 inside APK filenames.
+    // Matches tags like v0.8.2-beta.23, v0.8.2-Pre-Release-1, v0.8.1, v1.0.0-rc.1 inside APK filenames.
     private static final Pattern APK_VERSION_PATTERN = Pattern.compile(
-            "(?:^|[-_])(v\\d+\\.\\d+(?:\\.\\d+)*(?:-[a-zA-Z]+\\.\\d+)?)(?:[-_.]|$)");
+            "(?:^|[-_])(v\\d+\\.\\d+(?:\\.\\d+)*(?:-[a-zA-Z]+(?:-[a-zA-Z]+)*[.-]\\d+)?)(?:[-_.]|$)");
 
     private static final String UPDATES_SUBDIR = "updates";
     private static final int MAX_REDIRECTS = 6;
@@ -195,7 +195,9 @@ public final class ModUpdater {
         if (packageName != null && packageName.contains(".beta")) {
             return true;
         }
-        return buildVersion != null && buildVersion.toLowerCase(Locale.US).contains("beta");
+        if (buildVersion == null) return false;
+        String low = buildVersion.toLowerCase(Locale.US);
+        return low.contains("beta") || low.contains("pre") || low.contains("rc") || low.contains("alpha");
     }
 
     public static boolean isCloneBuild(String packageName) {
@@ -695,8 +697,8 @@ public final class ModUpdater {
     }
 
     /**
-     * Semantic version comparison supporting pre-release suffixes:
-     * {@code 0.8.2 > 0.8.2-beta.24 > 0.8.2-beta.23 > 0.8.1}.
+     * Semantic version comparison supporting pre-release stages:
+     * {@code 0.8.2 > 0.8.2-rc.1 > 0.8.2-Pre-Release-2 > 0.8.2-Pre-Release-1 > 0.8.2-beta.24 > 0.8.1}.
      */
     public static boolean isRemoteNewer(String remote, String current) {
         if (remote == null || current == null) return false;
@@ -709,12 +711,23 @@ public final class ModUpdater {
     private static final class ParsedVersion implements Comparable<ParsedVersion> {
         final int[] core;
         final boolean isPrerelease;
+        final int prereleaseStage;
         final int prereleaseNum;
 
-        ParsedVersion(int[] core, boolean isPrerelease, int prereleaseNum) {
+        ParsedVersion(int[] core, boolean isPrerelease, int prereleaseStage, int prereleaseNum) {
             this.core = core;
             this.isPrerelease = isPrerelease;
+            this.prereleaseStage = prereleaseStage;
             this.prereleaseNum = prereleaseNum;
+        }
+
+        private static int stageRank(String prePart) {
+            String low = prePart.toLowerCase(Locale.US);
+            if (low.startsWith("alpha")) return 1;
+            if (low.startsWith("beta")) return 2;
+            if (low.startsWith("pre")) return 3;
+            if (low.startsWith("rc")) return 4;
+            return 2;
         }
 
         static ParsedVersion parse(String raw) {
@@ -742,6 +755,7 @@ public final class ModUpdater {
             for (int i = 0; i < nums.size(); i++) coreArr[i] = nums.get(i);
 
             boolean isPre = !prePart.isEmpty();
+            int preStage = isPre ? stageRank(prePart) : 100;
             int preNum = 0;
             if (isPre) {
                 Matcher m = Pattern.compile("(\\d+)").matcher(prePart);
@@ -752,7 +766,7 @@ public final class ModUpdater {
                     }
                 }
             }
-            return new ParsedVersion(coreArr, isPre, preNum);
+            return new ParsedVersion(coreArr, isPre, preStage, preNum);
         }
 
         @Override
@@ -766,6 +780,9 @@ public final class ModUpdater {
             // Same core version: stable (non-prerelease) > prerelease.
             if (this.isPrerelease != o.isPrerelease) {
                 return this.isPrerelease ? -1 : 1;
+            }
+            if (this.prereleaseStage != o.prereleaseStage) {
+                return Integer.compare(this.prereleaseStage, o.prereleaseStage);
             }
             return Integer.compare(this.prereleaseNum, o.prereleaseNum);
         }
