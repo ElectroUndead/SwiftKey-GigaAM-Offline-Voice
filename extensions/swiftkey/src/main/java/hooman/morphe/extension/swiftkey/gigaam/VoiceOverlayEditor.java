@@ -373,7 +373,7 @@ final class VoiceOverlayEditor {
                     refreshBodyAndChrome[0].run();
                 });
             } else {
-                buildGesturesTab(ctx, body, working, pal, d, expandedGestureSlot, refreshBodyAndChrome[0]);
+                buildGesturesTab(ctx, body, working, pal, d, expandedGestureSlot, callbacks, refreshBodyAndChrome[0]);
             }
         };
 
@@ -1037,6 +1037,12 @@ final class VoiceOverlayEditor {
                 VoiceOverlayLayout presetLayout = VoiceOverlayLayout.forPreset(pid);
                 // Preserve user's custom gesture bindings when switching visual presets
                 presetLayout.gesturesEnabled = working.gesturesEnabled;
+                presetLayout.gestureAreaMode = working.gestureAreaMode;
+                presetLayout.gestureRectShowBorder = working.gestureRectShowBorder;
+                presetLayout.gestureRectLeft = working.gestureRectLeft;
+                presetLayout.gestureRectTop = working.gestureRectTop;
+                presetLayout.gestureRectRight = working.gestureRectRight;
+                presetLayout.gestureRectBottom = working.gestureRectBottom;
                 presetLayout.gestureSwipeLeft = working.gestureSwipeLeft;
                 presetLayout.gestureSwipeRight = working.gestureSwipeRight;
                 presetLayout.gestureSwipeUp = working.gestureSwipeUp;
@@ -1314,6 +1320,7 @@ final class VoiceOverlayEditor {
             Palette pal,
             float d,
             int[] expandedSlot,
+            Callbacks callbacks,
             Runnable refresh) {
         // Master toggle row
         LinearLayout masterRow = new LinearLayout(ctx);
@@ -1344,22 +1351,86 @@ final class VoiceOverlayEditor {
         });
         LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 34));
-        mrLp.bottomMargin = dp(d, 5);
+        mrLp.bottomMargin = dp(d, 6);
         body.addView(masterRow, mrLp);
 
+        if (!working.gesturesEnabled) return;
+
+        // Area mode selector: Center + from Done button | Custom rectangle
+        addSectionTitle(ctx, body, I18n.tr("Область жестов", "Gesture area", "Área de gestos"), pal, d);
+        String[] areaValues = {
+                VoiceOverlayLayout.GEST_AREA_CENTER,
+                VoiceOverlayLayout.GEST_AREA_RECT
+        };
+        String[] areaLabels = {
+                I18n.tr("Центр + от Готово", "Center + Done", "Centro + Listo"),
+                I18n.tr("Свой прямоугольник", "Custom zone", "Zona propia")
+        };
+        addSegmentedRow(ctx, body, areaValues, areaLabels, working.gestureAreaMode, pal, d, val -> {
+            working.gestureAreaMode = val;
+            expandedSlot[0] = -1;
+            refresh.run();
+        });
+
+        if (VoiceOverlayLayout.GEST_AREA_RECT.equals(working.gestureAreaMode)) {
+            LinearLayout rectTools = new LinearLayout(ctx);
+            rectTools.setOrientation(LinearLayout.HORIZONTAL);
+            rectTools.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView borderChip = makeChip(ctx,
+                    working.gestureRectShowBorder
+                            ? I18n.tr("Рамка: Вкл", "Border: On", "Borde: Sí")
+                            : I18n.tr("Рамка: Выкл", "Border: Off", "Borde: No"),
+                    working.gestureRectShowBorder ? pal.accent : pal.card,
+                    working.gestureRectShowBorder ? pal.accent : pal.stroke,
+                    working.gestureRectShowBorder ? pal.accentFg : pal.fg,
+                    pal.ripple, d, 11, 8, 0, 9);
+            borderChip.setGravity(Gravity.CENTER);
+            borderChip.setSingleLine(true);
+            applyChipAutoSize(borderChip, 8, 11);
+            borderChip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                working.gestureRectShowBorder = !working.gestureRectShowBorder;
+                refresh.run();
+            });
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, dp(d, 31), 0.9f);
+            bLp.rightMargin = dp(d, 6);
+            rectTools.addView(borderChip, bLp);
+
+            TextView editRectBtn = makeChip(ctx,
+                    I18n.tr("Настроить зону в Просмотре", "Place zone in Preview", "Ajustar zona"),
+                    pal.card, pal.accent, pal.accent, pal.ripple, d, 11, 8, 0, 9);
+            editRectBtn.setGravity(Gravity.CENTER);
+            editRectBtn.setSingleLine(true);
+            applyChipAutoSize(editRectBtn, 8, 11);
+            editRectBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (callbacks != null) callbacks.onPreviewRequested(working, null);
+            });
+            rectTools.addView(editRectBtn, new LinearLayout.LayoutParams(0, dp(d, 31), 1.3f));
+
+            LinearLayout.LayoutParams rtLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rtLp.bottomMargin = dp(d, 5);
+            body.addView(rectTools, rtLp);
+        }
+
         TextView hint = new TextView(ctx);
-        hint.setText(I18n.tr(
-                "Проведите по центру панели (по волне), чтобы управлять вслепую. Верните палец назад — отмена жеста. Можно проверить прямо в «Превью».",
-                "Swipe across the center waveform zone for eyes-free control. Drag back to cancel. Try it live in Preview.",
-                "Desliza por el centro del panel sin mirar. Arrastra de vuelta para cancelar. Pruébalo en Vista previa."));
+        hint.setText(VoiceOverlayLayout.GEST_AREA_RECT.equals(working.gestureAreaMode)
+                ? I18n.tr(
+                        "В «Просмотре» перетащите прямоугольник в удобное место и потяните за правый нижний угол для размера. Жесты сработают только внутри него.",
+                        "In Preview, drag the rectangle to move it and pull the bottom-right handle to resize. Gestures only trigger inside it.",
+                        "En Vista previa, arrastra la zona y ajusta su tamaño desde la esquina inferior derecha.")
+                : I18n.tr(
+                        "Проведите по центру панели (по волне) или влево прямо от кнопки «Готово». Верните палец назад — отмена. Можно проверить в «Просмотре».",
+                        "Swipe across the center waveform or left directly from the Done button. Drag back to cancel. Try it live in Preview.",
+                        "Desliza por el centro o a la izquierda desde Listo. Arrastra de vuelta para cancelar."));
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         hint.setTextColor(pal.sub);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hLp.bottomMargin = dp(d, 7);
         body.addView(hint, hLp);
-
-        if (!working.gesturesEnabled) return;
 
         final String[] slotTitles = {
                 I18n.tr("←  Свайп влево", "←  Swipe left", "←  Deslizar izq."),
@@ -1532,6 +1603,12 @@ final class VoiceOverlayEditor {
         dst.bottomRow.clear();
         dst.bottomRow.addAll(src.bottomRow);
         dst.gesturesEnabled = src.gesturesEnabled;
+        dst.gestureAreaMode = src.gestureAreaMode;
+        dst.gestureRectShowBorder = src.gestureRectShowBorder;
+        dst.gestureRectLeft = src.gestureRectLeft;
+        dst.gestureRectTop = src.gestureRectTop;
+        dst.gestureRectRight = src.gestureRectRight;
+        dst.gestureRectBottom = src.gestureRectBottom;
         dst.gestureSwipeLeft = src.gestureSwipeLeft;
         dst.gestureSwipeRight = src.gestureSwipeRight;
         dst.gestureSwipeUp = src.gestureSwipeUp;

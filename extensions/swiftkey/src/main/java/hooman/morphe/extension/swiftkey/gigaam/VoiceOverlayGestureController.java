@@ -1,6 +1,9 @@
 package hooman.morphe.extension.swiftkey.gigaam;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -17,26 +20,22 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import app.morphe.extension.swiftkey.I18n;
+
 /**
- * Eyes-free swipe, tap, and long-press gesture recognizer for the central waveform/status stage
- * of {@link GigaAmVoiceOverlay}.
+ * Eyes-free swipe, tap, and long-press gesture recognizer for {@link GigaAmVoiceOverlay}.
  *
- * <p>Hardened against real-world IME edge cases:
- * <ul>
- *   <li><b>Screen-edge guard ({@link #EDGE_GUARD_DP}):</b> ignores touches starting near left/right
- *       screen edges (queried dynamically for rotation/split-screen) so Android Back-swipe never clashes.</li>
- *   <li><b>Mount grace ({@link #MOUNT_GRACE_MS}):</b> ignores touches starting immediately after panel
- *       open (lingering thumb motion from spacebar swipe-up or mic tap).</li>
- *   <li><b>Multi-touch & palm rejection:</b> tracks {@code activePointerId} and aborts immediately
- *       on {@link MotionEvent#ACTION_POINTER_DOWN} so a second finger or palm never causes a fake jump.</li>
- *   <li><b>Pull-back cancel:</b> arming requires {@link #SWIPE_THRESHOLD_DP} (clamped for narrow
- *       one-hand/floating cards) and {@link #DIRECTION_RATIO} cardinal dominance; dragging back below
- *       {@link #CANCEL_THRESHOLD_DP} disarms and cancels safely.</li>
- *   <li><b>Resting-thumb guard:</b> holding a finger stationary past {@link #LONG_PRESS_MS} without
- *       a long-press action configured does NOT misfire Tap on release.</li>
- *   <li><b>Cooldown ({@link #COOLDOWN_MS}):</b> prevents double-fire on bouncy digitizers.</li>
- *   <li><b>Resize-handle lock:</b> defers whenever the user is dragging top/side resize handles.</li>
- * </ul>
+ * <p>Supports two user-selectable area modes:
+ * <ol>
+ *   <li><b>Center + from Done button ({@link VoiceOverlayLayout#GEST_AREA_CENTER}):</b>
+ *       {@link GestureStageFrame} handles gestures across the central waveform/status canvas, while
+ *       {@link #attachDoneButtonSwipeLeft} lets the user swipe left directly from the Done button
+ *       near the right edge (strictly horizontal; upward/downward brushes on Done never trigger).</li>
+ *   <li><b>Custom rectangle ({@link VoiceOverlayLayout#GEST_AREA_RECT}):</b>
+ *       {@link CustomGestureRectOverlay} constrains gestures strictly inside a user-placed
+ *       rectangle (draggable & resizable live in Preview, with optional visible border) while
+ *       letting touches outside pass through untouched.</li>
+ * </ol>
  */
 final class VoiceOverlayGestureController {
     static final int DIR_NONE = 0;
@@ -47,7 +46,7 @@ final class VoiceOverlayGestureController {
     static final int DIR_TAP = 5;
     static final int DIR_LONG_PRESS = 6;
 
-    static final float EDGE_GUARD_DP = 24f;
+    static final float EDGE_GUARD_DP = 16f;
     static final float SWIPE_THRESHOLD_DP = 40f;
     static final float MIN_ADAPTIVE_THRESHOLD_DP = 28f;
     static final float CANCEL_THRESHOLD_DP = 22f;
@@ -129,10 +128,171 @@ final class VoiceOverlayGestureController {
         return arrow.isEmpty() ? name : (arrow + "  " + name);
     }
 
+    private static TextView createFeedbackPill(Context ctx, float d) {
+        TextView tv = new TextView(ctx);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
+                VoiceOverlayEditor.clampedTextDp(ctx, 12, 1.15f));
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setSingleLine(true);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setGravity(Gravity.CENTER);
+        int ph = Math.round(14f * d);
+        int pv = Math.round(7f * d);
+        tv.setPadding(ph, pv, ph, pv);
+        tv.setElevation(4f * d);
+        tv.setVisibility(View.GONE);
+        tv.setClickable(false);
+        tv.setFocusable(false);
+        return tv;
+    }
+
+    private static void stylePill(TextView pillTv, VoiceOverlayEditor.Palette pal, float d, String actionId) {
+        int bg;
+        int fg;
+        int stroke;
+        if (VoiceOverlayLayout.ACT_DONE.equals(actionId) || VoiceOverlayLayout.ACT_SEND.equals(actionId)) {
+            bg = pal.done;
+            fg = pal.doneFg;
+            stroke = pal.done;
+        } else if (VoiceOverlayLayout.ACT_CANCEL.equals(actionId)
+                || VoiceOverlayLayout.ACT_CLEAR.equals(actionId)
+                || VoiceOverlayLayout.ACT_CLEAR_ALL.equals(actionId)) {
+            bg = pal.accent;
+            fg = pal.accentFg;
+            stroke = pal.accent;
+        } else {
+            bg = pal.card;
+            fg = pal.fg;
+            stroke = pal.accent;
+        }
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(bg);
+        gd.setCornerRadius(16f * d);
+        gd.setStroke(Math.max(1, Math.round(1.2f * d)), stroke);
+        pillTv.setBackground(gd);
+        pillTv.setTextColor(fg);
+    }
+
+    /**
+     * Enables horizontal swipe-left directly starting on the Done button (or near the right edge
+     * of the bottom bar) in {@link VoiceOverlayLayout#GEST_AREA_CENTER} mode.
+     *
+     * <p>Normal taps pass straight through to the button's click handler. Vertical swipes up/down
+     * starting on the Done button are strictly ignored so reaching upward never misfires.</p>
+     */
+    static void attachDoneButtonSwipeLeft(
+            View doneButton,
+            VoiceOverlayLayout layout,
+            float density,
+            GestureStageFrame feedbackStage,
+            BusyCheck busyCheck,
+            Listener listener) {
+        if (doneButton == null || layout == null || listener == null) return;
+        if (!layout.gesturesEnabled || layout.isCustomGestureRectMode()) return;
+        if (!VoiceOverlayLayout.isActiveGestureAction(layout.gestureSwipeLeft)) return;
+
+        final float d = Math.max(0.5f, density);
+        final float touchSlop = Math.max(10f * d, ViewConfiguration.get(doneButton.getContext()).getScaledTouchSlop());
+        final float armThresh = SWIPE_THRESHOLD_DP * d;
+        final float cancelThresh = CANCEL_THRESHOLD_DP * d;
+
+        final float[] downRaw = {0f, 0f};
+        final int[] pointerId = {MotionEvent.INVALID_POINTER_ID};
+        final boolean[] tracking = {false};
+        final boolean[] horizDragging = {false};
+        final boolean[] verticalLockedOut = {false};
+        final boolean[] armed = {false};
+
+        doneButton.setOnTouchListener((v, ev) -> {
+            if (!layout.gesturesEnabled || layout.isCustomGestureRectMode()) return false;
+            if (busyCheck != null && busyCheck.isBusy()) return false;
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                pointerId[0] = ev.getPointerId(0);
+                downRaw[0] = ev.getRawX();
+                downRaw[1] = ev.getRawY();
+                tracking[0] = true;
+                horizDragging[0] = false;
+                verticalLockedOut[0] = false;
+                armed[0] = false;
+                return false; // Let normal press ripple / click work unless horizontal left drag takes over
+            }
+            if (act == MotionEvent.ACTION_POINTER_DOWN) {
+                tracking[0] = false;
+                horizDragging[0] = false;
+                armed[0] = false;
+                if (feedbackStage != null) feedbackStage.hideExternalPill();
+                return false;
+            }
+            if (act == MotionEvent.ACTION_MOVE && tracking[0]) {
+                if (ev.findPointerIndex(pointerId[0]) < 0) {
+                    tracking[0] = false;
+                    return false;
+                }
+                float dx = ev.getRawX() - downRaw[0];
+                float dy = ev.getRawY() - downRaw[1];
+                if (verticalLockedOut[0]) return false;
+
+                if (!horizDragging[0]) {
+                    if (Math.abs(dy) >= touchSlop && Math.abs(dy) > Math.abs(dx)) {
+                        // Ignore upward/downward motion on Done button completely
+                        verticalLockedOut[0] = true;
+                        v.setPressed(false);
+                        return false;
+                    }
+                    if (dx <= -touchSlop && Math.abs(dx) >= Math.abs(dy) * DIRECTION_RATIO) {
+                        horizDragging[0] = true;
+                        v.setPressed(false);
+                        if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                    } else {
+                        return false;
+                    }
+                }
+                // Strictly horizontal left-only arming with pull-back cancel
+                float thresh = armed[0] ? cancelThresh : armThresh;
+                boolean nowArmed = (dx <= -thresh) && (Math.abs(dx) >= Math.abs(dy) * DIRECTION_RATIO);
+                if (nowArmed && !armed[0]) {
+                    armed[0] = true;
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (feedbackStage != null) {
+                        feedbackStage.showExternalPill(DIR_LEFT, layout.gestureSwipeLeft);
+                    }
+                } else if (!nowArmed && armed[0]) {
+                    armed[0] = false;
+                    if (feedbackStage != null) feedbackStage.hideExternalPill();
+                }
+                return true;
+            }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                boolean wasHoriz = horizDragging[0];
+                boolean wasArmed = armed[0];
+                tracking[0] = false;
+                horizDragging[0] = false;
+                verticalLockedOut[0] = false;
+                armed[0] = false;
+                pointerId[0] = MotionEvent.INVALID_POINTER_ID;
+                if (feedbackStage != null) feedbackStage.hideExternalPill();
+                if (wasHoriz) {
+                    v.setPressed(false);
+                    if (act == MotionEvent.ACTION_UP && wasArmed) {
+                        String leftAct = resolveActionForDirection(layout, DIR_LEFT);
+                        if (VoiceOverlayLayout.isActiveGestureAction(leftAct)) {
+                            listener.onGestureAction(DIR_LEFT, leftAct);
+                        }
+                    }
+                    return true; // Consume so Done button's OnClickListener does NOT double-fire
+                }
+                return false;
+            }
+            return false;
+        });
+    }
+
     /**
      * FrameLayout hosting the central recording stage and a live gesture-feedback pill.
-     * Claims touches directly when gestures are enabled so clickable indicator children never
-     * swallow taps or swipes.
+     * Active in {@link VoiceOverlayLayout#GEST_AREA_CENTER} mode; passes touches straight through
+     * when gestures are disabled or {@link VoiceOverlayLayout#GEST_AREA_RECT} mode is active.
      */
     static final class GestureStageFrame extends FrameLayout {
         private final VoiceOverlayLayout layout;
@@ -190,22 +350,7 @@ final class VoiceOverlayGestureController {
             this.listener = listener;
             this.busyCheck = busyCheck;
             this.mountUptimeMs = mountUptimeMs;
-
-            this.pillTv = new TextView(ctx);
-            this.pillTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
-                    VoiceOverlayEditor.clampedTextDp(ctx, 12, 1.15f));
-            this.pillTv.setTypeface(Typeface.DEFAULT_BOLD);
-            this.pillTv.setSingleLine(true);
-            this.pillTv.setMaxLines(1);
-            this.pillTv.setEllipsize(TextUtils.TruncateAt.END);
-            this.pillTv.setGravity(Gravity.CENTER);
-            int ph = Math.round(14f * this.d);
-            int pv = Math.round(7f * this.d);
-            this.pillTv.setPadding(ph, pv, ph, pv);
-            this.pillTv.setElevation(4f * this.d);
-            this.pillTv.setVisibility(View.GONE);
-            this.pillTv.setClickable(false);
-            this.pillTv.setFocusable(false);
+            this.pillTv = createFeedbackPill(ctx, this.d);
         }
 
         void mountFeedbackPill() {
@@ -221,8 +366,20 @@ final class VoiceOverlayGestureController {
             addView(pillTv, lp);
         }
 
+        void showExternalPill(int dir, String actionId) {
+            showArmedPill(dir, actionId);
+        }
+
+        void hideExternalPill() {
+            hidePillImmediate();
+        }
+
+        private boolean isStageGestureActive() {
+            return layout.gesturesEnabled && !layout.isCustomGestureRectMode() && listener != null;
+        }
+
         private boolean isBlockedNow(MotionEvent ev) {
-            if (!layout.gesturesEnabled || listener == null) return true;
+            if (!isStageGestureActive()) return true;
             if (busyCheck != null && busyCheck.isBusy()) return true;
             if (mountUptimeMs > 0L && ev.getDownTime() >= mountUptimeMs
                     && (ev.getDownTime() - mountUptimeMs) < MOUNT_GRACE_MS) {
@@ -241,15 +398,12 @@ final class VoiceOverlayGestureController {
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
-            if (!layout.gesturesEnabled || listener == null) {
-                return false;
-            }
+            if (!isStageGestureActive()) return false;
             if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 if (isBlockedNow(ev)) return false;
                 if (isNearScreenEdge(ev.getRawX(), currentScreenWidthPx(), edgeGuardPx)) {
                     return false;
                 }
-                // Intercept directly on ACTION_DOWN so clickable indicator children cannot eat ACTION_UP.
                 return true;
             }
             return tracking;
@@ -257,7 +411,7 @@ final class VoiceOverlayGestureController {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (!layout.gesturesEnabled || listener == null) {
+            if (!isStageGestureActive()) {
                 return super.onTouchEvent(ev);
             }
             int act = ev.getActionMasked();
@@ -280,7 +434,6 @@ final class VoiceOverlayGestureController {
                 return true;
             }
             if (act == MotionEvent.ACTION_POINTER_DOWN) {
-                // Second finger or palm touch: abort immediately to prevent fake jumps/actions.
                 handler.removeCallbacks(longPressRunnable);
                 hidePillImmediate();
                 multiTouchAborted = true;
@@ -296,12 +449,10 @@ final class VoiceOverlayGestureController {
                     cancelActiveGesture();
                     return true;
                 }
-                int ptrIdx = ev.findPointerIndex(activePointerId);
-                if (ptrIdx < 0) {
+                if (ev.findPointerIndex(activePointerId) < 0) {
                     cancelActiveGesture();
                     return true;
                 }
-                // Use primary pointer coordinates (exact for single-finger stream since multi-touch aborts)
                 float dx = ev.getRawX() - downRawX;
                 float dy = ev.getRawY() - downRawY;
                 if (!dragging && Math.hypot(dx, dy) >= touchSlop) {
@@ -314,8 +465,7 @@ final class VoiceOverlayGestureController {
                 return true;
             }
             if (act == MotionEvent.ACTION_POINTER_UP) {
-                int upId = ev.getPointerId(ev.getActionIndex());
-                if (upId == activePointerId) {
+                if (ev.getPointerId(ev.getActionIndex()) == activePointerId) {
                     cancelActiveGesture();
                 }
                 return true;
@@ -335,7 +485,6 @@ final class VoiceOverlayGestureController {
                     } else {
                         long heldMs = Math.max(0L, nowEvt - downEventTime);
                         resetState();
-                        // Guard against resting thumb: only trigger Tap if released before LONG_PRESS_MS.
                         if (heldMs < LONG_PRESS_MS) {
                             String tapAct = resolveActionForDirection(layout, DIR_TAP);
                             if (VoiceOverlayLayout.isActiveGestureAction(tapAct)) {
@@ -407,7 +556,6 @@ final class VoiceOverlayGestureController {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     showArmedPill(dir, action);
                 }
-                // Subtle magnetic follow along drag axis (max 10dp)
                 float maxShift = 10f * d;
                 float shiftX = (dir == DIR_LEFT || dir == DIR_RIGHT)
                         ? Math.max(-maxShift, Math.min(maxShift, dx * 0.14f)) : 0f;
@@ -424,7 +572,7 @@ final class VoiceOverlayGestureController {
 
         private void showArmedPill(int dir, String actionId) {
             handler.removeCallbacks(hidePillRunnable);
-            stylePillForAction(actionId);
+            stylePill(pillTv, pal, d, actionId);
             int w = getWidth();
             if (w > 0) {
                 pillTv.setMaxWidth(Math.max(Math.round(120f * d), w - Math.round(16f * d)));
@@ -433,8 +581,6 @@ final class VoiceOverlayGestureController {
             pillTv.bringToFront();
             pillTv.setVisibility(View.VISIBLE);
             pillTv.setAlpha(0.96f);
-            pillTv.setScaleX(1f);
-            pillTv.setScaleY(1f);
         }
 
         private void flashPill(int dir, String actionId) {
@@ -444,38 +590,399 @@ final class VoiceOverlayGestureController {
             handler.postDelayed(hidePillRunnable, 420L);
         }
 
-        private void stylePillForAction(String actionId) {
-            int bg;
-            int fg;
-            int stroke;
-            if (VoiceOverlayLayout.ACT_DONE.equals(actionId) || VoiceOverlayLayout.ACT_SEND.equals(actionId)) {
-                bg = pal.done;
-                fg = pal.doneFg;
-                stroke = pal.done;
-            } else if (VoiceOverlayLayout.ACT_CANCEL.equals(actionId)
-                    || VoiceOverlayLayout.ACT_CLEAR.equals(actionId)
-                    || VoiceOverlayLayout.ACT_CLEAR_ALL.equals(actionId)) {
-                bg = pal.accent;
-                fg = pal.accentFg;
-                stroke = pal.accent;
-            } else {
-                bg = pal.card;
-                fg = pal.fg;
-                stroke = pal.accent;
-            }
-            GradientDrawable gd = new GradientDrawable();
-            gd.setColor(bg);
-            gd.setCornerRadius(16f * d);
-            gd.setStroke(Math.max(1, Math.round(1.2f * d)), stroke);
-            pillTv.setBackground(gd);
-            pillTv.setTextColor(fg);
-        }
-
         private void hidePillImmediate() {
             handler.removeCallbacks(hidePillRunnable);
             pillTv.setVisibility(View.GONE);
             pillTv.setTranslationX(0f);
             pillTv.setTranslationY(0f);
+        }
+
+        private void cancelActiveGesture() {
+            handler.removeCallbacks(longPressRunnable);
+            hidePillImmediate();
+            resetState();
+        }
+
+        private void resetState() {
+            tracking = false;
+            dragging = false;
+            longPressFired = false;
+            multiTouchAborted = false;
+            activePointerId = MotionEvent.INVALID_POINTER_ID;
+            armedDir = DIR_NONE;
+            armedAction = VoiceOverlayLayout.GEST_NONE;
+        }
+    }
+
+    /**
+     * Rectangular custom gesture zone overlay mounted over the voice overlay card when
+     * {@link VoiceOverlayLayout#GEST_AREA_RECT} is selected.
+     *
+     * <p>Touches outside the configured rectangle return {@code false} immediately so underlying
+     * buttons and controls remain 100% interactive. In Preview edit mode ({@code editBoundsMode}),
+     * dragging inside moves the rectangle and dragging its bottom-right corner handle resizes it.</p>
+     */
+    static final class CustomGestureRectOverlay extends FrameLayout {
+        private final VoiceOverlayLayout layout;
+        private final VoiceOverlayEditor.Palette pal;
+        private final float d;
+        private final float touchSlop;
+        private final float cancelThresholdPx;
+        private final Listener listener;
+        private final BusyCheck busyCheck;
+        private final Runnable onRectEdited;
+        private final long mountUptimeMs;
+        private final TextView pillTv;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint handleFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF drawRect = new RectF();
+
+        private boolean editBoundsMode;
+        private int editDragKind = 0; // 0=none, 1=move, 2=resize-br
+        private float editStartX = 0f;
+        private float editStartY = 0f;
+        private float startL, startT, startR, startB;
+
+        private boolean tracking = false;
+        private boolean dragging = false;
+        private boolean longPressFired = false;
+        private boolean multiTouchAborted = false;
+        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
+        private float downRawX = 0f;
+        private float downRawY = 0f;
+        private long downEventTime = 0L;
+        private long lastFiredEventTime = Long.MIN_VALUE;
+        private int armedDir = DIR_NONE;
+        private String armedAction = VoiceOverlayLayout.GEST_NONE;
+
+        private final Runnable longPressRunnable = this::fireLongPress;
+        private final Runnable hidePillRunnable = this::hidePillImmediate;
+
+        CustomGestureRectOverlay(
+                Context ctx,
+                VoiceOverlayLayout layout,
+                VoiceOverlayEditor.Palette pal,
+                float density,
+                boolean editBoundsMode,
+                Listener listener,
+                BusyCheck busyCheck,
+                Runnable onRectEdited,
+                long mountUptimeMs) {
+            super(ctx);
+            this.layout = layout;
+            this.pal = pal;
+            this.d = Math.max(0.5f, density);
+            this.editBoundsMode = editBoundsMode;
+            this.touchSlop = Math.max(10f * this.d, ViewConfiguration.get(ctx).getScaledTouchSlop());
+            this.cancelThresholdPx = CANCEL_THRESHOLD_DP * this.d;
+            this.listener = listener;
+            this.busyCheck = busyCheck;
+            this.onRectEdited = onRectEdited;
+            this.mountUptimeMs = mountUptimeMs;
+            this.pillTv = createFeedbackPill(ctx, this.d);
+
+            setWillNotDraw(false);
+            fillPaint.setStyle(Paint.Style.FILL);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            handleFillPaint.setStyle(Paint.Style.FILL);
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTextSize(11f * this.d);
+
+            LayoutParams lp = new LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.CENTER;
+            addView(pillTv, lp);
+        }
+
+        void setEditBoundsMode(boolean editing) {
+            this.editBoundsMode = editing;
+            cancelActiveGesture();
+            editDragKind = 0;
+            invalidate();
+        }
+
+        boolean isEditBoundsMode() {
+            return editBoundsMode;
+        }
+
+        private void computeRectPx(RectF out) {
+            int w = getWidth();
+            int h = getHeight();
+            layout.clampGestureRect();
+            out.set(layout.gestureRectLeft * w,
+                    layout.gestureRectTop * h,
+                    layout.gestureRectRight * w,
+                    layout.gestureRectBottom * h);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!layout.isCustomGestureRectMode()) return;
+            if (!editBoundsMode && !layout.gestureRectShowBorder) return;
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            computeRectPx(drawRect);
+            float rad = 14f * d;
+            int fillAlpha = editBoundsMode ? 48 : 22;
+            int strokeAlpha = editBoundsMode ? 225 : 115;
+            fillPaint.setColor(VoiceOverlayIndicator.withAlpha(pal.accent, fillAlpha));
+            strokePaint.setColor(VoiceOverlayIndicator.withAlpha(pal.accent, strokeAlpha));
+            strokePaint.setStrokeWidth((editBoundsMode ? 2f : 1.2f) * d);
+
+            canvas.drawRoundRect(drawRect, rad, rad, fillPaint);
+            canvas.drawRoundRect(drawRect, rad, rad, strokePaint);
+
+            if (editBoundsMode) {
+                // Corner resize grip at bottom-right
+                float gripR = 9f * d;
+                float cx = drawRect.right - 2f * d;
+                float cy = drawRect.bottom - 2f * d;
+                handleFillPaint.setColor(pal.accent);
+                canvas.drawCircle(cx, cy, gripR, handleFillPaint);
+
+                textPaint.setColor(pal.fg);
+                String lbl = I18n.tr("Зона жестов · тяни", "Gesture zone · drag", "Zona · arrastra");
+                float tx = drawRect.centerX();
+                float ty = drawRect.centerY() - ((textPaint.descent() + textPaint.ascent()) / 2f);
+                canvas.drawText(lbl, tx, ty, textPaint);
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (!layout.isCustomGestureRectMode()) return false;
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return false;
+            if (editBoundsMode) {
+                return handleEditTouch(ev, w, h);
+            }
+            return handleGestureTouch(ev, w, h);
+        }
+
+        private boolean handleEditTouch(MotionEvent ev, int w, int h) {
+            int act = ev.getActionMasked();
+            float x = ev.getX();
+            float y = ev.getY();
+            if (act == MotionEvent.ACTION_DOWN) {
+                computeRectPx(drawRect);
+                float cornerHit = 26f * d;
+                boolean onCorner = Math.hypot(x - drawRect.right, y - drawRect.bottom) <= cornerHit;
+                boolean inside = drawRect.contains(x, y);
+                if (!onCorner && !inside) return false;
+                editDragKind = onCorner ? 2 : 1;
+                editStartX = x;
+                editStartY = y;
+                startL = layout.gestureRectLeft;
+                startT = layout.gestureRectTop;
+                startR = layout.gestureRectRight;
+                startB = layout.gestureRectBottom;
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                return true;
+            }
+            if (act == MotionEvent.ACTION_MOVE && editDragKind != 0) {
+                float dnx = (x - editStartX) / Math.max(1f, (float) w);
+                float dny = (y - editStartY) / Math.max(1f, (float) h);
+                if (editDragKind == 1) {
+                    float rw = startR - startL;
+                    float rh = startB - startT;
+                    float nl = Math.max(0f, Math.min(1f - rw, startL + dnx));
+                    float nt = Math.max(0f, Math.min(1f - rh, startT + dny));
+                    layout.gestureRectLeft = nl;
+                    layout.gestureRectTop = nt;
+                    layout.gestureRectRight = nl + rw;
+                    layout.gestureRectBottom = nt + rh;
+                } else {
+                    float minS = VoiceOverlayLayout.MIN_GESTURE_RECT_SIZE;
+                    layout.gestureRectRight = Math.max(startL + minS, Math.min(1f, startR + dnx));
+                    layout.gestureRectBottom = Math.max(startT + minS, Math.min(1f, startB + dny));
+                }
+                layout.clampGestureRect();
+                invalidate();
+                if (onRectEdited != null) onRectEdited.run();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                boolean was = editDragKind != 0;
+                editDragKind = 0;
+                return was;
+            }
+            return editDragKind != 0;
+        }
+
+        private boolean handleGestureTouch(MotionEvent ev, int w, int h) {
+            if (listener == null) return false;
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                if (busyCheck != null && busyCheck.isBusy()) return false;
+                if (mountUptimeMs > 0L && ev.getDownTime() >= mountUptimeMs
+                        && (ev.getDownTime() - mountUptimeMs) < MOUNT_GRACE_MS) {
+                    return false;
+                }
+                float nx = ev.getX() / Math.max(1f, (float) w);
+                float ny = ev.getY() / Math.max(1f, (float) h);
+                if (!layout.isPointInGestureRect(nx, ny)) {
+                    resetState();
+                    return false; // Outside custom rect: pass straight through to underlying buttons/waveform
+                }
+                activePointerId = ev.getPointerId(0);
+                downRawX = ev.getRawX();
+                downRawY = ev.getRawY();
+                downEventTime = ev.getEventTime();
+                tracking = true;
+                dragging = false;
+                longPressFired = false;
+                multiTouchAborted = false;
+                armedDir = DIR_NONE;
+                armedAction = VoiceOverlayLayout.GEST_NONE;
+                scheduleLongPressIfEnabled();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_POINTER_DOWN) {
+                handler.removeCallbacks(longPressRunnable);
+                hidePillImmediate();
+                multiTouchAborted = true;
+                tracking = false;
+                dragging = false;
+                armedDir = DIR_NONE;
+                armedAction = VoiceOverlayLayout.GEST_NONE;
+                return true;
+            }
+            if (act == MotionEvent.ACTION_MOVE) {
+                if (!tracking || multiTouchAborted || longPressFired) return tracking;
+                if (busyCheck != null && busyCheck.isBusy()) {
+                    cancelActiveGesture();
+                    return true;
+                }
+                if (ev.findPointerIndex(activePointerId) < 0) {
+                    cancelActiveGesture();
+                    return true;
+                }
+                float dx = ev.getRawX() - downRawX;
+                float dy = ev.getRawY() - downRawY;
+                if (!dragging && Math.hypot(dx, dy) >= touchSlop) {
+                    dragging = true;
+                    handler.removeCallbacks(longPressRunnable);
+                }
+                if (dragging) {
+                    int rectW = Math.round((layout.gestureRectRight - layout.gestureRectLeft) * w);
+                    float armThresh = effectiveSwipeThresholdPx(rectW, d);
+                    float cancelThresh = Math.min(cancelThresholdPx, armThresh * 0.62f);
+                    float thresh = armedDir != DIR_NONE ? cancelThresh : armThresh;
+                    int dir = classifySwipe(dx, dy, thresh);
+                    String action = resolveActionForDirection(layout, dir);
+                    if (dir != DIR_NONE && VoiceOverlayLayout.isActiveGestureAction(action)) {
+                        if (dir != armedDir) {
+                            armedDir = dir;
+                            armedAction = action;
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            showArmedPill(dir, action);
+                        }
+                    } else if (armedDir != DIR_NONE) {
+                        armedDir = DIR_NONE;
+                        armedAction = VoiceOverlayLayout.GEST_NONE;
+                        hidePillImmediate();
+                    }
+                }
+                return true;
+            }
+            if (act == MotionEvent.ACTION_UP) {
+                handler.removeCallbacks(longPressRunnable);
+                long nowEvt = ev.getEventTime();
+                if (tracking && !multiTouchAborted && !longPressFired) {
+                    if (dragging) {
+                        int firedDir = armedDir;
+                        String firedAct = armedAction;
+                        hidePillImmediate();
+                        resetState();
+                        if (firedDir != DIR_NONE && VoiceOverlayLayout.isActiveGestureAction(firedAct)) {
+                            fireWithCooldown(firedDir, firedAct, nowEvt);
+                        }
+                    } else {
+                        long heldMs = Math.max(0L, nowEvt - downEventTime);
+                        resetState();
+                        if (heldMs < LONG_PRESS_MS) {
+                            String tapAct = resolveActionForDirection(layout, DIR_TAP);
+                            if (VoiceOverlayLayout.isActiveGestureAction(tapAct)) {
+                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                fireWithCooldown(DIR_TAP, tapAct, nowEvt);
+                            }
+                        }
+                    }
+                } else {
+                    hidePillImmediate();
+                    resetState();
+                }
+                return true;
+            }
+            if (act == MotionEvent.ACTION_CANCEL) {
+                cancelActiveGesture();
+                return true;
+            }
+            return tracking;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            handler.removeCallbacks(longPressRunnable);
+            handler.removeCallbacks(hidePillRunnable);
+            super.onDetachedFromWindow();
+        }
+
+        private void fireLongPress() {
+            if (!tracking || dragging || multiTouchAborted || longPressFired) return;
+            String lpAct = resolveActionForDirection(layout, DIR_LONG_PRESS);
+            if (!VoiceOverlayLayout.isActiveGestureAction(lpAct)) return;
+            longPressFired = true;
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            showArmedPill(DIR_LONG_PRESS, lpAct);
+            handler.postDelayed(hidePillRunnable, 420L);
+            fireWithCooldown(DIR_LONG_PRESS, lpAct, SystemClock.uptimeMillis());
+        }
+
+        private void fireWithCooldown(int dir, String actionId, long eventTime) {
+            if (lastFiredEventTime != Long.MIN_VALUE
+                    && eventTime >= lastFiredEventTime
+                    && (eventTime - lastFiredEventTime) < COOLDOWN_MS) {
+                return;
+            }
+            lastFiredEventTime = eventTime;
+            if (listener != null) {
+                listener.onGestureAction(dir, actionId);
+            }
+        }
+
+        private void scheduleLongPressIfEnabled() {
+            handler.removeCallbacks(longPressRunnable);
+            if (VoiceOverlayLayout.isActiveGestureAction(resolveActionForDirection(layout, DIR_LONG_PRESS))) {
+                handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
+            }
+        }
+
+        private void showArmedPill(int dir, String actionId) {
+            handler.removeCallbacks(hidePillRunnable);
+            stylePill(pillTv, pal, d, actionId);
+            int w = getWidth();
+            if (w > 0) {
+                pillTv.setMaxWidth(Math.max(Math.round(120f * d), w - Math.round(16f * d)));
+            }
+            pillTv.setText(formatPillLabel(dir, actionId));
+            pillTv.bringToFront();
+            pillTv.setVisibility(View.VISIBLE);
+            pillTv.setAlpha(0.96f);
+        }
+
+        private void hidePillImmediate() {
+            handler.removeCallbacks(hidePillRunnable);
+            pillTv.setVisibility(View.GONE);
         }
 
         private void cancelActiveGesture() {

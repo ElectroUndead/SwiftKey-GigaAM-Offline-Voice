@@ -907,19 +907,26 @@ public final class VoiceOverlayLayoutTest {
 
     @Test
     public void voiceOverlayGesturesSerializeRoundTripAndDefaultSafely() {
-        // Legacy JSON without gesture fields must hydrate with intuitive defaults
+        // Legacy JSON without gesture fields must hydrate with intuitive safe defaults (swipe-up OFF)
         VoiceOverlayLayout legacy = VoiceOverlayLayout.fromJson("{\"v\":2,\"preset\":\"minimal\"}");
         assertTrue(legacy.gesturesEnabled);
+        assertEquals(VoiceOverlayLayout.GEST_AREA_CENTER, legacy.gestureAreaMode);
         assertEquals(VoiceOverlayLayout.ACT_DONE, legacy.gestureSwipeLeft);
         assertEquals(VoiceOverlayLayout.ACT_BACKSPACE_WORD, legacy.gestureSwipeRight);
-        assertEquals(VoiceOverlayLayout.ACT_SEND, legacy.gestureSwipeUp);
+        assertEquals(VoiceOverlayLayout.GEST_NONE, legacy.gestureSwipeUp);
         assertEquals(VoiceOverlayLayout.ACT_CANCEL, legacy.gestureSwipeDown);
         assertEquals(VoiceOverlayLayout.GEST_PAUSE, legacy.gestureTap);
         assertEquals(VoiceOverlayLayout.GEST_NONE, legacy.gestureLongPress);
 
-        // Custom gesture mapping round-trips cleanly
+        // Custom gesture mapping + custom rectangle round-trips cleanly
         VoiceOverlayLayout custom = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
         custom.gesturesEnabled = false;
+        custom.gestureAreaMode = VoiceOverlayLayout.GEST_AREA_RECT;
+        custom.gestureRectShowBorder = false;
+        custom.gestureRectLeft = 0.25f;
+        custom.gestureRectTop = 0.30f;
+        custom.gestureRectRight = 0.85f;
+        custom.gestureRectBottom = 0.90f;
         custom.gestureSwipeLeft = VoiceOverlayLayout.ACT_SEND;
         custom.gestureSwipeRight = VoiceOverlayLayout.ACT_MULTI_LANG;
         custom.gestureSwipeUp = VoiceOverlayLayout.GEST_TTS_SPEAK;
@@ -929,6 +936,12 @@ public final class VoiceOverlayLayoutTest {
 
         VoiceOverlayLayout rt = VoiceOverlayLayout.fromJson(custom.toJson());
         assertFalse(rt.gesturesEnabled);
+        assertEquals(VoiceOverlayLayout.GEST_AREA_RECT, rt.gestureAreaMode);
+        assertFalse(rt.gestureRectShowBorder);
+        assertEquals(0.25f, rt.gestureRectLeft, 0.005f);
+        assertEquals(0.30f, rt.gestureRectTop, 0.005f);
+        assertEquals(0.85f, rt.gestureRectRight, 0.005f);
+        assertEquals(0.90f, rt.gestureRectBottom, 0.005f);
         assertEquals(VoiceOverlayLayout.ACT_SEND, rt.gestureSwipeLeft);
         assertEquals(VoiceOverlayLayout.ACT_MULTI_LANG, rt.gestureSwipeRight);
         assertEquals(VoiceOverlayLayout.GEST_TTS_SPEAK, rt.gestureSwipeUp);
@@ -1088,14 +1101,14 @@ public final class VoiceOverlayLayoutTest {
                 android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0)));
         busy[0] = false;
 
-        // 6. Mid-swipe direction reversal (Left -> Up) fires ONLY final armed direction (Up -> SEND)
+        // 6. Mid-swipe direction reversal (Left -> Down) fires ONLY final armed direction (Down -> CANCEL)
         t = mountTime + 2500L;
         stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 200f, 0));
         stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 200f - 70f * d, 200f, 0));
-        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_MOVE, 200f, 200f - 75f * d, 0));
-        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, 200f, 200f - 75f * d, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_MOVE, 200f, 200f + 75f * d, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, 200f, 200f + 75f * d, 0));
         assertEquals(1, fired.size());
-        assertEquals(VoiceOverlayGestureController.DIR_UP + ":" + VoiceOverlayLayout.ACT_SEND, fired.get(0));
+        assertEquals(VoiceOverlayGestureController.DIR_DOWN + ":" + VoiceOverlayLayout.ACT_CANCEL, fired.get(0));
 
         // 7. Cooldown (< 260ms) blocks immediate double-fire
         long tBounce = t + 100L;
@@ -1108,6 +1121,73 @@ public final class VoiceOverlayLayoutTest {
         float wideThresh = VoiceOverlayGestureController.effectiveSwipeThresholdPx(Math.round(360f * d), d);
         assertTrue(narrowThresh < wideThresh);
         assertTrue(narrowThresh >= VoiceOverlayGestureController.MIN_ADAPTIVE_THRESHOLD_DP * d - 0.1f);
+    }
+
+    @Test
+    public void doneButtonSwipeLeftFiresHorizontallyAndIgnoresSwipeUp() {
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        float d = context.getResources().getDisplayMetrics().density;
+        final List<String> fired = new ArrayList<>();
+        TextView doneBtn = new TextView(context);
+        VoiceOverlayGestureController.attachDoneButtonSwipeLeft(
+                doneBtn, layout, d, null, () -> false, (dir, act) -> fired.add(dir + ":" + act));
+
+        // 1. Swipe UP from Done button must NEVER fire or consume
+        long t = 1000L;
+        doneBtn.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 900f, 500f, 0));
+        doneBtn.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 900f, 500f - 80f * d, 0));
+        doneBtn.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 900f, 500f - 80f * d, 0));
+        assertTrue("Swipe up on Done must be ignored", fired.isEmpty());
+
+        // 2. Swipe LEFT from Done button fires ACT_DONE
+        t = 2000L;
+        doneBtn.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 900f, 500f, 0));
+        doneBtn.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 900f - 70f * d, 500f, 0));
+        doneBtn.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 900f - 70f * d, 500f, 0));
+        assertEquals(1, fired.size());
+        assertEquals(VoiceOverlayGestureController.DIR_LEFT + ":" + VoiceOverlayLayout.ACT_DONE, fired.get(0));
+    }
+
+    @Test
+    public void customGestureRectPassesOutsideTouchesAndSupportsMoveResize() {
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        layout.gestureAreaMode = VoiceOverlayLayout.GEST_AREA_RECT;
+        layout.gestureRectLeft = 0.50f;
+        layout.gestureRectTop = 0.25f;
+        layout.gestureRectRight = 0.95f;
+        layout.gestureRectBottom = 0.95f;
+        VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(true, layout);
+        float d = context.getResources().getDisplayMetrics().density;
+        final List<String> fired = new ArrayList<>();
+
+        VoiceOverlayGestureController.CustomGestureRectOverlay ov =
+                new VoiceOverlayGestureController.CustomGestureRectOverlay(
+                        context, layout, pal, d, false,
+                        (dir, act) -> fired.add(dir + ":" + act),
+                        () -> false, null, 0L);
+        ov.layout(0, 0, 400, 400);
+
+        // 1. Touch OUTSIDE rectangle (x=50 -> nx=0.125 < 0.50) must pass through untouched
+        long t = 1000L;
+        assertFalse(ov.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 50f, 200f, 0)));
+        assertTrue(fired.isEmpty());
+
+        // 2. Swipe LEFT INSIDE rectangle (x=320 -> nx=0.80) fires ACT_DONE
+        t = 2000L;
+        assertTrue(ov.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 320f, 200f, 0)));
+        ov.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 320f - 80f * d, 200f, 0));
+        ov.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 320f - 80f * d, 200f, 0));
+        assertEquals(1, fired.size());
+        assertEquals(VoiceOverlayGestureController.DIR_LEFT + ":" + VoiceOverlayLayout.ACT_DONE, fired.get(0));
+
+        // 3. Edit-bounds mode moves rectangle cleanly when dragged inside
+        ov.setEditBoundsMode(true);
+        float oldLeft = layout.gestureRectLeft;
+        t = 3000L;
+        assertTrue(ov.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 300f, 200f, 0)));
+        ov.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 220f, 200f, 0));
+        ov.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 220f, 200f, 0));
+        assertTrue("Dragging left in edit mode must decrease gestureRectLeft", layout.gestureRectLeft < oldLeft - 0.1f);
     }
 
     private static TextView findTextViewContaining(View root, String needle) {

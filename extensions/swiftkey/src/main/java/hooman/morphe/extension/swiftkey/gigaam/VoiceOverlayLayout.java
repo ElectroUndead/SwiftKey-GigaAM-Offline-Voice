@@ -114,6 +114,11 @@ public final class VoiceOverlayLayout {
     public static final String GEST_SWITCH_ENGINE = "switch_engine";
     public static final String GEST_TTS_SPEAK = "tts_speak";
 
+    // Gesture area modes
+    public static final String GEST_AREA_CENTER = "center";
+    public static final String GEST_AREA_RECT = "rect";
+    public static final float MIN_GESTURE_RECT_SIZE = 0.18f;
+
     public static final List<String> ALL_GESTURE_ACTIONS = Collections.unmodifiableList(Arrays.asList(
             GEST_NONE,
             ACT_DONE,
@@ -188,11 +193,17 @@ public final class VoiceOverlayLayout {
     public final List<String> toolsRow = new ArrayList<>();
     public final List<String> bottomRow = new ArrayList<>();
 
-    // Eyes-free gestures on the central waveform/status zone
+    // Eyes-free gestures on the voice overlay
     public boolean gesturesEnabled = true;
+    public String gestureAreaMode = GEST_AREA_CENTER;
+    public boolean gestureRectShowBorder = true;
+    public float gestureRectLeft = 0.48f;
+    public float gestureRectTop = 0.24f;
+    public float gestureRectRight = 0.98f;
+    public float gestureRectBottom = 0.96f;
     public String gestureSwipeLeft = ACT_DONE;
     public String gestureSwipeRight = ACT_BACKSPACE_WORD;
-    public String gestureSwipeUp = ACT_SEND;
+    public String gestureSwipeUp = GEST_NONE;
     public String gestureSwipeDown = ACT_CANCEL;
     public String gestureTap = GEST_PAUSE;
     public String gestureLongPress = GEST_NONE;
@@ -316,6 +327,12 @@ public final class VoiceOverlayLayout {
         c.bottomRow.clear();
         c.bottomRow.addAll(this.bottomRow);
         c.gesturesEnabled = this.gesturesEnabled;
+        c.gestureAreaMode = this.gestureAreaMode;
+        c.gestureRectShowBorder = this.gestureRectShowBorder;
+        c.gestureRectLeft = this.gestureRectLeft;
+        c.gestureRectTop = this.gestureRectTop;
+        c.gestureRectRight = this.gestureRectRight;
+        c.gestureRectBottom = this.gestureRectBottom;
         c.gestureSwipeLeft = this.gestureSwipeLeft;
         c.gestureSwipeRight = this.gestureSwipeRight;
         c.gestureSwipeUp = this.gestureSwipeUp;
@@ -387,12 +404,61 @@ public final class VoiceOverlayLayout {
 
     public void resetGesturesToDefault() {
         this.gesturesEnabled = true;
+        this.gestureAreaMode = GEST_AREA_CENTER;
+        this.gestureRectShowBorder = true;
+        resetGestureRectToDefault();
         this.gestureSwipeLeft = ACT_DONE;
         this.gestureSwipeRight = ACT_BACKSPACE_WORD;
-        this.gestureSwipeUp = ACT_SEND;
+        this.gestureSwipeUp = GEST_NONE;
         this.gestureSwipeDown = ACT_CANCEL;
         this.gestureTap = GEST_PAUSE;
         this.gestureLongPress = GEST_NONE;
+    }
+
+    public void resetGestureRectToDefault() {
+        this.gestureRectLeft = 0.48f;
+        this.gestureRectTop = 0.24f;
+        this.gestureRectRight = 0.98f;
+        this.gestureRectBottom = 0.96f;
+    }
+
+    public boolean isCustomGestureRectMode() {
+        return gesturesEnabled && GEST_AREA_RECT.equals(gestureAreaMode);
+    }
+
+    public void clampGestureRect() {
+        float l = clamp01(gestureRectLeft);
+        float t = clamp01(gestureRectTop);
+        float r = clamp01(gestureRectRight);
+        float b = clamp01(gestureRectBottom);
+        if (r < l) { float tmp = l; l = r; r = tmp; }
+        if (b < t) { float tmp = t; t = b; b = tmp; }
+        if (r - l < MIN_GESTURE_RECT_SIZE) {
+            if (l + MIN_GESTURE_RECT_SIZE <= 1f) r = l + MIN_GESTURE_RECT_SIZE;
+            else { l = Math.max(0f, 1f - MIN_GESTURE_RECT_SIZE); r = 1f; }
+        }
+        if (b - t < MIN_GESTURE_RECT_SIZE) {
+            if (t + MIN_GESTURE_RECT_SIZE <= 1f) b = t + MIN_GESTURE_RECT_SIZE;
+            else { t = Math.max(0f, 1f - MIN_GESTURE_RECT_SIZE); b = 1f; }
+        }
+        gestureRectLeft = l;
+        gestureRectTop = t;
+        gestureRectRight = r;
+        gestureRectBottom = b;
+    }
+
+    public boolean isPointInGestureRect(float nx, float ny) {
+        return nx >= gestureRectLeft && nx <= gestureRectRight
+                && ny >= gestureRectTop && ny <= gestureRectBottom;
+    }
+
+    private static float clamp01(float v) {
+        if (Float.isNaN(v) || Float.isInfinite(v)) return 0f;
+        return Math.max(0f, Math.min(1f, v));
+    }
+
+    private static String sanitizeGestureAreaMode(String mode) {
+        return GEST_AREA_RECT.equals(mode) ? GEST_AREA_RECT : GEST_AREA_CENTER;
     }
 
     public int resolveAccentColor(boolean dark) {
@@ -535,6 +601,12 @@ public final class VoiceOverlayLayout {
             obj.put("toolsRow", new JSONArray(toolsRow));
             obj.put("bottomRow", new JSONArray(bottomRow));
             obj.put("gesturesEnabled", gesturesEnabled);
+            obj.put("gestureArea", gestureAreaMode);
+            obj.put("gestureRectBorder", gestureRectShowBorder);
+            obj.put("gestureRectL", Math.round(gestureRectLeft * 1000f) / 1000.0);
+            obj.put("gestureRectT", Math.round(gestureRectTop * 1000f) / 1000.0);
+            obj.put("gestureRectR", Math.round(gestureRectRight * 1000f) / 1000.0);
+            obj.put("gestureRectB", Math.round(gestureRectBottom * 1000f) / 1000.0);
             obj.put("gestureLeft", gestureSwipeLeft);
             obj.put("gestureRight", gestureSwipeRight);
             obj.put("gestureUp", gestureSwipeUp);
@@ -598,9 +670,16 @@ public final class VoiceOverlayLayout {
                 parseActionArray(obj.optJSONArray("bottomRow"), l.bottomRow, MAX_BOTTOM_ROW);
             }
             l.gesturesEnabled = obj.optBoolean("gesturesEnabled", true);
+            l.gestureAreaMode = sanitizeGestureAreaMode(obj.optString("gestureArea", GEST_AREA_CENTER));
+            l.gestureRectShowBorder = obj.optBoolean("gestureRectBorder", true);
+            l.gestureRectLeft = (float) obj.optDouble("gestureRectL", 0.48);
+            l.gestureRectTop = (float) obj.optDouble("gestureRectT", 0.24);
+            l.gestureRectRight = (float) obj.optDouble("gestureRectR", 0.98);
+            l.gestureRectBottom = (float) obj.optDouble("gestureRectB", 0.96);
+            l.clampGestureRect();
             l.gestureSwipeLeft = sanitizeGestureAction(obj.optString("gestureLeft", null), ACT_DONE);
             l.gestureSwipeRight = sanitizeGestureAction(obj.optString("gestureRight", null), ACT_BACKSPACE_WORD);
-            l.gestureSwipeUp = sanitizeGestureAction(obj.optString("gestureUp", null), ACT_SEND);
+            l.gestureSwipeUp = sanitizeGestureAction(obj.optString("gestureUp", null), GEST_NONE);
             l.gestureSwipeDown = sanitizeGestureAction(obj.optString("gestureDown", null), ACT_CANCEL);
             l.gestureTap = sanitizeGestureAction(obj.optString("gestureTap", null), GEST_PAUSE);
             l.gestureLongPress = sanitizeGestureAction(obj.optString("gestureLong", null), GEST_NONE);

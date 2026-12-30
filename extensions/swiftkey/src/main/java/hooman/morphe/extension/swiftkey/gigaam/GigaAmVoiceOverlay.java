@@ -1963,6 +1963,8 @@ public final class GigaAmVoiceOverlay {
         }
 
         // Preview header bar when inspecting live layout from editor
+        final TextView[] prevRectToggleRef = {null};
+        final VoiceOverlayGestureController.CustomGestureRectOverlay[] customRectOverlayRef = {null};
         if (isPreview) {
             LinearLayout prevBar = new LinearLayout(ims);
             prevBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -1977,6 +1979,29 @@ public final class GigaAmVoiceOverlay {
                 if (previewBackFn != null) previewBackFn.run();
             });
             prevBar.addView(prevBack);
+
+            if (layout.isCustomGestureRectMode()) {
+                TextView rectToggle = VoiceOverlayEditor.makeChip(ims,
+                        I18n.tr("Тест жестов", "Test gestures", "Probar"),
+                        pal.card, pal.accent, pal.accent, pal.ripple, d, 10, 8, 4, 10);
+                rectToggle.setSingleLine(true);
+                rectToggle.setEllipsize(TextUtils.TruncateAt.END);
+                rectToggle.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    VoiceOverlayGestureController.CustomGestureRectOverlay ov = customRectOverlayRef[0];
+                    if (ov == null) return;
+                    boolean nextEdit = !ov.isEditBoundsMode();
+                    ov.setEditBoundsMode(nextEdit);
+                    rectToggle.setText(nextEdit
+                            ? I18n.tr("Тест жестов", "Test gestures", "Probar")
+                            : I18n.tr("Двигать зону", "Move zone", "Mover zona"));
+                });
+                LinearLayout.LayoutParams rtLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rtLp.leftMargin = dp(d, 5);
+                prevBar.addView(rectToggle, rtLp);
+                prevRectToggleRef[0] = rectToggle;
+            }
 
             prevBar.addView(new View(ims), new LinearLayout.LayoutParams(0, 1, 1f));
 
@@ -2420,7 +2445,7 @@ public final class GigaAmVoiceOverlay {
                     ? I18n.tr("Продолжить запись", "Resume recording", "Reanudar")
                     : I18n.tr("Поставить на паузу", "Pause recording", "Pausar"));
             if (!isPreview) {
-                if (layout.gesturesEnabled) {
+                if (layout.gesturesEnabled && !layout.isCustomGestureRectMode()) {
                     localInd.setClickable(false);
                 } else {
                     localInd.setOnClickListener(v -> {
@@ -2485,7 +2510,7 @@ public final class GigaAmVoiceOverlay {
             localPauseBox.addView(localPauseIcon, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (!isPreview) {
-                if (layout.gesturesEnabled) {
+                if (layout.gesturesEnabled && !layout.isCustomGestureRectMode()) {
                     localPauseBox.setClickable(false);
                 } else {
                     localPauseBox.setOnClickListener(v -> {
@@ -2525,28 +2550,30 @@ public final class GigaAmVoiceOverlay {
             pauseLpHolder[0] = pauseLp;
         }
 
+        final VoiceOverlayGestureController.Listener gestureListener = (dir, actId) -> {
+            if (isPreview) {
+                setStatusTextSafe(ims, localStatusTv,
+                        I18n.tr("Жест ", "Gesture ", "Gesto ")
+                                + VoiceOverlayGestureController.formatPillLabel(dir, actId));
+                return;
+            }
+            // If an inline engine/language picker is open, a center tap cleanly dismisses it first.
+            if (dir == VoiceOverlayGestureController.DIR_TAP) {
+                if (enginePickerScroll.getVisibility() == View.VISIBLE) {
+                    toggleEnginePicker.run();
+                    return;
+                }
+                if (multiLangScroll.getVisibility() == View.VISIBLE) {
+                    toggleMultiLangPicker.run();
+                    return;
+                }
+            }
+            dispatchGestureAction(ims, actId, toggleMultiLangPicker, toggleEnginePicker);
+        };
+
         final VoiceOverlayGestureController.GestureStageFrame centerHost =
                 new VoiceOverlayGestureController.GestureStageFrame(
-                        ims, layout, pal, d, (dir, actId) -> {
-                    if (isPreview) {
-                        setStatusTextSafe(ims, localStatusTv,
-                                I18n.tr("Жест ", "Gesture ", "Gesto ")
-                                        + VoiceOverlayGestureController.formatPillLabel(dir, actId));
-                        return;
-                    }
-                    // If an inline engine/language picker is open, a center tap cleanly dismisses it first.
-                    if (dir == VoiceOverlayGestureController.DIR_TAP) {
-                        if (enginePickerScroll.getVisibility() == View.VISIBLE) {
-                            toggleEnginePicker.run();
-                            return;
-                        }
-                        if (multiLangScroll.getVisibility() == View.VISIBLE) {
-                            toggleMultiLangPicker.run();
-                            return;
-                        }
-                    }
-                    dispatchGestureAction(ims, actId, toggleMultiLangPicker, toggleEnginePicker);
-                }, () -> draggingHandle, android.os.SystemClock.uptimeMillis());
+                        ims, layout, pal, d, gestureListener, () -> draggingHandle, android.os.SystemClock.uptimeMillis());
         centerHost.setClipChildren(true);
         centerHost.setClipToPadding(true);
         centerHost.addView(center, new FrameLayout.LayoutParams(
@@ -2574,7 +2601,8 @@ public final class GigaAmVoiceOverlay {
         boolean hasTools = false;
         if (layout.showToolsRow && !layout.toolsRow.isEmpty()) {
             hasTools = populateActionRow(ims, toolsBar, layout.toolsRow, true, layout, pal, d,
-                    vmNormal.toolsBtnPx, vmNormal.toolsTextSp, cardWidthDp, rowAvailDp, isPreview, toggleMultiLangPicker);
+                    vmNormal.toolsBtnPx, vmNormal.toolsTextSp, cardWidthDp, rowAvailDp, isPreview,
+                    toggleMultiLangPicker, centerHost, gestureListener);
         }
         if (hasTools) {
             root.addView(toolsBar, toolsLp);
@@ -2587,7 +2615,8 @@ public final class GigaAmVoiceOverlay {
         boolean hasBottom = false;
         if (layout.showBottomRow && !layout.bottomRow.isEmpty()) {
             hasBottom = populateActionRow(ims, bottomBar, layout.bottomRow, false, layout, pal, d,
-                    vmNormal.bottomBtnPx, vmNormal.bottomTextSp, cardWidthDp, rowAvailDp, isPreview, toggleMultiLangPicker);
+                    vmNormal.bottomBtnPx, vmNormal.bottomTextSp, cardWidthDp, rowAvailDp, isPreview,
+                    toggleMultiLangPicker, centerHost, gestureListener);
         }
         if (hasBottom) {
             root.addView(bottomBar, new LinearLayout.LayoutParams(
@@ -2690,6 +2719,36 @@ public final class GigaAmVoiceOverlay {
             if (hasToolsFinal) adaptActionRowText(toolsBar, tSp, dp(d, narrow ? 2 : 4), vmNormal.toolsBtnPx, d);
             if (hasBottomFinal) adaptActionRowText(bottomBar, bSp, dp(d, narrow ? 3 : 5), vmNormal.bottomBtnPx, d);
         };
+
+        if (layout.isCustomGestureRectMode()) {
+            VoiceOverlayGestureController.CustomGestureRectOverlay rectOverlay =
+                    new VoiceOverlayGestureController.CustomGestureRectOverlay(
+                            ims,
+                            layout,
+                            pal,
+                            d,
+                            isPreview,
+                            gestureListener,
+                            () -> draggingHandle,
+                            () -> {
+                                if (isPreview) {
+                                    int wp = Math.round((layout.gestureRectRight - layout.gestureRectLeft) * 100f);
+                                    int hp = Math.round((layout.gestureRectBottom - layout.gestureRectTop) * 100f);
+                                    setStatusTextSafe(ims, localStatusTv,
+                                            I18n.tr("Зона жестов · ", "Gesture zone · ", "Zona · ")
+                                                    + wp + "%×" + hp + "%");
+                                }
+                            },
+                            android.os.SystemClock.uptimeMillis());
+            FrameLayout.LayoutParams roLp = new FrameLayout.LayoutParams(
+                    cardLp.width, ViewGroup.LayoutParams.MATCH_PARENT);
+            roLp.gravity = cardLp.gravity;
+            if (isPreview) {
+                roLp.topMargin = dp(d, 38); // Never cover Preview's top Back / Toggle / Save bar
+            }
+            wrapper.addView(rectOverlay, roLp);
+            customRectOverlayRef[0] = rectOverlay;
+        }
 
         return wrapper;
     }
@@ -2842,7 +2901,9 @@ public final class GigaAmVoiceOverlay {
             float cardWidthDp,
             float rowAvailDp,
             boolean isPreview,
-            Runnable toggleMultiLangPicker) {
+            Runnable toggleMultiLangPicker,
+            VoiceOverlayGestureController.GestureStageFrame feedbackStage,
+            VoiceOverlayGestureController.Listener gestureListener) {
         java.util.ArrayList<String> visibleActions = new java.util.ArrayList<>();
         boolean groqEmpty = GigaAmVoiceConfig.getGroqApiKey(ims).isEmpty();
         for (String act : actions) {
@@ -2881,6 +2942,10 @@ public final class GigaAmVoiceOverlay {
             String resolvedLabel = resolveActionButtonLabel(ims, act, isToolsRow, tightRow, ultraTightRow);
             View btn = buildActionButton(ims, act, resolvedLabel, iconOnly, isToolsRow, tightRow, ultraTightRow,
                     pal, d, btnH, radius, textSp, isPreview, toggleMultiLangPicker);
+            if (VoiceOverlayLayout.ACT_DONE.equals(act)) {
+                VoiceOverlayGestureController.attachDoneButtonSwipeLeft(
+                        btn, layout, d, feedbackStage, () -> draggingHandle, gestureListener);
+            }
             boolean fixedIcon = iconOnly && VoiceOverlayIcons.isIconOnlyAction(act) && count <= 4 && !allIconOnly;
             float weight = 1f;
             if (!fixedIcon) {
