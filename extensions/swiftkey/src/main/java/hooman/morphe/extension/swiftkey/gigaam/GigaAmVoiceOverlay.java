@@ -2420,7 +2420,9 @@ public final class GigaAmVoiceOverlay {
                     ? I18n.tr("Продолжить запись", "Resume recording", "Reanudar")
                     : I18n.tr("Поставить на паузу", "Pause recording", "Pausar"));
             if (!isPreview) {
-                if (!layout.gesturesEnabled) {
+                if (layout.gesturesEnabled) {
+                    localInd.setClickable(false);
+                } else {
                     localInd.setOnClickListener(v -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         togglePause();
@@ -2483,7 +2485,9 @@ public final class GigaAmVoiceOverlay {
             localPauseBox.addView(localPauseIcon, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (!isPreview) {
-                if (!layout.gesturesEnabled) {
+                if (layout.gesturesEnabled) {
+                    localPauseBox.setClickable(false);
+                } else {
                     localPauseBox.setOnClickListener(v -> {
                         v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         togglePause();
@@ -2530,8 +2534,19 @@ public final class GigaAmVoiceOverlay {
                                         + VoiceOverlayGestureController.formatPillLabel(dir, actId));
                         return;
                     }
+                    // If an inline engine/language picker is open, a center tap cleanly dismisses it first.
+                    if (dir == VoiceOverlayGestureController.DIR_TAP) {
+                        if (enginePickerScroll.getVisibility() == View.VISIBLE) {
+                            toggleEnginePicker.run();
+                            return;
+                        }
+                        if (multiLangScroll.getVisibility() == View.VISIBLE) {
+                            toggleMultiLangPicker.run();
+                            return;
+                        }
+                    }
                     dispatchGestureAction(ims, actId, toggleMultiLangPicker, toggleEnginePicker);
-                });
+                }, () -> draggingHandle, android.os.SystemClock.uptimeMillis());
         centerHost.setClipChildren(true);
         centerHost.setClipToPadding(true);
         centerHost.addView(center, new FrameLayout.LayoutParams(
@@ -3108,6 +3123,10 @@ public final class GigaAmVoiceOverlay {
         }
         if (VoiceOverlayLayout.GEST_TTS_SPEAK.equals(act)) {
             app.morphe.extension.swiftkey.mods.tts.TtsBridge.speakOrStop(ims);
+            return;
+        }
+        if (VoiceOverlayLayout.ACT_DONE.equals(act) && !recording.get()) {
+            hide(ims);
             return;
         }
         dispatchAction(ims, act, false, toggleMultiLangPicker);

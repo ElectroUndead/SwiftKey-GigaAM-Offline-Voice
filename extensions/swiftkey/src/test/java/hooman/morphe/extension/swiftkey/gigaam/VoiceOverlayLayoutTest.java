@@ -1024,6 +1024,92 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(VoiceOverlayLayout.GEST_TTS_SPEAK, saved[0].gestureSwipeLeft);
     }
 
+    @Test
+    public void gestureStageFrameGuardsAgainstEdgeCases() {
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(true, layout);
+        float d = context.getResources().getDisplayMetrics().density;
+        final List<String> fired = new ArrayList<>();
+        final boolean[] busy = {false};
+        final long mountTime = 5000L;
+
+        VoiceOverlayGestureController.GestureStageFrame stage =
+                new VoiceOverlayGestureController.GestureStageFrame(
+                        context, layout, pal, d,
+                        (dir, act) -> fired.add(dir + ":" + act),
+                        () -> busy[0],
+                        mountTime);
+        stage.mountFeedbackPill();
+
+        // 1. Mount grace (< 220ms after mount): lingering thumb swipe from opening panel must NOT fire
+        long t = mountTime + 80L;
+        assertFalse(stage.onInterceptTouchEvent(
+                android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0)));
+        assertFalse(stage.onTouchEvent(
+                android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0)));
+        assertTrue(fired.isEmpty());
+
+        // 2. Intercepts ACTION_DOWN directly after grace so clickable waveform child cannot swallow taps
+        t = mountTime + 400L;
+        assertTrue(stage.onInterceptTouchEvent(
+                android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0)));
+
+        // 3. Multi-touch (2nd finger / palm) mid-swipe aborts gesture cleanly
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 200f - 70f * d, 100f, 0));
+        // Second pointer down
+        android.view.MotionEvent.PointerProperties[] props = {
+                new android.view.MotionEvent.PointerProperties(),
+                new android.view.MotionEvent.PointerProperties()
+        };
+        props[0].id = 0; props[1].id = 1;
+        android.view.MotionEvent.PointerCoords[] coords = {
+                new android.view.MotionEvent.PointerCoords(),
+                new android.view.MotionEvent.PointerCoords()
+        };
+        coords[0].x = 200f - 70f * d; coords[0].y = 100f;
+        coords[1].x = 300f; coords[1].y = 120f;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(
+                t, t + 30, android.view.MotionEvent.ACTION_POINTER_DOWN | (1 << android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                2, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, 200f - 70f * d, 100f, 0));
+        assertTrue("Multi-touch must abort gesture", fired.isEmpty());
+
+        // 4. Resting thumb held >= 460ms (with long-press disabled) must NOT misfire Tap on release
+        t = mountTime + 1000L;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 650L, android.view.MotionEvent.ACTION_UP, 200f, 100f, 0));
+        assertTrue("Resting thumb must not trigger tap", fired.isEmpty());
+
+        // 5. Resize-handle busy lock blocks gestures
+        busy[0] = true;
+        t = mountTime + 2000L;
+        assertFalse(stage.onTouchEvent(
+                android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0)));
+        busy[0] = false;
+
+        // 6. Mid-swipe direction reversal (Left -> Up) fires ONLY final armed direction (Up -> SEND)
+        t = mountTime + 2500L;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 200f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 200f - 70f * d, 200f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_MOVE, 200f, 200f - 75f * d, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, 200f, 200f - 75f * d, 0));
+        assertEquals(1, fired.size());
+        assertEquals(VoiceOverlayGestureController.DIR_UP + ":" + VoiceOverlayLayout.ACT_SEND, fired.get(0));
+
+        // 7. Cooldown (< 260ms) blocks immediate double-fire
+        long tBounce = t + 100L;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(tBounce, tBounce, android.view.MotionEvent.ACTION_DOWN, 200f, 200f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(tBounce, tBounce + 30L, android.view.MotionEvent.ACTION_UP, 200f, 200f, 0));
+        assertEquals("Bounce within cooldown must be ignored", 1, fired.size());
+
+        // 8. Adaptive threshold shrinks cleanly on narrow one-hand panels
+        float narrowThresh = VoiceOverlayGestureController.effectiveSwipeThresholdPx(Math.round(120f * d), d);
+        float wideThresh = VoiceOverlayGestureController.effectiveSwipeThresholdPx(Math.round(360f * d), d);
+        assertTrue(narrowThresh < wideThresh);
+        assertTrue(narrowThresh >= VoiceOverlayGestureController.MIN_ADAPTIVE_THRESHOLD_DP * d - 0.1f);
+    }
+
     private static TextView findTextViewContaining(View root, String needle) {
         if (root instanceof TextView) {
             CharSequence t = ((TextView) root).getText();
