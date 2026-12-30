@@ -20,7 +20,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class ToolbarHooks {
-    static final String PREFS = "swiftkey_clean_toolbar";
+    public static final String PREFS = "swiftkey_clean_toolbar";
     static final String PREF_MAX_ICONS = "max_icons";
     static final String PREF_OVERFLOW_ONLY_SELECTED = "overflow_only_selected";
     static final int MIN_MANUAL_ICONS = 2;

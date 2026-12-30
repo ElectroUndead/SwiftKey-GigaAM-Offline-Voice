@@ -38,6 +38,7 @@ public final class ModBackup {
     private static final String ENTRY_MANIFEST = "manifest.json";
     private static final String ENTRY_PREFS = "prefs.json";
     private static final String ENTRY_VOICE_PREFS = "voice_prefs.json";
+    private static final String ENTRY_TOOLBAR_PREFS = "toolbar_prefs.json";
     private static final String ENTRY_CLIPBOARD = "sk_clipboard.json";
     private static final String DIR_CLIPBOARD_IMAGES = "clipboard_images/";
     private static final String DIR_LAYOUTS = "custom_layouts/";
@@ -99,6 +100,13 @@ public final class ModBackup {
                 if (voicePrefs.length() > 0) {
                     prefCount += voicePrefs.length();
                     writeZipText(zos, ENTRY_VOICE_PREFS, voicePrefs.toString(2));
+                }
+                SharedPreferences toolbarSp = context.getApplicationContext()
+                        .getSharedPreferences(app.morphe.extension.swiftkey.ToolbarHooks.PREFS, Context.MODE_PRIVATE);
+                JSONObject toolbarPrefs = encodePrefs(toolbarSp.getAll(), false);
+                if (toolbarPrefs.length() > 0) {
+                    prefCount += toolbarPrefs.length();
+                    writeZipText(zos, ENTRY_TOOLBAR_PREFS, toolbarPrefs.toString(2));
                 }
             }
 
@@ -247,6 +255,14 @@ public final class ModBackup {
                         SharedPreferences voiceSp = context.getApplicationContext()
                                 .getSharedPreferences(GigaAmVoiceConfig.PREFS_NAME, Context.MODE_PRIVATE);
                         prefCount += restorePrefs(voiceSp, new String(data, StandardCharsets.UTF_8), true);
+                        sawAnyBackupEntry = true;
+                    }
+                } else if (ENTRY_TOOLBAR_PREFS.equals(name)) {
+                    byte[] data = readStreamBytes(zis, MAX_ENTRY_BYTES);
+                    if (data != null && data.length > 0) {
+                        SharedPreferences toolbarSp = context.getApplicationContext()
+                                .getSharedPreferences(app.morphe.extension.swiftkey.ToolbarHooks.PREFS, Context.MODE_PRIVATE);
+                        prefCount += restorePrefs(toolbarSp, new String(data, StandardCharsets.UTF_8), false);
                         sawAnyBackupEntry = true;
                     }
                 } else if (ENTRY_CLIPBOARD.equals(name)) {

@@ -120,6 +120,29 @@ public class ModBackupTest {
     }
 
     @Test
+    public void toolbarPrefsRoundTripInBackup() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences tb = context.getSharedPreferences(
+                app.morphe.extension.swiftkey.ToolbarHooks.PREFS, Context.MODE_PRIVATE);
+        tb.edit()
+                .putBoolean("enabled", true)
+                .putInt("max_icons", 6)
+                .putString("order", "clipboard,voice,settings")
+                .commit();
+
+        byte[] archive = export(context, ModBackup.SETTINGS);
+        assertTrue(entries(archive).contains("toolbar_prefs.json"));
+
+        tb.edit().clear().commit();
+        assertFalse(tb.getBoolean("enabled", false));
+
+        ModBackup.restoreBackup(context, archive);
+        assertTrue(tb.getBoolean("enabled", false));
+        assertEquals(6, tb.getInt("max_icons", 0));
+        assertEquals("clipboard,voice,settings", tb.getString("order", ""));
+    }
+
+    @Test
     public void voiceOverlayLayoutRoundTripsInBackup() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         hooman.morphe.extension.swiftkey.gigaam.VoiceOverlayLayout custom =
