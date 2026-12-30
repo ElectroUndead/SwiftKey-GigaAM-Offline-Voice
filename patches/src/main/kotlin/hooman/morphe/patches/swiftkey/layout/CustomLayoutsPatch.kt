@@ -49,6 +49,7 @@ private val CUSTOM_LAYOUT_TITLES = linkedMapOf(
     "custom_layout_en_chyk" to "Kureichyk (EN)",
     "custom_layout_en_llerik" to "Llerik (EN)",
     "custom_layout_en_kirhe_enru" to "Kirhe (EN+RU)",
+    "custom_layout_en_kirhe" to "Kirhe (EN)",
     "custom_layout_en_srow" to "Symbols Row (EN)",
     "custom_layout_en_fullpc" to "Full PC (EN)",
     "custom_layout_en_qwerty_arr" to "QWERTY (arrows)",
