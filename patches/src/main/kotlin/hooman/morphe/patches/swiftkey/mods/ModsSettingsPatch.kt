@@ -205,6 +205,11 @@ private val ttsQueriesResourcePatch = resourcePatch {
                 en = "Lets SwiftKey read the rest of a line, paragraph, or screen when you select the start of text and tap «Read aloud (SwiftKey)». Text is never sent anywhere and is only read on demand.",
                 es = "Permite leer el resto de una línea, párrafo o pantalla al seleccionar el inicio del texto y pulsar «Leer en voz alta (SwiftKey)». Solo se lee bajo demanda.",
             ),
+            "swiftkey_tts_engine_label" to Localized(
+                ru = "SwiftKey Reborn — Офлайн TTS",
+                en = "SwiftKey Reborn — Offline TTS",
+                es = "SwiftKey Reborn — TTS sin conexión",
+            ),
         ))
 
         document("AndroidManifest.xml").use { doc ->
@@ -409,6 +414,33 @@ private val ttsQueriesResourcePatch = resourcePatch {
                         setAttribute("android:resource", "@xml/swiftkey_tts_accessibility")
                     })
                     appEl.appendChild(accEl)
+                }
+
+                val ttsSvcName = "app.morphe.extension.swiftkey.mods.tts.TtsSystemService"
+                var hasTtsSysSvc = false
+                val allSvcs2 = appEl.getElementsByTagName("service")
+                for (i in 0 until allSvcs2.length) {
+                    val el = allSvcs2.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == ttsSvcName) {
+                        hasTtsSysSvc = true
+                        break
+                    }
+                }
+                if (!hasTtsSysSvc) {
+                    val ttsEl = doc.createElement("service").apply {
+                        setAttribute("android:name", ttsSvcName)
+                        setAttribute("android:exported", "true")
+                        setAttribute("android:label", "@string/swiftkey_tts_engine_label")
+                    }
+                    ttsEl.appendChild(doc.createElement("intent-filter").apply {
+                        appendChild(doc.createElement("action").apply {
+                            setAttribute("android:name", "android.intent.action.TTS_SERVICE")
+                        })
+                        appendChild(doc.createElement("category").apply {
+                            setAttribute("android:name", "android.intent.category.DEFAULT")
+                        })
+                    })
+                    appEl.appendChild(ttsEl)
                 }
             }
         }

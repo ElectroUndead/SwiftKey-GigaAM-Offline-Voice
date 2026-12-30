@@ -344,6 +344,60 @@ public final class TtsSettingsScreen {
         engineCard.addView(engineListBox);
         list.addView(engineCard, cardMarginLp(activity));
 
+        // 2b. Built-in Sherpa-ONNX offline voices catalog (download/select/audition/delete, +0 MB APK size)
+        LinearLayout builtinCard = ModUiStyle.card(activity);
+        TextView biTitle = new TextView(activity);
+        biTitle.setText(I18n.tr(
+                "Встроенные офлайн-голоса (Sherpa-ONNX)",
+                "Built-in offline voices (Sherpa-ONNX)",
+                "Voces sin conexión integradas (Sherpa-ONNX)"));
+        biTitle.setTextColor(accent);
+        biTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        biTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        builtinCard.addView(biTitle);
+
+        TextView biSub = new TextView(activity);
+        biSub.setText(I18n.tr(
+                "Работают без MyTTS и без интернета на уже встроенном движке. Модели (~34 МБ, FP16) скачиваются с официального GitHub k2-fsa/sherpa-onnx.",
+                "Runs completely offline inside SwiftKey with zero extra apps. Compact FP16 models (~34 MB) download from official k2-fsa/sherpa-onnx GitHub Releases.",
+                "Funciona sin conexión dentro de SwiftKey sin apps externas. Modelos FP16 (~34 MB) desde GitHub oficial k2-fsa/sherpa-onnx."));
+        biSub.setTextColor(secondaryText);
+        biSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        LinearLayout.LayoutParams bisLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bisLp.topMargin = dp(activity, 3);
+        bisLp.bottomMargin = dp(activity, 8);
+        builtinCard.addView(biSub, bisLp);
+
+        LinearLayout dlProgressRow = new LinearLayout(activity);
+        dlProgressRow.setOrientation(LinearLayout.HORIZONTAL);
+        dlProgressRow.setGravity(Gravity.CENTER_VERTICAL);
+        dlProgressRow.setVisibility(View.GONE);
+        dlProgressRow.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        dlProgressRow.setBackground(ModUiStyle.roundedRect(
+                ModUiStyle.pageBgColor(activity), dp(activity, 10), dp(activity, 1), accent));
+        TextView dlStatusTv = new TextView(activity);
+        dlStatusTv.setTextColor(primaryText);
+        dlStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        dlProgressRow.addView(dlStatusTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView dlCancelTv = new TextView(activity);
+        dlCancelTv.setText(I18n.tr("Отмена", "Cancel", "Cancelar"));
+        dlCancelTv.setTextColor(accent);
+        dlCancelTv.setTypeface(Typeface.DEFAULT_BOLD);
+        dlCancelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        dlCancelTv.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 4), dp(activity, 4));
+        dlCancelTv.setOnClickListener(v -> SherpaTtsEngine.cancelDownload());
+        dlProgressRow.addView(dlCancelTv);
+        LinearLayout.LayoutParams dprLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dprLp.bottomMargin = dp(activity, 8);
+        builtinCard.addView(dlProgressRow, dprLp);
+
+        LinearLayout builtinVoicesBox = new LinearLayout(activity);
+        builtinVoicesBox.setOrientation(LinearLayout.VERTICAL);
+        builtinCard.addView(builtinVoicesBox);
+        list.addView(builtinCard, cardMarginLp(activity));
+
         // 3. Voice selector card
         LinearLayout voiceCard = ModUiStyle.card(activity);
         TextView voiceTitle = new TextView(activity);
@@ -435,6 +489,24 @@ public final class TtsSettingsScreen {
         final Runnable[] refreshUi = new Runnable[1];
 
         Runnable reloadVoices = () -> {
+            if (TtsBridge.shouldUseBuiltinSherpa(activity)) {
+                cachedVoices.clear();
+                SherpaTtsEngine.VoiceModel activeVm = SherpaTtsEngine.resolveActiveVoice(activity);
+                currentVoiceView.setText(activeVm != null
+                        ? activeVm.displayName()
+                        : I18n.tr("Встроенный голос не скачан", "No built-in voice downloaded", "Sin voz integrada"));
+                int count = SherpaTtsEngine.listInstalledModels(activity).size();
+                voiceCountView.setText(count > 0
+                        ? I18n.tr("Установлено встроенных голосов: " + count + " (выбор выше)",
+                                "Installed built-in voices: " + count + " (select above)",
+                                "Voces integradas instaladas: " + count)
+                        : I18n.tr("Нажмите «Скачать» в списке голосов выше (~34 МБ)",
+                                "Tap Download on any voice above (~34 MB)",
+                                "Pulsa Descargar en cualquier voz arriba (~34 MB)"));
+                pickVoiceBtn.setVisibility(View.GONE);
+                return;
+            }
+            pickVoiceBtn.setVisibility(View.VISIBLE);
             if (TtsBridge.isMyTtsActiveEngine(activity)) {
                 cachedVoices.clear();
                 currentVoiceView.setText(I18n.tr(
@@ -488,14 +560,189 @@ public final class TtsSettingsScreen {
         };
 
         List<TtsBridge.EngineEntry> installedEngines = TtsBridge.listInstalledEngines(activity);
+        final Runnable[] refreshBuiltinVoices = new Runnable[1];
+        refreshBuiltinVoices[0] = () -> {
+            builtinVoicesBox.removeAllViews();
+            String selectedId = prefs.getString(
+                    ModSettings.TTS_BUILTIN_VOICE_ID, ModSettings.TTS_BUILTIN_VOICE_ID_DEFAULT);
+            boolean builtinActive = TtsBridge.shouldUseBuiltinSherpa(activity);
+            boolean busyDl = SherpaTtsEngine.isDownloading();
+
+            for (SherpaTtsEngine.VoiceModel vm : SherpaTtsEngine.CATALOG) {
+                boolean installed = SherpaTtsEngine.isVoiceInstalled(activity, vm.id);
+                boolean active = builtinActive && installed && vm.id.equals(selectedId);
+                boolean dark = ModUiStyle.isDark(activity);
+                int rowBg = active ? accent : (dark ? Color.parseColor("#232836") : Color.parseColor("#F3F6FC"));
+                int rowStroke = active ? accent : stroke;
+                int rowFg = active ? ModUiStyle.onColor(accent) : primaryText;
+                int rowSubFg = active
+                        ? ((ModUiStyle.onColor(accent) & 0x00FFFFFF) | 0xCC000000)
+                        : secondaryText;
+
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+                row.setBackground(ModUiStyle.roundedRect(rowBg, dp(activity, 12), dp(activity, 1), rowStroke));
+
+                LinearLayout col = new LinearLayout(activity);
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView t = new TextView(activity);
+                t.setText((active ? "✓  " : "") + vm.displayName());
+                t.setTextColor(rowFg);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                t.setSingleLine(true);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                col.addView(t);
+
+                TextView sub = new TextView(activity);
+                sub.setText(installed
+                        ? I18n.tr("Установлен · офлайн (Piper VITS FP16)",
+                                "Installed · offline (Piper VITS FP16)",
+                                "Instalada · sin conexión (Piper VITS FP16)")
+                        : I18n.tr("Не скачан · ~" + vm.approxMb + " МБ (GitHub sherpa-onnx)",
+                                "Not downloaded · ~" + vm.approxMb + " MB (GitHub sherpa-onnx)",
+                                "No descargada · ~" + vm.approxMb + " MB"));
+                sub.setTextColor(rowSubFg);
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                sub.setSingleLine(true);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                sLp.topMargin = dp(activity, 2);
+                col.addView(sub, sLp);
+                row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                if (installed) {
+                    row.setOnClickListener(v -> {
+                        prefs.edit()
+                                .putString(ModSettings.TTS_BUILTIN_VOICE_ID, vm.id)
+                                .putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_BUILTIN_SHERPA)
+                                .apply();
+                        refreshUi[0].run();
+                    });
+
+                    TextView playBtn = new TextView(activity);
+                    playBtn.setText("▶");
+                    playBtn.setGravity(Gravity.CENTER);
+                    playBtn.setTextColor(rowFg);
+                    playBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    playBtn.setBackground(ModUiStyle.roundedRect(
+                            active ? 0x26000000 : (dark ? 0xFF282F40 : 0xFFE8EEF8),
+                            dp(activity, 10), 0, 0));
+                    playBtn.setOnClickListener(v -> {
+                        prefs.edit()
+                                .putString(ModSettings.TTS_BUILTIN_VOICE_ID, vm.id)
+                                .putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_BUILTIN_SHERPA)
+                                .apply();
+                        refreshUi[0].run();
+                        String sample = "en".equals(vm.lang)
+                                ? "Hello! This is an offline neural voice inside SwiftKey Reborn."
+                                : ("uk".equals(vm.lang)
+                                        ? "Привіт! Це вбудований офлайн голос у SwiftKey Reborn."
+                                        : (sampleInput.getText() != null && sampleInput.getText().length() > 0
+                                                ? sampleInput.getText().toString()
+                                                : "Привет! Это встроенный офлайн голос в SwiftKey Reborn."));
+                        TtsBridge.speakText(activity, sample);
+                    });
+                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36));
+                    pLp.setMarginStart(dp(activity, 6));
+                    row.addView(playBtn, pLp);
+
+                    TextView delBtn = new TextView(activity);
+                    delBtn.setText("✕");
+                    delBtn.setGravity(Gravity.CENTER);
+                    delBtn.setTextColor(rowFg);
+                    delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    delBtn.setBackground(ModUiStyle.roundedRect(
+                            active ? 0x26000000 : (dark ? 0xFF33262B : 0xFFFCE8EC),
+                            dp(activity, 10), 0, 0));
+                    delBtn.setOnClickListener(v -> {
+                        SherpaTtsEngine.deleteVoice(activity, vm.id);
+                        Toast.makeText(activity, I18n.tr(
+                                "Голос удалён: " + vm.displayName(),
+                                "Voice deleted: " + vm.displayName(),
+                                "Voz eliminada: " + vm.displayName()), Toast.LENGTH_SHORT).show();
+                        refreshUi[0].run();
+                    });
+                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36));
+                    dLp.setMarginStart(dp(activity, 6));
+                    row.addView(delBtn, dLp);
+                } else {
+                    TextView dlBtn = new TextView(activity);
+                    boolean isThisDl = busyDl && vm.id.equals(SherpaTtsEngine.activeDownloadVoiceId());
+                    dlBtn.setText(isThisDl
+                            ? I18n.tr("Загрузка…", "Loading…", "Cargando…")
+                            : I18n.tr("Скачать", "Download", "Descargar"));
+                    dlBtn.setGravity(Gravity.CENTER);
+                    dlBtn.setTextColor(ModUiStyle.onColor(accent));
+                    dlBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                    dlBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                    dlBtn.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+                    dlBtn.setBackground(ModUiStyle.roundedRect(accent, dp(activity, 10), 0, 0));
+                    dlBtn.setAlpha(busyDl && !isThisDl ? 0.5f : 1f);
+                    dlBtn.setOnClickListener(v -> {
+                        if (SherpaTtsEngine.isDownloading()) return;
+                        dlProgressRow.setVisibility(View.VISIBLE);
+                        dlStatusTv.setText(I18n.tr("Подготовка загрузки…", "Preparing download…", "Preparando…"));
+                        SherpaTtsEngine.downloadVoice(activity, vm, new SherpaTtsEngine.DownloadListener() {
+                            @Override
+                            public void onProgress(String statusText) {
+                                if (activity.isFinishing() || activity.isDestroyed()) return;
+                                dlProgressRow.setVisibility(View.VISIBLE);
+                                dlStatusTv.setText(statusText);
+                            }
+
+                            @Override
+                            public void onFinished(boolean success, String message) {
+                                if (activity.isFinishing() || activity.isDestroyed()) return;
+                                dlProgressRow.setVisibility(View.GONE);
+                                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                                refreshUi[0].run();
+                            }
+                        });
+                        refreshBuiltinVoices[0].run();
+                    });
+                    LinearLayout.LayoutParams dlLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 36));
+                    dlLp.setMarginStart(dp(activity, 8));
+                    row.addView(dlBtn, dlLp);
+                }
+
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 58));
+                rLp.topMargin = dp(activity, 6);
+                builtinVoicesBox.addView(row, rLp);
+            }
+        };
+
         refreshUi[0] = () -> {
             engineListBox.removeAllViews();
             String currentMode = TtsBridge.normalizeEngineMode(
                     prefs.getString(ModSettings.TTS_ENGINE, ModSettings.TTS_ENGINE_DEFAULT));
+            int installedBuiltinCount = SherpaTtsEngine.listInstalledModels(activity).size();
+            SherpaTtsEngine.VoiceModel activeVm = SherpaTtsEngine.resolveActiveVoice(activity);
+
+            addEngineOptionRow(activity, engineListBox,
+                    I18n.tr("Встроенный офлайн-TTS (Sherpa-ONNX)",
+                            "Built-in offline TTS (Sherpa-ONNX)",
+                            "TTS sin conexión integrado (Sherpa-ONNX)"),
+                    installedBuiltinCount > 0 && activeVm != null
+                            ? I18n.tr("Без MyTTS · голос: " + activeVm.displayName(),
+                                    "Zero external apps · voice: " + activeVm.displayName(),
+                                    "Sin apps externas · voz: " + activeVm.displayName())
+                            : I18n.tr("Скачайте голос ниже (~34 МБ) — работает без MyTTS",
+                                    "Download a voice below (~34 MB) — no MyTTS needed",
+                                    "Descarga una voz abajo (~34 MB)"),
+                    TtsBridge.ENGINE_BUILTIN_SHERPA.equals(currentMode),
+                    () -> selectEngine(prefs, TtsBridge.ENGINE_BUILTIN_SHERPA, refreshUi[0]));
 
             addEngineOptionRow(activity, engineListBox,
                     I18n.tr("Автовыбор", "Auto", "Auto"),
-                    I18n.tr("Приоритет MyTTS, иначе системный", "Prefer MyTTS, else system TTS", "MyTTS o sistema"),
+                    I18n.tr("Встроенный → MyTTS → системный",
+                            "Built-in → MyTTS → system TTS",
+                            "Integrado → MyTTS → sistema"),
                     TtsBridge.ENGINE_AUTO.equals(currentMode),
                     () -> selectEngine(prefs, TtsBridge.ENGINE_AUTO, refreshUi[0]));
             addEngineOptionRow(activity, engineListBox,
@@ -513,6 +760,7 @@ public final class TtsSettingsScreen {
                         active,
                         () -> selectEngine(prefs, eng.packageName, refreshUi[0]));
             }
+            refreshBuiltinVoices[0].run();
             reloadVoices.run();
             refreshScreenCard.run();
         };

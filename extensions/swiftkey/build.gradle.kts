@@ -4,8 +4,11 @@ plugins { `java-library`; kotlin("jvm") }
 java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) } }
 val kotlinStdlib by configurations.creating
+val bzip2Runtime by configurations.creating
 dependencies {
     kotlinStdlib("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    bzip2Runtime("org.itadaki:bzip2:0.9.1")
+    implementation("org.itadaki:bzip2:0.9.1")
     compileOnly(files(rootProject.extra["androidJar"]))
     compileOnly(files(rootProject.file("libs/sherpa-onnx-2.0.3-classes.jar")))
     testImplementation("junit:junit:4.13.2")
@@ -62,7 +65,7 @@ val dex by tasks.registering(JavaExec::class) {
     doFirst {
         dexDir.get().asFile.mkdirs()
         args = listOf("--release", "--min-api", "26", "--lib", rootProject.extra["androidJar"].toString(),
-            "--output", dexDir.get().asFile.path, tasks.jar.get().archiveFile.get().asFile.path, rootProject.file("libs/sherpa-onnx-2.0.3-classes.jar").path) + kotlinStdlib.files.map { it.path }
+            "--output", dexDir.get().asFile.path, tasks.jar.get().archiveFile.get().asFile.path, rootProject.file("libs/sherpa-onnx-2.0.3-classes.jar").path) + kotlinStdlib.files.map { it.path } + bzip2Runtime.files.map { it.path }
     }
 }
 tasks.register<Copy>("bundle") {

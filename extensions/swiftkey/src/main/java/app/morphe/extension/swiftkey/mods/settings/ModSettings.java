@@ -56,6 +56,8 @@ public final class ModSettings {
     public static final String TTS_EXPAND_EXACT = "exact";
     public static final String TTS_EXPAND_PARAGRAPH = "paragraph";
     public static final String TTS_EXPAND_SCREEN = "screen";
+    /** Selected built-in Sherpa-ONNX offline TTS voice ID (e.g. "ru_irina"). */
+    public static final String TTS_BUILTIN_VOICE_ID = "revanced_tts_builtin_voice";
     /** Keys Cafe style touch/swipe effects overlay. */
     public static final String KEYS_CAFE_ENABLED = "revanced_keys_cafe_enabled";
     public static final String KEYS_CAFE_EFFECT = "revanced_keys_cafe_effect";
@@ -110,6 +112,7 @@ public final class ModSettings {
     public static final boolean TTS_SMART_CLEAN_DEFAULT = true;
     public static final boolean TTS_MINI_PLAYER_DEFAULT = true;
     public static final String TTS_SELECTION_EXPAND_DEFAULT = TTS_EXPAND_PARAGRAPH;
+    public static final String TTS_BUILTIN_VOICE_ID_DEFAULT = "ru_irina";
     public static final boolean KEYS_CAFE_ENABLED_DEFAULT = true;
     public static final String KEYS_CAFE_EFFECT_DEFAULT = "NEON_GLOW";
     public static final String KEYS_CAFE_PALETTE_DEFAULT = "NEON";
@@ -165,6 +168,7 @@ public final class ModSettings {
     private static volatile boolean ttsSmartClean = TTS_SMART_CLEAN_DEFAULT;
     private static volatile boolean ttsMiniPlayer = TTS_MINI_PLAYER_DEFAULT;
     private static volatile String ttsSelectionExpand = TTS_SELECTION_EXPAND_DEFAULT;
+    private static volatile String ttsBuiltinVoiceId = TTS_BUILTIN_VOICE_ID_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
     private static volatile String keysCafeEffect = KEYS_CAFE_EFFECT_DEFAULT;
     private static volatile String keysCafePalette = KEYS_CAFE_PALETTE_DEFAULT;
@@ -238,6 +242,7 @@ public final class ModSettings {
         ttsSmartClean = p.getBoolean(TTS_SMART_CLEAN, TTS_SMART_CLEAN_DEFAULT);
         ttsMiniPlayer = p.getBoolean(TTS_MINI_PLAYER, TTS_MINI_PLAYER_DEFAULT);
         ttsSelectionExpand = sanitizeTtsExpand(p.getString(TTS_SELECTION_EXPAND, TTS_SELECTION_EXPAND_DEFAULT));
+        ttsBuiltinVoiceId = p.getString(TTS_BUILTIN_VOICE_ID, TTS_BUILTIN_VOICE_ID_DEFAULT);
         keysCafeEnabled = p.getBoolean(KEYS_CAFE_ENABLED, KEYS_CAFE_ENABLED_DEFAULT);
         keysCafeEffect = p.getString(KEYS_CAFE_EFFECT, KEYS_CAFE_EFFECT_DEFAULT);
         keysCafePalette = p.getString(KEYS_CAFE_PALETTE, KEYS_CAFE_PALETTE_DEFAULT);
@@ -425,6 +430,12 @@ public final class ModSettings {
         return sanitizeTtsExpand(ttsSelectionExpand);
     }
 
+    /** Selected built-in Sherpa-ONNX offline voice ID (default "ru_irina"). */
+    public static String ttsBuiltinVoiceId() {
+        return (ttsBuiltinVoiceId != null && !ttsBuiltinVoiceId.isEmpty())
+                ? ttsBuiltinVoiceId : TTS_BUILTIN_VOICE_ID_DEFAULT;
+    }
+
     private static String sanitizeTtsExpand(String raw) {
         if (TTS_EXPAND_EXACT.equals(raw) || TTS_EXPAND_SCREEN.equals(raw)) return raw;
         return TTS_EXPAND_PARAGRAPH;
@@ -440,6 +451,7 @@ public final class ModSettings {
                 .putBoolean(TTS_SMART_CLEAN, TTS_SMART_CLEAN_DEFAULT)
                 .putBoolean(TTS_MINI_PLAYER, TTS_MINI_PLAYER_DEFAULT)
                 .putString(TTS_SELECTION_EXPAND, TTS_SELECTION_EXPAND_DEFAULT)
+                .putString(TTS_BUILTIN_VOICE_ID, TTS_BUILTIN_VOICE_ID_DEFAULT)
                 .apply();
     }
 

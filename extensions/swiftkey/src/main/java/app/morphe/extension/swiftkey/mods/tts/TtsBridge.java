@@ -73,6 +73,7 @@ public final class TtsBridge {
     public static final String EXTRA_WORD = "word";
 
     public static final String ENGINE_AUTO = "auto";
+    public static final String ENGINE_BUILTIN_SHERPA = "builtin_sherpa";
     public static final String ENGINE_MYTTS = "mytts";
     public static final String ENGINE_SYSTEM = "system";
 
@@ -158,10 +159,24 @@ public final class TtsBridge {
         if (mode == null) return ENGINE_AUTO;
         String m = mode.trim();
         if (m.isEmpty() || ENGINE_AUTO.equals(m)) return ENGINE_AUTO;
+        if (ENGINE_BUILTIN_SHERPA.equals(m)) return ENGINE_BUILTIN_SHERPA;
         if (ENGINE_MYTTS.equals(m)) return ENGINE_MYTTS;
         if (ENGINE_SYSTEM.equals(m)) return ENGINE_SYSTEM;
         if (m.contains(".")) return m;
         return ENGINE_AUTO;
+    }
+
+    /**
+     * True when TTS should run through our built-in Sherpa-ONNX offline engine directly inside
+     * SwiftKey Reborn without binding any external Android TTS package.
+     */
+    public static boolean shouldUseBuiltinSherpa(Context context) {
+        String mode = normalizeEngineMode(ModSettings.ttsEngine());
+        if (ENGINE_BUILTIN_SHERPA.equals(mode)) return true;
+        if (ENGINE_AUTO.equals(mode) && context != null) {
+            return SherpaTtsEngine.hasAnyInstalledVoice(context);
+        }
+        return false;
     }
 
     public static boolean isMyTtsInstalled(Context context) {
@@ -183,6 +198,7 @@ public final class TtsBridge {
     /** Resolves the Android TTS engine package to bind, or {@code null} for system default. */
     public static String resolveTargetEnginePackage(String engineMode, boolean myTtsInstalled) {
         String mode = normalizeEngineMode(engineMode);
+        if (ENGINE_BUILTIN_SHERPA.equals(mode)) return null;
         if (ENGINE_SYSTEM.equals(mode)) return null;
         if (ENGINE_MYTTS.equals(mode)) return myTtsInstalled ? MYTTS_PACKAGE : null;
         if (ENGINE_AUTO.equals(mode)) return myTtsInstalled ? MYTTS_PACKAGE : null;
@@ -192,6 +208,7 @@ public final class TtsBridge {
     /** True when the currently configured TTS engine resolves to MyTTS. */
     public static boolean isMyTtsActiveEngine(Context context) {
         if (context == null) return false;
+        if (shouldUseBuiltinSherpa(context)) return false;
         String mode = normalizeEngineMode(ModSettings.ttsEngine());
         String resolved = resolveTargetEnginePackage(mode, isMyTtsInstalled(context));
         return MYTTS_PACKAGE.equals(resolved);
@@ -207,11 +224,12 @@ public final class TtsBridge {
             Intent intent = new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
             List<ResolveInfo> services = pm.queryIntentServices(intent, 0);
             Set<String> seen = new HashSet<>();
+            String selfPkg = context.getPackageName();
             if (services != null) {
                 for (ResolveInfo ri : services) {
                     if (ri == null || ri.serviceInfo == null) continue;
                     String pkg = ri.serviceInfo.packageName;
-                    if (pkg == null || !seen.add(pkg)) continue;
+                    if (pkg == null || pkg.equals(selfPkg) || !seen.add(pkg)) continue;
                     CharSequence labelCs = ri.loadLabel(pm);
                     String label = labelCs != null ? labelCs.toString().trim() : "";
                     if (label.isEmpty() && ri.serviceInfo.applicationInfo != null) {
@@ -238,6 +256,12 @@ public final class TtsBridge {
 
     /** Short badge label describing the currently configured TTS engine for UI cards. */
     public static String activeEngineBadgeLabel(Context context) {
+        if (shouldUseBuiltinSherpa(context)) {
+            SherpaTtsEngine.VoiceModel vm = SherpaTtsEngine.resolveActiveVoice(context);
+            return vm != null
+                    ? I18n.tr("Офлайн · ", "Offline · ", "Offline · ") + vm.displayName()
+                    : I18n.tr("Встроенный TTS", "Built-in TTS", "TTS integrado");
+        }
         String mode = normalizeEngineMode(ModSettings.ttsEngine());
         if (ENGINE_SYSTEM.equals(mode)) {
             return I18n.tr("Системный", "System", "Sistema");
@@ -370,6 +394,7 @@ public final class TtsBridge {
     }
 
     public static boolean isSpeaking() {
+        if (SherpaTtsEngine.isSpeaking()) return true;
         synchronized (LOCK) {
             if (tts != null && ttsReady) {
                 try {
@@ -460,6 +485,10 @@ public final class TtsBridge {
         Context appCtx = context.getApplicationContext();
         if (appCtx == null) appCtx = context;
 
+        if (shouldUseBuiltinSherpa(appCtx)) {
+            return speakViaBuiltinSherpa(appCtx, prepared);
+        }
+
         String mode = normalizeEngineMode(ModSettings.ttsEngine());
         boolean hasMyTts = isMyTtsInstalled(appCtx);
         if (ENGINE_MYTTS.equals(mode) && !hasMyTts) {
@@ -493,9 +522,53 @@ public final class TtsBridge {
         }
     }
 
+    private static boolean speakViaBuiltinSherpa(Context appCtx, String prepared) {
+        synchronized (LOCK) {
+            pendingText = null;
+            if (tts != null) {
+                try {
+                    tts.stop();
+                } catch (Throwable ignored) {
+                }
+            }
+            speaking = false;
+        }
+        List<String> chunks = splitIntoChunks(prepared, MAX_CHUNK_CHARS);
+        if (chunks.isEmpty()) return false;
+        return SherpaTtsEngine.speakChunks(appCtx, chunks, 0, new SherpaTtsEngine.PlaybackCallbacks() {
+            @Override
+            public void onChunkProgress(int currentOneBased, int totalChunks) {
+                InputMethodService ims = hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook.getActiveInputMethodService();
+                if (ims != null) {
+                    TtsMiniPlayer.showOrUpdate(ims, currentOneBased, totalChunks);
+                }
+                notifyPlaybackUi(true, currentOneBased, totalChunks);
+            }
+
+            @Override
+            public void onFinished() {
+                TtsMiniPlayer.hide();
+                notifyPlaybackUi(false, 0, 0);
+            }
+
+            @Override
+            public void onError(String message) {
+                TtsMiniPlayer.hide();
+                notifyPlaybackUi(false, 0, 0);
+                if (message != null && !message.isEmpty()) {
+                    showToast(appCtx, message);
+                }
+            }
+        });
+    }
+
     /** Restarts playback from the current chunk so live speed changes take effect immediately. */
     public static void restartFromCurrentChunk(Context context) {
         rememberContext(context);
+        if (SherpaTtsEngine.isSpeaking()) {
+            SherpaTtsEngine.restartFromCurrentChunk();
+            return;
+        }
         synchronized (LOCK) {
             if (tts == null || !ttsReady || activeChunks == null || activeChunks.isEmpty()) return;
             int startIdx = Math.max(0, Math.min(activeChunkIndex, activeChunks.size() - 1));
@@ -568,6 +641,25 @@ public final class TtsBridge {
         Context appCtx = context.getApplicationContext();
         if (appCtx == null) appCtx = context;
 
+        if (shouldUseBuiltinSherpa(appCtx)) {
+            List<String> chunks = splitIntoChunks(prepared, MAX_CHUNK_CHARS);
+            if (chunks.isEmpty()) return false;
+            if (!SherpaTtsEngine.hasAnyInstalledVoice(appCtx)) {
+                showToast(appCtx, I18n.tr(
+                        "Скачайте встроенный голос в Настройки модов → Озвучка текста",
+                        "Download a built-in voice in Mod Settings → Text-to-Speech",
+                        "Descarga una voz integrada en Ajustes → Texto a voz"));
+                return false;
+            }
+            showToast(appCtx, I18n.tr("Генерация аудио (.m4a)…", "Generating audio (.m4a)…", "Generando audio (.m4a)…"));
+            final Context exportCtx = appCtx;
+            SherpaTtsEngine.exportChunksToM4aAsync(exportCtx, chunks, () -> showToast(exportCtx, I18n.tr(
+                    "Не удалось создать аудио (.m4a)",
+                    "Failed to generate audio (.m4a)",
+                    "Error al generar audio (.m4a)")));
+            return true;
+        }
+
         String mode = normalizeEngineMode(ModSettings.ttsEngine());
         boolean hasMyTts = isMyTtsInstalled(appCtx);
         if (ENGINE_MYTTS.equals(mode) && !hasMyTts) {
@@ -618,6 +710,7 @@ public final class TtsBridge {
     }
 
     public static void stop() {
+        SherpaTtsEngine.stop();
         synchronized (LOCK) {
             pendingText = null;
             speaking = false;
@@ -638,6 +731,7 @@ public final class TtsBridge {
     }
 
     public static void shutdown() {
+        SherpaTtsEngine.shutdown();
         synchronized (LOCK) {
             shutdownLocked();
         }
