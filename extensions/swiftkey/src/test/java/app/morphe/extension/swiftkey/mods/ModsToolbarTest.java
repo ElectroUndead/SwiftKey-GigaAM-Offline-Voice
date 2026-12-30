@@ -49,12 +49,13 @@ public class ModsToolbarTest {
         assertEquals(Arrays.asList(2, 25, 0), stock);
     }
 
-    @Test public void editingShortcutsPreserveExistingOrderAndAreRegisteredOnce() {
+    @Test public void editingShortcutsPreserveExistingOrderAndStockAiEditor() {
+        assertNotEquals("Mod text editor id must not hijack stock Microsoft AI Editor (36)", 36, ToolbarItems.EDITOR);
         List<Integer> stock = Arrays.asList(2, 25, 0);
         List<Integer> registered = ToolbarItems.addTextActions(stock);
-        assertEquals(Arrays.asList(2, 25, 0, 36, 92, 93, 94), registered);
+        assertEquals(Arrays.asList(2, 25, 0, ToolbarItems.EDITOR, 92, 93, 94), registered);
         assertEquals(registered, ToolbarItems.addTextActions(registered));
-        assertEquals(Arrays.asList(2, 36, 25, 92, 93, 94),
+        assertEquals(Arrays.asList(2, 36, 25, ToolbarItems.EDITOR, 92, 93, 94),
                 ToolbarItems.addTextActions(Arrays.asList(2, 36, 25)));
         assertEquals(Arrays.asList(2, 25, 0), stock);
     }

@@ -27,11 +27,13 @@ import hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook;
  */
 @SuppressWarnings("unused")
 public final class ToolbarItems {
-    public static final int EDITOR = 36;
     public static final int COPY = 92;
     public static final int PASTE = 93;
     public static final int SELECT_ALL = 94;
     public static final int TTS = 95;
+    // Use dedicated mod id (96) instead of hijacking SwiftKey's stock Microsoft AI Editor (id 36)
+    // so stock Editor / Tone Rewrite and our 5x6 Text Edit Panel coexist cleanly.
+    public static final int EDITOR = 96;
 
     private static final String TAG = "SwiftKeyMods";
     // Same telemetry slot as the autocorrect button; the item needs one.
@@ -99,19 +101,17 @@ public final class ToolbarItems {
                         if (ims != null) TtsBridge.showQuickMenu(ims);
                     });
         }
+        if (id == EDITOR && TextEditOverlay.isPatchEnabled()) {
+            String label = textActionLabel(EDITOR);
+            return toggleItem(itemClass, id, () -> ToolbarIcons.EDITOR, () -> label, label,
+                    () -> runTextAction(EDITOR));
+        }
         if (id >= COPY && id <= SELECT_ALL && TextEditOverlay.isPatchEnabled()) {
             String label = textActionLabel(id);
             return toggleItem(itemClass, id, () -> ToolbarIcons.textActionIcon(id), () -> label, label,
                     () -> runTextAction(id));
         }
         return null;
-    }
-
-    public static Object createEditor(Class<?> itemClass, int id) {
-        if (id != EDITOR || !TextEditOverlay.isPatchEnabled()) return null;
-        String label = textActionLabel(EDITOR);
-        return toggleItem(itemClass, id, () -> ToolbarIcons.EDITOR, () -> label, label,
-                () -> runTextAction(EDITOR));
     }
 
     private static void runTextAction(int id) {

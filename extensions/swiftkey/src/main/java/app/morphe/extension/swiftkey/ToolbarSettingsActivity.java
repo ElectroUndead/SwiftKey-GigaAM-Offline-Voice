@@ -662,7 +662,7 @@ public final class ToolbarSettingsActivity extends Activity {
         add(20, I18n.tr("Режимы", "Modes", "Modos"), "ic_mode_switcher"); add(21, I18n.tr("Инкогнито", "Incognito", "Incógnito"), "ic_incognito_unselected");
         add(22, I18n.tr("Автозамена", "Autocorrect", "Autocorrección"), "ic_autocorrect_unselected"); add(23, I18n.tr("Аккаунт", "Account", "Cuenta"), "ic_account");
         add(25, I18n.tr("Голосовой ввод", "Voice typing", "Dictado por voz"), "ic_voice_typing"); add(29, "Copilot", "ic_copilot_unselected");
-        add(36, I18n.tr("Редактор", "Editor", "Editor"), "ic_editor_unselected"); add(37, I18n.tr("Создание изображений", "Image creator", "Crear imágenes"), "ic_bing_image_create");
+        add(36, I18n.tr("Редактор (AI)", "Editor (AI)", "Editor (IA)"), "ic_editor_unselected"); add(37, I18n.tr("Создание изображений", "Image creator", "Crear imágenes"), "ic_bing_image_create");
         add(40, I18n.tr("Поделиться", "Share", "Compartir"), "ic_share"); add(43, I18n.tr("Сменить язык", "Switch language", "Cambiar idioma"), "ic_home_languages");
         add(44, I18n.tr("Медиа", "Media", "Multimedia"), "ic_sticker_sparkle"); add(45, "Rewards", "reward"); add(47, I18n.tr("Поиск", "Search", "Buscar"), "ic_search");
         try {
