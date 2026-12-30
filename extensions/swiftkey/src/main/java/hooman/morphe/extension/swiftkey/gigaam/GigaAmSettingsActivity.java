@@ -198,7 +198,9 @@ public final class GigaAmSettingsActivity extends Activity {
     private Button btnDownloadUk;
     private Button btnDeleteUk;
 
-    // Shared folder footer (Offline tab)
+    // Shared folder footer (Offline tab) & top All Files Access banner
+    private LinearLayout sharedAccessBanner;
+    private boolean promptedAllFilesAccess;
     private Switch swSharedFolder;
     private TextView sharedFolderHintView;
     private Button btnMigratePrivate;
@@ -364,6 +366,7 @@ public final class GigaAmSettingsActivity extends Activity {
         root.addView(conflictBannerHost, cbLp);
 
         buildHeroCard(root);
+        buildSharedAccessBanner(root);
         buildQuickStartCard(root);
         buildProgressCard(root);
 
@@ -1230,7 +1233,134 @@ public final class GigaAmSettingsActivity extends Activity {
         vadHint.setPadding(0, dp(2), 0, 0);
         card.addView(vadHint);
 
+        card.addView(makeHairline());
+
+        Button btnDiagnostics = makeM3Button(BTN_TONE_SECONDARY, ModUiIcons.Icon.INFO);
+        btnDiagnostics.setText(I18n.tr(
+                "Диагностика и лог голоса",
+                "Voice diagnostics & log",
+                "Diagnóstico y registro de voz"));
+        btnDiagnostics.setOnClickListener(v -> showDiagnosticsDialog());
+        card.addView(btnDiagnostics, m3ButtonLp(10, 0));
+
         root.addView(card);
+    }
+
+    private void buildSharedAccessBanner(LinearLayout root) {
+        boolean dark = ModUiStyle.isDark(this);
+        sharedAccessBanner = new LinearLayout(this);
+        sharedAccessBanner.setOrientation(LinearLayout.VERTICAL);
+        sharedAccessBanner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(dark ? 0xFF332610 : 0xFFFFF8E1);
+        bg.setStroke(dp(1), dark ? 0xFF854D0E : 0xFFF59E0B);
+        sharedAccessBanner.setBackground(bg);
+
+        TextView title = new TextView(this);
+        title.setText(I18n.tr(
+                "Найдена папка Download/GigaAM — нужен доступ к файлам",
+                "Download/GigaAM folder found — All Files Access required",
+                "Carpeta Download/GigaAM encontrada — se requiere acceso"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(dark ? 0xFFFDE68A : 0xFF92400E);
+        sharedAccessBanner.addView(title);
+
+        TextView desc = new TextView(this);
+        desc.setText(I18n.tr(
+                "После переустановки Android скрывает уже скачанные модели (TinyASR / GigaAM) в общей папке Download/GigaAM. Выдайте «Доступ ко всем файлам», чтобы подключить их без повторного скачивания.",
+                "After reinstalling, Android hides existing models (TinyASR / GigaAM) in Download/GigaAM. Grant All Files Access to reconnect them without re-downloading.",
+                "Tras reinstalar, Android oculta los modelos en Download/GigaAM. Concede Acceso a todos los archivos para reconectarlos."));
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        desc.setTextColor(dark ? 0xFFFEF3C7 : 0xFF78350F);
+        desc.setPadding(0, dp(4), 0, dp(10));
+        sharedAccessBanner.addView(desc);
+
+        Button grantBtn = makeM3Button(BTN_TONE_PRIMARY, ModUiIcons.Icon.ARCHIVE);
+        grantBtn.setText(I18n.tr(
+                "Выдать доступ ко всем файлам",
+                "Grant All Files Access",
+                "Conceder acceso a todos los archivos"));
+        grantBtn.setOnClickListener(v -> {
+            GigaAmVoiceConfig.setUseSharedFolder(this, true);
+            if (swSharedFolder != null) swSharedFolder.setChecked(true);
+            requestAllFilesAccess();
+        });
+        sharedAccessBanner.addView(grantBtn);
+
+        sharedAccessBanner.setVisibility(View.GONE);
+        root.addView(sharedAccessBanner, cardMarginLp(0, 10));
+    }
+
+    private void maybePromptAllFilesAccess() {
+        if (promptedAllFilesAccess || isFinishing()) return;
+        if (!GigaAmVoiceConfig.hasHiddenSharedModelsHint(this)) return;
+        if (GigaAmVoiceConfig.isSelectedModelReady(this)) return;
+        promptedAllFilesAccess = true;
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr(
+                        "Найдена папка Download/GigaAM",
+                        "Download/GigaAM folder detected",
+                        "Carpeta Download/GigaAM detectada"))
+                .setMessage(I18n.tr(
+                        "На устройстве уже есть общая папка Download/GigaAM с моделями (TinyASR / GigaAM), но после переустановки Android закрыл доступ к ней.\n\nВыдать «Доступ ко всем файлам», чтобы клавиатура сразу увидела модели без повторного скачивания?",
+                        "A shared Download/GigaAM folder already exists on this device, but Android revoked file access after reinstall.\n\nGrant All Files Access so the keyboard can immediately use your downloaded models?",
+                        "Ya existe la carpeta Download/GigaAM, pero Android revocó el acceso tras reinstalar.\n\n¿Conceder Acceso a todos los archivos?"))
+                .setPositiveButton(I18n.tr("Выдать доступ", "Grant access", "Conceder"), (d, w) -> {
+                    GigaAmVoiceConfig.setUseSharedFolder(this, true);
+                    if (swSharedFolder != null) swSharedFolder.setChecked(true);
+                    requestAllFilesAccess();
+                })
+                .setNegativeButton(I18n.tr("Позже", "Later", "Más tarde"), null)
+                .show();
+    }
+
+    private void showDiagnosticsDialog() {
+        String report = GigaAmVoiceConfig.buildDiagnosticsReport(this);
+        TextView tv = new TextView(this);
+        tv.setText(report);
+        tv.setTextIsSelectable(true);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setPadding(dp(18), dp(12), dp(18), dp(12));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Диагностика голосового ввода", "Voice diagnostics", "Diagnóstico de voz"))
+                .setView(sv)
+                .setPositiveButton(I18n.tr("Копировать", "Copy", "Copiar"), (d, w) -> {
+                    try {
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("SwiftKey Voice Diagnostics", report));
+                            Toast.makeText(this, I18n.tr("Скопировано в буфер", "Copied to clipboard", "Copiado"), Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (Throwable ignored) {}
+                })
+                .setNeutralButton(I18n.tr("Сохранить TXT", "Save TXT", "Guardar TXT"), (d, w) -> {
+                    new Thread(() -> {
+                        try {
+                            File dir = getExternalFilesDir(null);
+                            if (dir == null) dir = getCacheDir();
+                            File logs = new File(dir, "swiftkey-logs");
+                            logs.mkdirs();
+                            String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(new java.util.Date());
+                            File out = new File(logs, "voice-diag-" + stamp + ".txt");
+                            try (FileOutputStream fos = new FileOutputStream(out)) {
+                                fos.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            }
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    I18n.tr("Сохранено: ", "Saved: ", "Guardado: ") + out.getAbsolutePath(),
+                                    Toast.LENGTH_LONG).show());
+                        } catch (Throwable t) {
+                            runOnUiThread(() -> Toast.makeText(this, "Error: " + t.getMessage(), Toast.LENGTH_LONG).show());
+                        }
+                    }).start();
+                })
+                .setNegativeButton(I18n.tr("Закрыть", "Close", "Cerrar"), null)
+                .show();
     }
 
     // -------------------------------------------------------------------------
@@ -1274,6 +1404,13 @@ public final class GigaAmSettingsActivity extends Activity {
 
         // Hero summary
         updateHeroCard(curEngine, tinyPack, tinyLang, tinyLidReady, multiLabel);
+
+        // Prominent top All Files Access warning when Download/GigaAM exists but is blocked by Scoped Storage
+        if (sharedAccessBanner != null) {
+            boolean showBanner = GigaAmVoiceConfig.hasHiddenSharedModelsHint(this);
+            sharedAccessBanner.setVisibility(showBanner ? View.VISIBLE : View.GONE);
+        }
+        maybePromptAllFilesAccess();
 
         // Quick Start card: show only when no offline model is installed yet
         if (quickStartCard != null) {
@@ -2035,6 +2172,8 @@ public final class GigaAmSettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        GigaAmVoiceConfig.invalidateModelReadyCache();
+        GigaAmVoiceConfig.refreshModelReadyAsync(this);
         if (heroEngineTitle != null) {
             refreshStatus();
         }

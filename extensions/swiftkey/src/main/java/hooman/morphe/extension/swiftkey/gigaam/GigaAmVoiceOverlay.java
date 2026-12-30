@@ -179,10 +179,15 @@ public final class GigaAmVoiceOverlay {
     public static boolean start(InputMethodService ims) {
         if (ims == null) return false;
         Context ctx = ims.getApplicationContext();
-        if (!GigaAmVoiceConfig.isCustomEngineSelected(ctx) || !GigaAmVoiceConfig.isSelectedModelReady(ctx)) {
+        if (!GigaAmVoiceConfig.isCustomEngineSelected(ctx)) {
+            return false;
+        }
+        if (!GigaAmVoiceConfig.isSelectedModelReady(ctx)) {
+            GigaAmVoiceHook.notifyModelNotReadyIfNeeded(ctx);
             return false;
         }
         if (ims.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ModJournal.record(ModJournal.Event.VOICE_ERROR, "missing_record_audio_permission");
             return false;
         }
         final int mySession = sessionSeq.incrementAndGet();

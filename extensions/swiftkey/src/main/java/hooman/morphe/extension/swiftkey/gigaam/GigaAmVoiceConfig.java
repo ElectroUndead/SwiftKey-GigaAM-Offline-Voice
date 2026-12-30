@@ -229,6 +229,12 @@ public final class GigaAmVoiceConfig {
                     name + " API key not set — open GigaAM settings (using system voice input)",
                     "Falta la clave API de " + name + " — abre ajustes de GigaAM");
         }
+        if (hasHiddenSharedModelsHint(context)) {
+            return app.morphe.extension.swiftkey.I18n.tr(
+                    "Нет доступа к Download/GigaAM (" + name + ") — откройте настройки GigaAM и выдайте «Доступ ко всем файлам»",
+                    "No access to Download/GigaAM (" + name + ") — open GigaAM settings and grant All Files Access",
+                    "Sin acceso a Download/GigaAM (" + name + ") — concede Acceso a todos los archivos en ajustes de GigaAM");
+        }
         return app.morphe.extension.swiftkey.I18n.tr(
                 "Модель " + name + " не скачана — откройте настройки GigaAM (используется системный ввод)",
                 name + " model not downloaded — open GigaAM settings (using system voice input)",
@@ -684,6 +690,121 @@ public final class GigaAmVoiceConfig {
 
     public static File getSharedRootDir() {
         return new File(Environment.getExternalStorageDirectory(), "Download/GigaAM");
+    }
+
+    /**
+     * Returns true when the shared {@code Download/GigaAM} directory exists on storage.
+     * On Android 11+ FUSE, directory existence in {@code Download/} is visible even without
+     * {@code MANAGE_EXTERNAL_STORAGE}, while non-media model files inside it are hidden.
+     */
+    public static boolean sharedFolderExistsOnDisk() {
+        try {
+            File root = getSharedRootDir();
+            if (root.isDirectory()) return true;
+            return new File(root, "tinyasr").isDirectory()
+                    || new File(root, "multilingual_v2").isDirectory();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * True when Android 11+ All Files Access is missing AND either shared-folder mode is enabled
+     * OR {@code Download/GigaAM} already exists on disk (e.g. after clean reinstall).
+     */
+    public static boolean hasHiddenSharedModelsHint(Context context) {
+        if (Build.VERSION.SDK_INT < 30 || hasAllFilesAccess()) return false;
+        return isUseSharedFolder(context) || sharedFolderExistsOnDisk();
+    }
+
+    /** Builds a human-readable diagnostic snapshot for voice troubleshooting & support logs. */
+    public static String buildDiagnosticsReport(Context context) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== Voice & Storage Diagnostics ===\n");
+        if (context == null) {
+            sb.append("Context: null\n");
+            return sb.toString();
+        }
+        String pkg = context.getPackageName();
+        String ver = "?";
+        try {
+            ver = context.getPackageManager().getPackageInfo(pkg, 0).versionName;
+        } catch (Throwable ignored) {}
+        String eng = getEngine(context);
+        boolean micGranted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean allFiles = hasAllFilesAccess();
+        boolean sharedPref = isUseSharedFolder(context);
+        boolean sharedDir = sharedFolderExistsOnDisk();
+
+        sb.append("Package: ").append(pkg).append(" (").append(ver).append(")\n");
+        sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("Engine: ").append(eng)
+                .append(" | custom=").append(isCustomEngineSelected(context))
+                .append(" | ready=").append(isSelectedModelReady(context)).append("\n");
+        sb.append("Overlay: ").append(isVoiceOverlayEnabled(context))
+                .append(" | spaceRight=").append(isSpacebarRightVoiceEnabled(context))
+                .append(" | holdToTalk=").append(isHoldToTalk(context)).append("\n");
+        sb.append("Permissions: RECORD_AUDIO=").append(micGranted)
+                .append(" | MANAGE_EXTERNAL_STORAGE=").append(allFiles).append("\n");
+        sb.append("Shared folder: pref=").append(sharedPref)
+                .append(" | Download/GigaAM exists=").append(sharedDir)
+                .append(" | hiddenHint=").append(hasHiddenSharedModelsHint(context)).append("\n");
+
+        File tinyModel = findTinyAsrModelFile(context);
+        File tinyVad = findTinyAsrVadFile(context);
+        File tinyLid = findTinyAsrLidFile(context);
+        sb.append("\n[TinyASR] pack=").append(getTinyAsrPack(context))
+                .append(" lang=").append(getTinyAsrLang(context))
+                .append(" ready=").append(isTinyAsrReady(context)).append("\n");
+        sb.append("  model: ").append(describeFile(tinyModel)).append("\n");
+        sb.append("  vad:   ").append(describeFile(tinyVad)).append("\n");
+        sb.append("  lid:   ").append(describeFile(tinyLid)).append("\n");
+
+        File onnxDir = findModelDirectory(context);
+        File ggufFile = findGgufModelFile(context);
+        String multiVar = getMultilingualVariant(context);
+        File multiLoc = findMultilingualLocation(context, multiVar);
+        sb.append("\n[Other Models]\n");
+        sb.append("  GigaAM ONNX: ").append(describeFile(onnxDir)).append("\n");
+        sb.append("  GigaAM GGUF: ").append(describeFile(ggufFile)).append("\n");
+        sb.append("  Multi v2 (").append(multiVar).append("): ").append(describeFile(multiLoc)).append("\n");
+
+        File privRoot = context.getExternalFilesDir(null);
+        sb.append("\n[Directories]\n");
+        sb.append("  private: ").append(listDirSummary(privRoot)).append("\n");
+        sb.append("  shared:  ").append(listDirSummary(getSharedRootDir())).append("\n");
+        sb.append("  shared/tinyasr: ").append(listDirSummary(new File(getSharedRootDir(), "tinyasr"))).append("\n");
+
+        sb.append("\n[Recent Voice Events]\n");
+        sb.append(app.morphe.extension.swiftkey.mods.settings.ModJournal.voiceEventsReport()).append("\n");
+        return sb.toString();
+    }
+
+    private static String describeFile(File f) {
+        if (f == null) return "MISSING";
+        if (f.isDirectory()) {
+            String[] list = f.list();
+            return f.getAbsolutePath() + " (dir, " + (list == null ? 0 : list.length) + " items)";
+        }
+        return f.getAbsolutePath() + " (" + (f.length() / 1024L) + " KB)";
+    }
+
+    private static String listDirSummary(File dir) {
+        if (dir == null) return "null";
+        if (!dir.exists()) return dir.getAbsolutePath() + " [not found]";
+        String[] list = dir.list();
+        if (list == null) return dir.getAbsolutePath() + " [unreadable / no permission]";
+        if (list.length == 0) return dir.getAbsolutePath() + " [empty or hidden by Scoped Storage]";
+        StringBuilder sb = new StringBuilder(dir.getAbsolutePath()).append(" [");
+        int n = Math.min(list.length, 10);
+        for (int i = 0; i < n; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(list[i]);
+        }
+        if (list.length > n) sb.append(", +").append(list.length - n);
+        sb.append("]");
+        return sb.toString();
     }
 
     public static File getTargetOnnxDir(Context context) {

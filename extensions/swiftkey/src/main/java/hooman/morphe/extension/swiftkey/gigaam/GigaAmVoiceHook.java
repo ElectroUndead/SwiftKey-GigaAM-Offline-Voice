@@ -598,7 +598,15 @@ public final class GigaAmVoiceHook {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastNotReadyToastMs < 4000L) return;
         lastNotReadyToastMs = now;
-        Log.w(TAG, "Custom voice engine not ready: " + GigaAmVoiceConfig.getEngine(context));
+        String eng = GigaAmVoiceConfig.getEngine(context);
+        boolean hiddenHint = GigaAmVoiceConfig.hasHiddenSharedModelsHint(context);
+        String reason = "engine=" + eng + " hiddenShared=" + hiddenHint
+                + " allFiles=" + GigaAmVoiceConfig.hasAllFilesAccess()
+                + " sharedPref=" + GigaAmVoiceConfig.isUseSharedFolder(context);
+        Log.w(TAG, "Custom voice engine not ready: " + reason);
+        app.morphe.extension.swiftkey.mods.settings.ModJournal.record(
+                app.morphe.extension.swiftkey.mods.settings.ModJournal.Event.VOICE_ERROR,
+                "not_ready " + reason);
         final Context appCtx = context.getApplicationContext();
         new Handler(Looper.getMainLooper()).post(() -> {
             try {

@@ -15,14 +15,44 @@ public final class ModJournal {
     }
 
     private static final int LIMIT = 200;
+    private static final int VOICE_LIMIT = 40;
     private static final ArrayDeque<String> entries = new ArrayDeque<>();
+    private static final ArrayDeque<String> recentVoiceEvents = new ArrayDeque<>();
 
     private ModJournal() {}
 
     public static synchronized void record(Event event) {
+        record(event, null);
+    }
+
+    public static synchronized void record(Event event, String detail) {
+        if (event == null) return;
+        String suffix = (detail != null && !detail.isEmpty()) ? ("  " + oneLine(detail)) : "";
+        String line = Instant.now() + "  " + event.name() + suffix;
+        if (isVoiceEvent(event)) {
+            if (recentVoiceEvents.size() == VOICE_LIMIT) recentVoiceEvents.removeFirst();
+            recentVoiceEvents.addLast(line);
+        }
         if (!ModSettings.debug()) return;
         if (entries.size() == LIMIT) entries.removeFirst();
-        entries.addLast(Instant.now() + "  " + event.name());
+        entries.addLast(line);
+    }
+
+    private static boolean isVoiceEvent(Event e) {
+        return e == Event.VOICE_ONNX
+                || e == Event.VOICE_GGUF
+                || e == Event.VOICE_CLOUD
+                || e == Event.VOICE_STOP
+                || e == Event.VOICE_CANCEL
+                || e == Event.VOICE_RESULT
+                || e == Event.VOICE_ERROR;
+    }
+
+    public static synchronized String voiceEventsReport() {
+        if (recentVoiceEvents.isEmpty()) {
+            return "(none yet)";
+        }
+        return String.join("\n", recentVoiceEvents);
     }
 
     static synchronized void clear() {

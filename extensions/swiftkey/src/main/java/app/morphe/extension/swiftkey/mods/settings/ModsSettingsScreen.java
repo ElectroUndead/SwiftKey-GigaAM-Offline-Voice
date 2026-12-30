@@ -3046,9 +3046,11 @@ public final class ModsSettingsScreen {
     }
 
     private void showLogPreview() {
-        String report = ModJournal.report(activity, I18n.tr("Записей пока нет. Включите журнал отладки и повторите действие.",
+        String baseReport = ModJournal.report(activity, I18n.tr("Записей пока нет. Включите журнал отладки и повторите действие.",
                 "No events yet. Turn on debug logging and repeat the action.",
                 "Aún no hay eventos. Activa el registro y repite la acción."));
+        String report = baseReport + "\n"
+                + hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceConfig.buildDiagnosticsReport(activity);
         TextView text = new TextView(activity);
         text.setText(report);
         text.setTextIsSelectable(true);
