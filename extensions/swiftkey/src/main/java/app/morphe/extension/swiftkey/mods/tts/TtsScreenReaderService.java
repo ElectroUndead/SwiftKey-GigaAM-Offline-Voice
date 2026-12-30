@@ -261,7 +261,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
                 root = w.getRoot();
                 if (root == null) continue;
                 CharSequence pkg = root.getPackageName();
-                if (pkg != null && selfPkg != null && selfPkg.equals(pkg.toString())) {
+                if (isIgnoredOverlayPackage(pkg, selfPkg)) {
                     continue;
                 }
                 List<TextSegment> visibleSegs = new ArrayList<>();
@@ -292,7 +292,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
             active = getRootInActiveWindow();
             if (active != null) {
                 CharSequence pkg = active.getPackageName();
-                if (pkg == null || selfPkg == null || !selfPkg.equals(pkg.toString())) {
+                if (!isIgnoredOverlayPackage(pkg, selfPkg)) {
                     List<TextSegment> visibleSegs = new ArrayList<>();
                     List<TextSegment> allSegs = new ArrayList<>();
                     int[] counter = {0};
@@ -308,6 +308,17 @@ public final class TtsScreenReaderService extends AccessibilityService {
             safeRecycle(active);
         }
         return Collections.emptyList();
+    }
+
+    private static boolean isIgnoredOverlayPackage(CharSequence pkgCs, String selfPkg) {
+        if (pkgCs == null) return false;
+        String pkg = pkgCs.toString();
+        if (selfPkg != null && selfPkg.equals(pkg)) return true;
+        return "com.android.systemui".equals(pkg)
+                || "com.vivo.upslide".equals(pkg)
+                || "com.miui.systemui".equals(pkg)
+                || "com.oplus.systemui".equals(pkg)
+                || "com.samsung.android.systemui".equals(pkg);
     }
 
     private static void collectSegments(

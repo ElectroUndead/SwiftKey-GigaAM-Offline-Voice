@@ -21,6 +21,7 @@ import app.morphe.extension.swiftkey.mods.settings.ModSettings;
  */
 public final class TtsQuickTileService extends TileService {
     private static final int REQ_CLIPBOARD_TRAMPOLINE = 49108;
+    private static final int REQ_SCREEN_TRAMPOLINE = 49109;
 
     /** Prompts Android 13+ system dialog to add this tile directly to the Quick Settings shade. */
     public static void requestAddTile(Context context) {
@@ -89,17 +90,14 @@ public final class TtsQuickTileService extends TileService {
             syncTile();
             return;
         }
-        // When Screen Reader is active in "Full screen" mode, 1-tap reads the open page/app directly
-        // even if the clipboard has older text; otherwise read clipboard first with screen fallback.
+        // When Screen Reader is active in "Full screen" mode, collapse the Quick Settings shade
+        // first via our transparent trampoline so the browser/app underneath is exposed (not SystemUI).
         boolean preferScreen = TtsScreenReaderService.isConnected()
                 && ModSettings.TTS_EXPAND_SCREEN.equals(ModSettings.ttsSelectionExpand());
         if (preferScreen) {
-            String screenText = TtsScreenReaderService.readVisibleScreen(this);
-            if (screenText != null && !screenText.isEmpty()) {
-                TtsBridge.speakText(this, screenText);
-                syncTile();
-                return;
-            }
+            launchTrampoline(TtsProcessTextActivity.EXTRA_READ_SCREEN, REQ_SCREEN_TRAMPOLINE);
+            syncTile();
+            return;
         }
         String clip = TtsBridge.sanitizeText(TtsBridge.readClipboardText(this));
         if (!clip.isEmpty()) {
@@ -107,29 +105,26 @@ public final class TtsQuickTileService extends TileService {
             syncTile();
             return;
         }
-        if (!preferScreen && TtsScreenReaderService.isConnected()) {
-            String screenText = TtsScreenReaderService.readVisibleScreen(this);
-            if (screenText != null && !screenText.isEmpty()) {
-                TtsBridge.speakText(this, screenText);
-                syncTile();
-                return;
-            }
+        if (TtsScreenReaderService.isConnected()) {
+            launchTrampoline(TtsProcessTextActivity.EXTRA_READ_SCREEN, REQ_SCREEN_TRAMPOLINE);
+            syncTile();
+            return;
         }
         // Android 10+ may restrict background clipboard reads when SwiftKey is not the active IME;
         // briefly open an invisible 1-frame focus trampoline to read the clipboard and start TTS.
-        launchClipboardTrampoline();
+        launchTrampoline(TtsProcessTextActivity.EXTRA_READ_CLIPBOARD, REQ_CLIPBOARD_TRAMPOLINE);
     }
 
     @SuppressWarnings("deprecation")
-    private void launchClipboardTrampoline() {
+    private void launchTrampoline(String extraFlag, int requestCode) {
         try {
             Intent intent = new Intent(this, TtsProcessTextActivity.class);
-            intent.putExtra(TtsProcessTextActivity.EXTRA_READ_CLIPBOARD, true);
+            intent.putExtra(extraFlag, true);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             if (Build.VERSION.SDK_INT >= 34) {
                 PendingIntent pi = PendingIntent.getActivity(
                         this,
-                        REQ_CLIPBOARD_TRAMPOLINE,
+                        requestCode,
                         intent,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 startActivityAndCollapse(pi);

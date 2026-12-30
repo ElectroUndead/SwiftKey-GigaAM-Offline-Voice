@@ -24,7 +24,10 @@ import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 public final class TtsProcessTextActivity extends Activity {
     public static final String EXTRA_READ_CLIPBOARD =
             "app.morphe.extension.swiftkey.mods.tts.EXTRA_READ_CLIPBOARD";
+    public static final String EXTRA_READ_SCREEN =
+            "app.morphe.extension.swiftkey.mods.tts.EXTRA_READ_SCREEN";
     private static final long CLIPBOARD_FOCUS_TIMEOUT_MS = 750L;
+    private static final long SCREEN_SHADE_COLLAPSE_DELAY_MS = 420L;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean awaitingClipboardFocus = false;
@@ -59,6 +62,21 @@ public final class TtsProcessTextActivity extends Activity {
         ModSettings.init(this);
 
         Intent intent = getIntent();
+        if (intent != null && intent.getBooleanExtra(EXTRA_READ_SCREEN, false)) {
+            final android.content.Context appCtx = getApplicationContext();
+            finishSilently();
+            // Wait briefly for the Quick Settings shade collapse animation to finish so the
+            // underlying browser/app window is uncovered before capturing its visible text.
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                String screenText = TtsScreenReaderService.readVisibleScreen(appCtx);
+                if (screenText != null && !screenText.isEmpty()) {
+                    TtsBridge.speakText(appCtx, screenText);
+                } else {
+                    TtsBridge.speakClipboard(appCtx);
+                }
+            }, SCREEN_SHADE_COLLAPSE_DELAY_MS);
+            return;
+        }
         if (intent != null && intent.getBooleanExtra(EXTRA_READ_CLIPBOARD, false)) {
             awaitingClipboardFocus = true;
             mainHandler.postDelayed(clipboardTimeout, CLIPBOARD_FOCUS_TIMEOUT_MS);
