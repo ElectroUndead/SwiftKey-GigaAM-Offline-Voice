@@ -60,8 +60,11 @@ public class ModsToolbarTest {
         assertEquals(Arrays.asList(2, 25, 0), stock);
     }
 
-    @Test public void ttsButtonPreservesStockOrderAndIsNotDuplicated() {
+    @Test public void writingAssistantAndTtsButtonsPreserveStockOrderAndAreNotDuplicated() {
         List<Integer> stock = Arrays.asList(2, 25, 0);
+        List<Integer> wa = ToolbarItems.addWritingAssistant(stock);
+        assertEquals(Arrays.asList(2, 25, 0, ToolbarItems.WRITING_ASSISTANT), wa);
+        assertEquals(wa, ToolbarItems.addWritingAssistant(wa));
         List<Integer> once = ToolbarItems.addTts(stock);
         assertEquals(Arrays.asList(2, 25, 0, ToolbarItems.TTS), once);
         assertEquals(once, ToolbarItems.addTts(once));

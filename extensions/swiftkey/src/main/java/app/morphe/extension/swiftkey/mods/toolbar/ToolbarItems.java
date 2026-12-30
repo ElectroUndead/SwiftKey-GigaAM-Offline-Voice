@@ -27,6 +27,7 @@ import hooman.morphe.extension.swiftkey.gigaam.GigaAmVoiceHook;
  */
 @SuppressWarnings("unused")
 public final class ToolbarItems {
+    public static final int WRITING_ASSISTANT = 36;
     public static final int COPY = 92;
     public static final int PASTE = 93;
     public static final int SELECT_ALL = 94;
@@ -60,6 +61,11 @@ public final class ToolbarItems {
 
     public static List<Integer> addTts(List<Integer> items) {
         return add(items, TTS);
+    }
+
+    /** Exposes stock Microsoft Writing Assistant (id 36) in the top-level toolbar item list. */
+    public static List<Integer> addWritingAssistant(List<Integer> items) {
+        return add(items, WRITING_ASSISTANT);
     }
 
     public static List<Integer> addTextActions(List<Integer> items) {
