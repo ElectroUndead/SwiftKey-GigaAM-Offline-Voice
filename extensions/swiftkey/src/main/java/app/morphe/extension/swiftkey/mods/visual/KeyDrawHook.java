@@ -779,10 +779,13 @@ public final class KeyDrawHook {
         return ModSettings.liquidGlassEnabled();
     }
 
+    private static final RectF glassKeyRect = new RectF();
+    private static final float[] glassKeyRadii = new float[8];
+
     static void drawLiquidGlass(State state, Canvas canvas) {
         if (state == null || !liquidGlassActive()) return;
-        RectF key = new RectF();
-        float[] radii = new float[8];
+        RectF key = glassKeyRect;
+        float[] radii = glassKeyRadii;
         if (!drawnBackground(state, key, radii, 8f * GLASS_DP)) return;
         if (key.width() < 12f * GLASS_DP || key.height() < 12f * GLASS_DP) return;
         float tint = ModSettings.glassTint();

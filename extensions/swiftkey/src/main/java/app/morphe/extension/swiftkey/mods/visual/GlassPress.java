@@ -147,11 +147,7 @@ final class GlassPress {
             }
             if (!frameScheduled) {
                 frameScheduled = true;
-                if (immediate) {
-                    host.postOnAnimation(frameTick);
-                } else {
-                    host.postDelayed(frameTick, FRAME_INTERVAL_MS);
-                }
+                host.postOnAnimation(frameTick);
             }
         }
 

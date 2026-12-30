@@ -117,7 +117,7 @@ public final class TouchTrail {
             }
             if (!frameScheduled) {
                 frameScheduled = true;
-                host.postDelayed(frameTick, FRAME_INTERVAL_MS);
+                host.postOnAnimation(frameTick);
             }
         }
 

@@ -1,20 +1,17 @@
 package app.morphe.extension.swiftkey.mods.visual;
 
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.DrawableWrapper;
 import android.inputmethodservice.InputMethodService;
 import android.os.SystemClock;
 import android.util.SparseArray;
@@ -36,11 +33,14 @@ import java.util.Random;
  *   <li>Hooked directly into {@code KeyboardFrame.dispatchTouchEvent(MotionEvent)}, so effects
  *       trigger strictly on the key grid — never on the top toolbar, candidate strip, or inside
  *       menus/panels (Emoji, Clipboard, GIF, More, Resize, Voice, TextEdit).</li>
- *   <li>All effects render inside {@link UnderKeyBackgroundDrawable} attached to
- *       {@code KeyboardFrame} (or its key-grid view if it holds its own background), strictly
- *       UNDERNEATH the keycaps and clipped to the keyboard bounds.</li>
+ *   <li>All effects render inside a dedicated sibling {@link KeysCafeUnderlayView} inserted at
+ *       child index {@code 0} of {@code KeyboardFrame} (strictly underneath
+ *       {@code keyboard_frame_keyboard_view}). Animating via {@link View#postOnAnimation}
+ *       invalidates ONLY this tiny underlay view — SwiftKey's key-grid view ({@code onDraw}
+ *       over 40+ keys, Liquid Glass shaders, and {@code KeyDrawHook}) stays 100% GPU-cached and
+ *       is never redrawn by Keys Cafe animation ticks.</li>
  *   <li>All radial glows use pre-rendered 64x64 sprite bitmaps with cached {@link ColorFilter}s
- *       and 60 FPS frame coalescing — zero per-frame shader or array allocations.</li>
+ *       and native VSYNC pacing — zero per-frame shader or array allocations.</li>
  * </ul>
  */
 @SuppressWarnings("unused")
@@ -60,11 +60,11 @@ public final class KeysCafeEffects {
     public static final String PALETTE_MATERIAL = "MATERIAL";
 
     private static final int MAX_BURSTS = 10;
-    private static final int MAX_TRAIL_POINTS = 20;
+    private static final int MAX_TRAIL_POINTS = 24;
     private static final long TRAIL_LIFE_MS = 300L;
     private static final long TAP_TINT_HOLD_MS = 520L;
-    private static final long FRAME_INTERVAL_MS = 16L;
     private static final int SPRITE_SIZE = 64;
+    private static int cachedKbViewId = -1;
 
     private static final int[] PALETTE = {
             0xFF22D3EE, 0xFF34D399, 0xFF2DD4BF, 0xFFA78BFA, 0xFFF472B6, 0xFF38BDF8, 0xFFFB7185
@@ -159,8 +159,8 @@ public final class KeysCafeEffects {
     }
 
     private static final Random RNG = new Random();
-    private static WeakReference<View> underHostRef = new WeakReference<>(null);
-    private static WeakReference<UnderKeyBackgroundDrawable> underDrawableRef = new WeakReference<>(null);
+    private static WeakReference<ViewGroup> cachedFrameRef = new WeakReference<>(null);
+    private static WeakReference<KeysCafeUnderlayView> cachedUnderlayRef = new WeakReference<>(null);
     private static int colorStep = 0;
     private static volatile int lastTapColor = PALETTE[0];
     private static volatile long lastTapTimeMs = 0L;
@@ -200,7 +200,12 @@ public final class KeysCafeEffects {
      */
     public static void onKeyboardFrameTouch(View keyboardFrame, MotionEvent ev) {
         if (keyboardFrame == null || ev == null) return;
-        if (!isPatchEnabled() || !ModSettings.keysCafeEnabled()) return;
+        if (!isPatchEnabled()) return;
+        if (!ModSettings.keysCafeEnabled()) {
+            detachUnderlayIfPresent(keyboardFrame);
+            return;
+        }
+        if (!(keyboardFrame instanceof ViewGroup)) return;
         if (!keyboardFrame.isShown() || keyboardFrame.getWidth() <= 0 || keyboardFrame.getHeight() <= 0) {
             return;
         }
@@ -233,82 +238,125 @@ public final class KeysCafeEffects {
             return;
         }
 
-        View host = resolveUnderKeyHost(keyboardFrame);
-        if (host == null) return;
-        if (host != keyboardFrame) {
-            x -= host.getLeft();
-            y -= host.getTop();
-            if (x < 0f || y < 0f || x > host.getWidth() || y > host.getHeight()) {
-                return;
-            }
-        }
+        ViewGroup frame = (ViewGroup) keyboardFrame;
+        KeysCafeUnderlayView underlay = ensureUnderlayView(frame);
+        if (underlay == null) return;
 
         long now = SystemClock.uptimeMillis();
-        android.content.Context ctx = keyboardFrame.getContext();
+        Context ctx = frame.getContext();
 
         if (isDown) {
             lastTapColor = pickPaletteColor(ctx, colorStep++);
             lastTapTimeMs = now;
-        }
-
-        UnderKeyBackgroundDrawable under = ensureUnderKeyBackground(host);
-        if (under == null) return;
-        if (isDown) {
-            under.addBurst(x, y, now, effect, lastTapColor);
+            underlay.addBurst(x, y, now, effect, lastTapColor);
         } else if (action == MotionEvent.ACTION_MOVE && EFFECT_COMET.equals(effect)) {
-            under.addTrailPoint(x, y, now, pickPaletteColor(ctx, colorStep++));
+            if (underlay.shouldSampleTrail(x, y, now)) {
+                underlay.addTrailPoint(x, y, now, pickPaletteColor(ctx, colorStep++));
+            }
+        }
+    }
+
+    private static int resolveKbViewId(View frame) {
+        int id = cachedKbViewId;
+        if (id >= 0) return id;
+        try {
+            Resources res = frame.getResources();
+            Context ctx = frame.getContext();
+            String pkg = ctx != null ? ctx.getPackageName() : null;
+            if (res != null && pkg != null) {
+                id = res.getIdentifier("keyboard_frame_keyboard_view", "id", pkg);
+            }
+        } catch (Throwable ignored) {
+            id = 0;
+        }
+        cachedKbViewId = Math.max(0, id);
+        return cachedKbViewId;
+    }
+
+    private static View findKeyboardViewChild(ViewGroup frame) {
+        int id = resolveKbViewId(frame);
+        if (id != 0) {
+            View kb = frame.findViewById(id);
+            if (kb != null && kb.getParent() == frame) return kb;
+        }
+        return null;
+    }
+
+    private static void detachUnderlayIfPresent(View keyboardFrame) {
+        KeysCafeUnderlayView cached = cachedUnderlayRef.get();
+        if (cached != null && cached.getParent() == keyboardFrame) {
+            cached.restoreBaseBackgroundAndDetach();
+            cachedUnderlayRef.clear();
+            cachedFrameRef.clear();
         }
     }
 
     /**
-     * Picks the view whose background sits directly behind the keycaps: {@code KeyboardFrame}
-     * normally, or its {@code keyboard_frame_keyboard_view} child if that child carries its own
-     * background drawable (which would otherwise paint over {@code KeyboardFrame}'s background).
+     * Attaches (or reuses) a lightweight {@link KeysCafeUnderlayView} at child index {@code 0}
+     * of {@code KeyboardFrame}, strictly behind {@code keyboard_frame_keyboard_view}. If the
+     * key-grid view holds its own background drawable, that drawable is hoisted onto the underlay
+     * (and drawn beneath the effects) so invalidating the underlay never redraws SwiftKey's
+     * key-grid {@code onDraw()}.
      */
-    private static View resolveUnderKeyHost(View keyboardFrame) {
-        if (keyboardFrame instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) keyboardFrame;
-            View kbView = null;
-            try {
-                android.content.res.Resources res = keyboardFrame.getResources();
-                String pkg = keyboardFrame.getContext() != null ? keyboardFrame.getContext().getPackageName() : null;
-                if (res != null && pkg != null) {
-                    int id = res.getIdentifier("keyboard_frame_keyboard_view", "id", pkg);
-                    if (id != 0) kbView = keyboardFrame.findViewById(id);
+    private static KeysCafeUnderlayView ensureUnderlayView(ViewGroup frame) {
+        KeysCafeUnderlayView underlay = null;
+        if (cachedFrameRef.get() == frame) {
+            KeysCafeUnderlayView cached = cachedUnderlayRef.get();
+            if (cached != null && cached.getParent() == frame) {
+                underlay = cached;
+            }
+        }
+        if (underlay == null) {
+            for (int i = 0, n = frame.getChildCount(); i < n; i++) {
+                View child = frame.getChildAt(i);
+                if (child instanceof KeysCafeUnderlayView) {
+                    underlay = (KeysCafeUnderlayView) child;
+                    break;
                 }
-            } catch (Throwable ignored) {
-            }
-            if (kbView != null && kbView.getParent() == vg && kbView.isShown()
-                    && kbView.getWidth() > 0 && kbView.getHeight() > 0
-                    && kbView.getBackground() != null) {
-                return kbView;
             }
         }
-        return keyboardFrame;
-    }
+        if (underlay == null) {
+            underlay = new KeysCafeUnderlayView(frame.getContext());
+            underlay.setId(View.generateViewId());
+            underlay.setClickable(false);
+            underlay.setFocusable(false);
+            underlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            frame.addView(underlay, 0, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (frame.getWidth() > 0 && frame.getHeight() > 0) {
+                underlay.measure(
+                        View.MeasureSpec.makeMeasureSpec(frame.getWidth(), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(frame.getHeight(), View.MeasureSpec.EXACTLY));
+                underlay.layout(0, 0, frame.getWidth(), frame.getHeight());
+            }
+            cachedFrameRef = new WeakReference<>(frame);
+            cachedUnderlayRef = new WeakReference<>(underlay);
+        } else {
+            if (frame.getChildCount() > 0 && frame.getChildAt(0) != underlay) {
+                frame.removeView(underlay);
+                frame.addView(underlay, 0);
+            }
+            if (underlay.getWidth() != frame.getWidth() || underlay.getHeight() != frame.getHeight()) {
+                underlay.layout(0, 0, frame.getWidth(), frame.getHeight());
+            }
+            if (cachedFrameRef.get() != frame || cachedUnderlayRef.get() != underlay) {
+                cachedFrameRef = new WeakReference<>(frame);
+                cachedUnderlayRef = new WeakReference<>(underlay);
+            }
+        }
 
-    private static UnderKeyBackgroundDrawable ensureUnderKeyBackground(View host) {
-        if (host == null) return null;
-        Drawable current = host.getBackground();
-        if (current instanceof UnderKeyBackgroundDrawable) {
-            UnderKeyBackgroundDrawable existing = (UnderKeyBackgroundDrawable) current;
-            underHostRef = new WeakReference<>(host);
-            underDrawableRef = new WeakReference<>(existing);
-            return existing;
+        View kbView = underlay.getTrackedKeyboardView();
+        if (kbView == null || kbView.getParent() != frame) {
+            kbView = findKeyboardViewChild(frame);
+            underlay.trackKeyboardView(kbView);
         }
-        View prevHost = underHostRef.get();
-        UnderKeyBackgroundDrawable prev = underDrawableRef.get();
-        if (prevHost != null && prevHost != host && prev != null && prevHost.getBackground() == prev) {
-            try {
-                prevHost.setBackground(prev.getDelegate());
-            } catch (Throwable ignored) {}
+        if (kbView != null) {
+            Drawable kbBg = kbView.getBackground();
+            if (kbBg != null) {
+                underlay.captureKeyboardBackground(kbView, kbBg);
+            }
         }
-        Drawable base = current != null ? current : new ColorDrawable(Color.TRANSPARENT);
-        UnderKeyBackgroundDrawable wrapped = new UnderKeyBackgroundDrawable(base, host, current == null);
-        host.setBackground(wrapped);
-        underHostRef = new WeakReference<>(host);
-        underDrawableRef = new WeakReference<>(wrapped);
-        return wrapped;
+        return underlay;
     }
 
     private static final class Burst {
@@ -403,45 +451,108 @@ public final class KeysCafeEffects {
     }
 
     /**
-     * Background wrapper drawing all Keys Cafe effects strictly UNDERNEATH the keyboard's keycaps
-     * and clipped to {@code KeyboardFrame}'s bounds so effects radiate through key gaps and
-     * translucent keycaps without ever painting over letters, top bars, or menus.
+     * Lightweight dedicated sibling view inserted at child index {@code 0} of {@code KeyboardFrame},
+     * strictly underneath {@code keyboard_frame_keyboard_view}. Invalidating this view on VSYNC
+     * ({@link #postOnAnimation}) re-records only the effects layer while keeping SwiftKey's
+     * key-grid RenderNode 100% GPU-cached.
      */
-    private static final class UnderKeyBackgroundDrawable extends DrawableWrapper {
-        private final WeakReference<View> hostViewRef;
-        private final boolean wasNull;
+    private static final class KeysCafeUnderlayView extends View {
+        private WeakReference<View> kbViewRef = new WeakReference<>(null);
+        private Drawable baseBackground;
         private final List<Burst> bursts = new ArrayList<>(MAX_BURSTS);
         private final List<TrailPoint> trail = new ArrayList<>(MAX_TRAIL_POINTS);
         private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF dst = new RectF();
+        private float lastTrailX = Float.NaN;
+        private float lastTrailY = Float.NaN;
+        private long lastTrailMs = 0L;
         private boolean frameScheduled;
         private final Runnable frameTick = new Runnable() {
             @Override
             public void run() {
                 frameScheduled = false;
-                View host = hostViewRef.get();
-                if (host != null) {
-                    host.invalidate();
-                } else {
-                    invalidateSelf();
-                }
+                invalidate();
             }
         };
 
-        UnderKeyBackgroundDrawable(Drawable delegate, View host, boolean wasNull) {
-            super(delegate);
-            this.hostViewRef = new WeakReference<>(host);
-            this.wasNull = wasNull;
+        KeysCafeUnderlayView(Context context) {
+            super(context);
+            setWillNotDraw(false);
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStrokeCap(Paint.Cap.ROUND);
             strokePaint.setStrokeJoin(Paint.Join.ROUND);
             fillPaint.setStyle(Paint.Style.FILL);
         }
 
-        Drawable getDelegate() {
-            return wasNull ? null : getDrawable();
+        View getTrackedKeyboardView() {
+            return kbViewRef.get();
+        }
+
+        void trackKeyboardView(View kbView) {
+            if (kbViewRef.get() != kbView) {
+                kbViewRef = new WeakReference<>(kbView);
+            }
+        }
+
+        void captureKeyboardBackground(View kbView, Drawable kbBg) {
+            if (kbView == null || kbBg == null) return;
+            this.baseBackground = kbBg;
+            kbView.setBackground(null);
+            // Ensure SwiftKey's key-grid ViewGroup still executes onDraw() when background is null.
+            kbView.setWillNotDraw(false);
+            invalidate();
+        }
+
+        void restoreBaseBackgroundAndDetach() {
+            removeCallbacks(frameTick);
+            frameScheduled = false;
+            bursts.clear();
+            trail.clear();
+            View kb = kbViewRef.get();
+            if (kb != null && baseBackground != null && kb.getBackground() == null) {
+                try {
+                    kb.setBackground(baseBackground);
+                } catch (Throwable ignored) {}
+            }
+            baseBackground = null;
+            if (getParent() instanceof ViewGroup) {
+                try {
+                    ((ViewGroup) getParent()).removeView(this);
+                } catch (Throwable ignored) {}
+            }
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (getParent() instanceof View) {
+                View p = (View) getParent();
+                int pw = p.getWidth();
+                int ph = p.getHeight();
+                if (pw > 0 && ph > 0) {
+                    setMeasuredDimension(pw, ph);
+                    return;
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(frameTick);
+            frameScheduled = false;
+            bursts.clear();
+            trail.clear();
+            super.onDetachedFromWindow();
+        }
+
+        boolean shouldSampleTrail(float x, float y, long now) {
+            if (Float.isNaN(lastTrailX)) return true;
+            float minDist = 5f * density();
+            float dx = x - lastTrailX;
+            float dy = y - lastTrailY;
+            return (dx * dx + dy * dy) >= (minDist * minDist) || (now - lastTrailMs) >= 12L;
         }
 
         void addBurst(float x, float y, long now, String effect, int color) {
@@ -453,35 +564,47 @@ public final class KeysCafeEffects {
                 bursts.remove(0);
             }
             bursts.add(new Burst(x, y, now, effect, color));
-            scheduleFrame(true);
+            scheduleFrame();
         }
 
         void addTrailPoint(float x, float y, long now, int color) {
+            lastTrailX = x;
+            lastTrailY = y;
+            lastTrailMs = now;
             if (trail.size() >= MAX_TRAIL_POINTS) {
                 trail.remove(0);
             }
             trail.add(new TrailPoint(x, y, now, color));
-            scheduleFrame(true);
+            scheduleFrame();
         }
 
-        private void scheduleFrame(boolean immediate) {
-            View host = hostViewRef.get();
-            if (host == null) {
-                invalidateSelf();
-                return;
-            }
-            if (immediate && !frameScheduled) {
+        private void scheduleFrame() {
+            if (!frameScheduled) {
                 frameScheduled = true;
-                host.postOnAnimation(frameTick);
-            } else if (!frameScheduled) {
-                frameScheduled = true;
-                host.postDelayed(frameTick, FRAME_INTERVAL_MS);
+                postOnAnimation(frameTick);
             }
         }
 
         @Override
-        public void draw(Canvas canvas) {
-            super.draw(canvas);
+        protected void onDraw(Canvas canvas) {
+            View kb = kbViewRef.get();
+            int clipL = 0;
+            int clipT = 0;
+            int clipR = getWidth();
+            int clipB = getHeight();
+            if (kb != null && kb.getParent() == getParent() && kb.getWidth() > 0 && kb.getHeight() > 0) {
+                clipL = kb.getLeft();
+                clipT = kb.getTop();
+                clipR = kb.getRight();
+                clipB = kb.getBottom();
+            }
+
+            Drawable bg = baseBackground;
+            if (bg != null && clipR > clipL && clipB > clipT) {
+                bg.setBounds(clipL, clipT, clipR, clipB);
+                bg.draw(canvas);
+            }
+
             if (!ModSettings.keysCafeEnabled()) {
                 bursts.clear();
                 trail.clear();
@@ -495,9 +618,8 @@ public final class KeysCafeEffects {
             boolean active = false;
 
             int save = canvas.save();
-            android.graphics.Rect bounds = getBounds();
-            if (!bounds.isEmpty()) {
-                canvas.clipRect(bounds);
+            if (clipR > clipL && clipB > clipT) {
+                canvas.clipRect(clipL, clipT, clipR, clipB);
             }
             try {
                 // 1. Draw bursts strictly underneath the keys
@@ -569,13 +691,16 @@ public final class KeysCafeEffects {
                         strokePaint.setStrokeWidth((2.0f + 7.0f * life) * d);
                         canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint);
                     }
+                } else if (trail.isEmpty()) {
+                    lastTrailX = Float.NaN;
+                    lastTrailY = Float.NaN;
                 }
             } finally {
                 canvas.restoreToCount(save);
             }
 
             if (active) {
-                scheduleFrame(false);
+                scheduleFrame();
             }
         }
     }
