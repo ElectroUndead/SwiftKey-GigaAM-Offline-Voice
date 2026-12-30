@@ -720,7 +720,7 @@ public final class GigaAmVoiceConfig {
     /** Builds a human-readable diagnostic snapshot for voice troubleshooting & support logs. */
     public static String buildDiagnosticsReport(Context context) {
         StringBuilder sb = new StringBuilder();
-        sb.append("=== Voice & Storage Diagnostics ===\n");
+        sb.append("=== Диагностика голосового ввода ===\n");
         if (context == null) {
             sb.append("Context: null\n");
             return sb.toString();
@@ -731,25 +731,53 @@ public final class GigaAmVoiceConfig {
             ver = context.getPackageManager().getPackageInfo(pkg, 0).versionName;
         } catch (Throwable ignored) {}
         String eng = getEngine(context);
+        boolean ready = isSelectedModelReady(context);
         boolean micGranted = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
         boolean allFiles = hasAllFilesAccess();
         boolean sharedPref = isUseSharedFolder(context);
         boolean sharedDir = sharedFolderExistsOnDisk();
+        boolean hiddenHint = hasHiddenSharedModelsHint(context);
 
+        // 1. Plain-language health summary at the top
+        sb.append(micGranted ? "\u2705 Микрофон: разрешён\n" : "\u274C Микрофон: НЕТ разрешения\n");
+        if (allFiles) {
+            sb.append("\u2705 Доступ ко всем файлам: разрешён\n");
+        } else if (hiddenHint) {
+            sb.append("\u26A0\uFE0F Доступ ко всем файлам: НЕ выдан — модели в Download/GigaAM скрыты системой!\n");
+        } else {
+            sb.append("\u2139\uFE0F Доступ ко всем файлам: не выдан (используется внутренняя папка)\n");
+        }
+        String engDesc = eng;
+        if (ENGINE_TINYASR.equals(eng)) {
+            engDesc = "TinyASR (" + getTinyAsrPack(context) + " · " + formatTinyAsrLangShort(getTinyAsrLang(context)) + ")";
+        } else if (ENGINE_MULTILINGUAL.equals(eng)) {
+            engDesc = "Multi v2 (" + getMultilingualVariant(context) + " · " + getMultilingualLang(context) + ")";
+        }
+        sb.append(ready ? "\u2705 " : "\u274C ")
+                .append("Движок: ").append(engDesc)
+                .append(ready ? " — готов\n" : " — модель НЕ найдена\n");
+        long silMs = getSilenceTimeoutMs(context);
+        sb.append("\u2699\uFE0F Режим: ")
+                .append(isStreamingMode(context) ? "Стриминг" : "После записи")
+                .append(" · авто-стоп: ").append(silMs > 0 ? (silMs / 1000L) + "с" : "выкл")
+                .append(" · шумодав: ").append(getVadNoiseGateLevel(context))
+                .append(" · анти-галлюц.: ").append(isSilenceHallucinationFilterEnabled(context) ? "вкл" : "выкл")
+                .append("\n");
+
+        // 2. Human-readable timeline of recent voice events
+        sb.append("\n--- Последние события голоса ---\n");
+        sb.append(app.morphe.extension.swiftkey.mods.settings.ModJournal.voiceEventsReport()).append("\n");
+
+        // 3. Technical details for bug reports
+        sb.append("\n--- Технические детали ---\n");
         sb.append("Package: ").append(pkg).append(" (").append(ver).append(")\n");
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
-        sb.append("Engine: ").append(eng)
-                .append(" | custom=").append(isCustomEngineSelected(context))
-                .append(" | ready=").append(isSelectedModelReady(context)).append("\n");
         sb.append("Overlay: ").append(isVoiceOverlayEnabled(context))
                 .append(" | spaceRight=").append(isSpacebarRightVoiceEnabled(context))
-                .append(" | holdToTalk=").append(isHoldToTalk(context)).append("\n");
-        sb.append("Permissions: RECORD_AUDIO=").append(micGranted)
-                .append(" | MANAGE_EXTERNAL_STORAGE=").append(allFiles).append("\n");
-        sb.append("Shared folder: pref=").append(sharedPref)
-                .append(" | Download/GigaAM exists=").append(sharedDir)
-                .append(" | hiddenHint=").append(hasHiddenSharedModelsHint(context)).append("\n");
+                .append(" | holdToTalk=").append(isHoldToTalk(context))
+                .append(" | sharedPref=").append(sharedPref)
+                .append(" | sharedDir=").append(sharedDir).append("\n");
 
         File tinyModel = findTinyAsrModelFile(context);
         File tinyVad = findTinyAsrVadFile(context);
@@ -775,9 +803,6 @@ public final class GigaAmVoiceConfig {
         sb.append("  private: ").append(listDirSummary(privRoot)).append("\n");
         sb.append("  shared:  ").append(listDirSummary(getSharedRootDir())).append("\n");
         sb.append("  shared/tinyasr: ").append(listDirSummary(new File(getSharedRootDir(), "tinyasr"))).append("\n");
-
-        sb.append("\n[Recent Voice Events]\n");
-        sb.append(app.morphe.extension.swiftkey.mods.settings.ModJournal.voiceEventsReport()).append("\n");
         return sb.toString();
     }
 

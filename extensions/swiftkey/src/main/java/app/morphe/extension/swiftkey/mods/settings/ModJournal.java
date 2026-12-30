@@ -4,8 +4,11 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 
+import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.Date;
+import java.util.Locale;
 
 public final class ModJournal {
     public enum Event {
@@ -18,6 +21,7 @@ public final class ModJournal {
     private static final int VOICE_LIMIT = 40;
     private static final ArrayDeque<String> entries = new ArrayDeque<>();
     private static final ArrayDeque<String> recentVoiceEvents = new ArrayDeque<>();
+    private static final SimpleDateFormat VOICE_TIME_FMT = new SimpleDateFormat("HH:mm:ss", Locale.US);
 
     private ModJournal() {}
 
@@ -30,12 +34,47 @@ public final class ModJournal {
         String suffix = (detail != null && !detail.isEmpty()) ? ("  " + oneLine(detail)) : "";
         String line = Instant.now() + "  " + event.name() + suffix;
         if (isVoiceEvent(event)) {
+            String pretty = formatVoiceLine(event, detail);
             if (recentVoiceEvents.size() == VOICE_LIMIT) recentVoiceEvents.removeFirst();
-            recentVoiceEvents.addLast(line);
+            recentVoiceEvents.addLast(pretty);
         }
         if (!ModSettings.debug()) return;
         if (entries.size() == LIMIT) entries.removeFirst();
         entries.addLast(line);
+    }
+
+    private static String formatVoiceLine(Event event, String detail) {
+        String ts = VOICE_TIME_FMT.format(new Date());
+        String d = (detail != null && !detail.isEmpty()) ? oneLine(detail) : "";
+        switch (event) {
+            case VOICE_ONNX:
+            case VOICE_GGUF:
+            case VOICE_CLOUD:
+                if (d.startsWith("TinyLID")) {
+                    return ts + "  \uD83C\uDF10 " + d;
+                }
+                return ts + "  \uD83C\uDF99 " + (d.isEmpty() ? event.name() : d);
+            case VOICE_RESULT:
+                return ts + "  \u2705 " + (d.isEmpty() ? "Распознано" : d);
+            case VOICE_STOP:
+                return ts + "  \u23F9 Стоп" + (d.isEmpty() ? "" : (" (" + d + ")"));
+            case VOICE_CANCEL:
+                return ts + "  \u2716 Отмена" + (d.isEmpty() ? "" : (" (" + d + ")"));
+            case VOICE_ERROR:
+                return ts + "  \u274C Ошибка: " + describeVoiceError(d);
+            default:
+                return ts + "  " + event.name() + (d.isEmpty() ? "" : ("  " + d));
+        }
+    }
+
+    private static String describeVoiceError(String code) {
+        if (code == null || code.isEmpty()) return "неизвестная ошибка";
+        if ("missing_record_audio_permission".equals(code)) return "нет разрешения на микрофон";
+        if ("tinyasr_session_open_failed".equals(code)) return "не удалось открыть сессию TinyASR";
+        if (code.startsWith("audiorecord_read_")) {
+            return "обрыв микрофона (" + code + " · Bluetooth / звонок / фокус)";
+        }
+        return code;
     }
 
     private static boolean isVoiceEvent(Event e) {
@@ -50,7 +89,7 @@ public final class ModJournal {
 
     public static synchronized String voiceEventsReport() {
         if (recentVoiceEvents.isEmpty()) {
-            return "(none yet)";
+            return "(пока нет событий — попробуйте надиктовать фразу)";
         }
         return String.join("\n", recentVoiceEvents);
     }

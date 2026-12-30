@@ -589,17 +589,22 @@ public final class GigaAmRecognitionService extends RecognitionService {
                     Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability
                             + " (req=" + reqConf + ", fb=" + fallbackResolved + ", samples=" + samples.length + ") -> " + picked);
                     ModJournal.record(ModJournal.Event.VOICE_ONNX,
-                            String.format(java.util.Locale.US, "lid=%s:%.2f(fb=%s)->%s", lid.lang, lid.probability, fallbackResolved, picked));
+                            String.format(java.util.Locale.US, "TinyLID: %s (%d%%) \u2192 %s",
+                                    lid.lang.toUpperCase(java.util.Locale.US), Math.round(lid.probability * 100f),
+                                    picked.toUpperCase(java.util.Locale.US)));
                     return new LidProbeResult(picked, true, lid.probability);
                 }
                 Log.i(TAG, "TinyLID rejected lang=" + lid.lang + " p=" + lid.probability
                         + " (req=" + reqConf + ", fb=" + fallbackResolved + ", samples=" + samples.length + ") -> fallback=" + fallbackResolved);
                 ModJournal.record(ModJournal.Event.VOICE_ONNX,
-                        String.format(java.util.Locale.US, "lid=%s:%.2f<%.2f(fb=%s)->fb", lid.lang, lid.probability, reqConf, fallbackResolved));
+                        String.format(java.util.Locale.US, "TinyLID: %s (%d%% < %d%%) \u2192 оставлен %s (раскл.)",
+                                lid.lang.toUpperCase(java.util.Locale.US), Math.round(lid.probability * 100f),
+                                Math.round(reqConf * 100f), fallbackResolved.toUpperCase(java.util.Locale.US)));
                 return new LidProbeResult(fallbackResolved, false, lid.probability);
             }
             Log.i(TAG, "TinyLID no speech/empty (samples=" + samples.length + ") -> fallback=" + fallbackResolved);
-            ModJournal.record(ModJournal.Event.VOICE_ONNX, "lid=empty(fb=" + fallbackResolved + ")->fb");
+            ModJournal.record(ModJournal.Event.VOICE_ONNX,
+                    "TinyLID: тишина \u2192 " + fallbackResolved.toUpperCase(java.util.Locale.US) + " (раскл.)");
             return new LidProbeResult(fallbackResolved, false, 0f);
         }
     }

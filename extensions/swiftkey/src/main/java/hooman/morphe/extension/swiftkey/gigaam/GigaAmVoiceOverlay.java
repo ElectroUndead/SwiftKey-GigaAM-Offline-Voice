@@ -542,11 +542,12 @@ public final class GigaAmVoiceOverlay {
             engine = configured;
         }
 
+        String startLabel = formatEngineLabel(ctx) + " (раскл. " + activeLang.toUpperCase(Locale.US) + ")";
         ModJournal.record(GigaAmVoiceConfig.isCloudEngine(engine)
                 ? ModJournal.Event.VOICE_CLOUD
                 : (GigaAmVoiceConfig.ENGINE_GGUF.equals(engine)
                         ? ModJournal.Event.VOICE_GGUF
-                        : ModJournal.Event.VOICE_ONNX));
+                        : ModJournal.Event.VOICE_ONNX), startLabel);
 
         boolean isCloud = GigaAmVoiceConfig.isCloudEngine(engine);
         int minBuf = AudioRecord.getMinBufferSize(
@@ -855,6 +856,11 @@ public final class GigaAmVoiceOverlay {
                                             if (!probe.lang.equalsIgnoreCase(curLang)) {
                                                 Log.i(TAG, "TinyLID retry switched session " + curLang + " -> " + probe.lang
                                                         + " (p=" + probe.probability + ")");
+                                                ModJournal.record(ModJournal.Event.VOICE_ONNX,
+                                                        String.format(Locale.US, "TinyLID повтор: %s \u2192 %s (%d%%)",
+                                                                curLang.toUpperCase(Locale.US),
+                                                                probe.lang.toUpperCase(Locale.US),
+                                                                Math.round(probe.probability * 100f)));
                                                 closeTinySessionQuietly(tinySessionHandle);
                                                 long newH = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, probe.lang);
                                                 if (newH != 0L) {
@@ -1145,7 +1151,7 @@ public final class GigaAmVoiceOverlay {
                     return;
                 }
                 if (text != null && !text.isEmpty()) {
-                    ModJournal.record(ModJournal.Event.VOICE_RESULT);
+                    ModJournal.record(ModJournal.Event.VOICE_RESULT, "Текст: " + text.length() + " симв.");
                     if (hasComposing.get()) {
                         GigaAmVoiceHook.commitStreamingFinal(text);
                     } else {
@@ -1189,7 +1195,7 @@ public final class GigaAmVoiceOverlay {
             committed = GigaAmRecognitionService.stripSilenceHallucination(committed, null);
         }
         if (!committed.isEmpty()) {
-            ModJournal.record(ModJournal.Event.VOICE_RESULT);
+            ModJournal.record(ModJournal.Event.VOICE_RESULT, "Текст: " + committed.length() + " симв.");
             hasComposing.set(false);
             if (checkEpoch) {
                 GigaAmVoiceHook.commitStreamingFinalIfEpoch(committed, expectedEpoch, epochRef);
