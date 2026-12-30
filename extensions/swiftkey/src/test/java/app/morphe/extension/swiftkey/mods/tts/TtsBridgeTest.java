@@ -27,9 +27,31 @@ public class TtsBridgeTest {
     @Test
     public void sanitizeTextTruncatesVeryLongInput() {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 5000; i++) sb.append('a');
+        for (int i = 0; i < 25000; i++) sb.append('a');
         String sanitized = TtsBridge.sanitizeText(sb.toString());
-        assertEquals(4000, sanitized.length());
+        assertEquals(20000, sanitized.length());
+    }
+
+    @Test
+    public void splitIntoChunksBreaksOnSentencesWithoutDroppingText() {
+        String text = "Первое предложение здесь. Второе предложение чуть длиннее! Третье предложение в конце?";
+        java.util.List<String> chunks = TtsBridge.splitIntoChunks(text, 64);
+        assertTrue(chunks.size() >= 2);
+        String rejoined = String.join(" ", chunks);
+        assertTrue(rejoined.contains("Первое предложение"));
+        assertTrue(rejoined.contains("Третье предложение в конце?"));
+    }
+
+    @Test
+    public void passwordInputTypesAreBlockedFromSpeech() {
+        assertTrue(TtsBridge.isPasswordInputType(
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD));
+        assertTrue(TtsBridge.isPasswordInputType(
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD));
+        assertTrue(TtsBridge.isPasswordInputType(
+                android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD));
+        assertFalse(TtsBridge.isPasswordInputType(
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_NORMAL));
     }
 
     @Test

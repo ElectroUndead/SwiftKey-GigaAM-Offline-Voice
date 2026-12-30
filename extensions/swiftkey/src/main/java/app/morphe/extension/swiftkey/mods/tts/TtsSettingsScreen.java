@@ -245,6 +245,7 @@ public final class TtsSettingsScreen {
             pickVoiceBtn.setText(I18n.tr("Выбрать голос из списка", "Choose voice", "Elegir voz"));
             voiceCountView.setText(I18n.tr("Загрузка голосов движка…", "Loading engine voices…", "Cargando voces…"));
             TtsBridge.loadAvailableVoices(activity, voices -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
                 cachedVoices.clear();
                 cachedVoices.addAll(voices);
                 String selected = prefs.getString(ModSettings.TTS_VOICE_NAME, ModSettings.TTS_VOICE_NAME_DEFAULT);

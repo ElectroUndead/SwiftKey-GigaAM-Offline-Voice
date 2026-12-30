@@ -136,6 +136,7 @@ public final class ModsSettingsScreen {
     private TextView badgeAppearance;
     private TextView badgeThemeStudio;
     private TextView badgeLayoutStudio;
+    private TextView badgeTts;
     private String pendingExportEntryName;
 
     private ModsSettingsScreen(Activity activity) {
@@ -492,14 +493,18 @@ public final class ModsSettingsScreen {
 
         header(I18n.tr("Инструменты", "Tools", "Herramientas"));
 
-        list.addView(ModUiStyle.navCard(activity,
-                ModUiIcons.Icon.SPEAKER,
-                I18n.tr("Озвучка текста (TTS)", "Text-to-Speech (TTS)", "Texto a voz (TTS)"),
-                I18n.tr("Выбор движка, голосов, скорости речи, тона и интеграция MyTTS.",
-                        "Engine & voice selector, speech rate, pitch, and optional MyTTS.",
-                        "Motor, voces, velocidad, tono e integración opcional con MyTTS."),
-                TtsBridge.activeEngineBadgeLabel(activity), ModUiStyle.BADGE_NEUTRAL, null,
-                () -> activity.startActivity(ttsIntent(activity))));
+        {
+            TextView[] ref = new TextView[1];
+            list.addView(ModUiStyle.navCard(activity,
+                    ModUiIcons.Icon.SPEAKER,
+                    I18n.tr("Озвучка текста (TTS)", "Text-to-Speech (TTS)", "Texto a voz (TTS)"),
+                    I18n.tr("Выбор движка, голосов, скорости речи, тона и интеграция MyTTS.",
+                            "Engine & voice selector, speech rate, pitch, and optional MyTTS.",
+                            "Motor, voces, velocidad, tono e integración opcional con MyTTS."),
+                    TtsBridge.activeEngineBadgeLabel(activity), ModUiStyle.BADGE_NEUTRAL, ref,
+                    () -> activity.startActivity(ttsIntent(activity))));
+            badgeTts = ref[0];
+        }
 
         if (canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)) {
             list.addView(ModUiStyle.navCard(activity,
@@ -967,6 +972,10 @@ public final class ModsSettingsScreen {
             } else {
                 setBadge(badgeGigaAm, I18n.tr("Не скачана", "Download", "Descargar"), ModUiStyle.BADGE_WARN);
             }
+        }
+        if (badgeTts != null) {
+            setBadge(badgeTts, TtsBridge.activeEngineBadgeLabel(activity),
+                    TtsBridge.isMyTtsActiveEngine(activity) ? ModUiStyle.BADGE_OK : ModUiStyle.BADGE_NEUTRAL);
         }
         if (badgeTyping != null && preferences != null) {
             int count = 0;
@@ -1718,7 +1727,9 @@ public final class ModsSettingsScreen {
     private void buildTts() {
         String title = I18n.tr("Озвучка текста (TTS)", "Text-to-Speech (TTS)", "Texto a voz (TTS)");
         activity.setTitle(title);
-        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        activity.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         preferences = ModSettings.preferences(activity);
         pendingHighlightTarget = activity.getIntent() != null
@@ -1728,6 +1739,8 @@ public final class ModsSettingsScreen {
         list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(8), 0, dp(24));
+        list.setFocusableInTouchMode(true);
+        list.requestFocus();
 
         Runnable refreshTopCards = TtsSettingsScreen.buildCards(activity, list, preferences);
 

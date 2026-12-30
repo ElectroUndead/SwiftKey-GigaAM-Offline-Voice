@@ -14,14 +14,17 @@ import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
+import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
@@ -68,7 +71,9 @@ public final class TtsBridge {
     public static final String ENGINE_MYTTS = "mytts";
     public static final String ENGINE_SYSTEM = "system";
 
-    private static final int MAX_SPEAK_CHARS = 4000;
+    private static final int MAX_CHUNK_CHARS = 1800;
+    private static final int MAX_TOTAL_CHARS = 20000;
+    private static final long SPEAK_GRACE_MS = 900L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static final Object LOCK = new Object();
@@ -81,6 +86,7 @@ public final class TtsBridge {
     private static String pendingText = null;
     private static final List<VoicesCallback> pendingVoiceCallbacks = new ArrayList<>();
     private static volatile boolean speaking = false;
+    private static volatile long lastSpeakStartMs = 0L;
 
     /** Descriptor for an installed Android TTS engine. */
     public static final class EngineEntry {
@@ -342,15 +348,34 @@ public final class TtsBridge {
 
     public static boolean isSpeaking() {
         synchronized (LOCK) {
-            if (speaking) return true;
             if (tts != null && ttsReady) {
                 try {
-                    return tts.isSpeaking();
+                    if (tts.isSpeaking()) return true;
                 } catch (Throwable ignored) {
                 }
+                if (speaking && (SystemClock.uptimeMillis() - lastSpeakStartMs) < SPEAK_GRACE_MS) {
+                    return true;
+                }
+                speaking = false;
+                return false;
             }
-            return false;
+            return speaking && (SystemClock.uptimeMillis() - lastSpeakStartMs) < SPEAK_GRACE_MS;
         }
+    }
+
+    /** Returns true when the EditorInfo represents a password input field (never read aloud). */
+    public static boolean isPasswordInputType(int inputType) {
+        int cls = inputType & InputType.TYPE_MASK_CLASS;
+        int var = inputType & InputType.TYPE_MASK_VARIATION;
+        if (cls == InputType.TYPE_CLASS_TEXT) {
+            return var == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                    || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        }
+        if (cls == InputType.TYPE_CLASS_NUMBER) {
+            return var == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        }
+        return false;
     }
 
     /**
@@ -363,6 +388,14 @@ public final class TtsBridge {
             stop();
             showToast(ims, I18n.tr("Озвучка остановлена", "Speech stopped", "Lectura detenida"));
             return true;
+        }
+        EditorInfo ei = ims.getCurrentInputEditorInfo();
+        if (ei != null && isPasswordInputType(ei.inputType)) {
+            showToast(ims, I18n.tr(
+                    "Озвучка отключена в поле пароля",
+                    "Read aloud is disabled in password fields",
+                    "Lectura desactivada en campos de contraseña"));
+            return false;
         }
         String text = extractTextToSpeak(ims);
         if (text == null || text.isEmpty()) {
@@ -438,7 +471,9 @@ public final class TtsBridge {
 
     private static void shutdownLocked() {
         pendingText = null;
+        pendingVoiceCallbacks.clear();
         speaking = false;
+        lastSpeakStartMs = 0L;
         ttsReady = false;
         ttsInitializing = false;
         boundEngineKey = null;
@@ -611,21 +646,77 @@ public final class TtsBridge {
         if (tts == null || !ttsReady) return false;
         try {
             applySpeechParamsLocked();
-            String utteranceId = "sk_tts_" + UUID.randomUUID();
-            Bundle params = new Bundle();
-            params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId);
-            int rc = tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);
-            if (rc == TextToSpeech.SUCCESS) {
-                speaking = true;
-                return true;
+            List<String> chunks = splitIntoChunks(text, MAX_CHUNK_CHARS);
+            if (chunks.isEmpty()) return false;
+            boolean ok = false;
+            for (int i = 0; i < chunks.size(); i++) {
+                String utteranceId = "sk_tts_" + UUID.randomUUID();
+                Bundle params = new Bundle();
+                params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId);
+                int queueMode = (i == 0) ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+                int rc = tts.speak(chunks.get(i), queueMode, params, utteranceId);
+                if (rc == TextToSpeech.SUCCESS) {
+                    ok = true;
+                } else if (i == 0) {
+                    speaking = false;
+                    return false;
+                }
             }
-            speaking = false;
-            return false;
+            if (ok) {
+                speaking = true;
+                lastSpeakStartMs = SystemClock.uptimeMillis();
+            }
+            return ok;
         } catch (Throwable t) {
             speaking = false;
             Log.e(TAG, "TTS speak failed", t);
             return false;
         }
+    }
+
+    /**
+     * Splits long text into sentence/word-aligned chunks of at most {@code maxLen} characters
+     * so long notes or articles stream smoothly without hitting Android's 4000-char TTS cap.
+     */
+    public static List<String> splitIntoChunks(String text, int maxLen) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        String clean = text.trim();
+        if (clean.isEmpty()) return out;
+        int limit = Math.max(64, maxLen);
+        int pos = 0;
+        int len = clean.length();
+        while (pos < len) {
+            while (pos < len && Character.isWhitespace(clean.charAt(pos))) pos++;
+            if (pos >= len) break;
+            if (len - pos <= limit) {
+                out.add(clean.substring(pos).trim());
+                break;
+            }
+            int end = pos + limit;
+            int splitAt = -1;
+            int minSentence = pos + (limit / 2);
+            for (int i = end - 1; i >= minSentence; i--) {
+                char c = clean.charAt(i);
+                if (c == '\n' || c == '.' || c == '!' || c == '?') {
+                    splitAt = i + 1;
+                    break;
+                }
+            }
+            if (splitAt < 0) {
+                for (int i = end - 1; i >= minSentence; i--) {
+                    if (Character.isWhitespace(clean.charAt(i))) {
+                        splitAt = i;
+                        break;
+                    }
+                }
+            }
+            if (splitAt <= pos) splitAt = end;
+            String part = clean.substring(pos, splitAt).trim();
+            if (!part.isEmpty()) out.add(part);
+            pos = splitAt;
+        }
+        return out;
     }
 
     /**
@@ -681,8 +772,8 @@ public final class TtsBridge {
     public static String sanitizeText(String text) {
         if (text == null) return "";
         String trimmed = text.trim();
-        if (trimmed.length() > MAX_SPEAK_CHARS) {
-            trimmed = trimmed.substring(0, MAX_SPEAK_CHARS);
+        if (trimmed.length() > MAX_TOTAL_CHARS) {
+            trimmed = trimmed.substring(0, MAX_TOTAL_CHARS);
         }
         return trimmed;
     }
