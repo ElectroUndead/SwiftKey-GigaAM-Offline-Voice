@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import java.lang.ref.WeakReference;
 
 /**
  * Guards horizontal spacebar swipes against accidental diagonal upward drags and
@@ -38,6 +39,10 @@ public final class SpacebarSwipeGuard {
     private static boolean angleHorizontalLocked;
     private static boolean horizontalUnlocked;
     private static final int[] locBuf = new int[2];
+    private static int[] cachedFrameIds;
+    private static WeakReference<View> cachedInputAreaRef = new WeakReference<>(null);
+    private static WeakReference<View> cachedKeyFrameRef = new WeakReference<>(null);
+    private static int cachedDecorHash;
 
     private SpacebarSwipeGuard() {
     }
@@ -77,11 +82,24 @@ public final class SpacebarSwipeGuard {
             case MotionEvent.ACTION_DOWN: {
                 reset();
                 View decor = win.getDecorView();
-                View inputArea = decor != null ? decor.findViewById(android.R.id.inputArea) : null;
-                if (inputArea == null) inputArea = decor;
-                if (inputArea == null) return false;
+                if (decor == null) return false;
+                int dHash = System.identityHashCode(decor);
+                View inputArea = (dHash == cachedDecorHash) ? cachedInputAreaRef.get() : null;
+                if (inputArea == null || !inputArea.isAttachedToWindow()) {
+                    inputArea = decor.findViewById(android.R.id.inputArea);
+                    if (inputArea == null) inputArea = decor;
+                    cachedDecorHash = dHash;
+                    cachedInputAreaRef = new WeakReference<>(inputArea);
+                    cachedKeyFrameRef = new WeakReference<>(null);
+                }
 
-                View keyFrame = findKeyboardFrame(ims, inputArea);
+                View keyFrame = cachedKeyFrameRef.get();
+                if (keyFrame == null || !keyFrame.isAttachedToWindow()
+                        || keyFrame.getVisibility() != View.VISIBLE
+                        || keyFrame.getWidth() <= 0 || keyFrame.getHeight() <= 0) {
+                    keyFrame = findKeyboardFrame(ims, inputArea);
+                    cachedKeyFrameRef = new WeakReference<>(keyFrame);
+                }
                 View target = keyFrame != null ? keyFrame : inputArea;
                 int w = target.getWidth();
                 int h = target.getHeight();
@@ -195,18 +213,25 @@ public final class SpacebarSwipeGuard {
 
     private static View findKeyboardFrame(InputMethodService ims, View inputArea) {
         if (ims == null || inputArea == null) return null;
-        String pkg = ims.getPackageName();
-        String[] candidates = {"keyboard_frame", "keyboard_frame_keyboard_view", "keyboard_frame_flow_view"};
-        for (String name : candidates) {
-            try {
-                int id = ims.getResources().getIdentifier(name, "id", pkg);
-                if (id != 0) {
-                    View v = inputArea.findViewById(id);
-                    if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
-                        return v;
-                    }
+        int[] ids = cachedFrameIds;
+        if (ids == null) {
+            String pkg = ims.getPackageName();
+            String[] candidates = {"keyboard_frame", "keyboard_frame_keyboard_view", "keyboard_frame_flow_view"};
+            ids = new int[candidates.length];
+            for (int i = 0; i < candidates.length; i++) {
+                try {
+                    ids[i] = ims.getResources().getIdentifier(candidates[i], "id", pkg);
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
+            }
+            cachedFrameIds = ids;
+        }
+        for (int id : ids) {
+            if (id != 0) {
+                View v = inputArea.findViewById(id);
+                if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
+                    return v;
+                }
             }
         }
         return null;

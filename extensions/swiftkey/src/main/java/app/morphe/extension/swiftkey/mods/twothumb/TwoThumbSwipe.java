@@ -241,6 +241,10 @@ public final class TwoThumbSwipe {
     // =========================================================================================
     // Geometry
 
+    private static String[] scratchLabels = new String[64];
+    private static float[] scratchRects = new float[256];
+    private static Object[] scratchKeyObjects = new Object[64];
+
     /** At each first down: rebuild the decoder's board when the keys' labels or rects changed. */
     private static void maybeRebuildLayout(View view) {
         if (!(view instanceof KeyboardView) || decoder == null) return;
@@ -249,29 +253,34 @@ public final class TwoThumbSwipe {
         if (keys == null) return;
         int width = view.getWidth(), height = view.getHeight();
         final int count = keys.size();
-        final String[] labels = new String[count];
-        final float[] rects = new float[4 * count];
+        if (scratchLabels.length < count) {
+            scratchLabels = new String[count];
+            scratchRects = new float[4 * count];
+            scratchKeyObjects = new Object[count];
+        }
         // Identity changes with every shift state, so hash what the board is built from instead.
         int signature = 31 * width + height;
         int n = 0;
-        final Object[] keyObjects = new Object[count];
         for (Object key : keys) {
             RectF area = keyboard.patch_getTwoThumbKeyArea(key);
             if (area == null) continue;
-            keyObjects[n] = key;
+            scratchKeyObjects[n] = key;
             CharSequence label = keyboard.patch_getTwoThumbKeyLabel(key);
-            labels[n] = label == null ? null : label.toString().toLowerCase(Locale.ROOT);
-            rects[4 * n] = area.left * width;
-            rects[4 * n + 1] = area.top * height;
-            rects[4 * n + 2] = area.right * width;
-            rects[4 * n + 3] = area.bottom * height;
-            signature = 31 * signature + (labels[n] == null ? 0 : labels[n].hashCode());
-            for (int k = 0; k < 4; k++) signature = 31 * signature + Math.round(rects[4 * n + k]);
+            String lower = label == null ? null : label.toString().toLowerCase(Locale.ROOT);
+            scratchLabels[n] = lower;
+            scratchRects[4 * n] = area.left * width;
+            scratchRects[4 * n + 1] = area.top * height;
+            scratchRects[4 * n + 2] = area.right * width;
+            scratchRects[4 * n + 3] = area.bottom * height;
+            signature = 31 * signature + (lower == null ? 0 : lower.hashCode());
+            for (int k = 0; k < 4; k++) signature = 31 * signature + Math.round(scratchRects[4 * n + k]);
             n++;
         }
         if (signature == layoutSignature) return;
         layoutSignature = signature;
-        uiKeys = keyObjects;
+        final String[] labels = java.util.Arrays.copyOf(scratchLabels, n);
+        final float[] rects = java.util.Arrays.copyOf(scratchRects, 4 * n);
+        uiKeys = java.util.Arrays.copyOf(scratchKeyObjects, n);
         uiLabels = labels.clone();
         uiRects = rects.clone();
         uiCount = n;

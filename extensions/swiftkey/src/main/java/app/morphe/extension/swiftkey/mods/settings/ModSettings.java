@@ -307,29 +307,94 @@ public final class ModSettings {
         return debugLogging;
     }
 
-    /**
-     * Reads one of SwiftKey's own boolean preferences (CE first, then DE, then optional bool
-     * resource default) so mod features treat SwiftKey's native switches as the single master.
-     */
-    public static boolean readSwiftKeyBoolPref(String key, String defaultResName, boolean fallback) {
-        Context app = appContext;
+    // Cached SwiftKey native boolean prefs (avoiding ~140-180 SharedPreferences + getIdentifier
+    // calls per single keyboard draw frame from KeyDrawHook / KeyHintWatermark).
+    private static final String SK_PREF_TOP_TEXT = "pref_should_always_show_top_text";
+    private static final String SK_PREF_NUMBER_ROW = "pref_keyboard_show_number_row";
+    private static final String SK_PREF_ALL_ACCENTS = "pref_keyboard_show_all_accents";
+    private static volatile boolean stockPrefsInitialized = false;
+    private static volatile boolean cachedStockTopText = false;
+    private static volatile boolean cachedStockNumberRow = false;
+    private static volatile boolean cachedStockAllAccents = false;
+    private static volatile SharedPreferences stockCePrefs;
+    private static volatile SharedPreferences stockDePrefs;
+    private static final SharedPreferences.OnSharedPreferenceChangeListener stockPrefListener =
+            (prefs, key) -> {
+                if (key == null
+                        || SK_PREF_TOP_TEXT.equals(key)
+                        || SK_PREF_NUMBER_ROW.equals(key)
+                        || SK_PREF_ALL_ACCENTS.equals(key)) {
+                    refreshStockSwiftKeyPrefs(appContext);
+                }
+            };
+
+    private static Context resolveAppContext(Context hint) {
+        Context app = hint != null ? hint.getApplicationContext() : appContext;
+        if (app == null) app = appContext;
         if (app == null) {
             try {
                 Class<?> at = Class.forName("android.app.ActivityThread");
                 app = (Context) at.getMethod("currentApplication").invoke(null);
-                if (app != null) appContext = app;
             } catch (Throwable ignored) {
             }
         }
+        if (app != null && appContext == null) appContext = app;
+        return app;
+    }
+
+    /** Refreshes cached SwiftKey native switches (safe to call on onStartInputView or pref change). */
+    public static void refreshStockSwiftKeyPrefs(Context hint) {
+        Context app = resolveAppContext(hint);
+        if (app == null) return;
+        ensureStockPrefListeners(app);
+        cachedStockTopText = readSwiftKeyBoolPrefUncached(app, SK_PREF_TOP_TEXT,
+                "pref_should_always_show_top_text_default", false);
+        cachedStockNumberRow = readSwiftKeyBoolPrefUncached(app, SK_PREF_NUMBER_ROW,
+                "pref_keyboard_show_number_row_default", false);
+        cachedStockAllAccents = readSwiftKeyBoolPrefUncached(app, SK_PREF_ALL_ACCENTS,
+                "pref_keyboard_show_all_accents_default", false);
+        stockPrefsInitialized = true;
+    }
+
+    private static synchronized void ensureStockPrefListeners(Context app) {
+        if (stockCePrefs == null) {
+            try {
+                SharedPreferences p = android.preference.PreferenceManager.getDefaultSharedPreferences(app);
+                if (p != null) {
+                    p.registerOnSharedPreferenceChangeListener(stockPrefListener);
+                    stockCePrefs = p;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (stockDePrefs == null) {
+            try {
+                Context de = app.createDeviceProtectedStorageContext();
+                SharedPreferences d = android.preference.PreferenceManager.getDefaultSharedPreferences(de);
+                if (d != null) {
+                    d.registerOnSharedPreferenceChangeListener(stockPrefListener);
+                    stockDePrefs = d;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean readSwiftKeyBoolPrefUncached(
+            Context app, String key, String defaultResName, boolean fallback) {
         if (app == null) return fallback;
         try {
-            SharedPreferences p = android.preference.PreferenceManager.getDefaultSharedPreferences(app);
+            SharedPreferences p = stockCePrefs != null
+                    ? stockCePrefs : android.preference.PreferenceManager.getDefaultSharedPreferences(app);
             if (p != null && p.contains(key)) return p.getBoolean(key, fallback);
         } catch (Throwable ignored) {
         }
         try {
-            Context de = app.createDeviceProtectedStorageContext();
-            SharedPreferences d = android.preference.PreferenceManager.getDefaultSharedPreferences(de);
+            SharedPreferences d = stockDePrefs;
+            if (d == null) {
+                Context de = app.createDeviceProtectedStorageContext();
+                d = android.preference.PreferenceManager.getDefaultSharedPreferences(de);
+            }
             if (d != null && d.contains(key)) return d.getBoolean(key, fallback);
         } catch (Throwable ignored) {
         }
@@ -344,12 +409,21 @@ public final class ModSettings {
     }
 
     /**
+     * Reads one of SwiftKey's own boolean preferences (CE first, then DE, then optional bool
+     * resource default) so mod features treat SwiftKey's native switches as the single master.
+     */
+    public static boolean readSwiftKeyBoolPref(String key, String defaultResName, boolean fallback) {
+        Context app = resolveAppContext(null);
+        return readSwiftKeyBoolPrefUncached(app, key, defaultResName, fallback);
+    }
+
+    /**
      * SwiftKey's own "Long-press symbols" switch: the master control for every key hint.
      * When it is off, neither corner hints nor hint watermarks are drawn.
      */
     public static boolean stockTopTextEnabled() {
-        return readSwiftKeyBoolPref("pref_should_always_show_top_text",
-                "pref_should_always_show_top_text_default", false);
+        if (!stockPrefsInitialized) refreshStockSwiftKeyPrefs(null);
+        return cachedStockTopText;
     }
 
     /**
@@ -357,16 +431,16 @@ public final class ModSettings {
      * on both stock and custom layouts.
      */
     public static boolean stockNumberRowEnabled() {
-        return readSwiftKeyBoolPref("pref_keyboard_show_number_row",
-                "pref_keyboard_show_number_row_default", false);
+        if (!stockPrefsInitialized) refreshStockSwiftKeyPrefs(null);
+        return cachedStockNumberRow;
     }
 
     /**
      * SwiftKey's own "Accented characters" switch (show all diacritics on long press).
      */
     public static boolean stockAllAccentsEnabled() {
-        return readSwiftKeyBoolPref("pref_keyboard_show_all_accents",
-                "pref_keyboard_show_all_accents_default", false);
+        if (!stockPrefsInitialized) refreshStockSwiftKeyPrefs(null);
+        return cachedStockAllAccents;
     }
 
     /** Two-finger swipe mode. Off = SwiftKey's stock touch path. */

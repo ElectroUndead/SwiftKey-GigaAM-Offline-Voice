@@ -27,15 +27,17 @@ import java.util.WeakHashMap;
  */
 public final class GlassTilt implements SensorEventListener {
     private static final String TAG = "GlassTilt";
-    private static final long IDLE_MS = 2000;
+    private static final long IDLE_MS = 800;
     private static final long FRAME_MS = 33;
 
     private static GlassTilt instance;
     private static float x, y;
+    private static WeakReference<View> lastFrostCheckedView = new WeakReference<>(null);
 
     private final SensorManager sensors;
     private final Sensor sensor;
     private final Map<View, Boolean> views = new WeakHashMap<>();
+    private final ArrayList<View> scratchViews = new ArrayList<>(4);
     private boolean registered;
     private boolean invalidatingFromTilt;
     private long lastDraw;
@@ -59,7 +61,13 @@ public final class GlassTilt implements SensorEventListener {
     /** Called from each glass key draw. */
     static void onDraw(Drawable drawable) {
         Drawable.Callback cb = drawable.getCallback();
-        if (cb instanceof View) applyFrost((View) cb);
+        if (cb instanceof View) {
+            View v = (View) cb;
+            if (lastFrostCheckedView.get() != v) {
+                lastFrostCheckedView = new WeakReference<>(v);
+                applyFrost(v);
+            }
+        }
         if (!ModSettings.glassTiltLight()) return;
         try {
             Drawable.Callback callback = drawable.getCallback();
@@ -124,9 +132,13 @@ public final class GlassTilt implements SensorEventListener {
         lastInvalidate = now;
         invalidatingFromTilt = true;
         try {
-            for (View view : new ArrayList<>(views.keySet())) {
+            scratchViews.clear();
+            scratchViews.addAll(views.keySet());
+            for (int i = 0, n = scratchViews.size(); i < n; i++) {
+                View view = scratchViews.get(i);
                 if (view != null && view.isAttachedToWindow()) view.invalidate();
             }
+            scratchViews.clear();
         } finally {
             invalidatingFromTilt = false;
         }

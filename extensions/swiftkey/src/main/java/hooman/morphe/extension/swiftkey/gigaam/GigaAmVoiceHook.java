@@ -30,8 +30,21 @@ import java.lang.reflect.Proxy;
 
 public final class GigaAmVoiceHook {
     private static final String TAG = "SwiftKeyGigaAM";
+    private static volatile Handler mainHandler;
     private static volatile WeakReference<InputMethodService> activeIms;
+
+    private static Handler mainHandler() {
+        Handler h = mainHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            mainHandler = h;
+        }
+        return h;
+    }
     private static volatile int hookedWindowHash = 0;
+    private static volatile WeakReference<View> cachedToolbarRef = new WeakReference<>(null);
+    private static int cachedToolbarId = -1;
+    private static int cachedRibbonId = -1;
     private static volatile boolean holdActive = false;
     private static volatile long holdDownMs = 0L;
     private static volatile boolean interceptedMicTap = false;
@@ -136,6 +149,7 @@ public final class GigaAmVoiceHook {
         if (ims != null) {
             activeIms = new WeakReference<>(ims);
             GigaAmVoiceConfig.init(ims);
+            app.morphe.extension.swiftkey.mods.settings.ModSettings.refreshStockSwiftKeyPrefs(ims);
             installHoldToTalkHook(ims);
             app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.hide(ims);
             GigaAmVoiceOverlay.cancelAndHideForIms(ims);
@@ -178,81 +192,159 @@ public final class GigaAmVoiceHook {
             if (hash == hookedWindowHash) return;
             Window.Callback orig = win.getCallback();
             if (orig == null) return;
-            Window.Callback proxy = (Window.Callback) Proxy.newProxyInstance(
-                    Window.Callback.class.getClassLoader(),
-                    new Class<?>[]{Window.Callback.class},
-                    (p, method, args) -> {
-                        if ("dispatchTouchEvent".equals(method.getName()) && args != null && args.length == 1 && args[0] instanceof MotionEvent) {
-                            MotionEvent ev = (MotionEvent) args[0];
-                            if (!GigaAmVoiceOverlay.isVisible()) {
-                                if (app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager.handleWindowTouch(ims, win, ev)) {
-                                    return true;
-                                }
-                                if (app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.handleWindowTouch(ims, win, ev)) {
-                                    return true;
-                                }
-                                if (GigaAmVoiceOverlay.handleSpacebarTouch(ims, win, ev)) {
-                                    return true;
-                                }
-                                if (app.morphe.extension.swiftkey.mods.input.SpacebarSwipeGuard.shouldFilterTouch(ims, win, ev)) {
-                                    return true;
-                                }
-                            }
-                            int action = ev.getActionMasked();
-                            if (GigaAmVoiceConfig.isHoldToTalk(ims)) {
-                                if (action == MotionEvent.ACTION_DOWN && !GigaAmVoiceOverlay.isVisible()) {
-                                    View mic = findMicViewAt(win.getDecorView(), ev.getRawX(), ev.getRawY());
-                                    if (mic != null) {
-                                        holdActive = true;
-                                        holdDownMs = System.currentTimeMillis();
-                                        Log.i(TAG, "Hold-to-talk DOWN on mic view");
-                                        if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims) && GigaAmVoiceOverlay.start(ims)) {
-                                            return true;
-                                        }
-                                        notifyModelNotReadyIfNeeded(ims);
-                                        mic.performClick();
-                                        return true;
-                                    }
-                                } else if (holdActive && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
-                                    holdActive = false;
-                                    long held = System.currentTimeMillis() - holdDownMs;
-                                    if (held >= 400L) {
-                                        if (GigaAmVoiceOverlay.isRecording()) {
-                                            GigaAmVoiceOverlay.stopAndCommit();
-                                        } else {
-                                            GigaAmRecognitionService.requestHoldStop();
-                                        }
-                                    }
-                                    return true;
-                                } else if (holdActive && action == MotionEvent.ACTION_MOVE) {
-                                    return true;
-                                }
-                            } else if (interceptedMicTap) {
-                                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                                    interceptedMicTap = false;
-                                }
-                                return true;
-                            } else if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims)
-                                    && !GigaAmVoiceOverlay.isVisible()
-                                    && action == MotionEvent.ACTION_DOWN) {
-                                View mic = findMicViewAt(win.getDecorView(), ev.getRawX(), ev.getRawY());
-                                if (mic != null) {
-                                    if (GigaAmVoiceOverlay.start(ims)) {
-                                        interceptedMicTap = true;
-                                        Log.i(TAG, "Toolbar mic tap intercepted -> GigaAmVoiceOverlay");
-                                        return true;
-                                    }
-                                    notifyModelNotReadyIfNeeded(ims);
-                                }
-                            }
-                        }
-                        return method.invoke(orig, args);
-                    });
-            win.setCallback(proxy);
+            win.setCallback(new DirectWindowCallback(orig, ims, win));
             hookedWindowHash = hash;
+            cachedToolbarRef = new WeakReference<>(null);
         } catch (Throwable t) {
             Log.w(TAG, "installHoldToTalkHook failed", t);
         }
+    }
+
+    private static boolean handleInterceptedTouch(InputMethodService ims, Window win, MotionEvent ev) {
+        if (!GigaAmVoiceOverlay.isVisible()) {
+            if (app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager.handleWindowTouch(ims, win, ev)) {
+                return true;
+            }
+            if (app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.handleWindowTouch(ims, win, ev)) {
+                return true;
+            }
+            if (GigaAmVoiceOverlay.handleSpacebarTouch(ims, win, ev)) {
+                return true;
+            }
+            if (app.morphe.extension.swiftkey.mods.input.SpacebarSwipeGuard.shouldFilterTouch(ims, win, ev)) {
+                return true;
+            }
+        }
+        int action = ev.getActionMasked();
+        if (GigaAmVoiceConfig.isHoldToTalk(ims)) {
+            if (action == MotionEvent.ACTION_DOWN && !GigaAmVoiceOverlay.isVisible()) {
+                View mic = findMicViewInToolbar(ims, win.getDecorView(), ev.getRawX(), ev.getRawY());
+                if (mic != null) {
+                    holdActive = true;
+                    holdDownMs = System.currentTimeMillis();
+                    Log.i(TAG, "Hold-to-talk DOWN on mic view");
+                    if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims) && GigaAmVoiceOverlay.start(ims)) {
+                        return true;
+                    }
+                    notifyModelNotReadyIfNeeded(ims);
+                    mic.performClick();
+                    return true;
+                }
+            } else if (holdActive && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                holdActive = false;
+                long held = System.currentTimeMillis() - holdDownMs;
+                if (held >= 400L) {
+                    if (GigaAmVoiceOverlay.isRecording()) {
+                        GigaAmVoiceOverlay.stopAndCommit();
+                    } else {
+                        GigaAmRecognitionService.requestHoldStop();
+                    }
+                }
+                return true;
+            } else if (holdActive && action == MotionEvent.ACTION_MOVE) {
+                return true;
+            }
+        } else if (interceptedMicTap) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                interceptedMicTap = false;
+            }
+            return true;
+        } else if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims)
+                && !GigaAmVoiceOverlay.isVisible()
+                && action == MotionEvent.ACTION_DOWN) {
+            View mic = findMicViewInToolbar(ims, win.getDecorView(), ev.getRawX(), ev.getRawY());
+            if (mic != null) {
+                if (GigaAmVoiceOverlay.start(ims)) {
+                    interceptedMicTap = true;
+                    Log.i(TAG, "Toolbar mic tap intercepted -> GigaAmVoiceOverlay");
+                    return true;
+                }
+                notifyModelNotReadyIfNeeded(ims);
+            }
+        }
+        return false;
+    }
+
+    /** Direct Window.Callback wrapper (zero Proxy/reflection boxing on every MotionEvent). */
+    private static final class DirectWindowCallback implements Window.Callback {
+        private final Window.Callback orig;
+        private final WeakReference<InputMethodService> imsRef;
+        private final WeakReference<Window> winRef;
+
+        DirectWindowCallback(Window.Callback orig, InputMethodService ims, Window win) {
+            this.orig = orig;
+            this.imsRef = new WeakReference<>(ims);
+            this.winRef = new WeakReference<>(win);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            InputMethodService ims = imsRef.get();
+            Window win = winRef.get();
+            if (ims != null && win != null && ev != null && handleInterceptedTouch(ims, win, ev)) {
+                return true;
+            }
+            return orig.dispatchTouchEvent(ev);
+        }
+
+        @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return orig.dispatchKeyEvent(e); }
+        @Override public boolean dispatchKeyShortcutEvent(android.view.KeyEvent e) { return orig.dispatchKeyShortcutEvent(e); }
+        @Override public boolean dispatchTrackballEvent(MotionEvent e) { return orig.dispatchTrackballEvent(e); }
+        @Override public boolean dispatchGenericMotionEvent(MotionEvent e) { return orig.dispatchGenericMotionEvent(e); }
+        @Override public boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent e) { return orig.dispatchPopulateAccessibilityEvent(e); }
+        @Override public View onCreatePanelView(int featureId) { return orig.onCreatePanelView(featureId); }
+        @Override public boolean onCreatePanelMenu(int featureId, android.view.Menu menu) { return orig.onCreatePanelMenu(featureId, menu); }
+        @Override public boolean onPreparePanel(int featureId, View view, android.view.Menu menu) { return orig.onPreparePanel(featureId, view, menu); }
+        @Override public boolean onMenuOpened(int featureId, android.view.Menu menu) { return orig.onMenuOpened(featureId, menu); }
+        @Override public boolean onMenuItemSelected(int featureId, android.view.MenuItem item) { return orig.onMenuItemSelected(featureId, item); }
+        @Override public void onWindowAttributesChanged(android.view.WindowManager.LayoutParams attrs) { orig.onWindowAttributesChanged(attrs); }
+        @Override public void onContentChanged() { orig.onContentChanged(); }
+        @Override public void onWindowFocusChanged(boolean hasFocus) { orig.onWindowFocusChanged(hasFocus); }
+        @Override public void onAttachedToWindow() { orig.onAttachedToWindow(); }
+        @Override public void onDetachedFromWindow() { orig.onDetachedFromWindow(); }
+        @Override public void onPanelClosed(int featureId, android.view.Menu menu) { orig.onPanelClosed(featureId, menu); }
+        @Override public boolean onSearchRequested() { return orig.onSearchRequested(); }
+        @Override public boolean onSearchRequested(android.view.SearchEvent e) { return orig.onSearchRequested(e); }
+        @Override public android.view.ActionMode onWindowStartingActionMode(android.view.ActionMode.Callback cb) { return orig.onWindowStartingActionMode(cb); }
+        @Override public android.view.ActionMode onWindowStartingActionMode(android.view.ActionMode.Callback cb, int type) { return orig.onWindowStartingActionMode(cb, type); }
+        @Override public void onActionModeStarted(android.view.ActionMode mode) { orig.onActionModeStarted(mode); }
+        @Override public void onActionModeFinished(android.view.ActionMode mode) { orig.onActionModeFinished(mode); }
+    }
+
+    /**
+     * Scopes mic hit-testing to the cached toolbar/ribbon frame so regular typing on letter
+     * or spacebar keys exits in a single bounds check instead of recursing all of DecorView.
+     */
+    private static View findMicViewInToolbar(InputMethodService ims, View decor, float rawX, float rawY) {
+        if (decor == null) return null;
+        View bar = cachedToolbarRef.get();
+        if (bar == null || !bar.isAttachedToWindow() || bar.getVisibility() != View.VISIBLE
+                || bar.getWidth() <= 0 || bar.getHeight() <= 0) {
+            if (cachedToolbarId < 0) {
+                String pkg = ims.getPackageName();
+                cachedToolbarId = ims.getResources().getIdentifier("toolbar_frame", "id", pkg);
+                cachedRibbonId = ims.getResources().getIdentifier("ribbon_model_tracking_frame", "id", pkg);
+            }
+            bar = cachedToolbarId > 0 ? decor.findViewById(cachedToolbarId) : null;
+            if ((bar == null || bar.getVisibility() != View.VISIBLE || bar.getHeight() <= 0) && cachedRibbonId > 0) {
+                bar = decor.findViewById(cachedRibbonId);
+            }
+            if (bar != null && bar.isAttachedToWindow() && bar.getVisibility() == View.VISIBLE && bar.getHeight() > 0) {
+                cachedToolbarRef = new WeakReference<>(bar);
+            } else {
+                bar = null;
+            }
+        }
+        if (bar != null) {
+            // Fast bounds rejection for 99% of taps (letter/spacebar keys sit below the toolbar)
+            bar.getLocationOnScreen(MIC_LOC_BUF);
+            int top = MIC_LOC_BUF[1];
+            if (rawY < top || rawY > top + bar.getHeight()) {
+                return null;
+            }
+            return findMicViewAt(bar, rawX, rawY);
+        }
+        return findMicViewAt(decor, rawX, rawY);
     }
 
     private static View findMicViewAt(View root, float rawX, float rawY) {
@@ -340,7 +432,7 @@ public final class GigaAmVoiceHook {
         WeakReference<InputMethodService> ref = activeIms;
         InputMethodService ims = ref != null ? ref.get() : null;
         if (ims == null) return;
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             streamingPartialText = "";
             try {
                 InputConnection ic = resolveActiveInputConnection(ims);
@@ -356,7 +448,7 @@ public final class GigaAmVoiceHook {
         InputMethodService ims = ref != null ? ref.get() : null;
         if (ims == null) return false;
         final String value = text == null ? "" : text;
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             if (epochRef != null && epochRef.get() != expectedEpoch) return;
             try {
                 InputConnection ic = resolveActiveInputConnection(ims);
@@ -386,7 +478,7 @@ public final class GigaAmVoiceHook {
         WeakReference<InputMethodService> ref = activeIms;
         InputMethodService ims = ref != null ? ref.get() : null;
         if (ims == null) return false;
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             if (epochRef != null && epochRef.get() != expectedEpoch) return;
             try {
                 InputConnection ic = resolveActiveInputConnection(ims);
@@ -414,7 +506,7 @@ public final class GigaAmVoiceHook {
         InputMethodService ims = ref != null ? ref.get() : null;
         if (ims == null) return false;
         final String value = text == null ? "" : text;
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             try {
                 InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
@@ -446,7 +538,7 @@ public final class GigaAmVoiceHook {
             Log.w(TAG, "commitStreamingFinal: no active InputMethodService");
             return false;
         }
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             try {
                 InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
@@ -580,7 +672,7 @@ public final class GigaAmVoiceHook {
             Log.w(TAG, "commitTextDirect: no active InputMethodService");
             return false;
         }
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             try {
                 InputConnection ic = resolveActiveInputConnection(ims);
                 if (ic != null) {
@@ -631,7 +723,7 @@ public final class GigaAmVoiceHook {
                 app.morphe.extension.swiftkey.mods.settings.ModJournal.Event.VOICE_ERROR,
                 "not_ready " + reason);
         final Context appCtx = context.getApplicationContext();
-        new Handler(Looper.getMainLooper()).post(() -> {
+        mainHandler().post(() -> {
             try {
                 android.widget.Toast.makeText(appCtx, msg, android.widget.Toast.LENGTH_LONG).show();
             } catch (Throwable ignored) {}
@@ -681,7 +773,7 @@ public final class GigaAmVoiceHook {
                 destroyCustomRecognizer();
                 final Activity act = activity;
                 final Context appCtx = ctx;
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                mainHandler().postDelayed(new Runnable() {
                     @Override public void run() {
                         beginCustomListening(act, appCtx);
                     }
@@ -754,7 +846,7 @@ public final class GigaAmVoiceHook {
                 // the service connection comes up. The recognizer uses the
                 // application context, so it survives the activity anyway;
                 // onResults/onError finish the activity immediately.
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                mainHandler().postDelayed(new Runnable() {
                     @Override public void run() {
                         try { activity.finish(); } catch (Throwable ignored) { }
                     }

@@ -198,6 +198,32 @@ public final class KeyDrawHook {
     private static final android.graphics.Matrix mirrorCaptureMatrix = new android.graphics.Matrix();
     private static Bitmap mirrorBitmap;
     private static long lastMirrorNotifyMs;
+    private static final RectF candidatePillRect = new RectF();
+    private static final java.util.HashMap<String, Integer> resIdCache = new java.util.HashMap<>();
+    private static final java.util.HashMap<Integer, PorterDuffColorFilter> atopFilterCache = new java.util.HashMap<>();
+    private static final Object MISSING_REFLECT = new Object();
+    private static final java.util.IdentityHashMap<Class<?>, Object> setMaxHeightMethodCache = new java.util.IdentityHashMap<>();
+    private static final java.util.IdentityHashMap<Class<?>, Object> matchMaxHeightFieldCache = new java.util.IdentityHashMap<>();
+    private static final java.util.IdentityHashMap<Class<?>, Object> getIconMethodCache = new java.util.IdentityHashMap<>();
+
+    /** Releases the ~4 MB live-mirror Bitmap when Theme Studio closes. */
+    public static void releaseMirrorBitmap() {
+        Bitmap bmp = mirrorBitmap;
+        mirrorBitmap = null;
+        if (bmp != null && !bmp.isRecycled()) {
+            try { bmp.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static PorterDuffColorFilter cachedAtopFilter(int color) {
+        PorterDuffColorFilter cf = atopFilterCache.get(color);
+        if (cf == null) {
+            cf = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_ATOP);
+            if (atopFilterCache.size() > 16) atopFilterCache.clear();
+            atopFilterCache.put(color, cf);
+        }
+        return cf;
+    }
 
     /**
      * Renders SwiftKey's live keyboard frame directly into an offscreen bitmap and records
@@ -582,7 +608,7 @@ public final class KeyDrawHook {
                                 float x = box.exactCenterX(), y = box.exactCenterY();
                                 langIconDst.set(x - dx, y - dy, x + dx, y + dy);
                                 langIconPaint.setColorFilter(spaceRule.tintColor != null
-                                        ? new PorterDuffColorFilter(spaceRule.tintColor, PorterDuff.Mode.SRC_IN)
+                                        ? cachedColorFilter(spaceRule.tintColor)
                                         : null);
                                 canvas.drawBitmap(image, null, langIconDst, langIconPaint);
                             }
@@ -726,7 +752,7 @@ public final class KeyDrawHook {
         if (needTint) {
             // Soft SRC_ATOP tint preserves 9-patch shape, rounded corners, and ~28% of original shading/relief.
             int softTint = (0xB8 << 24) | (tintColor & 0x00FFFFFF);
-            background.setColorFilter(new PorterDuffColorFilter(softTint, PorterDuff.Mode.SRC_ATOP));
+            background.setColorFilter(cachedAtopFilter(softTint));
         }
         if (glass) {
             // Skip opaque theme keycap fill so under-key Keys Cafe glow shines through
@@ -1156,18 +1182,23 @@ public final class KeyDrawHook {
                     && keyHintDx == 0f && keyHintDy == 0f && secOpacity >= 0.999f) {
                 stackedHint.draw(canvas);
             } else {
-                int save = secOpacity < 0.999f
-                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
-                        : canvas.save();
+                boolean hasAlpha = secOpacity < 0.999f;
+                boolean hasXform = (keyHintDx != 0f || keyHintDy != 0f || effSecScaleX != 1f || effSecScaleY != 1f);
+                int prevAlpha = hasAlpha ? stackedHint.getAlpha() : 255;
+                if (hasAlpha) stackedHint.setAlpha(Math.max(1, Math.min(255, Math.round(secOpacity * 255f))));
+                int save = hasXform ? canvas.save() : -1;
                 try {
-                    canvas.clipRect(b);
-                    if (keyHintDx != 0f || keyHintDy != 0f) canvas.translate(keyHintDx, keyHintDy);
-                    if (effSecScaleX != 1f || effSecScaleY != 1f) {
-                        canvas.scale(effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+                    if (hasXform) {
+                        canvas.clipRect(b);
+                        if (keyHintDx != 0f || keyHintDy != 0f) canvas.translate(keyHintDx, keyHintDy);
+                        if (effSecScaleX != 1f || effSecScaleY != 1f) {
+                            canvas.scale(effSecScaleX, effSecScaleY, hPivotX, hPivotY);
+                        }
                     }
                     stackedHint.draw(canvas);
                 } finally {
-                    canvas.restoreToCount(save);
+                    if (save >= 0) canvas.restoreToCount(save);
+                    if (hasAlpha) stackedHint.setAlpha(prevAlpha);
                 }
             }
         }
@@ -1239,24 +1270,39 @@ public final class KeyDrawHook {
                     }
                 }
             } else {
-                boolean transformSec = (effSecScaleX != 1f || effSecScaleY != 1f
-                        || keyHintDx != 0f || keyHintDy != 0f || secOpacity < 0.999f);
+                boolean hasAlpha = secOpacity < 0.999f;
+                boolean hasXform = (effSecScaleX != 1f || effSecScaleY != 1f
+                        || keyHintDx != 0f || keyHintDy != 0f);
+                int targetAlpha = hasAlpha ? Math.max(1, Math.min(255, Math.round(secOpacity * 255f))) : 255;
                 int save = -1;
-                if (transformSec) {
-                    save = secOpacity < 0.999f
-                            ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, Math.round(secOpacity * 255f))
-                            : canvas.save();
+                if (hasXform) {
+                    save = canvas.save();
                     canvas.clipRect(b);
                     if (keyHintDx != 0f || keyHintDy != 0f) canvas.translate(keyHintDx, keyHintDy);
                     if (effSecScaleX != 1f || effSecScaleY != 1f) {
                         canvas.scale(effSecScaleX, effSecScaleY, hPivotX, hPivotY);
                     }
                 }
-                for (int i = 2; i < layers; i++) {
-                    Drawable layer = drawable.getDrawable(i);
-                    if (layer != null) layer.draw(canvas);
+                try {
+                    for (int i = 2; i < layers; i++) {
+                        Drawable layer = drawable.getDrawable(i);
+                        if (layer != null) {
+                            if (hasAlpha) {
+                                int prevA = layer.getAlpha();
+                                layer.setAlpha(targetAlpha);
+                                try {
+                                    layer.draw(canvas);
+                                } finally {
+                                    layer.setAlpha(prevA);
+                                }
+                            } else {
+                                layer.draw(canvas);
+                            }
+                        }
+                    }
+                } finally {
+                    if (save >= 0) canvas.restoreToCount(save);
                 }
-                if (save >= 0) canvas.restoreToCount(save);
             }
         }
     }
@@ -1550,8 +1596,9 @@ public final class KeyDrawHook {
     private static void drawCandidateGlassPill(LayerDrawable drawable, Canvas canvas) {
         Rect sb = drawable.getBounds();
         if (sb.width() <= 16 || sb.height() <= 12) return;
-        RectF pill = new RectF(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
+        candidatePillRect.set(sb.left + GLASS_DP * 3f, sb.top + GLASS_DP * 3f,
                 sb.right - GLASS_DP * 3f, sb.bottom - GLASS_DP * 3f);
+        RectF pill = candidatePillRect;
         float pr = pill.height() * 0.48f;
         if (!LiquidGlassShader.drawCapsule(canvas, pill, pr, GLASS_DP,
                 GlassTilt.x(), GlassTilt.y(),
@@ -1796,14 +1843,21 @@ public final class KeyDrawHook {
             new java.lang.ref.WeakReference<>(null);
     private static volatile boolean applyingRibbonGuard = false;
 
-    /** Finds a sibling/descendant view inside {@code root} by resource entry name (R8-safe). */
+    /** Finds a sibling/descendant view inside {@code root} by resource entry name (R8-safe, cached R.id). */
     private static android.view.View findViewByResName(android.view.View root, String resName) {
         if (root == null || resName == null) return null;
         try {
-            android.content.res.Resources res = root.getResources();
-            String pkg = root.getContext() != null ? root.getContext().getPackageName() : null;
-            if (res == null || pkg == null) return null;
-            int id = res.getIdentifier(resName, "id", pkg);
+            Integer cached = resIdCache.get(resName);
+            int id;
+            if (cached != null) {
+                id = cached;
+            } else {
+                android.content.res.Resources res = root.getResources();
+                String pkg = root.getContext() != null ? root.getContext().getPackageName() : null;
+                if (res == null || pkg == null) return null;
+                id = res.getIdentifier(resName, "id", pkg);
+                resIdCache.put(resName, id);
+            }
             if (id != 0) {
                 android.view.View hit = root.findViewById(id);
                 if (hit != null) return hit;
@@ -2593,17 +2647,45 @@ public final class KeyDrawHook {
     private static void uncapConstraintMaxHeight(android.view.View v) {
         if (v == null) return;
         try {
-            String cls = v.getClass().getName();
-            if (cls.contains("ConstraintLayout")) {
-                java.lang.reflect.Method setMaxH = v.getClass().getMethod("setMaxHeight", int.class);
-                setMaxH.invoke(v, Integer.MAX_VALUE);
+            Class<?> vCls = v.getClass();
+            Object cachedM = setMaxHeightMethodCache.get(vCls);
+            if (cachedM == null) {
+                if (vCls.getName().contains("ConstraintLayout")) {
+                    try {
+                        cachedM = vCls.getMethod("setMaxHeight", int.class);
+                    } catch (Throwable ignored) {
+                        cachedM = MISSING_REFLECT;
+                    }
+                } else {
+                    cachedM = MISSING_REFLECT;
+                }
+                setMaxHeightMethodCache.put(vCls, cachedM);
+            }
+            if (cachedM instanceof java.lang.reflect.Method) {
+                ((java.lang.reflect.Method) cachedM).invoke(v, Integer.MAX_VALUE);
             }
             android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
-            if (lp != null && lp.getClass().getName().contains("ConstraintLayout")) {
-                java.lang.reflect.Field maxHField = lp.getClass().getField("matchConstraintMaxHeight");
-                if (maxHField.getInt(lp) > 0) {
-                    maxHField.setInt(lp, 0);
-                    v.setLayoutParams(lp);
+            if (lp != null) {
+                Class<?> lpCls = lp.getClass();
+                Object cachedF = matchMaxHeightFieldCache.get(lpCls);
+                if (cachedF == null) {
+                    if (lpCls.getName().contains("ConstraintLayout")) {
+                        try {
+                            cachedF = lpCls.getField("matchConstraintMaxHeight");
+                        } catch (Throwable ignored) {
+                            cachedF = MISSING_REFLECT;
+                        }
+                    } else {
+                        cachedF = MISSING_REFLECT;
+                    }
+                    matchMaxHeightFieldCache.put(lpCls, cachedF);
+                }
+                if (cachedF instanceof java.lang.reflect.Field) {
+                    java.lang.reflect.Field maxHField = (java.lang.reflect.Field) cachedF;
+                    if (maxHField.getInt(lp) > 0) {
+                        maxHField.setInt(lp, 0);
+                        v.setLayoutParams(lp);
+                    }
                 }
             }
         } catch (Throwable ignored) {
@@ -2909,10 +2991,22 @@ public final class KeyDrawHook {
                     if (d != null) return true;
                 }
             }
-            // Check MaterialButton.getIcon() via reflection (safe fallback for R8/non-Material).
+            // Check MaterialButton.getIcon() via cached reflection (safe fallback for R8/non-Material).
             try {
-                java.lang.reflect.Method m = tv.getClass().getMethod("getIcon");
-                if (m.invoke(tv) != null) return true;
+                Class<?> tvCls = tv.getClass();
+                Object cachedM = getIconMethodCache.get(tvCls);
+                if (cachedM == null) {
+                    try {
+                        cachedM = tvCls.getMethod("getIcon");
+                    } catch (Throwable ignored) {
+                        cachedM = MISSING_REFLECT;
+                    }
+                    getIconMethodCache.put(tvCls, cachedM);
+                }
+                if (cachedM instanceof java.lang.reflect.Method
+                        && ((java.lang.reflect.Method) cachedM).invoke(tv) != null) {
+                    return true;
+                }
             } catch (Throwable ignored) {
             }
             return false;
@@ -3439,7 +3533,7 @@ public final class KeyDrawHook {
 
         Integer tint = ThemeStudioRuntime.resolveIconTintColor(rule, state.langTextColor);
         if (tint != null) {
-            langIconPaint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
+            langIconPaint.setColorFilter(cachedColorFilter(tint));
         } else {
             langIconPaint.setColorFilter(null);
         }

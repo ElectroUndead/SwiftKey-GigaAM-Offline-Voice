@@ -137,6 +137,12 @@ final class VoiceOverlayIndicator {
             removeCallbacks(frameTick);
         }
 
+        private LinearGradient cachedWashShader;
+        private int cachedWashH = -1;
+        private LinearGradient cachedRimShader;
+        private int cachedRimW = -1;
+        private final android.graphics.Matrix rimMatrix = new android.graphics.Matrix();
+
         @Override
         protected void onDraw(Canvas canvas) {
             int w = getWidth();
@@ -146,30 +152,40 @@ final class VoiceOverlayIndicator {
             float intensity = pausedState ? 0.18f : (0.52f + 0.28f * pulse + 0.28f * energy);
             intensity = Math.min(1f, intensity);
 
-            // Soft downward wash from top edge
+            // Soft downward wash from top edge (cached shader, alpha modulated per frame)
+            if (cachedWashShader == null || cachedWashH != h) {
+                cachedWashH = h;
+                cachedWashShader = new LinearGradient(
+                        0, 0, 0, h,
+                        new int[]{withAlpha(accentColor, 255), withAlpha(secondaryColor, 85), Color.TRANSPARENT},
+                        new float[]{0f, 0.48f, 1f},
+                        Shader.TileMode.CLAMP);
+            }
             int washAlpha = Math.round((dark ? 125 : 88) * intensity);
-            glowPaint.setShader(new LinearGradient(
-                    0, 0, 0, h,
-                    new int[]{withAlpha(accentColor, washAlpha), withAlpha(secondaryColor, washAlpha / 3), Color.TRANSPARENT},
-                    new float[]{0f, 0.48f, 1f},
-                    Shader.TileMode.CLAMP));
+            glowPaint.setShader(cachedWashShader);
+            glowPaint.setAlpha(washAlpha);
             glowRect.set(0, 0, w, h);
             canvas.drawRect(glowRect, glowPaint);
 
-            // Traveling luminous neon filament along top rim
+            // Traveling luminous neon filament along top rim (cached shader translated via Matrix)
+            if (cachedRimShader == null || cachedRimW != w) {
+                cachedRimW = w;
+                int hiCol = withAlpha(blend(secondaryColor, Color.WHITE, 0.35f), 255);
+                int midCol = withAlpha(secondaryColor, 255);
+                int edgeCol = withAlpha(accentColor, 217);
+                float span = w * 0.36f;
+                cachedRimShader = new LinearGradient(
+                        -span, 0, span, 0,
+                        new int[]{Color.TRANSPARENT, edgeCol, hiCol, midCol, Color.TRANSPARENT},
+                        new float[]{0f, 0.28f, 0.50f, 0.72f, 1f},
+                        Shader.TileMode.CLAMP);
+            }
             int rimAlpha = Math.round(240 * intensity);
-            int hiCol = withAlpha(blend(secondaryColor, Color.WHITE, 0.35f), rimAlpha);
-            int midCol = withAlpha(secondaryColor, rimAlpha);
-            int edgeCol = withAlpha(accentColor, Math.round(rimAlpha * 0.85f));
             float travel = pausedState ? 0.5f : (0.24f + 0.52f * (0.5f + 0.5f * (float) Math.sin(phase * Math.PI * 2.0)));
-            float p1 = Math.max(0.10f, travel - 0.18f);
-            float p2 = travel;
-            float p3 = Math.min(0.90f, travel + 0.18f);
-            linePaint.setShader(new LinearGradient(
-                    w * 0.04f, 0, w * 0.96f, 0,
-                    new int[]{Color.TRANSPARENT, edgeCol, hiCol, midCol, Color.TRANSPARENT},
-                    new float[]{0f, p1, p2, p3, 1f},
-                    Shader.TileMode.CLAMP));
+            rimMatrix.setTranslate(w * travel, 0f);
+            cachedRimShader.setLocalMatrix(rimMatrix);
+            linePaint.setShader(cachedRimShader);
+            linePaint.setAlpha(rimAlpha);
             float barH = Math.max(2f, (pausedState ? 1.5f : (2.4f + 0.8f * energy)) * d);
             canvas.drawRoundRect(w * 0.04f, 0f, w * 0.96f, barH, barH / 2f, barH / 2f, linePaint);
         }
@@ -352,6 +368,11 @@ final class VoiceOverlayIndicator {
             }
         }
 
+        private RadialGradient cachedCapsuleGlow;
+        private int cachedGlowW = -1;
+        private int cachedGlowH = -1;
+        private int cachedGlowCol = 0;
+
         /** Variant A: ElevenLabs / shadcn Live Capsule with radial glow and edge-faded bars. */
         private void drawLiveCapsule(Canvas canvas, int w, int h) {
             float inset = 1.5f * d;
@@ -363,19 +384,27 @@ final class VoiceOverlayIndicator {
 
             // Base capsule fill
             bgPaint.setShader(null);
+            bgPaint.setAlpha(255);
             bgPaint.setColor(dark ? 0xCC141720 : 0xEBFFFFFF);
             canvas.drawRoundRect(boxRect, radius, radius, bgPaint);
 
-            // Radial ambient glow inside capsule
+            // Radial ambient glow inside capsule (cached shader, alpha modulated per frame)
+            if (cachedCapsuleGlow == null || cachedGlowW != w || cachedGlowH != h || cachedGlowCol != liveCol) {
+                cachedGlowW = w;
+                cachedGlowH = h;
+                cachedGlowCol = liveCol;
+                cachedCapsuleGlow = new RadialGradient(
+                        w / 2f, h / 2f, Math.max(w * 0.55f, h),
+                        new int[]{withAlpha(liveCol, 255), withAlpha(liveCol, 51)},
+                        new float[]{0f, 1f},
+                        Shader.TileMode.CLAMP);
+            }
             int centerAlpha = Math.round(255 * Math.min(0.45f, glowStrength));
-            int edgeAlpha = Math.round(centerAlpha * 0.20f);
-            bgPaint.setShader(new RadialGradient(
-                    w / 2f, h / 2f, Math.max(w * 0.55f, h),
-                    new int[]{withAlpha(liveCol, centerAlpha), withAlpha(liveCol, edgeAlpha)},
-                    new float[]{0f, 1f},
-                    Shader.TileMode.CLAMP));
+            bgPaint.setShader(cachedCapsuleGlow);
+            bgPaint.setAlpha(centerAlpha);
             canvas.drawRoundRect(boxRect, radius, radius, bgPaint);
             bgPaint.setShader(null);
+            bgPaint.setAlpha(255);
 
             // Luminous 1dp border
             int rimAlpha = pausedState ? (dark ? 115 : 130) : Math.round(135 + 85 * pulse);

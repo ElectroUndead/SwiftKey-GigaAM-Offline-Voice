@@ -257,6 +257,9 @@ public final class ThemeStudioRuntime {
 
     public static void setMirrorListener(Runnable listener) {
         mirrorListener = listener;
+        if (listener == null) {
+            app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.releaseMirrorBitmap();
+        }
     }
 
     public static boolean hasMirrorListener() {
@@ -3172,16 +3175,18 @@ public final class ThemeStudioRuntime {
         portableStyle = false;
     }
 
+    private static final java.util.concurrent.ExecutorService RAW_STYLE_SAVE_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private static void saveLastRawStyleAsync(String rawJson) {
         if (rawJson == null || rawJson.length() > MAX_STYLE_BYTES) return;
         File dir = studioDir;
         if (dir == null) return;
-        String currentName = ThemeStudioEngine.extractThemeName(rawJson, "");
         File target = new File(dir, LAST_RAW_STYLE_FILE);
         if (target.exists() && rawJson.equals(activeStyle) && target.length() > 0) {
             return;
         }
-        new Thread(() -> writeTextFileAtomic(target, rawJson), "ThemeStudioSaveRaw").start();
+        RAW_STYLE_SAVE_EXEC.execute(() -> writeTextFileAtomic(target, rawJson));
     }
 
     private static String defaultFallbackStyleJson() {

@@ -423,10 +423,19 @@ public final class ToolbarHooks {
         }
     }
 
+    private static final java.util.HashMap<String, Integer> toolbarResIdCache = new java.util.HashMap<>();
+
     private static View findAncestorByResName(View v, String resName) {
         if (v == null || resName == null) return null;
         try {
-            int id = v.getResources().getIdentifier(resName, "id", v.getContext().getPackageName());
+            Integer cached = toolbarResIdCache.get(resName);
+            int id;
+            if (cached != null) {
+                id = cached;
+            } else {
+                id = v.getResources().getIdentifier(resName, "id", v.getContext().getPackageName());
+                toolbarResIdCache.put(resName, id);
+            }
             if (id == 0) return null;
             View cur = v;
             for (int i = 0; i < 6 && cur != null; i++) {
