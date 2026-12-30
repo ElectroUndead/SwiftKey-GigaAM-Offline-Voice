@@ -4,8 +4,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Environment;
+import android.os.SystemClock;
 
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class GigaAmVoiceConfig {
     public static final String PREFS_NAME = "gigaam_swiftkey_prefs";
@@ -62,15 +65,115 @@ public final class GigaAmVoiceConfig {
     public static final String KEY_USE_SHARED_FOLDER = "use_shared_model_folder";
 
     private static volatile Context appContext;
+    private static final long MODEL_READY_CACHE_TTL_MS = 15_000L;
+    private static final ExecutorService MODEL_PROBE_EXEC = Executors.newSingleThreadExecutor();
+    private static volatile SharedPreferences boundPrefs;
+    private static volatile String cachedEngine;
+    private static volatile boolean cachedHoldToTalk;
+    private static volatile boolean cachedVoiceOverlay = true;
+    private static volatile boolean cachedSpacebarRightVoice = true;
+    private static volatile boolean prefsCacheBound;
+    private static volatile boolean cachedModelReady = true;
+    private static volatile boolean modelReadyKnown;
+    private static volatile long modelReadyCheckedMs;
+    private static volatile String modelReadyCheckedEngine;
+    private static volatile boolean modelReadyRefreshInFlight;
+
+    // Held statically: SharedPreferences keeps weak references to listeners.
+    private static final SharedPreferences.OnSharedPreferenceChangeListener PREFS_LISTENER =
+            (prefs, key) -> {
+                syncPrefsCache(prefs);
+                if (key == null
+                        || KEY_ENGINE.equals(key)
+                        || KEY_TINYASR_PACK.equals(key)
+                        || KEY_MULTILINGUAL_VARIANT.equals(key)
+                        || KEY_USE_SHARED_FOLDER.equals(key)
+                        || KEY_DEEPGRAM_API_KEY.equals(key)
+                        || KEY_GROQ_API_KEY.equals(key)
+                        || KEY_ELEVENLABS_API_KEY.equals(key)) {
+                    invalidateModelReadyCache();
+                }
+            };
 
     private GigaAmVoiceConfig() {}
 
     public static boolean hasUkrainian() { return false; }
 
     public static void init(Context context) {
-        if (context != null && appContext == null) {
-            appContext = context.getApplicationContext();
+        if (context != null) {
+            Context app = context.getApplicationContext();
+            if (app != null && appContext == null) {
+                appContext = app;
+            }
+            ensurePrefsBound(app != null ? app : context);
+            refreshModelReadyAsync(app != null ? app : context);
         }
+    }
+
+    private static SharedPreferences ensurePrefsBound(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return null;
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (prefs != boundPrefs || !prefsCacheBound) {
+            synchronized (GigaAmVoiceConfig.class) {
+                if (prefs != boundPrefs || !prefsCacheBound) {
+                    boundPrefs = prefs;
+                    prefs.registerOnSharedPreferenceChangeListener(PREFS_LISTENER);
+                    syncPrefsCache(prefs);
+                    prefsCacheBound = true;
+                    invalidateModelReadyCache();
+                }
+            }
+        }
+        return prefs;
+    }
+
+    private static void syncPrefsCache(SharedPreferences prefs) {
+        if (prefs == null) return;
+        cachedEngine = prefs.getString(KEY_ENGINE, ENGINE_GIGAAM);
+        cachedHoldToTalk = prefs.getBoolean(KEY_HOLD_TO_TALK, false);
+        cachedVoiceOverlay = prefs.getBoolean(KEY_VOICE_OVERLAY, true);
+        cachedSpacebarRightVoice = prefs.getBoolean(KEY_SPACEBAR_RIGHT_VOICE, true);
+    }
+
+    public static void invalidateModelReadyCache() {
+        modelReadyCheckedMs = 0L;
+        modelReadyCheckedEngine = null;
+    }
+
+    /**
+     * Non-blocking readiness check for latency-sensitive UI touch hooks.
+     * Never performs synchronous {@code /sdcard} FUSE I/O on the UI thread; refreshes asynchronously
+     * in the background when stale or after settings/model changes.
+     */
+    public static boolean isSelectedModelReadyCached(Context context) {
+        String eng = getEngine(context);
+        long now = SystemClock.uptimeMillis();
+        if (!modelReadyKnown
+                || !eng.equals(modelReadyCheckedEngine)
+                || (now - modelReadyCheckedMs) >= MODEL_READY_CACHE_TTL_MS) {
+            refreshModelReadyAsync(context);
+        }
+        return modelReadyKnown ? cachedModelReady : true;
+    }
+
+    public static void refreshModelReadyAsync(Context context) {
+        final Context app = context != null ? context.getApplicationContext() : getAppContext();
+        if (app == null || modelReadyRefreshInFlight) return;
+        modelReadyRefreshInFlight = true;
+        MODEL_PROBE_EXEC.execute(() -> {
+            try {
+                String eng = getEngine(app);
+                boolean ready = isSelectedModelReady(app);
+                cachedModelReady = ready;
+                modelReadyCheckedEngine = eng;
+                modelReadyCheckedMs = SystemClock.uptimeMillis();
+                modelReadyKnown = true;
+            } catch (Throwable ignored) {
+            } finally {
+                modelReadyRefreshInFlight = false;
+            }
+        });
     }
 
     public static Context getAppContext() {
@@ -87,10 +190,8 @@ public final class GigaAmVoiceConfig {
     }
 
     public static String getEngine(Context context) {
-        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
-        if (ctx == null) return ENGINE_GIGAAM;
-        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String engine = prefs.getString(KEY_ENGINE, ENGINE_GIGAAM);
+        if (ensurePrefsBound(context) == null) return ENGINE_GIGAAM;
+        String engine = cachedEngine != null ? cachedEngine : ENGINE_GIGAAM;
         return !hasUkrainian() && ENGINE_UKRAINIAN.equals(engine) ? ENGINE_GIGAAM : engine;
     }
 
@@ -197,6 +298,8 @@ public final class GigaAmVoiceConfig {
         } else {
             value = ENGINE_GIGAAM;
         }
+        cachedEngine = value;
+        invalidateModelReadyCache();
         context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -440,14 +543,13 @@ public final class GigaAmVoiceConfig {
     }
 
     public static boolean isHoldToTalk(Context context) {
-        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
-        if (ctx == null) return false;
-        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_HOLD_TO_TALK, false);
+        if (ensurePrefsBound(context) == null) return false;
+        return cachedHoldToTalk;
     }
 
     public static void setHoldToTalk(Context context, boolean enabled) {
         if (context == null) return;
+        cachedHoldToTalk = enabled;
         context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -456,14 +558,13 @@ public final class GigaAmVoiceConfig {
     }
 
     public static boolean isVoiceOverlayEnabled(Context context) {
-        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
-        if (ctx == null) return true;
-        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_VOICE_OVERLAY, true);
+        if (ensurePrefsBound(context) == null) return true;
+        return cachedVoiceOverlay;
     }
 
     public static void setVoiceOverlayEnabled(Context context, boolean enabled) {
         if (context == null) return;
+        cachedVoiceOverlay = enabled;
         context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -488,14 +589,13 @@ public final class GigaAmVoiceConfig {
     }
 
     public static boolean isSpacebarRightVoiceEnabled(Context context) {
-        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
-        if (ctx == null) return true;
-        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_SPACEBAR_RIGHT_VOICE, true);
+        if (ensurePrefsBound(context) == null) return true;
+        return cachedSpacebarRightVoice;
     }
 
     public static void setSpacebarRightVoiceEnabled(Context context, boolean enabled) {
         if (context == null) return;
+        cachedSpacebarRightVoice = enabled;
         context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()

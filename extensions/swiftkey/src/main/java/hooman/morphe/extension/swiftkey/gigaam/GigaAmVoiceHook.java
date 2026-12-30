@@ -41,6 +41,7 @@ public final class GigaAmVoiceHook {
     private static volatile long customRecognizerStartMs = 0L;
     private static volatile long lastNotReadyToastMs = 0L;
     private static String streamingPartialText = "";
+    private static final int[] MIC_LOC_BUF = new int[2];
 
     private GigaAmVoiceHook() {}
 
@@ -161,7 +162,6 @@ public final class GigaAmVoiceHook {
                         if ("dispatchTouchEvent".equals(method.getName()) && args != null && args.length == 1 && args[0] instanceof MotionEvent) {
                             MotionEvent ev = (MotionEvent) args[0];
                             if (!GigaAmVoiceOverlay.isVisible()) {
-                                app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects.handleWindowTouch(ims, win, ev);
                                 if (app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager.handleWindowTouch(ims, win, ev)) {
                                     return true;
                                 }
@@ -234,9 +234,13 @@ public final class GigaAmVoiceHook {
 
     private static View findMicViewAt(View root, float rawX, float rawY) {
         if (root == null || root.getVisibility() != View.VISIBLE) return null;
-        int[] loc = new int[2];
-        root.getLocationOnScreen(loc);
-        if (rawX < loc[0] || rawX > loc[0] + root.getWidth() || rawY < loc[1] || rawY > loc[1] + root.getHeight()) {
+        int w = root.getWidth();
+        int h = root.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        root.getLocationOnScreen(MIC_LOC_BUF);
+        int left = MIC_LOC_BUF[0];
+        int top = MIC_LOC_BUF[1];
+        if (rawX < left || rawX > left + w || rawY < top || rawY > top + h) {
             return null;
         }
         if (root instanceof ViewGroup) {
@@ -246,7 +250,8 @@ public final class GigaAmVoiceHook {
                 if (found != null) return found;
             }
         }
-        if (isVoiceMicDescription(root.getContentDescription())) {
+        CharSequence desc = root.getContentDescription();
+        if (desc != null && desc.length() > 0 && isVoiceMicDescription(desc)) {
             return root;
         }
         return null;

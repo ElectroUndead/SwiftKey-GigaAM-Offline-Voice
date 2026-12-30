@@ -109,6 +109,18 @@ public final class KeyPressRipple {
     private static RectF[] cachedRects = new RectF[0];
     private static float[][] cachedRadii = new float[0][];
     private static int[] cachedSources = new int[0];
+    private static Path[] cachedNeighborPaths = new Path[0];
+    private static boolean[] cachedNeighborPathsBuilt = new boolean[0];
+    private static WeakReference<View> cachedKeyboardViewRef = new WeakReference<>(null);
+    private static WeakReference<List<?>> cachedKeysListRef = new WeakReference<>(null);
+    private static int cachedKeysCount = -1;
+    private static int cachedKbWidth = -1;
+    private static int cachedKbHeight = -1;
+    private static float cachedOriginX = Float.NaN;
+    private static float cachedOriginY = Float.NaN;
+    private static long cachedThemeSeq = Long.MIN_VALUE;
+    private static final RectF scratchGlassRect = new RectF();
+    private static final float[] scratchGlassRadii = new float[8];
 
     /**
      * Injected at the start of the key-for-pointer method. Runs for every pointer of every
@@ -170,11 +182,10 @@ public final class KeyPressRipple {
             originX += view.getPaddingLeft();
             originY += view.getPaddingTop();
         }
-        RectF rect = new RectF();
-        float[] radii = new float[8];
-        int source = measureKey((KeyboardView) view, key, width, height, originX, originY, rect, radii);
+        int source = measureKey((KeyboardView) view, key, width, height, originX, originY,
+                scratchGlassRect, scratchGlassRadii);
         if (source == MEASURE_NONE || source == MEASURE_HIDDEN) return;
-        GlassPress.start((ViewGroup) parent, rect, radii);
+        GlassPress.start((ViewGroup) parent, scratchGlassRect, scratchGlassRadii);
     }
 
     /**
@@ -211,17 +222,53 @@ public final class KeyPressRipple {
             originY += view.getPaddingTop();
         }
 
-        RectF rect = new RectF();
-        float[] radii = new float[8];
-        int pressedSource = measureKey(keyboard, key, width, height, originX, originY, rect, radii);
-        if (pressedSource == MEASURE_NONE) return false;
-
         List<?> keys = keyboard.patch_getRippleKeys();
+        int keyCount = keys == null ? 0 : keys.size();
         int pressedIndex = indexOfIdentity(keys, key);
-        updateKeyCache(keyboard, keys, width, height, originX, originY, pressedIndex, rect, radii, pressedSource);
+        long themeSeq = app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.themeSwitchSeq();
+        boolean cacheHit = keyCount > 0
+                && cachedRects.length == keyCount
+                && cachedKeyboardViewRef.get() == view
+                && cachedKeysListRef.get() == keys
+                && cachedKeysCount == keyCount
+                && cachedKbWidth == width
+                && cachedKbHeight == height
+                && cachedOriginX == originX
+                && cachedOriginY == originY
+                && cachedThemeSeq == themeSeq;
+
+        RectF rect;
+        float[] radii;
+        if (cacheHit && pressedIndex >= 0 && pressedIndex < cachedRects.length
+                && cachedRects[pressedIndex] != null && cachedSources[pressedIndex] == MEASURE_DRAWN) {
+            rect = cachedRects[pressedIndex];
+            radii = cachedRadii[pressedIndex];
+        } else {
+            rect = new RectF();
+            radii = new float[8];
+            int pressedSource = measureKey(keyboard, key, width, height, originX, originY, rect, radii);
+            if (pressedSource == MEASURE_NONE) return false;
+            if (!cacheHit) {
+                updateKeyCache(keyboard, keys, width, height, originX, originY, pressedIndex, rect, radii, pressedSource);
+                cachedKeyboardViewRef = new WeakReference<>(view);
+                cachedKeysListRef = new WeakReference<>(keys);
+                cachedKeysCount = keyCount;
+                cachedKbWidth = width;
+                cachedKbHeight = height;
+                cachedOriginX = originX;
+                cachedOriginY = originY;
+                cachedThemeSeq = themeSeq;
+            } else if (pressedIndex >= 0 && pressedIndex < cachedRects.length) {
+                cachedRects[pressedIndex] = rect;
+                cachedRadii[pressedIndex] = radii;
+                cachedSources[pressedIndex] = pressedSource;
+                java.util.Arrays.fill(cachedNeighborPathsBuilt, false);
+                java.util.Arrays.fill(cachedNeighborPaths, null);
+            }
+        }
 
         RippleOverlay overlay = attachOverlay(frame);
-        overlay.add(new Ripple(rect, radii, otherKeysPath(pressedIndex), SystemClock.uptimeMillis()));
+        overlay.add(new Ripple(rect, radii, otherKeysPath(pressedIndex, rect), SystemClock.uptimeMillis()));
         return true;
     }
 
@@ -299,19 +346,40 @@ public final class KeyPressRipple {
         cachedRects = rects;
         cachedRadii = radii;
         cachedSources = sources;
+        cachedNeighborPaths = new Path[size];
+        cachedNeighborPathsBuilt = new boolean[size];
     }
 
     /** The backgrounds of every key except the pressed one. */
     private static int lastPressedIndex = -1;
 
-    private static Path otherKeysPath(int pressedIndex) {
+    private static Path otherKeysPath(int pressedIndex, RectF pressedRect) {
         lastPressedIndex = pressedIndex;
+        if (pressedIndex >= 0 && pressedIndex < cachedNeighborPathsBuilt.length
+                && cachedNeighborPathsBuilt[pressedIndex]) {
+            return cachedNeighborPaths[pressedIndex];
+        }
+        // The ring never grows beyond GROW_PX + START_STROKE_PX around the pressed key;
+        // clipping only against intersecting neighbor keys avoids full-keyboard Skia clip masks.
+        float pad = GROW_PX + START_STROKE_PX + 2f;
+        float minL = pressedRect.left - pad;
+        float minT = pressedRect.top - pad;
+        float maxR = pressedRect.right + pad;
+        float maxB = pressedRect.bottom + pad;
         Path path = new Path();
         for (int i = 0; i < cachedRects.length; i++) {
-            if (i == pressedIndex || cachedRects[i] == null) continue;
-            path.addRoundRect(cachedRects[i], cachedRadii[i], Path.Direction.CW);
+            if (i == pressedIndex) continue;
+            RectF r = cachedRects[i];
+            if (r == null) continue;
+            if (r.right < minL || r.left > maxR || r.bottom < minT || r.top > maxB) continue;
+            path.addRoundRect(r, cachedRadii[i], Path.Direction.CW);
         }
-        return path.isEmpty() ? null : path;
+        Path result = path.isEmpty() ? null : path;
+        if (pressedIndex >= 0 && pressedIndex < cachedNeighborPathsBuilt.length) {
+            cachedNeighborPaths[pressedIndex] = result;
+            cachedNeighborPathsBuilt[pressedIndex] = true;
+        }
+        return result;
     }
 
     private static RippleOverlay attachOverlay(ViewGroup frame) {
@@ -334,7 +402,6 @@ public final class KeyPressRipple {
         final float[] radii;
         final Path otherKeys;
         final long start;
-        final SweepGradient shader;
         final float centerX, centerY;
 
         Ripple(RectF rect, float[] radii, Path otherKeys, long start) {
@@ -344,7 +411,6 @@ public final class KeyPressRipple {
             this.start = start;
             centerX = rect.centerX();
             centerY = rect.centerY();
-            shader = new SweepGradient(centerX, centerY, RAINBOW, null);
         }
     }
 
@@ -353,6 +419,7 @@ public final class KeyPressRipple {
         private final WeakReference<ViewGroup> hostRef;
         private final ArrayList<Ripple> ripples = new ArrayList<>();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final SweepGradient rainbowShader = new SweepGradient(0f, 0f, RAINBOW, null);
         private final Matrix shaderMatrix = new Matrix();
         private final Path ring = new Path();
         private final RectF ringRect = new RectF();
@@ -470,9 +537,10 @@ public final class KeyPressRipple {
             ring.reset();
             ring.addRoundRect(ringRect, ringRadii, Path.Direction.CW);
 
-            shaderMatrix.setRotate(spin, ripple.centerX, ripple.centerY);
-            ripple.shader.setLocalMatrix(shaderMatrix);
-            paint.setShader(ripple.shader);
+            shaderMatrix.setRotate(spin);
+            shaderMatrix.postTranslate(ripple.centerX, ripple.centerY);
+            rainbowShader.setLocalMatrix(shaderMatrix);
+            paint.setShader(rainbowShader);
             paint.setStrokeWidth(stroke);
 
             // Fade the last sub-pixel of width instead of letting it snap off.

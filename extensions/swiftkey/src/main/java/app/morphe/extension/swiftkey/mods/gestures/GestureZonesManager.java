@@ -58,6 +58,7 @@ public final class GestureZonesManager {
     private static boolean gestureTriggered = false;
     private static WeakReference<InputMethodService> activeImsRef = new WeakReference<>(null);
     private static WeakReference<View> activeInputAreaRef = new WeakReference<>(null);
+    private static final int[] TOUCH_LOC_BUF = new int[2];
 
     private static final Runnable HOLD_RUNNABLE = () -> {
         GestureZone zone = activeZone;
@@ -188,10 +189,9 @@ public final class GestureZonesManager {
                 return false;
             }
 
-            int[] loc = new int[2];
-            inputArea.getLocationOnScreen(loc);
-            float nx = (ev.getRawX() - loc[0]) / (float) inputArea.getWidth();
-            float ny = (ev.getRawY() - loc[1]) / (float) inputArea.getHeight();
+            inputArea.getLocationOnScreen(TOUCH_LOC_BUF);
+            float nx = (ev.getRawX() - TOUCH_LOC_BUF[0]) / (float) inputArea.getWidth();
+            float ny = (ev.getRawY() - TOUCH_LOC_BUF[1]) / (float) inputArea.getHeight();
             if (nx < 0f || nx > 1f || ny < 0f || ny > 1f) {
                 return false;
             }

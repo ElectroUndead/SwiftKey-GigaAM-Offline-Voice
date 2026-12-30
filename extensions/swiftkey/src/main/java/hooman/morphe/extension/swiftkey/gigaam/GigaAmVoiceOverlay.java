@@ -398,93 +398,20 @@ public final class GigaAmVoiceOverlay {
         });
     }
 
+    private static final int[] SPACE_LOC_BUF = new int[2];
+    private static int cachedKeyboardFrameId = -1;
+    private static int[] cachedContentFrameIds;
+
     /**
      * Detects a long-press on the right half of the spacebar to start voice dictation
      * cleanly without interfering with normal spaces, cursor sliding, or swipe-down TextEditOverlay.
      */
     public static boolean handleSpacebarTouch(InputMethodService ims, Window win, MotionEvent ev) {
         if (ims == null || win == null || ev == null) return false;
-        if (isVisible()) {
-            clearSpacebarTracking();
-            return false;
-        }
-        Context ctx = ims.getApplicationContext();
-        if (!GigaAmVoiceConfig.isVoiceOverlayEnabled(ctx)
-                || !GigaAmVoiceConfig.isSpacebarRightVoiceEnabled(ctx)
-                || !GigaAmVoiceConfig.isCustomEngineSelected(ctx)
-                || !GigaAmVoiceConfig.isSelectedModelReady(ctx)) {
-            clearSpacebarTracking();
-            return false;
-        }
-        if (ims.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return false;
-        }
-
         int action = ev.getActionMasked();
-        float density = ims.getResources().getDisplayMetrics().density;
-
-        if (action == MotionEvent.ACTION_DOWN) {
-            clearSpacebarTracking();
-            View inputArea = win.getDecorView().findViewById(android.R.id.inputArea);
-            if (inputArea == null || inputArea.getWidth() <= 0 || inputArea.getHeight() <= 0) {
-                return false;
-            }
-            View target = findKeyboardContentFrame(ims, inputArea);
-            if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) {
-                target = findKeyboardFrame(ims, inputArea);
-            }
-            boolean isKeyFrame = target != null && target.getWidth() > 0 && target.getHeight() > 0;
-            if (!isKeyFrame) {
-                target = inputArea;
-            }
-            int[] loc = new int[2];
-            target.getLocationOnScreen(loc);
-            float rx = ev.getRawX() - loc[0];
-            float ry = ev.getRawY() - loc[1];
-            int w = target.getWidth();
-            int h = target.getHeight();
-            // keyboard_frame already sits above the nav bar on Android 15-17; only inputArea needs nav bar inset subtracted
-            int bottomInset = isKeyFrame ? target.getPaddingBottom() : resolveBottomInset(target);
-            float kbdBottom = Math.max(0f, h - bottomInset);
-            // Scale spacebar row band proportionally so it tracks both 0.6x compact and 2.1x tall keyboards
-            float spaceRowHeight = Math.max(44f * density, Math.min(124f * density, kbdBottom * 0.25f));
-            float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.75f);
-
-            // Right half of spacebar (or right-side spacebar on split/thumb tablet layouts >= 540dp)
-            boolean inRightSpaceX = (rx >= w * 0.48f && rx <= w * 0.66f)
-                    || (w >= 540f * density && rx >= w * 0.59f && rx <= w * 0.78f);
-            boolean inSpaceY = ry >= spaceTop && ry <= kbdBottom;
-            if (inRightSpaceX && inSpaceY) {
-                trackingSpaceRight = true;
-                spaceDownX = ev.getRawX();
-                spaceDownY = ev.getRawY();
-                final MotionEvent cancelTemplate = MotionEvent.obtain(ev);
-                spaceHoldRunnable = () -> {
-                    if (!trackingSpaceRight) {
-                        cancelTemplate.recycle();
-                        return;
-                    }
-                    trackingSpaceRight = false;
-                    spaceHoldRunnable = null;
-                    try {
-                        cancelTemplate.setAction(MotionEvent.ACTION_CANCEL);
-                        win.superDispatchTouchEvent(cancelTemplate);
-                    } catch (Throwable ignored) {
-                    } finally {
-                        cancelTemplate.recycle();
-                    }
-                    try {
-                        win.getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    } catch (Throwable ignored) {}
-                    Log.i(TAG, "Right-spacebar hold triggered GigaAmVoiceOverlay");
-                    start(ims);
-                };
-                HANDLER.postDelayed(spaceHoldRunnable, SPACEBAR_HOLD_MS);
-            }
-            return false;
-        }
-
-        if (trackingSpaceRight && action == MotionEvent.ACTION_MOVE) {
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (!trackingSpaceRight) return false;
+            float density = ims.getResources().getDisplayMetrics().density;
             float dx = ev.getRawX() - spaceDownX;
             float dy = ev.getRawY() - spaceDownY;
             float maxSlop = 18f * density;
@@ -493,10 +420,90 @@ public final class GigaAmVoiceOverlay {
             }
             return false;
         }
-
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            clearSpacebarTracking();
+            if (trackingSpaceRight) clearSpacebarTracking();
+            return false;
         }
+        if (action != MotionEvent.ACTION_DOWN) {
+            return false;
+        }
+        if (isVisible()) {
+            clearSpacebarTracking();
+            return false;
+        }
+        Context ctx = ims.getApplicationContext();
+        if (!GigaAmVoiceConfig.isVoiceOverlayEnabled(ctx)
+                || !GigaAmVoiceConfig.isSpacebarRightVoiceEnabled(ctx)
+                || !GigaAmVoiceConfig.isCustomEngineSelected(ctx)) {
+            clearSpacebarTracking();
+            return false;
+        }
+
+        clearSpacebarTracking();
+        View inputArea = win.getDecorView().findViewById(android.R.id.inputArea);
+        if (inputArea == null || inputArea.getWidth() <= 0 || inputArea.getHeight() <= 0) {
+            return false;
+        }
+        View target = findKeyboardContentFrame(ims, inputArea);
+        if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) {
+            target = findKeyboardFrame(ims, inputArea);
+        }
+        boolean isKeyFrame = target != null && target.getWidth() > 0 && target.getHeight() > 0;
+        if (!isKeyFrame) {
+            target = inputArea;
+        }
+        target.getLocationOnScreen(SPACE_LOC_BUF);
+        float rx = ev.getRawX() - SPACE_LOC_BUF[0];
+        float ry = ev.getRawY() - SPACE_LOC_BUF[1];
+        int w = target.getWidth();
+        int h = target.getHeight();
+        float density = ims.getResources().getDisplayMetrics().density;
+        // keyboard_frame already sits above the nav bar on Android 15-17; only inputArea needs nav bar inset subtracted
+        int bottomInset = isKeyFrame ? target.getPaddingBottom() : resolveBottomInset(target);
+        float kbdBottom = Math.max(0f, h - bottomInset);
+        // Scale spacebar row band proportionally so it tracks both 0.6x compact and 2.1x tall keyboards
+        float spaceRowHeight = Math.max(44f * density, Math.min(124f * density, kbdBottom * 0.25f));
+        float spaceTop = Math.max(kbdBottom - spaceRowHeight, kbdBottom * 0.75f);
+
+        // Right half of spacebar (or right-side spacebar on split/thumb tablet layouts >= 540dp)
+        boolean inRightSpaceX = (rx >= w * 0.48f && rx <= w * 0.66f)
+                || (w >= 540f * density && rx >= w * 0.59f && rx <= w * 0.78f);
+        boolean inSpaceY = ry >= spaceTop && ry <= kbdBottom;
+        if (!inRightSpaceX || !inSpaceY) {
+            return false;
+        }
+        if (!GigaAmVoiceConfig.isSelectedModelReadyCached(ctx)) {
+            return false;
+        }
+        if (ims.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+
+        trackingSpaceRight = true;
+        spaceDownX = ev.getRawX();
+        spaceDownY = ev.getRawY();
+        final MotionEvent cancelTemplate = MotionEvent.obtain(ev);
+        spaceHoldRunnable = () -> {
+            if (!trackingSpaceRight) {
+                cancelTemplate.recycle();
+                return;
+            }
+            trackingSpaceRight = false;
+            spaceHoldRunnable = null;
+            try {
+                cancelTemplate.setAction(MotionEvent.ACTION_CANCEL);
+                win.superDispatchTouchEvent(cancelTemplate);
+            } catch (Throwable ignored) {
+            } finally {
+                cancelTemplate.recycle();
+            }
+            try {
+                win.getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            } catch (Throwable ignored) {}
+            Log.i(TAG, "Right-spacebar hold triggered GigaAmVoiceOverlay");
+            start(ims);
+        };
+        HANDLER.postDelayed(spaceHoldRunnable, SPACEBAR_HOLD_MS);
         return false;
     }
 
@@ -4560,18 +4567,25 @@ public final class GigaAmVoiceOverlay {
 
     private static View findKeyboardContentFrame(InputMethodService ims, View root) {
         if (ims == null || root == null) return null;
-        String pkg = ims.getPackageName();
-        String[] candidates = {"keyboard_frame_keyboard_view", "keyboard_frame_flow_view", "keyboard_frame"};
-        for (String name : candidates) {
-            try {
-                int id = ims.getResources().getIdentifier(name, "id", pkg);
-                if (id != 0) {
-                    View v = root.findViewById(id);
-                    if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
-                        return v;
-                    }
+        int[] ids = cachedContentFrameIds;
+        if (ids == null) {
+            String pkg = ims.getPackageName();
+            String[] candidates = {"keyboard_frame_keyboard_view", "keyboard_frame_flow_view", "keyboard_frame"};
+            ids = new int[candidates.length];
+            for (int i = 0; i < candidates.length; i++) {
+                try {
+                    ids[i] = ims.getResources().getIdentifier(candidates[i], "id", pkg);
+                } catch (Throwable ignored) {}
+            }
+            cachedContentFrameIds = ids;
+        }
+        for (int id : ids) {
+            if (id != 0) {
+                View v = root.findViewById(id);
+                if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
+                    return v;
                 }
-            } catch (Throwable ignored) {}
+            }
         }
         return null;
     }
@@ -4615,13 +4629,20 @@ public final class GigaAmVoiceOverlay {
     }
 
     private static View findKeyboardFrame(InputMethodService ims, View root) {
-        try {
-            int id = ims.getResources().getIdentifier("keyboard_frame", "id", ims.getPackageName());
-            if (id != 0) {
-                View v = root.findViewById(id);
-                if (v != null && v.getHeight() > 0) return v;
+        if (ims == null || root == null) return null;
+        int id = cachedKeyboardFrameId;
+        if (id < 0) {
+            try {
+                id = ims.getResources().getIdentifier("keyboard_frame", "id", ims.getPackageName());
+            } catch (Throwable ignored) {
+                id = 0;
             }
-        } catch (Throwable ignored) {}
+            cachedKeyboardFrameId = Math.max(0, id);
+        }
+        if (id != 0) {
+            View v = root.findViewById(id);
+            if (v != null && v.getHeight() > 0) return v;
+        }
         return null;
     }
 

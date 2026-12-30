@@ -76,6 +76,8 @@ public final class TextEditOverlay {
     private static boolean trackingSwipe = false;
     private static float downX = 0f;
     private static float downY = 0f;
+    private static final int[] TOUCH_LOC_BUF = new int[2];
+    private static int[] cachedFrameIds;
 
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
 
@@ -95,6 +97,13 @@ public final class TextEditOverlay {
 
     public static boolean handleWindowTouch(InputMethodService ims, Window win, MotionEvent ev) {
         if (ims == null || win == null || ev == null) return false;
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_MOVE && !trackingSwipe) {
+            return false;
+        }
+        if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && !trackingSwipe) {
+            return false;
+        }
         if (!isPatchEnabled() || !ModSettings.textEditPanel()) {
             trackingSwipe = false;
             return false;
@@ -103,7 +112,6 @@ public final class TextEditOverlay {
             trackingSwipe = false;
             return false;
         }
-        int action = ev.getActionMasked();
         float density = ims.getResources().getDisplayMetrics().density;
 
         if (action == MotionEvent.ACTION_DOWN) {
@@ -114,10 +122,9 @@ public final class TextEditOverlay {
             }
             View keyFrame = findKeyboardFrame(ims, inputArea);
             if (keyFrame != null && keyFrame.getWidth() > 0 && keyFrame.getHeight() > 0) {
-                int[] loc = new int[2];
-                keyFrame.getLocationOnScreen(loc);
-                float rx = ev.getRawX() - loc[0];
-                float ry = ev.getRawY() - loc[1];
+                keyFrame.getLocationOnScreen(TOUCH_LOC_BUF);
+                float rx = ev.getRawX() - TOUCH_LOC_BUF[0];
+                float ry = ev.getRawY() - TOUCH_LOC_BUF[1];
                 int w = keyFrame.getWidth();
                 int h = keyFrame.getHeight();
                 // keyFrame already sits above the 3-button / gesture nav bar on Android 15+;
@@ -137,10 +144,9 @@ public final class TextEditOverlay {
                 }
                 return false;
             }
-            int[] loc = new int[2];
-            inputArea.getLocationOnScreen(loc);
-            float rx = ev.getRawX() - loc[0];
-            float ry = ev.getRawY() - loc[1];
+            inputArea.getLocationOnScreen(TOUCH_LOC_BUF);
+            float rx = ev.getRawX() - TOUCH_LOC_BUF[0];
+            float ry = ev.getRawY() - TOUCH_LOC_BUF[1];
             int w = inputArea.getWidth();
             int h = inputArea.getHeight();
             int bottomInset = resolveBottomInset(inputArea);
@@ -323,18 +329,25 @@ public final class TextEditOverlay {
 
     private static View findKeyboardFrame(InputMethodService ims, View inputArea) {
         if (ims == null || inputArea == null) return null;
-        String pkg = ims.getPackageName();
-        String[] candidates = {"keyboard_frame", "keyboard_frame_keyboard_view", "keyboard_frame_flow_view"};
-        for (String name : candidates) {
-            try {
-                int id = ims.getResources().getIdentifier(name, "id", pkg);
-                if (id != 0) {
-                    View v = inputArea.findViewById(id);
-                    if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
-                        return v;
-                    }
+        int[] ids = cachedFrameIds;
+        if (ids == null) {
+            String pkg = ims.getPackageName();
+            String[] candidates = {"keyboard_frame", "keyboard_frame_keyboard_view", "keyboard_frame_flow_view"};
+            ids = new int[candidates.length];
+            for (int i = 0; i < candidates.length; i++) {
+                try {
+                    ids[i] = ims.getResources().getIdentifier(candidates[i], "id", pkg);
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
+            }
+            cachedFrameIds = ids;
+        }
+        for (int id : ids) {
+            if (id != 0) {
+                View v = inputArea.findViewById(id);
+                if (v != null && v.getVisibility() == View.VISIBLE && v.getHeight() > 0 && v.getWidth() > 0) {
+                    return v;
+                }
             }
         }
         return null;

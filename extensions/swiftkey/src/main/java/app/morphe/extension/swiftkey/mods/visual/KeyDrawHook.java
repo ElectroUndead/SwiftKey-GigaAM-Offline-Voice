@@ -3740,11 +3740,11 @@ public final class KeyDrawHook {
     // region Measuring
 
     private static final class ShapeKey {
-        Drawable drawable;
+        Object token;
         int width, height;
 
-        ShapeKey set(Drawable drawable, int width, int height) {
-            this.drawable = drawable;
+        ShapeKey set(Object token, int width, int height) {
+            this.token = token;
             this.width = width;
             this.height = height;
             return this;
@@ -3754,12 +3754,12 @@ public final class KeyDrawHook {
         public boolean equals(Object o) {
             if (!(o instanceof ShapeKey)) return false;
             ShapeKey other = (ShapeKey) o;
-            return drawable == other.drawable && width == other.width && height == other.height;
+            return token == other.token && width == other.width && height == other.height;
         }
 
         @Override
         public int hashCode() {
-            return (System.identityHashCode(drawable) * 31 + width) * 31 + height;
+            return (System.identityHashCode(token) * 31 + width) * 31 + height;
         }
     }
 
@@ -3771,8 +3771,19 @@ public final class KeyDrawHook {
         if (drawable == null || width <= 0 || height <= 0) return Shape.INVISIBLE;
 
         Shape shape = shapes.get(lookup.set(drawable, width, height));
-        lookup.drawable = null;
+        lookup.token = null;
         if (shape != null) return shape;
+
+        Drawable.ConstantState cs = drawable.getConstantState();
+        if (cs != null) {
+            shape = shapes.get(lookup.set(cs, width, height));
+            lookup.token = null;
+            if (shape != null) {
+                if (shapes.size() > 256) shapes.clear();
+                shapes.put(new ShapeKey().set(drawable, width, height), shape);
+                return shape;
+            }
+        }
 
         try {
             shape = measure(drawable, width, height, 0);
@@ -3783,6 +3794,9 @@ public final class KeyDrawHook {
 
         if (shapes.size() > 256) shapes.clear();
         shapes.put(new ShapeKey().set(drawable, width, height), shape);
+        if (cs != null) {
+            shapes.put(new ShapeKey().set(cs, width, height), shape);
+        }
         return shape;
     }
 
