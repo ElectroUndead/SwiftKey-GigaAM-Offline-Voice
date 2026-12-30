@@ -344,7 +344,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
                 List<TextSegment> allSegs = new ArrayList<>();
                 int[] counter = {0};
                 int[] nextGroup = {0};
-                collectSegments(root, 0, counter, 0, nextGroup, minBlockWidthPx, visibleSegs, allSegs);
+                collectSegments(root, 0, counter, 0, nextGroup, minBlockWidthPx, false, visibleSegs, allSegs);
                 List<TextSegment> picked = !visibleSegs.isEmpty() ? visibleSegs : allSegs;
                 if (!picked.isEmpty()) {
                     List<ScreenBlock> blocks = groupSegmentsIntoBlocks(picked, density);
@@ -375,7 +375,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
                     List<TextSegment> allSegs = new ArrayList<>();
                     int[] counter = {0};
                     int[] nextGroup = {0};
-                    collectSegments(active, 0, counter, 0, nextGroup, minBlockWidthPx, visibleSegs, allSegs);
+                    collectSegments(active, 0, counter, 0, nextGroup, minBlockWidthPx, false, visibleSegs, allSegs);
                     List<TextSegment> picked = !visibleSegs.isEmpty() ? visibleSegs : allSegs;
                     if (!picked.isEmpty()) {
                         List<ScreenBlock> blocks = groupSegmentsIntoBlocks(picked, density);
@@ -410,11 +410,14 @@ public final class TtsScreenReaderService extends AccessibilityService {
             int blockGroupId,
             int[] nextBlockGroupId,
             int minBlockWidthPx,
+            boolean insideWebView,
             List<TextSegment> visibleOut,
             List<TextSegment> allOut) {
         if (node == null || depth > MAX_DEPTH || counter[0] >= MAX_NODES) return;
         counter[0]++;
         if (node.isPassword()) return;
+
+        boolean nowInWebView = insideWebView || isWebViewNode(node);
 
         Rect r = new Rect();
         node.getBoundsInScreen(r);
@@ -441,7 +444,7 @@ public final class TtsScreenReaderService extends AccessibilityService {
                 child = node.getChild(i);
                 if (child != null) {
                     collectSegments(child, depth + 1, counter, childGroupId, nextBlockGroupId,
-                            minBlockWidthPx, visibleOut, allOut);
+                            minBlockWidthPx, nowInWebView, visibleOut, allOut);
                 }
             } catch (Throwable ignored) {
             } finally {
@@ -452,7 +455,8 @@ public final class TtsScreenReaderService extends AccessibilityService {
         String text = ownText;
         boolean fromDesc = false;
         if (text.isEmpty() && allOut.size() == beforeChildren) {
-            if (ownDesc.length() >= 4 && !isUiChromeWidget(node)) {
+            int minDescLen = nowInWebView ? 1 : 4;
+            if (ownDesc.length() >= minDescLen && !isUiChromeWidget(node) && containsLetterOrDigit(ownDesc)) {
                 text = ownDesc;
                 fromDesc = true;
             }
@@ -471,8 +475,9 @@ public final class TtsScreenReaderService extends AccessibilityService {
             }
         }
 
-        // Skip tiny clickable icon buttons / single-symbol chrome unless it's editable text
-        if (fromDesc && node.isClickable() && text.length() < 12) return;
+        // Skip tiny clickable chrome buttons outside WebView, but NEVER drop clickable inline
+        // link words inside a WebView article (e.g. <a>Украинскими</a>, <a>США</a>, <a>Telegram</a>).
+        if (fromDesc && node.isClickable() && !nowInWebView && text.length() < 12) return;
 
         boolean heading = Build.VERSION.SDK_INT >= 28 && node.isHeading();
         boolean onScreen = r.width() > 0 && r.height() > 0;
@@ -486,12 +491,29 @@ public final class TtsScreenReaderService extends AccessibilityService {
         }
     }
 
+    private static boolean isWebViewNode(AccessibilityNodeInfo node) {
+        CharSequence cls = node.getClassName();
+        if (cls == null) return false;
+        String name = cls.toString();
+        return name.endsWith("WebView");
+    }
+
+    private static boolean containsLetterOrDigit(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isLetterOrDigit(s.charAt(i))) return true;
+        }
+        return false;
+    }
+
     private static boolean isUiChromeWidget(AccessibilityNodeInfo node) {
         CharSequence cls = node.getClassName();
         if (cls == null) return false;
         String name = cls.toString();
         return name.endsWith("ImageView")
                 || name.endsWith("ImageButton")
+                || name.endsWith(".Image")
+                || "Image".equals(name)
                 || name.endsWith("Button")
                 || name.endsWith("CheckBox")
                 || name.endsWith("Switch")
