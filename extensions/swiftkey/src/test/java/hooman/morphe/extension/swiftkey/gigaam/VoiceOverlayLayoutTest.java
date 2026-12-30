@@ -387,6 +387,28 @@ public final class VoiceOverlayLayoutTest {
     }
 
     @Test
+    public void inlineLangPickerSupportAndTwoRowPickerMetricsFitWithoutOverlap() {
+        assertTrue(GigaAmVoiceOverlay.supportsInlineLangPicker(GigaAmVoiceConfig.ENGINE_TINYASR));
+        assertTrue(GigaAmVoiceOverlay.supportsInlineLangPicker(GigaAmVoiceConfig.ENGINE_MULTILINGUAL));
+        assertFalse(GigaAmVoiceOverlay.supportsInlineLangPicker(GigaAmVoiceConfig.ENGINE_GIGAAM));
+        assertFalse(GigaAmVoiceOverlay.supportsInlineLangPicker(GigaAmVoiceConfig.ENGINE_GROQ));
+        assertFalse(GigaAmVoiceOverlay.supportsInlineLangPicker(null));
+
+        float d = 3.0f;
+        int bottomInset = Math.round(24f * d);
+        for (int usableDp : new int[]{180, 220, 260, 320}) {
+            int cardH = Math.round(usableDp * d) + bottomInset;
+            VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+            GigaAmVoiceOverlay.VerticalMetrics vm2 = GigaAmVoiceOverlay.computeVerticalMetrics(
+                    cardH, bottomInset, d, l, 0, true, true, 2, false);
+            int availPx = Math.max(Math.round(76f * d), cardH - bottomInset - Math.round(72f * d));
+            assertTrue("2-row picker content (" + vm2.totalContentPx() + "px) must fit avail (" + availPx + "px) at " + usableDp + "dp",
+                    vm2.totalContentPx() <= availPx + Math.round(3f * d));
+            assertTrue("Bottom row must stay tappable at " + usableDp + "dp", vm2.bottomBtnPx >= Math.round(22f * d));
+        }
+    }
+
+    @Test
     public void continuousFlexSlidersAndV1JsonMigrationWorkCleanly() {
         // Legacy v1 JSON without heightPercent/widthPercent/bottomMarginDp migrates cleanly
         VoiceOverlayLayout v1 = VoiceOverlayLayout.fromJson(

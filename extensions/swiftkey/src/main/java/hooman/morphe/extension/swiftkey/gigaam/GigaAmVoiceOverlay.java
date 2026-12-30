@@ -2087,7 +2087,9 @@ public final class GigaAmVoiceOverlay {
         multiLangRow.setPadding(0, dp(d, 3), 0, dp(d, 2));
         multiLangScroll.addView(multiLangRow);
 
-        final Runnable[] applyCompactMode = new Runnable[2]; // [0] = normal, [1] = compact (picker open)
+        final Runnable[] applyCompactMode = new Runnable[3]; // [0] = normal, [1] = 1 picker row, [2] = 2 picker rows
+        final Runnable[] rebuildEnginePickerRef = {null};
+        final Runnable[] rebuildMultiLangPickerRef = {null};
 
         final Runnable rebuildEnginePicker = () -> {
             enginePickerRow.removeAllViews();
@@ -2102,18 +2104,53 @@ public final class GigaAmVoiceOverlay {
                         pal.ripple, d, 11, 9, 4, 10);
                 chip.setOnClickListener(cv -> {
                     cv.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    boolean wasSelected = eng.equals(GigaAmVoiceConfig.getEngine(ims));
+                    boolean hasLangStrip = supportsInlineLangPicker(eng);
+                    if (wasSelected && hasLangStrip && multiLangScroll.getVisibility() == View.VISIBLE) {
+                        // Tapping the already-active multi-lang engine chip while its language row is open closes both
+                        beginSwitcherTransition(root);
+                        enginePickerScroll.setVisibility(View.GONE);
+                        multiLangScroll.setVisibility(View.GONE);
+                        TextView ep = enginePillTv;
+                        if (ep != null) {
+                            ep.setText(formatEngineLabel(ims));
+                            VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
+                        }
+                        if (applyCompactMode[0] != null) applyCompactMode[0].run();
+                        return;
+                    }
                     GigaAmVoiceConfig.setEngine(ims, eng);
                     activeEngine = eng;
                     detectedTinyAsrLang = "";
-                    TextView ep = enginePillTv;
-                    if (ep != null) {
-                        ep.setText(formatEngineLabel(ims));
-                        VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
+                    if (!wasSelected && recording.get()) {
+                        resetCurrentPhraseBuffer();
                     }
                     TextView mp = modePillTv;
                     if (mp != null) mp.setText(formatModeOnlyLabel(ims));
-                    enginePickerScroll.setVisibility(View.GONE);
-                    if (applyCompactMode[0] != null) applyCompactMode[0].run();
+                    TextView ml = multiLangBtnTv;
+                    if (ml != null) ml.setText(formatMultiLangBtnLabel(ims));
+                    beginSwitcherTransition(root);
+                    if (hasLangStrip) {
+                        // Immediately show language choices right below TinyASR / Multi v2 so user can pick in 1 tap
+                        if (rebuildEnginePickerRef[0] != null) rebuildEnginePickerRef[0].run();
+                        if (rebuildMultiLangPickerRef[0] != null) rebuildMultiLangPickerRef[0].run();
+                        multiLangScroll.setVisibility(View.VISIBLE);
+                        TextView ep = enginePillTv;
+                        if (ep != null) {
+                            ep.setText(formatEngineLabel(ims));
+                            VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_UP, 11, pal.fg, 4);
+                        }
+                        if (applyCompactMode[2] != null) applyCompactMode[2].run();
+                    } else {
+                        enginePickerScroll.setVisibility(View.GONE);
+                        multiLangScroll.setVisibility(View.GONE);
+                        TextView ep = enginePillTv;
+                        if (ep != null) {
+                            ep.setText(formatEngineLabel(ims));
+                            VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
+                        }
+                        if (applyCompactMode[0] != null) applyCompactMode[0].run();
+                    }
                 });
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2131,9 +2168,21 @@ public final class GigaAmVoiceOverlay {
             enginePickerRow.addView(gearChip, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         };
+        rebuildEnginePickerRef[0] = rebuildEnginePicker;
 
         final Runnable rebuildMultiLangPicker = () -> {
             multiLangRow.removeAllViews();
+            TextView langPrefix = new TextView(ims);
+            langPrefix.setText(I18n.tr("Язык:", "Lang:", "Idioma:"));
+            langPrefix.setTextColor(pal.sub);
+            langPrefix.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.5f);
+            langPrefix.setTypeface(Typeface.DEFAULT_BOLD);
+            langPrefix.setIncludeFontPadding(false);
+            LinearLayout.LayoutParams lpPrefix = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpPrefix.rightMargin = dp(d, 6);
+            multiLangRow.addView(langPrefix, lpPrefix);
+
             boolean isTiny = GigaAmVoiceConfig.ENGINE_TINYASR.equals(GigaAmVoiceConfig.getEngine(ims));
             if (isTiny) {
                 String curLang = GigaAmVoiceConfig.getTinyAsrLang(ims);
@@ -2176,6 +2225,7 @@ public final class GigaAmVoiceOverlay {
                                     "Descarga TinyLID (~3.7 MB) en ajustes"));
                         }
                         beginSwitcherTransition(root);
+                        enginePickerScroll.setVisibility(View.GONE);
                         multiLangScroll.setVisibility(View.GONE);
                         if (applyCompactMode[0] != null) applyCompactMode[0].run();
                     });
@@ -2211,16 +2261,18 @@ public final class GigaAmVoiceOverlay {
                             && !GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(GigaAmVoiceConfig.getEngine(ims))) {
                         GigaAmVoiceConfig.setEngine(ims, GigaAmVoiceConfig.ENGINE_MULTILINGUAL);
                         activeEngine = GigaAmVoiceConfig.ENGINE_MULTILINGUAL;
-                        TextView ep = enginePillTv;
-                        if (ep != null) {
-                            ep.setText(formatEngineLabel(ims));
-                            VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
-                        }
                         TextView mp = modePillTv;
                         if (mp != null) mp.setText(formatModeOnlyLabel(ims));
                     }
+                    TextView ep = enginePillTv;
+                    if (ep != null) {
+                        ep.setText(formatEngineLabel(ims));
+                        VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
+                    }
                     TextView ml = multiLangBtnTv;
                     if (ml != null) ml.setText(formatMultiLangBtnLabel(ims));
+                    beginSwitcherTransition(root);
+                    enginePickerScroll.setVisibility(View.GONE);
                     multiLangScroll.setVisibility(View.GONE);
                     if (applyCompactMode[0] != null) applyCompactMode[0].run();
                 });
@@ -2230,6 +2282,7 @@ public final class GigaAmVoiceOverlay {
                 multiLangRow.addView(chip, clp);
             }
         };
+        rebuildMultiLangPickerRef[0] = rebuildMultiLangPicker;
 
         final Runnable toggleEnginePicker = () -> {
             if (isPreview) return;
@@ -2237,31 +2290,42 @@ public final class GigaAmVoiceOverlay {
             TextView ep = enginePillTv;
             if (enginePickerScroll.getVisibility() == View.VISIBLE) {
                 enginePickerScroll.setVisibility(View.GONE);
+                multiLangScroll.setVisibility(View.GONE);
                 if (ep != null) {
                     ep.setText(formatEngineLabel(ims));
                     VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
                 }
-                if (multiLangScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
+                if (applyCompactMode[0] != null) {
                     applyCompactMode[0].run();
                 }
             } else {
-                multiLangScroll.setVisibility(View.GONE);
                 rebuildEnginePicker.run();
                 enginePickerScroll.setVisibility(View.VISIBLE);
+                boolean showLangRow = supportsInlineLangPicker(GigaAmVoiceConfig.getEngine(ims));
+                if (showLangRow) {
+                    rebuildMultiLangPicker.run();
+                    multiLangScroll.setVisibility(View.VISIBLE);
+                } else {
+                    multiLangScroll.setVisibility(View.GONE);
+                }
                 if (ep != null) {
                     ep.setText(formatEngineLabel(ims));
                     VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_UP, 11, pal.fg, 4);
                 }
-                if (applyCompactMode[1] != null) applyCompactMode[1].run();
+                if (showLangRow && applyCompactMode[2] != null) {
+                    applyCompactMode[2].run();
+                } else if (applyCompactMode[1] != null) {
+                    applyCompactMode[1].run();
+                }
             }
         };
 
         final Runnable toggleMultiLangPicker = () -> {
             if (isPreview) return;
             beginSwitcherTransition(root);
-            if (multiLangScroll.getVisibility() == View.VISIBLE) {
+            if (multiLangScroll.getVisibility() == View.VISIBLE && enginePickerScroll.getVisibility() != View.VISIBLE) {
                 multiLangScroll.setVisibility(View.GONE);
-                if (enginePickerScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
+                if (applyCompactMode[0] != null) {
                     applyCompactMode[0].run();
                 }
             } else {
@@ -2673,7 +2737,7 @@ public final class GigaAmVoiceOverlay {
         final boolean hasToolsFinal = hasTools;
         final boolean hasBottomFinal = hasBottom;
         final int[] currentCardHRef = {cardH};
-        final boolean[] pickerOpenRef = {false};
+        final int[] pickerRowsRef = {0};
 
         final MetricsApplier applyMetrics = (VerticalMetrics m, boolean keepHandleVisible) -> {
             root.setPadding(padH, m.padTopPx, padH,
@@ -2742,21 +2806,27 @@ public final class GigaAmVoiceOverlay {
         };
 
         applyCompactMode[0] = () -> {
-            pickerOpenRef[0] = false;
+            pickerRowsRef[0] = 0;
             VerticalMetrics m = computeVerticalMetrics(
-                    currentCardHRef[0], bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, false, isPreview);
+                    currentCardHRef[0], bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, 0, isPreview);
             applyMetrics.apply(m, false);
         };
         applyCompactMode[1] = () -> {
-            pickerOpenRef[0] = true;
+            pickerRowsRef[0] = 1;
             VerticalMetrics m = computeVerticalMetrics(
-                    currentCardHRef[0], bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, true, isPreview);
+                    currentCardHRef[0], bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, 1, isPreview);
+            applyMetrics.apply(m, false);
+        };
+        applyCompactMode[2] = () -> {
+            pickerRowsRef[0] = 2;
+            VerticalMetrics m = computeVerticalMetrics(
+                    currentCardHRef[0], bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, 2, isPreview);
             applyMetrics.apply(m, false);
         };
         liveHeightApply[0] = newH -> {
             currentCardHRef[0] = newH;
             VerticalMetrics m = computeVerticalMetrics(
-                    newH, bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, pickerOpenRef[0], false);
+                    newH, bottomInset, d, layout, effectiveBottomMarginDp, hasToolsFinal, hasBottomFinal, pickerRowsRef[0], false);
             applyMetrics.apply(m, true);
         };
         liveWidthApply[0] = newW -> {
@@ -3611,13 +3681,29 @@ public final class GigaAmVoiceOverlay {
             boolean hasBottom,
             boolean pickerOpen,
             boolean isPreview) {
+        return computeVerticalMetrics(
+                cardH, bottomInset, d, layout, effectiveBottomMarginDp,
+                hasTools, hasBottom, pickerOpen ? 1 : 0, isPreview);
+    }
+
+    static VerticalMetrics computeVerticalMetrics(
+            int cardH,
+            int bottomInset,
+            float d,
+            VoiceOverlayLayout layout,
+            int effectiveBottomMarginDp,
+            boolean hasTools,
+            boolean hasBottom,
+            int pickerRows,
+            boolean isPreview) {
+        boolean pickerOpen = pickerRows > 0;
         boolean isCapsule = VoiceOverlayLayout.STYLE_CAPSULE.equals(layout.surfaceStyle);
         boolean isClassic = VoiceOverlayLayout.IND_BUTTON.equals(layout.indicatorStyle);
         int extraMarginPx = dp(d, Math.max(0, effectiveBottomMarginDp));
         int capsuleOuterPx = isCapsule ? dp(d, 9) : 0; // topMargin 3dp + bottomMargin 6dp
         int innerH = Math.max(dp(d, 96), cardH - bottomInset - extraMarginPx - capsuleOuterPx);
         int previewPx = isPreview ? dp(d, 28) : 0;
-        int pickerPx = pickerOpen ? dp(d, 38) : 0;
+        int pickerPx = pickerRows >= 2 ? dp(d, 72) : (pickerRows == 1 ? dp(d, 38) : 0);
         float availDp = Math.max(76f, (innerH - previewPx - pickerPx) / Math.max(0.5f, d));
 
         float padV = isCapsule ? 6f : 8f;
@@ -4172,6 +4258,11 @@ public final class GigaAmVoiceOverlay {
         if (!GigaAmVoiceConfig.getGroqApiKey(ctx).isEmpty()) ready.add(GigaAmVoiceConfig.ENGINE_GROQ);
         if (!GigaAmVoiceConfig.getElevenLabsApiKey(ctx).isEmpty()) ready.add(GigaAmVoiceConfig.ENGINE_ELEVENLABS);
         return ready;
+    }
+
+    static boolean supportsInlineLangPicker(String eng) {
+        return GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)
+                || GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng);
     }
 
     private static String formatEngineChipLabel(String eng) {
