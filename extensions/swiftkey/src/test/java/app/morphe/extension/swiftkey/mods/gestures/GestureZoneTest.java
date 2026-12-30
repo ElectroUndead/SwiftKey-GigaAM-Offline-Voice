@@ -86,8 +86,8 @@ public class GestureZoneTest {
     }
 
     @Test
-    public void allThirteenActionsHaveUniqueIdsAndNonEmptyLocalizedNames() {
-        assertEquals(13, GestureZone.ALL_ACTIONS.length);
+    public void allFifteenActionsHaveUniqueIdsAndNonEmptyLocalizedNames() {
+        assertEquals(15, GestureZone.ALL_ACTIONS.length);
 
         Set<String> seen = new HashSet<>();
         for (String action : GestureZone.ALL_ACTIONS) {

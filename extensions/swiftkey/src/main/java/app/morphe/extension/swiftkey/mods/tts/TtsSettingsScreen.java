@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -106,7 +107,49 @@ public final class TtsSettingsScreen {
         testBtns.addView(speakBtn, sbLp);
         testBtns.addView(stopBtn, stLp);
         testCard.addView(testBtns);
+
+        Button shareAudioBtn = new Button(activity);
+        shareAudioBtn.setText(I18n.tr(
+                "Отправить как аудио (.m4a)",
+                "Share as audio (.m4a)",
+                "Compartir como audio (.m4a)"));
+        configureBtn(shareAudioBtn, 13.5f);
+        ModUiStyle.styleSecondaryButton(shareAudioBtn, activity, 12, ModUiIcons.Icon.EXPORT);
+        shareAudioBtn.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+        shareAudioBtn.setOnClickListener(v -> {
+            String text = sampleInput.getText() != null ? sampleInput.getText().toString() : "";
+            TtsBridge.exportAndShareAudio(activity, text);
+        });
+        LinearLayout.LayoutParams saLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, btnH);
+        saLp.topMargin = dp(activity, 8);
+        testCard.addView(shareAudioBtn, saLp);
         list.addView(testCard, cardMarginLp(activity));
+
+        // 1b. Smart options card (Smart Clean + Mini-Player switches)
+        LinearLayout optsCard = ModUiStyle.card(activity);
+        TextView optsTitle = new TextView(activity);
+        optsTitle.setText(I18n.tr("Умные функции", "Smart features", "Funciones inteligentes"));
+        optsTitle.setTextColor(accent);
+        optsTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        optsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        optsCard.addView(optsTitle);
+
+        addSwitchRow(activity, optsCard,
+                I18n.tr("Умная очистка текста", "Smart text cleanup", "Limpieza inteligente"),
+                I18n.tr("Пропускать ссылки (https://), Markdown и эмодзи при озвучке.",
+                        "Strip URLs, Markdown syntax, and emojis before speaking.",
+                        "Omitir enlaces, Markdown y emojis antes de leer."),
+                prefs.getBoolean(ModSettings.TTS_SMART_CLEAN, ModSettings.TTS_SMART_CLEAN_DEFAULT),
+                checked -> prefs.edit().putBoolean(ModSettings.TTS_SMART_CLEAN, checked).apply());
+
+        addSwitchRow(activity, optsCard,
+                I18n.tr("Мини-плеер поверх клавиатуры", "Floating mini-player", "Mini reproductor"),
+                I18n.tr("Компактная полоска со скоростью (1.0×..2.0×) и «Стоп» во время чтения.",
+                        "Compact bar with live speed toggle (1.0×..2.0×) and Stop while reading.",
+                        "Barra compacta con velocidad (1.0×..2.0×) y Parar al leer."),
+                prefs.getBoolean(ModSettings.TTS_MINI_PLAYER, ModSettings.TTS_MINI_PLAYER_DEFAULT),
+                checked -> prefs.edit().putBoolean(ModSettings.TTS_MINI_PLAYER, checked).apply());
+        list.addView(optsCard, cardMarginLp(activity));
 
         // 2. Engine selector card (symmetric 2-line rows for every engine)
         LinearLayout engineCard = ModUiStyle.card(activity);
@@ -636,6 +679,47 @@ public final class TtsSettingsScreen {
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 58));
         rLp.topMargin = dp(ctx, 6);
+        parent.addView(row, rLp);
+    }
+
+    private interface BoolConsumer {
+        void accept(boolean value);
+    }
+
+    private static void addSwitchRow(Context ctx, LinearLayout parent, String title, String subtitle,
+                                     boolean initial, BoolConsumer onChanged) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView t = new TextView(ctx);
+        t.setText(title);
+        t.setTextColor(ModUiStyle.primaryTextColor(ctx));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        textCol.addView(t);
+
+        TextView s = new TextView(ctx);
+        s.setText(subtitle);
+        s.setTextColor(ModUiStyle.secondaryTextColor(ctx));
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        textCol.addView(s);
+
+        Switch sw = new Switch(ctx);
+        sw.setChecked(initial);
+        sw.setOnCheckedChangeListener((buttonView, isChecked) -> onChanged.accept(isChecked));
+
+        row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.setMarginStart(dp(ctx, 8));
+        row.addView(sw, swLp);
+
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = dp(ctx, 10);
         parent.addView(row, rLp);
     }
 

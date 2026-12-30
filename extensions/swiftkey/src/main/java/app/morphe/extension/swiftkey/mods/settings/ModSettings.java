@@ -47,6 +47,10 @@ public final class ModSettings {
     public static final String TTS_SPEECH_RATE = "revanced_tts_speech_rate";
     /** Speech pitch in percent (50..200, default 100 = 1.0x). */
     public static final String TTS_PITCH = "revanced_tts_pitch";
+    /** Strips URLs, Markdown, and emojis before TTS playback. */
+    public static final String TTS_SMART_CLEAN = "revanced_tts_smart_clean";
+    /** Shows a compact Material 3 mini-player bar over the keyboard during TTS playback. */
+    public static final String TTS_MINI_PLAYER = "revanced_tts_mini_player";
     /** Keys Cafe style touch/swipe effects overlay. */
     public static final String KEYS_CAFE_ENABLED = "revanced_keys_cafe_enabled";
     public static final String KEYS_CAFE_EFFECT = "revanced_keys_cafe_effect";
@@ -98,6 +102,8 @@ public final class ModSettings {
     public static final String TTS_VOICE_NAME_DEFAULT = "";
     public static final int TTS_SPEECH_RATE_DEFAULT = 100;
     public static final int TTS_PITCH_DEFAULT = 100;
+    public static final boolean TTS_SMART_CLEAN_DEFAULT = true;
+    public static final boolean TTS_MINI_PLAYER_DEFAULT = true;
     public static final boolean KEYS_CAFE_ENABLED_DEFAULT = true;
     public static final String KEYS_CAFE_EFFECT_DEFAULT = "NEON_GLOW";
     public static final String KEYS_CAFE_PALETTE_DEFAULT = "NEON";
@@ -150,6 +156,8 @@ public final class ModSettings {
     private static volatile String ttsVoiceName = TTS_VOICE_NAME_DEFAULT;
     private static volatile int ttsSpeechRate = TTS_SPEECH_RATE_DEFAULT;
     private static volatile int ttsPitch = TTS_PITCH_DEFAULT;
+    private static volatile boolean ttsSmartClean = TTS_SMART_CLEAN_DEFAULT;
+    private static volatile boolean ttsMiniPlayer = TTS_MINI_PLAYER_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
     private static volatile String keysCafeEffect = KEYS_CAFE_EFFECT_DEFAULT;
     private static volatile String keysCafePalette = KEYS_CAFE_PALETTE_DEFAULT;
@@ -220,6 +228,8 @@ public final class ModSettings {
         ttsVoiceName = p.getString(TTS_VOICE_NAME, TTS_VOICE_NAME_DEFAULT);
         ttsSpeechRate = p.getInt(TTS_SPEECH_RATE, TTS_SPEECH_RATE_DEFAULT);
         ttsPitch = p.getInt(TTS_PITCH, TTS_PITCH_DEFAULT);
+        ttsSmartClean = p.getBoolean(TTS_SMART_CLEAN, TTS_SMART_CLEAN_DEFAULT);
+        ttsMiniPlayer = p.getBoolean(TTS_MINI_PLAYER, TTS_MINI_PLAYER_DEFAULT);
         keysCafeEnabled = p.getBoolean(KEYS_CAFE_ENABLED, KEYS_CAFE_ENABLED_DEFAULT);
         keysCafeEffect = p.getString(KEYS_CAFE_EFFECT, KEYS_CAFE_EFFECT_DEFAULT);
         keysCafePalette = p.getString(KEYS_CAFE_PALETTE, KEYS_CAFE_PALETTE_DEFAULT);
@@ -392,6 +402,16 @@ public final class ModSettings {
         return ttsPitchPercent() / 100f;
     }
 
+    /** Whether URLs, Markdown, and emojis are cleaned before TTS synthesis. */
+    public static boolean ttsSmartClean() {
+        return ttsSmartClean;
+    }
+
+    /** Whether the floating Material 3 mini-player is shown while TTS speaks. */
+    public static boolean ttsMiniPlayer() {
+        return ttsMiniPlayer;
+    }
+
     /** Resets TTS voice, rate, pitch, and engine back to defaults. */
     public static void resetTtsSettings(SharedPreferences p) {
         p.edit()
@@ -399,6 +419,8 @@ public final class ModSettings {
                 .putString(TTS_VOICE_NAME, TTS_VOICE_NAME_DEFAULT)
                 .putInt(TTS_SPEECH_RATE, TTS_SPEECH_RATE_DEFAULT)
                 .putInt(TTS_PITCH, TTS_PITCH_DEFAULT)
+                .putBoolean(TTS_SMART_CLEAN, TTS_SMART_CLEAN_DEFAULT)
+                .putBoolean(TTS_MINI_PLAYER, TTS_MINI_PLAYER_DEFAULT)
                 .apply();
     }
 

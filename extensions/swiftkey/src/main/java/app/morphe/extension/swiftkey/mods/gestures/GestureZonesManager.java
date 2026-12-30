@@ -311,6 +311,12 @@ public final class GestureZonesManager {
         if (GestureZone.ACTION_TTS_SPEAK.equals(actionId)) {
             return TtsBridge.speakOrStop(ims);
         }
+        if (GestureZone.ACTION_TTS_CLIPBOARD.equals(actionId)) {
+            return TtsBridge.speakClipboard(ims);
+        }
+        if (GestureZone.ACTION_TTS_SHARE_AUDIO.equals(actionId)) {
+            return TtsBridge.exportAndShareFromIms(ims);
+        }
         if (GestureZone.ACTION_TTS_PICK_VOICE.equals(actionId)) {
             return TtsBridge.openPickVoice(ims);
         }

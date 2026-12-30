@@ -397,6 +397,8 @@ public final class TextEditOverlay {
         switch (actionId) {
             case TextEditLayout.ACT_CLOSE_ABC:
             case TextEditLayout.ACT_TTS_SPEAK:
+            case TextEditLayout.ACT_TTS_CLIPBOARD:
+            case TextEditLayout.ACT_TTS_SHARE_AUDIO:
             case TextEditLayout.ACT_TTS_PICK_VOICE:
             case TextEditLayout.ACT_TTS_ADD_STRESS:
             case TextEditLayout.ACT_TTS_OPEN_APP:
@@ -898,6 +900,12 @@ public final class TextEditOverlay {
             case TextEditLayout.ACT_TTS_SPEAK:
                 TtsBridge.speakOrStop(ims);
                 break;
+            case TextEditLayout.ACT_TTS_CLIPBOARD:
+                TtsBridge.speakClipboard(ims);
+                break;
+            case TextEditLayout.ACT_TTS_SHARE_AUDIO:
+                TtsBridge.exportAndShareFromIms(ims);
+                break;
             case TextEditLayout.ACT_TTS_PICK_VOICE:
                 TtsBridge.openPickVoice(ims);
                 break;
@@ -1202,6 +1210,8 @@ public final class TextEditOverlay {
             case TextEditLayout.ACT_DOWN: return icon(ctx, IconType.DOWN, color);
             case TextEditLayout.ACT_WORD_RIGHT: return icon(ctx, IconType.WORD_RIGHT, color);
             case TextEditLayout.ACT_TTS_SPEAK: return icon(ctx, IconType.TTS_SPEAK, color);
+            case TextEditLayout.ACT_TTS_CLIPBOARD: return icon(ctx, IconType.TTS_CLIPBOARD, color);
+            case TextEditLayout.ACT_TTS_SHARE_AUDIO: return icon(ctx, IconType.TTS_SHARE_AUDIO, color);
             case TextEditLayout.ACT_TTS_PICK_VOICE: return icon(ctx, IconType.TTS_PICK_VOICE, color);
             case TextEditLayout.ACT_TTS_OPEN_APP: return icon(ctx, IconType.TTS_OPEN_APP, color);
             case TextEditLayout.ACT_HIDE_KEYBOARD: return icon(ctx, IconType.HIDE_KEYBOARD, color);
@@ -1568,7 +1578,7 @@ public final class TextEditOverlay {
         ENTER, LINE_START, UP, LINE_END,
         SELECT_WORD, LEFT, SELECT_MODE, RIGHT,
         SPACE, WORD_LEFT, DOWN, WORD_RIGHT,
-        TTS_SPEAK, TTS_PICK_VOICE, TTS_OPEN_APP, HIDE_KEYBOARD, OPEN_SETTINGS
+        TTS_SPEAK, TTS_CLIPBOARD, TTS_SHARE_AUDIO, TTS_PICK_VOICE, TTS_OPEN_APP, HIDE_KEYBOARD, OPEN_SETTINGS
     }
 
     private static Drawable icon(Context ctx, IconType type, int color) {
@@ -1761,6 +1771,20 @@ public final class TextEditOverlay {
                     c.drawPath(p, paint);
                     c.drawArc(new RectF(13.2f * s, 8.2f * s, 17.4f * s, 15.8f * s), -55, 110, false, paint);
                     c.drawArc(new RectF(14.5f * s, 5.2f * s, 20.6f * s, 18.8f * s), -55, 110, false, paint);
+                    break;
+                case TTS_CLIPBOARD:
+                    c.drawRoundRect(new RectF(4 * s, 5 * s, 15.5f * s, 20 * s), 2 * s, 2 * s, paint);
+                    c.drawRoundRect(new RectF(7.2f * s, 3 * s, 12.3f * s, 6 * s), 1 * s, 1 * s, paint);
+                    c.drawArc(new RectF(14.2f * s, 9.5f * s, 18.4f * s, 16.5f * s), -55, 110, false, paint);
+                    c.drawArc(new RectF(15.5f * s, 7f * s, 21f * s, 19f * s), -55, 110, false, paint);
+                    break;
+                case TTS_SHARE_AUDIO:
+                    c.drawLine(5 * s, 11 * s, 5 * s, 16 * s, paint);
+                    c.drawLine(9 * s, 8 * s, 9 * s, 19 * s, paint);
+                    c.drawLine(13 * s, 10 * s, 13 * s, 17 * s, paint);
+                    p.moveTo(15.5f * s, 8 * s); p.lineTo(19 * s, 4.5f * s); p.lineTo(21.5f * s, 7 * s);
+                    c.drawPath(p, paint);
+                    c.drawLine(19 * s, 4.5f * s, 19 * s, 14 * s, paint);
                     break;
                 case TTS_PICK_VOICE:
                     c.drawCircle(9.5f * s, 8.5f * s, 3.2f * s, paint);

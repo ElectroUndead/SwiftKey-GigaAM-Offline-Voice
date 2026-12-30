@@ -62,6 +62,8 @@ public final class TextEditLayout {
 
     // Extra & TTS / MyTTS actions
     public static final String ACT_TTS_SPEAK = "TTS_SPEAK";
+    public static final String ACT_TTS_CLIPBOARD = "TTS_CLIPBOARD";
+    public static final String ACT_TTS_SHARE_AUDIO = "TTS_SHARE_AUDIO";
     public static final String ACT_TTS_PICK_VOICE = "TTS_PICK_VOICE";
     public static final String ACT_TTS_ADD_STRESS = "TTS_ADD_STRESS";
     public static final String ACT_TTS_OPEN_APP = "TTS_OPEN_APP";
@@ -85,6 +87,8 @@ public final class TextEditLayout {
     public static final String[] ALL_PRIMARY_ACTIONS = {
             ACT_CUSTOM_SYMBOL,
             ACT_TTS_SPEAK,
+            ACT_TTS_CLIPBOARD,
+            ACT_TTS_SHARE_AUDIO,
             ACT_TTS_PICK_VOICE,
             ACT_TTS_ADD_STRESS,
             ACT_TTS_OPEN_APP,
@@ -450,6 +454,8 @@ public final class TextEditLayout {
             case ACT_DOWN: return "↓";
             case ACT_WORD_RIGHT: return "W→";
             case ACT_TTS_SPEAK: return "TTS";
+            case ACT_TTS_CLIPBOARD: return I18n.tr("Буф♪", "Clp♪", "Prt♪");
+            case ACT_TTS_SHARE_AUDIO: return ".m4a";
             case ACT_TTS_PICK_VOICE: return I18n.tr("Гол", "Voc", "Voz");
             case ACT_TTS_ADD_STRESS: return "а́";
             case ACT_TTS_OPEN_APP: return "MyTTS";
@@ -474,6 +480,10 @@ public final class TextEditLayout {
                 return I18n.tr("Пустая ячейка", "Empty slot", "Espacio vacío");
             case ACT_TTS_SPEAK:
                 return I18n.tr("TTS: Озвучить / Стоп", "TTS: Speak / Stop", "TTS: Leer / Detener");
+            case ACT_TTS_CLIPBOARD:
+                return I18n.tr("TTS: Озвучить буфер обмена", "TTS: Read clipboard", "TTS: Leer portapapeles");
+            case ACT_TTS_SHARE_AUDIO:
+                return I18n.tr("TTS: Отправить аудио (.m4a)", "TTS: Share audio (.m4a)", "TTS: Enviar audio (.m4a)");
             case ACT_TTS_PICK_VOICE:
                 return I18n.tr("MyTTS: Выбор голоса", "MyTTS: Pick voice", "MyTTS: Elegir voz");
             case ACT_TTS_ADD_STRESS:

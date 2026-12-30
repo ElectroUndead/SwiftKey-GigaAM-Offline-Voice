@@ -55,6 +55,50 @@ public class TtsBridgeTest {
     }
 
     @Test
+    public void smartTextCleanerStripsUrlsMarkdownAndEmojisWhileKeepingStress() {
+        String raw = "### Привет! **Смотри** [статью](https://example.com/a) и https://t.me/test 🔥✅ сло+во `code`";
+        String cleaned = TtsTextCleaner.cleanForSpeech(raw);
+        assertFalse(cleaned.contains("https://"));
+        assertFalse(cleaned.contains("**"));
+        assertFalse(cleaned.contains("🔥"));
+        assertTrue(cleaned.contains("Привет!"));
+        assertTrue(cleaned.contains("статью"));
+        assertTrue(cleaned.contains("сло+во"));
+        assertTrue(cleaned.contains("code"));
+
+        assertEquals("https://example.com", TtsTextCleaner.cleanForSpeech("https://example.com"));
+    }
+
+    @Test
+    public void wavHeaderParserExtractsPcmMetadata() {
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.allocate(60).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        bb.put(new byte[]{'R', 'I', 'F', 'F'}).putInt(52).put(new byte[]{'W', 'A', 'V', 'E'});
+        bb.put(new byte[]{'f', 'm', 't', ' '}).putInt(16)
+                .putShort((short) 1).putShort((short) 1).putInt(24000)
+                .putInt(48000).putShort((short) 2).putShort((short) 16);
+        bb.put(new byte[]{'d', 'a', 't', 'a'}).putInt(16);
+        TtsAudioExporter.WavHeader hdr = TtsAudioExporter.parseWavHeader(bb.array());
+        assertTrue(hdr != null);
+        assertEquals(24000, hdr.sampleRate);
+        assertEquals(1, hdr.channels);
+        assertEquals(16, hdr.bitsPerSample);
+        assertEquals(44, hdr.dataOffset);
+        assertEquals(16, hdr.dataSize);
+    }
+
+    @Test
+    public void miniPlayerCyclesSpeedsAndFormatsLabels() {
+        assertEquals(125, TtsMiniPlayer.nextSpeedPercent(100));
+        assertEquals(150, TtsMiniPlayer.nextSpeedPercent(125));
+        assertEquals(200, TtsMiniPlayer.nextSpeedPercent(150));
+        assertEquals(75, TtsMiniPlayer.nextSpeedPercent(200));
+        assertEquals(100, TtsMiniPlayer.nextSpeedPercent(75));
+        assertEquals("1.0×", TtsMiniPlayer.formatSpeedLabel(100));
+        assertEquals("1.25×", TtsMiniPlayer.formatSpeedLabel(125));
+        assertEquals("1.5×", TtsMiniPlayer.formatSpeedLabel(150));
+    }
+
+    @Test
     public void extractWordFromContextFindsSelectionOrWordAroundCursor() {
         assertEquals("замок", TtsBridge.extractWordFromContext("  замок, стоящий на горе ", "", ""));
         assertEquals("привет", TtsBridge.extractWordFromContext(null, "Всем при", "вет друзья"));

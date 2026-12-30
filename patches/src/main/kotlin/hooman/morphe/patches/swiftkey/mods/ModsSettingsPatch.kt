@@ -199,6 +199,30 @@ private val ttsQueriesResourcePatch = resourcePatch {
                 intentEl.appendChild(actionEl)
                 queriesEl.appendChild(intentEl)
             }
+
+            // Register TtsAudioProvider for content:// sharing of synthesized .m4a/.wav audio
+            val pkgName = manifest.getAttribute("package")
+            val appEl = doc.getElementsByTagName("application").item(0) as? org.w3c.dom.Element
+            val providerName = "app.morphe.extension.swiftkey.mods.tts.TtsAudioProvider"
+            if (appEl != null && pkgName.isNotEmpty()) {
+                val providers = appEl.getElementsByTagName("provider")
+                var hasAudioProvider = false
+                for (i in 0 until providers.length) {
+                    val el = providers.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == providerName) {
+                        hasAudioProvider = true
+                        break
+                    }
+                }
+                if (!hasAudioProvider) {
+                    val provEl = doc.createElement("provider")
+                    provEl.setAttribute("android:name", providerName)
+                    provEl.setAttribute("android:authorities", "$pkgName.tts_audio")
+                    provEl.setAttribute("android:exported", "false")
+                    provEl.setAttribute("android:grantUriPermissions", "true")
+                    appEl.appendChild(provEl)
+                }
+            }
         }
     }
 }
