@@ -1731,19 +1731,34 @@ public final class ModsSettingsScreen {
 
         Runnable refreshTopCards = TtsSettingsScreen.buildCards(activity, list, preferences);
 
-        header(I18n.tr("Параметры речи", "Speech parameters", "Parámetros de voz"));
-        list.addView(slider(
+        LinearLayout paramsCard = ModUiStyle.card(activity);
+        TextView paramsTitle = new TextView(activity);
+        paramsTitle.setText(I18n.tr("Параметры речи", "Speech parameters", "Parámetros de voz"));
+        paramsTitle.setTextColor(ModUiStyle.accentColor(activity));
+        paramsTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        paramsTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        paramsCard.addView(paramsTitle);
+
+        paramsCard.addView(slider(
                 I18n.tr("Скорость речи", "Speech rate", "Velocidad de voz"),
                 ModSettings.TTS_SPEECH_RATE, 50, 200, 5,
                 ModSettings.TTS_SPEECH_RATE_DEFAULT, "%d%%", 1f));
-        list.addView(slider(
+        paramsCard.addView(slider(
                 I18n.tr("Тон (высота голоса)", "Voice pitch", "Tono de voz"),
                 ModSettings.TTS_PITCH, 50, 200, 5,
                 ModSettings.TTS_PITCH_DEFAULT, "%d%%", 1f));
 
         Button resetTtsBtn = new Button(activity);
         resetTtsBtn.setText(I18n.tr("Сбросить параметры озвучки", "Reset TTS settings", "Restablecer ajustes TTS"));
+        resetTtsBtn.setSingleLine(true);
+        resetTtsBtn.setMaxLines(1);
+        resetTtsBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        resetTtsBtn.setAllCaps(false);
+        resetTtsBtn.setMinHeight(0);
+        resetTtsBtn.setMinimumHeight(0);
+        resetTtsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         ModUiStyle.styleSecondaryButton(resetTtsBtn, activity, 12, ModUiIcons.Icon.RESET);
+        resetTtsBtn.setPadding(dp(12), 0, dp(12), 0);
         resetTtsBtn.setOnClickListener(v -> {
             ModSettings.resetTtsSettings(preferences);
             TtsBridge.shutdown();
@@ -1753,7 +1768,15 @@ public final class ModsSettingsScreen {
                     "Ajustes TTS restablecidos"), Toast.LENGTH_SHORT).show();
             activity.recreate();
         });
-        list.addView(resetTtsBtn, ModUiStyle.fullWidthButtonParams(activity, 10, 8));
+        LinearLayout.LayoutParams rstLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        rstLp.topMargin = dp(8);
+        paramsCard.addView(resetTtsBtn, rstLp);
+
+        LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pcLp.setMargins(dp(12), dp(6), dp(12), dp(10));
+        list.addView(paramsCard, pcLp);
 
         attachScrollRoot(title);
     }

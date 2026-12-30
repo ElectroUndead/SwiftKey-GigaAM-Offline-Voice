@@ -248,7 +248,7 @@ public final class TextEditCustomizerScreen {
             }
         });
 
-        int btnH = dp(activity, 44);
+        int btnH = dp(activity, 46);
         LinearLayout.LayoutParams tLp1 = new LinearLayout.LayoutParams(0, btnH, 1f);
         tLp1.setMarginEnd(dp(activity, 8));
         LinearLayout.LayoutParams tLp2 = new LinearLayout.LayoutParams(0, btnH, 1f);

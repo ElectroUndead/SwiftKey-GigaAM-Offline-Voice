@@ -11,6 +11,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -25,12 +27,11 @@ import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * Material 3 TTS controls cards (live tester, engine selector across all installed Android
- * TTS engines, searchable/filterable voice picker with instant audition, and optional MyTTS
- * helpers) embedded into {@code ModsSettingsScreen.buildTts()}.
+ * Material 3 TTS controls cards (live tester, symmetric 2-line engine selector across all
+ * installed Android TTS engines, filterable voice picker with uniform row heights and instant
+ * audition, and optional MyTTS helpers) embedded into {@code ModsSettingsScreen.buildTts()}.
  */
 public final class TtsSettingsScreen {
 
@@ -42,16 +43,16 @@ public final class TtsSettingsScreen {
     private TtsSettingsScreen() {}
 
     /**
-     * Populates the top cards (live tester, engine selector, voice selector) inside the M3 TTS screen.
-     * Rate & pitch sliders are appended by {@code ModsSettingsScreen} right below so they reuse the
-     * unified slider widget.
+     * Populates the top Material 3 cards (live tester, engine selector, voice selector, optional
+     * MyTTS card) with strictly uniform 46dp button heights, 50/50 split rows, and single-line
+     * non-wrapping labels.
      */
     public static Runnable buildCards(Activity activity, LinearLayout list, SharedPreferences prefs) {
         int primaryText = ModUiStyle.primaryTextColor(activity);
         int secondaryText = ModUiStyle.secondaryTextColor(activity);
         int accent = ModUiStyle.accentColor(activity);
         int stroke = ModUiStyle.strokeColor(activity);
-        int cardBg = ModUiStyle.cardBgColor(activity);
+        int btnH = dp(activity, 46);
 
         // 1. Live phrase tester card
         LinearLayout testCard = ModUiStyle.card(activity);
@@ -84,8 +85,9 @@ public final class TtsSettingsScreen {
         testBtns.setOrientation(LinearLayout.HORIZONTAL);
         Button speakBtn = new Button(activity);
         speakBtn.setText(I18n.tr("Озвучить", "Speak", "Leer"));
-        configureBtn(speakBtn);
+        configureBtn(speakBtn, 13.5f);
         ModUiStyle.stylePrimaryButton(speakBtn, activity, 12, ModUiIcons.Icon.SPEAKER);
+        speakBtn.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
         speakBtn.setOnClickListener(v -> {
             String text = sampleInput.getText() != null ? sampleInput.getText().toString() : "";
             TtsBridge.speakText(activity, text);
@@ -93,20 +95,20 @@ public final class TtsSettingsScreen {
 
         Button stopBtn = new Button(activity);
         stopBtn.setText(I18n.tr("Стоп", "Stop", "Parar"));
-        configureBtn(stopBtn);
+        configureBtn(stopBtn, 13.5f);
         ModUiStyle.styleSecondaryButton(stopBtn, activity, 12);
+        stopBtn.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
         stopBtn.setOnClickListener(v -> TtsBridge.stop());
 
-        int btnH = dp(activity, 44);
-        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(0, btnH, 1.4f);
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(0, btnH, 1f);
         sbLp.setMarginEnd(dp(activity, 8));
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0, btnH, 0.9f);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0, btnH, 1f);
         testBtns.addView(speakBtn, sbLp);
         testBtns.addView(stopBtn, stLp);
         testCard.addView(testBtns);
         list.addView(testCard, cardMarginLp(activity));
 
-        // 2. Engine selector card (discovers ALL installed Android TTS engines dynamically)
+        // 2. Engine selector card (symmetric 2-line rows for every engine)
         LinearLayout engineCard = ModUiStyle.card(activity);
         TextView engTitle = new TextView(activity);
         engTitle.setText(I18n.tr("Движок синтеза речи", "Speech engine", "Motor de síntesis"));
@@ -117,15 +119,15 @@ public final class TtsSettingsScreen {
 
         TextView engSub = new TextView(activity);
         engSub.setText(I18n.tr(
-                "Работает с любым установленным TTS-движком системы — без привязки к стороннему приложению.",
-                "Works with any installed system TTS engine — no external app required.",
-                "Funciona con cualquier motor TTS instalado en el sistema."));
+                "Работает с любым установленным TTS-движком системы.",
+                "Works with any installed Android TTS engine.",
+                "Funciona con cualquier motor TTS instalado."));
         engSub.setTextColor(secondaryText);
         engSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         LinearLayout.LayoutParams esLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         esLp.topMargin = dp(activity, 3);
-        esLp.bottomMargin = dp(activity, 10);
+        esLp.bottomMargin = dp(activity, 6);
         engineCard.addView(engSub, esLp);
 
         LinearLayout engineListBox = new LinearLayout(activity);
@@ -133,7 +135,7 @@ public final class TtsSettingsScreen {
         engineCard.addView(engineListBox);
         list.addView(engineCard, cardMarginLp(activity));
 
-        // 3. Voice selector card (uses Android TextToSpeech.getVoices() inside M3 UI)
+        // 3. Voice selector card
         LinearLayout voiceCard = ModUiStyle.card(activity);
         TextView voiceTitle = new TextView(activity);
         voiceTitle.setText(I18n.tr("Голос", "Voice", "Voz"));
@@ -146,15 +148,19 @@ public final class TtsSettingsScreen {
         currentVoiceView.setTextColor(primaryText);
         currentVoiceView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         currentVoiceView.setTypeface(Typeface.DEFAULT_BOLD);
+        currentVoiceView.setSingleLine(true);
+        currentVoiceView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams cvLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cvLp.topMargin = dp(activity, 6);
-        cvLp.bottomMargin = dp(activity, 4);
+        cvLp.bottomMargin = dp(activity, 3);
         voiceCard.addView(currentVoiceView, cvLp);
 
         TextView voiceCountView = new TextView(activity);
         voiceCountView.setTextColor(secondaryText);
         voiceCountView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        voiceCountView.setSingleLine(true);
+        voiceCountView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams vcLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         vcLp.bottomMargin = dp(activity, 10);
@@ -162,12 +168,13 @@ public final class TtsSettingsScreen {
 
         Button pickVoiceBtn = new Button(activity);
         pickVoiceBtn.setText(I18n.tr("Выбрать голос из списка", "Choose voice", "Elegir voz"));
-        configureBtn(pickVoiceBtn);
+        configureBtn(pickVoiceBtn, 13.5f);
         ModUiStyle.styleSecondaryButton(pickVoiceBtn, activity, 12, ModUiIcons.Icon.SPEAKER);
+        pickVoiceBtn.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
         voiceCard.addView(pickVoiceBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, btnH));
         list.addView(voiceCard, cardMarginLp(activity));
 
-        // Optional MyTTS companion card if installed
+        // 4. Optional MyTTS companion card if installed
         if (TtsBridge.isMyTtsInstalled(activity)) {
             LinearLayout myTtsCard = ModUiStyle.card(activity);
             TextView mtTitle = new TextView(activity);
@@ -179,9 +186,9 @@ public final class TtsSettingsScreen {
 
             TextView mtSub = new TextView(activity);
             mtSub.setText(I18n.tr(
-                    "MyTTS установлен. Загрузка нейросетевых моделей и словарь ударений доступны ниже.",
-                    "MyTTS is installed. Download neural models or edit its stress dictionary below.",
-                    "MyTTS está instalado. Descarga modelos neuronales o edita acentos abajo."));
+                    "Загрузка нейросетевых моделей и словарь ударений MyTTS.",
+                    "Download neural models and edit the MyTTS stress dictionary.",
+                    "Descarga modelos neuronales y edita acentos en MyTTS."));
             mtSub.setTextColor(secondaryText);
             mtSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(
@@ -194,14 +201,16 @@ public final class TtsSettingsScreen {
             mtBtns.setOrientation(LinearLayout.HORIZONTAL);
             Button openMyTts = new Button(activity);
             openMyTts.setText(I18n.tr("Модели MyTTS", "MyTTS models", "Modelos MyTTS"));
-            configureBtn(openMyTts);
+            configureBtn(openMyTts, 13f);
             ModUiStyle.styleSecondaryButton(openMyTts, activity, 12);
+            openMyTts.setPadding(dp(activity, 10), 0, dp(activity, 10), 0);
             openMyTts.setOnClickListener(v -> TtsBridge.openMyTtsApp(activity));
 
             Button stressBtn = new Button(activity);
             stressBtn.setText(I18n.tr("Ударения", "Stresses", "Acentos"));
-            configureBtn(stressBtn);
+            configureBtn(stressBtn, 13f);
             ModUiStyle.styleSecondaryButton(stressBtn, activity, 12);
+            stressBtn.setPadding(dp(activity, 10), 0, dp(activity, 10), 0);
             stressBtn.setOnClickListener(v -> TtsBridge.openAddStress(activity, ""));
 
             LinearLayout.LayoutParams m1 = new LinearLayout.LayoutParams(0, btnH, 1f);
@@ -235,9 +244,9 @@ public final class TtsSettingsScreen {
                 currentVoiceView.setText(resolvedLabel);
                 if (cachedVoices.isEmpty()) {
                     voiceCountView.setText(I18n.tr(
-                            "Движок использует свой голос по умолчанию.",
-                            "Engine uses its built-in default voice.",
-                            "El motor usa su voz predeterminada."));
+                            "Движок использует свой голос по умолчанию",
+                            "Engine uses its built-in default voice",
+                            "El motor usa su voz predeterminada"));
                 } else {
                     int offlineCount = 0;
                     for (TtsBridge.VoiceEntry v : cachedVoices) {
@@ -258,21 +267,24 @@ public final class TtsSettingsScreen {
                     prefs.getString(ModSettings.TTS_ENGINE, ModSettings.TTS_ENGINE_DEFAULT));
 
             addEngineOptionRow(activity, engineListBox,
-                    I18n.tr("Авто (MyTTS → Системный)", "Auto (MyTTS → System)", "Auto (MyTTS → Sistema)"),
+                    I18n.tr("Автовыбор", "Auto", "Auto"),
+                    I18n.tr("Приоритет MyTTS, иначе системный", "Prefer MyTTS, else system TTS", "MyTTS o sistema"),
                     TtsBridge.ENGINE_AUTO.equals(currentMode),
-                    () -> selectEngine(prefs, TtsBridge.ENGINE_AUTO, refreshUi[0], reloadVoices));
+                    () -> selectEngine(prefs, TtsBridge.ENGINE_AUTO, refreshUi[0]));
             addEngineOptionRow(activity, engineListBox,
-                    I18n.tr("Системный TTS по умолчанию", "System default TTS", "TTS predeterminado del sistema"),
+                    I18n.tr("Системный TTS", "System TTS", "TTS del sistema"),
+                    I18n.tr("Движок Android по умолчанию", "Default Android speech engine", "Motor predeterminado de Android"),
                     TtsBridge.ENGINE_SYSTEM.equals(currentMode),
-                    () -> selectEngine(prefs, TtsBridge.ENGINE_SYSTEM, refreshUi[0], reloadVoices));
+                    () -> selectEngine(prefs, TtsBridge.ENGINE_SYSTEM, refreshUi[0]));
 
             for (TtsBridge.EngineEntry eng : installedEngines) {
                 boolean active = eng.packageName.equals(currentMode)
                         || (eng.isMyTts && TtsBridge.ENGINE_MYTTS.equals(currentMode));
                 addEngineOptionRow(activity, engineListBox,
-                        eng.label + " · " + eng.packageName,
+                        shortEngineTitle(eng),
+                        eng.packageName,
                         active,
-                        () -> selectEngine(prefs, eng.packageName, refreshUi[0], reloadVoices));
+                        () -> selectEngine(prefs, eng.packageName, refreshUi[0]));
             }
             reloadVoices.run();
         };
@@ -286,8 +298,13 @@ public final class TtsSettingsScreen {
         return refreshUi[0];
     }
 
-    private static void selectEngine(SharedPreferences prefs, String engineValue,
-                                     Runnable refreshUi, Runnable reloadVoices) {
+    private static String shortEngineTitle(TtsBridge.EngineEntry eng) {
+        if ("com.google.android.tts".equals(eng.packageName)) return "Google TTS";
+        if (eng.isMyTts) return "MyTTS";
+        return eng.label;
+    }
+
+    private static void selectEngine(SharedPreferences prefs, String engineValue, Runnable refreshUi) {
         prefs.edit()
                 .putString(ModSettings.TTS_ENGINE, engineValue)
                 .putString(ModSettings.TTS_VOICE_NAME, "")
@@ -296,26 +313,47 @@ public final class TtsSettingsScreen {
         refreshUi.run();
     }
 
-    private static void addEngineOptionRow(Context ctx, LinearLayout parent, String label,
-                                           boolean active, Runnable onClick) {
+    /** Uniform 2-line Material 3 engine option row (identical 56dp height for every row). */
+    private static void addEngineOptionRow(Context ctx, LinearLayout parent, String title,
+                                           String subtitle, boolean active, Runnable onClick) {
         int accent = ModUiStyle.accentColor(ctx);
         boolean dark = ModUiStyle.isDark(ctx);
         int bg = active ? accent : (dark ? Color.parseColor("#232836") : Color.parseColor("#F3F6FC"));
         int stroke = active ? accent : ModUiStyle.strokeColor(ctx);
         int fg = active ? ModUiStyle.onColor(accent) : ModUiStyle.primaryTextColor(ctx);
+        int subFg = active
+                ? ((ModUiStyle.onColor(accent) & 0x00FFFFFF) | 0xCC000000)
+                : ModUiStyle.secondaryTextColor(ctx);
 
-        TextView row = new TextView(ctx);
-        row.setText((active ? "✓  " : "") + label);
-        row.setTextColor(fg);
-        row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        row.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-        row.setSingleLine(true);
-        row.setEllipsize(TextUtils.TruncateAt.END);
-        row.setPadding(dp(ctx, 13), dp(ctx, 10), dp(ctx, 13), dp(ctx, 10));
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9));
         row.setBackground(ModUiStyle.roundedRect(bg, dp(ctx, 12), dp(ctx, 1), stroke));
         row.setOnClickListener(v -> onClick.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+
+        TextView t = new TextView(ctx);
+        t.setText((active ? "✓  " : "") + title);
+        t.setTextColor(fg);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(t);
+
+        TextView s = new TextView(ctx);
+        s.setText(subtitle);
+        s.setTextColor(subFg);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        s.setSingleLine(true);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sLp.topMargin = dp(ctx, 2);
+        row.addView(s, sLp);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 56));
         lp.topMargin = dp(ctx, 6);
         parent.addView(row, lp);
     }
@@ -337,16 +375,13 @@ public final class TtsSettingsScreen {
         }
 
         int pageBg = ModUiStyle.pageBgColor(activity);
-        int cardBg = ModUiStyle.cardBgColor(activity);
         int primaryText = ModUiStyle.primaryTextColor(activity);
         int secondaryText = ModUiStyle.secondaryTextColor(activity);
-        int accent = ModUiStyle.accentColor(activity);
-        int stroke = ModUiStyle.strokeColor(activity);
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(pageBg);
-        root.setPadding(dp(activity, 14), dp(activity, 14), dp(activity, 14), dp(activity, 12));
+        root.setPadding(dp(activity, 14), dp(activity, 14), dp(activity, 14), dp(activity, 14));
 
         TextView title = new TextView(activity);
         title.setText(I18n.tr("Выбор голоса", "Choose voice", "Elegir voz"));
@@ -355,7 +390,7 @@ public final class TtsSettingsScreen {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
 
-        // Filter chips: All | RU | EN | Offline
+        // Symmetric 4-chip filter bar: Все | RU | EN | Офлайн
         LinearLayout filterRow = new LinearLayout(activity);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams frLp = new LinearLayout.LayoutParams(
@@ -372,16 +407,13 @@ public final class TtsSettingsScreen {
         fRu.setText("RU");
         fEn.setText("EN");
         fOff.setText(I18n.tr("Офлайн", "Offline", "Offline"));
-        for (Button b : new Button[]{fAll, fRu, fEn, fOff}) {
-            configureBtn(b);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        }
-        int chipH = dp(activity, 36);
-        for (int i = 0; i < 4; i++) {
-            Button b = new Button[]{fAll, fRu, fEn, fOff}[i];
+        Button[] chips = {fAll, fRu, fEn, fOff};
+        int chipH = dp(activity, 38);
+        for (int i = 0; i < chips.length; i++) {
+            configureBtn(chips[i], 12f);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, chipH, 1f);
-            if (i < 3) lp.setMarginEnd(dp(activity, 6));
-            filterRow.addView(b, lp);
+            if (i < chips.length - 1) lp.setMarginEnd(dp(activity, 6));
+            filterRow.addView(chips[i], lp);
         }
         root.addView(filterRow, frLp);
 
@@ -389,13 +421,21 @@ public final class TtsSettingsScreen {
         LinearLayout listBox = new LinearLayout(activity);
         listBox.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(listBox);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 340)));
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 350));
+        scLp.bottomMargin = dp(activity, 12);
+        root.addView(scroll, scLp);
+
+        Button closeBtn = new Button(activity);
+        closeBtn.setText(I18n.tr("Закрыть", "Close", "Cerrar"));
+        configureBtn(closeBtn, 13.5f);
+        ModUiStyle.styleSecondaryButton(closeBtn, activity, 12);
+        closeBtn.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+        root.addView(closeBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 46)));
 
         final AlertDialog[] dlgRef = new AlertDialog[1];
         final Runnable[] renderList = new Runnable[1];
         renderList[0] = () -> {
-            Button[] chips = {fAll, fRu, fEn, fOff};
             for (int i = 0; i < chips.length; i++) {
                 if (activeFilter[0] == i) ModUiStyle.stylePrimaryButton(chips[i], activity, 10);
                 else ModUiStyle.styleSecondaryButton(chips[i], activity, 10);
@@ -407,7 +447,8 @@ public final class TtsSettingsScreen {
 
             addVoiceRow(activity, listBox,
                     I18n.tr("По умолчанию движка", "Engine default", "Predeterminada del motor"),
-                    "", currentVoice == null || currentVoice.isEmpty(),
+                    I18n.tr("Стандартный голос системы", "System / engine default voice", "Voz predeterminada"),
+                    currentVoice == null || currentVoice.isEmpty(),
                     () -> {
                         prefs.edit().putString(ModSettings.TTS_VOICE_NAME, "").apply();
                         onPicked.run();
@@ -459,31 +500,38 @@ public final class TtsSettingsScreen {
 
         AlertDialog dlg = new AlertDialog.Builder(activity)
                 .setView(root)
-                .setNegativeButton(I18n.tr("Закрыть", "Close", "Cerrar"), null)
                 .create();
         dlgRef[0] = dlg;
+        closeBtn.setOnClickListener(v -> dlg.dismiss());
         dlg.show();
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
     }
 
+    /** Uniform 2-line Material 3 voice row (identical 58dp height for default and named voices). */
     private static void addVoiceRow(Context ctx, LinearLayout parent, String title, String meta,
                                     boolean active, Runnable onSelect, Runnable onPreview) {
         int accent = ModUiStyle.accentColor(ctx);
         int bg = active ? accent : ModUiStyle.cardBgColor(ctx);
         int stroke = active ? accent : ModUiStyle.strokeColor(ctx);
         int fg = active ? ModUiStyle.onColor(accent) : ModUiStyle.primaryTextColor(ctx);
-        int subFg = active ? ((ModUiStyle.onColor(accent) & 0x00FFFFFF) | 0xCC000000) : ModUiStyle.secondaryTextColor(ctx);
+        int subFg = active
+                ? ((ModUiStyle.onColor(accent) & 0x00FFFFFF) | 0xCC000000)
+                : ModUiStyle.secondaryTextColor(ctx);
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 8), dp(ctx, 9));
+        row.setPadding(dp(ctx, 13), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
         row.setBackground(ModUiStyle.roundedRect(bg, dp(ctx, 12), dp(ctx, 1), stroke));
         row.setOnClickListener(v -> onSelect.run());
 
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(ctx);
-        t.setText((active ? "✓ " : "") + title);
+        t.setText((active ? "✓  " : "") + title);
         t.setTextColor(fg);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -491,14 +539,17 @@ public final class TtsSettingsScreen {
         t.setEllipsize(TextUtils.TruncateAt.END);
         textCol.addView(t);
 
-        if (meta != null && !meta.isEmpty()) {
-            TextView m = new TextView(ctx);
-            m.setText(meta);
-            m.setTextColor(subFg);
-            m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            m.setSingleLine(true);
-            textCol.addView(m);
-        }
+        TextView m = new TextView(ctx);
+        m.setText(meta != null ? meta : "");
+        m.setTextColor(subFg);
+        m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        m.setSingleLine(true);
+        m.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mLp.topMargin = dp(ctx, 2);
+        textCol.addView(m, mLp);
+
         row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView playBtn = new TextView(ctx);
@@ -510,17 +561,17 @@ public final class TtsSettingsScreen {
                 active ? 0x26000000 : (ModUiStyle.isDark(ctx) ? 0xFF282F40 : 0xFFE8EEF8),
                 dp(ctx, 10), 0, 0));
         playBtn.setOnClickListener(v -> onPreview.run());
-        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(ctx, 36), dp(ctx, 36));
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(ctx, 38), dp(ctx, 38));
         pLp.setMarginStart(dp(ctx, 8));
         row.addView(playBtn, pLp);
 
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 58));
         rLp.topMargin = dp(ctx, 6);
         parent.addView(row, rLp);
     }
 
-    private static void configureBtn(Button b) {
+    private static void configureBtn(Button b, float textSizeSp) {
         b.setSingleLine(true);
         b.setMaxLines(1);
         b.setEllipsize(TextUtils.TruncateAt.END);
@@ -528,7 +579,7 @@ public final class TtsSettingsScreen {
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(0);
         b.setMinimumHeight(0);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp);
     }
 
     private static LinearLayout.LayoutParams cardMarginLp(Context ctx) {
