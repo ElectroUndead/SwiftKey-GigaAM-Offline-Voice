@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T05:24:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.16",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.16 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes SpacebarSwipeGuard ±45° angle lock so it anchors strictly to KeyboardFrame's bottom spacebar row (never intercepting Flow swipes from the ZXCV bottom letter row) and dispatches ACTION_CANCEL on upward spacebar drags to prevent phantom long-press popups, plus all v0.8.2-beta.15 customizable eyes-free voice overlay gestures and v0.8.2-beta.14 TTS Studio & Material 3 Text Editing Panel.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.16/swiftkey-reborn-patches-0.8.2-beta.16.mpp",
+  "created_at": "2026-12-30T16:15:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.17",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.17 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): built-in offline TTS Studio with RuVoice / Silero v5 (48 kHz) and Sherpa-ONNX Piper INT8 voices (native espeak-ng phonemizer, system TextToSpeechService), smart WebView/Chromium screen & selection-to-end reading (priority '🔊 Озвучить' menu & Quick Settings tile), TTS notification -/+ speed controls & Material 3 floating speed slider sheet, Microsoft account sign-in fix for Clone, SwiftKey Translator dictation routing, and TinyASR Auto-Voice (TinyLID) stall fix.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.17/swiftkey-reborn-patches-0.8.2-beta.17.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.16"
+  "version": "0.8.2-beta.17"
 }
