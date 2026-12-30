@@ -7,42 +7,51 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Bridge between SwiftKey Reborn and Android TextToSpeech / MyTTS
- * ({@code com.andreykamd.mykeyboard.tts}).
+ * Bridge between SwiftKey Reborn and Android TextToSpeech engines (including MyTTS
+ * {@code com.andreykamd.mykeyboard.tts}, Google TTS, Vivo TTS, RHVoice, etc.).
  *
- * <p>Supports headless speech synthesis (preferring MyTTS when installed, with automatic
- * fallback to the system TTS engine), plus launching MyTTS translucent helper dialogs
- * ({@code PICK_VOICE}, {@code ADD_STRESS}) and settings.</p>
+ * <p>Supports headless speech synthesis with custom voice selection, speech rate, and pitch,
+ * engine discovery via {@code TTS_SERVICE}, a Material 3 in-keyboard voice picker, and optional
+ * MyTTS helper dialogs ({@code PICK_VOICE}, {@code ADD_STRESS}).</p>
  */
 @SuppressWarnings("unused")
 public final class TtsBridge {
@@ -67,24 +76,71 @@ public final class TtsBridge {
     private static boolean ttsReady = false;
     private static boolean ttsInitializing = false;
     private static String boundEngineKey = null; // "" for system default, or package name
+    private static String appliedVoiceName = null;
     private static boolean allowFallbackOnError = false;
     private static String pendingText = null;
+    private static final List<VoicesCallback> pendingVoiceCallbacks = new ArrayList<>();
     private static volatile boolean speaking = false;
+
+    /** Descriptor for an installed Android TTS engine. */
+    public static final class EngineEntry {
+        public final String packageName;
+        public final String label;
+        public final boolean isMyTts;
+
+        public EngineEntry(String packageName, String label, boolean isMyTts) {
+            this.packageName = packageName;
+            this.label = label;
+            this.isMyTts = isMyTts;
+        }
+    }
+
+    /** Descriptor for a voice exposed by an Android TTS engine via {@code TextToSpeech.getVoices()}. */
+    public static final class VoiceEntry {
+        public final String name;
+        public final String displayName;
+        public final String localeTag;
+        public final String languageCode;
+        public final boolean offline;
+        public final int quality;
+
+        public VoiceEntry(String name, String displayName, String localeTag,
+                          String languageCode, boolean offline, int quality) {
+            this.name = name;
+            this.displayName = displayName;
+            this.localeTag = localeTag;
+            this.languageCode = languageCode;
+            this.offline = offline;
+            this.quality = quality;
+        }
+    }
+
+    public interface VoicesCallback {
+        void onVoicesLoaded(List<VoiceEntry> voices);
+    }
 
     private TtsBridge() {}
 
     public static String normalizeEngineMode(String mode) {
-        if (ENGINE_MYTTS.equals(mode)) return ENGINE_MYTTS;
-        if (ENGINE_SYSTEM.equals(mode)) return ENGINE_SYSTEM;
+        if (mode == null) return ENGINE_AUTO;
+        String m = mode.trim();
+        if (m.isEmpty() || ENGINE_AUTO.equals(m)) return ENGINE_AUTO;
+        if (ENGINE_MYTTS.equals(m)) return ENGINE_MYTTS;
+        if (ENGINE_SYSTEM.equals(m)) return ENGINE_SYSTEM;
+        if (m.contains(".")) return m;
         return ENGINE_AUTO;
     }
 
     public static boolean isMyTtsInstalled(Context context) {
-        if (context == null) return false;
+        return isPackageInstalled(context, MYTTS_PACKAGE);
+    }
+
+    public static boolean isPackageInstalled(Context context, String pkg) {
+        if (context == null || pkg == null || pkg.isEmpty()) return false;
         try {
             PackageManager pm = context.getPackageManager();
             if (pm == null) return false;
-            pm.getPackageInfo(MYTTS_PACKAGE, 0);
+            pm.getPackageInfo(pkg, 0);
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -98,7 +154,190 @@ public final class TtsBridge {
         String mode = normalizeEngineMode(engineMode);
         if (ENGINE_SYSTEM.equals(mode)) return null;
         if (ENGINE_MYTTS.equals(mode)) return myTtsInstalled ? MYTTS_PACKAGE : null;
-        return myTtsInstalled ? MYTTS_PACKAGE : null;
+        if (ENGINE_AUTO.equals(mode)) return myTtsInstalled ? MYTTS_PACKAGE : null;
+        // Explicit package name chosen by user
+        return mode;
+    }
+
+    /**
+     * Discovers all installed Android TTS engines via {@code android.intent.action.TTS_SERVICE}.
+     * Places MyTTS first if installed, then sorts remaining engines alphabetically by label.
+     */
+    public static List<EngineEntry> listInstalledEngines(Context context) {
+        List<EngineEntry> result = new ArrayList<>();
+        if (context == null) return result;
+        try {
+            PackageManager pm = context.getPackageManager();
+            if (pm == null) return result;
+            Intent intent = new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
+            List<ResolveInfo> services = pm.queryIntentServices(intent, 0);
+            Set<String> seen = new HashSet<>();
+            if (services != null) {
+                for (ResolveInfo ri : services) {
+                    if (ri == null || ri.serviceInfo == null) continue;
+                    String pkg = ri.serviceInfo.packageName;
+                    if (pkg == null || !seen.add(pkg)) continue;
+                    CharSequence labelCs = ri.loadLabel(pm);
+                    String label = labelCs != null ? labelCs.toString().trim() : "";
+                    if (label.isEmpty() && ri.serviceInfo.applicationInfo != null) {
+                        CharSequence appLabel = ri.serviceInfo.applicationInfo.loadLabel(pm);
+                        if (appLabel != null) label = appLabel.toString().trim();
+                    }
+                    if (label.isEmpty()) label = pkg;
+                    boolean isMyTts = MYTTS_PACKAGE.equals(pkg);
+                    if (isMyTts && !label.toLowerCase(Locale.ROOT).contains("mytts")) {
+                        label = "MyTTS";
+                    }
+                    result.add(new EngineEntry(pkg, label, isMyTts));
+                }
+            }
+            Collections.sort(result, (a, b) -> {
+                if (a.isMyTts != b.isMyTts) return a.isMyTts ? -1 : 1;
+                return a.label.compareToIgnoreCase(b.label);
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to query TTS engines", t);
+        }
+        return result;
+    }
+
+    /** Short badge label describing the currently configured TTS engine for UI cards. */
+    public static String activeEngineBadgeLabel(Context context) {
+        String mode = normalizeEngineMode(ModSettings.ttsEngine());
+        if (ENGINE_SYSTEM.equals(mode)) {
+            return I18n.tr("Системный", "System", "Sistema");
+        }
+        if (ENGINE_MYTTS.equals(mode)) {
+            return "MyTTS";
+        }
+        if (ENGINE_AUTO.equals(mode)) {
+            return isMyTtsInstalled(context) ? "MyTTS" : I18n.tr("Авто", "Auto", "Auto");
+        }
+        for (EngineEntry e : listInstalledEngines(context)) {
+            if (mode.equals(e.packageName)) return e.label;
+        }
+        return mode;
+    }
+
+    /**
+     * Loads available voices from the currently configured TTS engine asynchronously and
+     * delivers a sorted list on the main thread.
+     */
+    public static void loadAvailableVoices(Context context, VoicesCallback callback) {
+        if (callback == null) return;
+        if (context == null) {
+            MAIN.post(() -> callback.onVoicesLoaded(Collections.emptyList()));
+            return;
+        }
+        Context appCtx = context.getApplicationContext();
+        if (appCtx == null) appCtx = context;
+
+        String mode = normalizeEngineMode(ModSettings.ttsEngine());
+        boolean hasMyTts = isMyTtsInstalled(appCtx);
+        String targetEngine = resolveTargetEnginePackage(mode, hasMyTts);
+        if (targetEngine != null && !isPackageInstalled(appCtx, targetEngine)) {
+            targetEngine = null;
+        }
+        String targetKey = targetEngine != null ? targetEngine : "";
+        boolean allowFallback = ENGINE_AUTO.equals(mode) && targetEngine != null;
+
+        synchronized (LOCK) {
+            if (tts != null && boundEngineKey != null && !boundEngineKey.equals(targetKey)) {
+                shutdownLocked();
+            }
+            if (tts != null && ttsReady) {
+                List<VoiceEntry> voices = snapshotVoicesLocked();
+                MAIN.post(() -> callback.onVoicesLoaded(voices));
+                return;
+            }
+            pendingVoiceCallbacks.add(callback);
+            allowFallbackOnError = allowFallback;
+            if (!ttsInitializing) {
+                initLocked(appCtx, targetEngine);
+            }
+        }
+    }
+
+    private static List<VoiceEntry> snapshotVoicesLocked() {
+        if (tts == null || !ttsReady) return Collections.emptyList();
+        try {
+            Set<Voice> raw = tts.getVoices();
+            if (raw == null || raw.isEmpty()) return Collections.emptyList();
+            List<VoiceEntry> entries = new ArrayList<>();
+            for (Voice v : raw) {
+                if (v == null || v.getName() == null) continue;
+                Set<String> features = v.getFeatures();
+                if (features != null && features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) {
+                    continue;
+                }
+                Locale loc = v.getLocale();
+                String lang = loc != null ? loc.getLanguage().toLowerCase(Locale.ROOT) : "";
+                String tag = loc != null ? loc.toLanguageTag() : "";
+                boolean offline = !v.isNetworkConnectionRequired();
+                String display = formatVoiceDisplayName(v.getName(), loc, offline);
+                entries.add(new VoiceEntry(v.getName(), display, tag, lang, offline, v.getQuality()));
+            }
+            sortVoiceEntries(entries, Locale.getDefault().getLanguage().toLowerCase(Locale.ROOT));
+            return entries;
+        } catch (Throwable t) {
+            Log.w(TAG, "getVoices() failed", t);
+            return Collections.emptyList();
+        }
+    }
+
+    /** Formats a raw Android TTS voice identifier into a clean human-friendly label. */
+    public static String formatVoiceDisplayName(String rawName, Locale locale, boolean offline) {
+        if (rawName == null) return "";
+        String cleaned = rawName.trim();
+        // Strip common verbose Google/system prefixes while keeping variant distinguishing token
+        String lower = cleaned.toLowerCase(Locale.ROOT);
+        if (lower.endsWith("-local")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 6);
+        } else if (lower.endsWith("-network")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 8);
+        }
+        String langLabel = "";
+        if (locale != null && !locale.getLanguage().isEmpty()) {
+            String disp = locale.getDisplayLanguage(Locale.getDefault());
+            if (disp != null && !disp.isEmpty()) {
+                langLabel = Character.toUpperCase(disp.charAt(0)) + disp.substring(1);
+            }
+        }
+        // Keep short readable variant id if rawName looks like "ru-ru-x-dfc-local"
+        String shortId = cleaned;
+        int xIdx = cleaned.toLowerCase(Locale.ROOT).indexOf("-x-");
+        if (xIdx > 0 && xIdx + 3 < cleaned.length()) {
+            shortId = cleaned.substring(xIdx + 3).toUpperCase(Locale.ROOT);
+        }
+        if (!langLabel.isEmpty() && !shortId.equalsIgnoreCase(langLabel)) {
+            return langLabel + " · " + shortId;
+        }
+        return shortId;
+    }
+
+    /** Sorts voices: preferred language first, then Russian/English, then offline, then higher quality. */
+    public static void sortVoiceEntries(List<VoiceEntry> entries, String preferredLang) {
+        if (entries == null || entries.size() <= 1) return;
+        final String pref = preferredLang != null ? preferredLang.toLowerCase(Locale.ROOT) : "";
+        Collections.sort(entries, new Comparator<VoiceEntry>() {
+            @Override
+            public int compare(VoiceEntry a, VoiceEntry b) {
+                int pa = langPriority(a.languageCode, pref);
+                int pb = langPriority(b.languageCode, pref);
+                if (pa != pb) return Integer.compare(pa, pb);
+                if (a.offline != b.offline) return a.offline ? -1 : 1;
+                if (a.quality != b.quality) return Integer.compare(b.quality, a.quality);
+                return a.displayName.compareToIgnoreCase(b.displayName);
+            }
+        });
+    }
+
+    private static int langPriority(String lang, String preferred) {
+        if (lang == null) return 4;
+        if (!preferred.isEmpty() && preferred.equals(lang)) return 0;
+        if ("ru".equals(lang)) return 1;
+        if ("en".equals(lang)) return 2;
+        return 3;
     }
 
     public static boolean isSpeaking() {
@@ -136,7 +375,7 @@ public final class TtsBridge {
         return speakText(ims, text);
     }
 
-    /** Speaks an arbitrary text string using the configured engine (useful for test button). */
+    /** Speaks an arbitrary text string using the configured engine, voice, rate, and pitch. */
     public static boolean speakText(Context context, String rawText) {
         if (context == null) return false;
         String text = sanitizeText(rawText);
@@ -149,13 +388,16 @@ public final class TtsBridge {
         boolean hasMyTts = isMyTtsInstalled(appCtx);
         if (ENGINE_MYTTS.equals(mode) && !hasMyTts) {
             showToast(appCtx, I18n.tr(
-                    "MyTTS не установлен — переключите движок на Авто или Системный",
-                    "MyTTS is not installed — switch engine to Auto or System",
-                    "MyTTS no está instalado: cambia el motor a Auto o Sistema"));
+                    "MyTTS не установлен — выберите другой движок в настройках озвучки",
+                    "MyTTS is not installed — pick another engine in TTS settings",
+                    "MyTTS no está instalado: elige otro motor en ajustes TTS"));
             return false;
         }
 
         String targetEngine = resolveTargetEnginePackage(mode, hasMyTts);
+        if (targetEngine != null && !isPackageInstalled(appCtx, targetEngine)) {
+            targetEngine = null;
+        }
         String targetKey = targetEngine != null ? targetEngine : "";
         boolean allowFallback = ENGINE_AUTO.equals(mode) && targetEngine != null;
 
@@ -200,6 +442,7 @@ public final class TtsBridge {
         ttsReady = false;
         ttsInitializing = false;
         boundEngineKey = null;
+        appliedVoiceName = null;
         if (tts != null) {
             try {
                 tts.stop();
@@ -216,6 +459,7 @@ public final class TtsBridge {
     private static void initLocked(Context appCtx, String enginePackage) {
         ttsInitializing = true;
         ttsReady = false;
+        appliedVoiceName = null;
         boundEngineKey = enginePackage != null ? enginePackage : "";
         final String requestedKey = boundEngineKey;
         final TextToSpeech.OnInitListener listener = status -> onTtsInit(appCtx, requestedKey, status);
@@ -235,6 +479,7 @@ public final class TtsBridge {
                 initLocked(appCtx, null);
             } else {
                 pendingText = null;
+                flushVoiceCallbacksLocked(Collections.emptyList());
                 showToast(appCtx, I18n.tr(
                         "Ошибка запуска TTS",
                         "Failed to start TTS",
@@ -244,7 +489,6 @@ public final class TtsBridge {
     }
 
     private static void onTtsInit(Context appCtx, String requestedKey, int status) {
-        String textToSpeak = null;
         synchronized (LOCK) {
             if (!requestedKey.equals(boundEngineKey) || tts == null) {
                 return;
@@ -253,7 +497,11 @@ public final class TtsBridge {
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true;
                 attachProgressListenerLocked(tts);
-                textToSpeak = pendingText;
+                if (!pendingVoiceCallbacks.isEmpty()) {
+                    List<VoiceEntry> voices = snapshotVoicesLocked();
+                    flushVoiceCallbacksLocked(voices);
+                }
+                String textToSpeak = pendingText;
                 pendingText = null;
                 if (textToSpeak != null && !textToSpeak.isEmpty()) {
                     speakNowLocked(textToSpeak);
@@ -262,19 +510,34 @@ public final class TtsBridge {
             }
             Log.w(TAG, "TTS init failed for engine=" + requestedKey + " status=" + status);
             String savedPending = pendingText;
+            List<VoicesCallback> savedVoiceCbs = new ArrayList<>(pendingVoiceCallbacks);
+            pendingVoiceCallbacks.clear();
             boolean fallback = allowFallbackOnError && !requestedKey.isEmpty();
             shutdownLocked();
             if (fallback) {
                 pendingText = savedPending;
+                pendingVoiceCallbacks.addAll(savedVoiceCbs);
                 allowFallbackOnError = false;
                 initLocked(appCtx, null);
                 return;
+            }
+            for (VoicesCallback cb : savedVoiceCbs) {
+                MAIN.post(() -> cb.onVoicesLoaded(Collections.emptyList()));
             }
         }
         showToast(appCtx, I18n.tr(
                 "Не удалось подключиться к TTS-движку",
                 "Could not connect to TTS engine",
                 "No se pudo conectar al motor TTS"));
+    }
+
+    private static void flushVoiceCallbacksLocked(List<VoiceEntry> voices) {
+        if (pendingVoiceCallbacks.isEmpty()) return;
+        List<VoicesCallback> copy = new ArrayList<>(pendingVoiceCallbacks);
+        pendingVoiceCallbacks.clear();
+        for (VoicesCallback cb : copy) {
+            MAIN.post(() -> cb.onVoicesLoaded(voices));
+        }
     }
 
     private static void attachProgressListenerLocked(TextToSpeech engine) {
@@ -310,9 +573,44 @@ public final class TtsBridge {
         }
     }
 
+    private static void applySpeechParamsLocked() {
+        if (tts == null || !ttsReady) return;
+        try {
+            tts.setSpeechRate(ModSettings.ttsSpeechRate());
+            tts.setPitch(ModSettings.ttsPitch());
+        } catch (Throwable ignored) {
+        }
+        String desiredVoice = ModSettings.ttsVoiceName();
+        if (desiredVoice != null && !desiredVoice.isEmpty()) {
+            if (!desiredVoice.equals(appliedVoiceName)) {
+                try {
+                    Set<Voice> voices = tts.getVoices();
+                    if (voices != null) {
+                        for (Voice v : voices) {
+                            if (v != null && desiredVoice.equals(v.getName())) {
+                                tts.setVoice(v);
+                                appliedVoiceName = desiredVoice;
+                                break;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } else if (appliedVoiceName != null) {
+            try {
+                Voice def = tts.getDefaultVoice();
+                if (def != null) tts.setVoice(def);
+            } catch (Throwable ignored) {
+            }
+            appliedVoiceName = null;
+        }
+    }
+
     private static boolean speakNowLocked(String text) {
         if (tts == null || !ttsReady) return false;
         try {
+            applySpeechParamsLocked();
             String utteranceId = "sk_tts_" + UUID.randomUUID();
             Bundle params = new Bundle();
             params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId);
@@ -476,13 +774,27 @@ public final class TtsBridge {
         return intent;
     }
 
+    /**
+     * Opens the in-keyboard Material 3 voice picker when invoked from an {@link InputMethodService}
+     * (falling back to MyTTS {@code PickVoiceActivity} only when called from an Activity without IME).
+     */
     public static boolean openPickVoice(Context context) {
+        if (context == null) return false;
+        if (context instanceof InputMethodService) {
+            showInlineVoicePicker((InputMethodService) context);
+            return true;
+        }
+        return openMyTtsPickVoiceDialog(context);
+    }
+
+    /** Launches MyTTS's native translucent PickVoiceActivity directly (for MyTTS model switching). */
+    public static boolean openMyTtsPickVoiceDialog(Context context) {
         if (context == null) return false;
         if (!isMyTtsInstalled(context)) {
             showToast(context, I18n.tr(
-                    "Установите MyTTS для выбора голоса",
-                    "Install MyTTS to pick a voice",
-                    "Instala MyTTS para elegir una voz"));
+                    "Установите MyTTS для выбора его голосов",
+                    "Install MyTTS to pick MyTTS voices",
+                    "Instala MyTTS para elegir sus voces"));
             return false;
         }
         try {
@@ -555,8 +867,7 @@ public final class TtsBridge {
     }
 
     /**
-     * Shows a compact inline quick-action menu inside the IME {@code inputArea} so it works
-     * reliably on all Android versions without requiring an Activity token.
+     * Shows a compact Material 3 inline quick-action menu inside the IME {@code inputArea}.
      */
     public static void showQuickMenu(InputMethodService ims) {
         if (ims == null) return;
@@ -594,9 +905,8 @@ public final class TtsBridge {
 
                 boolean myTts = isMyTtsInstalled(ims);
                 TextView title = new TextView(ims);
-                title.setText(myTts
-                        ? I18n.tr("Озвучка (MyTTS)", "Read aloud (MyTTS)", "Lectura (MyTTS)")
-                        : I18n.tr("Озвучка (TTS)", "Read aloud (TTS)", "Lectura (TTS)"));
+                title.setText(I18n.tr("Озвучка текста · ", "Text-to-Speech · ", "Texto a voz · ")
+                        + activeEngineBadgeLabel(ims));
                 title.setTextColor(accent);
                 title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
                 title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -610,34 +920,36 @@ public final class TtsBridge {
                     dismissQuickMenu(inputArea);
                     speakOrStop(ims);
                 });
+                addMenuRow(ims, card,
+                        I18n.tr("Выбрать голос (Material 3)", "Pick voice (Material 3)", "Elegir voz (Material 3)"),
+                        itemBg, itemStroke, textPrimary,
+                        () -> showInlineVoicePicker(ims));
+                addMenuRow(ims, card,
+                        I18n.tr("Настройки озвучки (движок, скорость, тон)", "TTS settings (engine, rate, pitch)", "Ajustes TTS (motor, velocidad, tono)"),
+                        itemBg, itemStroke, textPrimary,
+                        () -> {
+                            dismissQuickMenu(inputArea);
+                            try {
+                                Intent i = ModsSettingsScreen.ttsIntent(ims);
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                ims.startActivity(i);
+                            } catch (Throwable ignored) {
+                            }
+                        });
                 if (myTts) {
                     addMenuRow(ims, card,
-                            I18n.tr("Выбрать голос MyTTS", "Pick MyTTS voice", "Elegir voz MyTTS"),
-                            itemBg, itemStroke, textPrimary,
-                            () -> {
-                                dismissQuickMenu(inputArea);
-                                openPickVoice(ims);
-                            });
-                    addMenuRow(ims, card,
-                            I18n.tr("Добавить ударение (слово)", "Add word stress (MyTTS)", "Añadir acento (MyTTS)"),
+                            I18n.tr("Добавить ударение (MyTTS)", "Add word stress (MyTTS)", "Añadir acento (MyTTS)"),
                             itemBg, itemStroke, textPrimary,
                             () -> {
                                 dismissQuickMenu(inputArea);
                                 openAddStress(ims);
-                            });
-                    addMenuRow(ims, card,
-                            I18n.tr("Открыть настройки MyTTS", "Open MyTTS settings", "Abrir ajustes MyTTS"),
-                            itemBg, itemStroke, textPrimary,
-                            () -> {
-                                dismissQuickMenu(inputArea);
-                                openMyTtsApp(ims);
                             });
                 }
 
                 FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 cardLp.gravity = Gravity.CENTER;
-                int margin = dp(ims, 18);
+                int margin = dp(ims, 16);
                 cardLp.setMargins(margin, dp(ims, 8), margin, dp(ims, 8));
                 scrim.addView(card, cardLp);
 
@@ -645,6 +957,139 @@ public final class TtsBridge {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             } catch (Throwable t) {
                 Log.e(TAG, "Failed to show TTS quick menu", t);
+            }
+        });
+    }
+
+    /**
+     * Shows a Material 3 voice selector right inside the IME {@code inputArea} populated from
+     * the active TTS engine's {@code getVoices()} (works with Google TTS, Vivo TTS, MyTTS, etc.).
+     */
+    public static void showInlineVoicePicker(InputMethodService ims) {
+        if (ims == null) return;
+        MAIN.post(() -> {
+            try {
+                Dialog dlg = ims.getWindow();
+                if (dlg == null || dlg.getWindow() == null) return;
+                ViewGroup inputArea = dlg.getWindow().getDecorView().findViewById(android.R.id.inputArea);
+                if (inputArea == null) return;
+
+                dismissQuickMenu(inputArea);
+
+                boolean dark = ModUiStyle.isDark(ims);
+                int accent = ModUiStyle.accentColor(ims);
+                int sheetBg = dark ? Color.parseColor("#181C24") : Color.parseColor("#F5F7FC");
+                int sheetStroke = dark ? Color.parseColor("#2B3140") : Color.parseColor("#D5DCEB");
+                int itemBg = dark ? Color.parseColor("#232836") : Color.parseColor("#FFFFFF");
+                int itemStroke = dark ? Color.parseColor("#32394A") : Color.parseColor("#DCE3F0");
+                int textPrimary = ModUiStyle.primaryTextColor(ims);
+                int textSecondary = ModUiStyle.secondaryTextColor(ims);
+
+                FrameLayout scrim = new FrameLayout(ims);
+                scrim.setTag(MENU_OVERLAY_TAG);
+                scrim.setBackgroundColor(dark ? 0xB8000000 : 0x80000000);
+                scrim.setClickable(true);
+                scrim.setFocusable(true);
+                scrim.setOnClickListener(v -> dismissQuickMenu(inputArea));
+
+                LinearLayout card = new LinearLayout(ims);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(ims, 14), dp(ims, 12), dp(ims, 14), dp(ims, 12));
+                card.setBackground(ModUiStyle.roundedRect(sheetBg, dp(ims, 20), dp(ims, 1), sheetStroke));
+                card.setClickable(true);
+
+                TextView title = new TextView(ims);
+                title.setText(I18n.tr("Выбор голоса · ", "Pick voice · ", "Elegir voz · ")
+                        + activeEngineBadgeLabel(ims));
+                title.setTextColor(accent);
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+                title.setPadding(dp(ims, 4), 0, dp(ims, 4), dp(ims, 8));
+                card.addView(title);
+
+                ScrollView scroll = new ScrollView(ims);
+                LinearLayout list = new LinearLayout(ims);
+                list.setOrientation(LinearLayout.VERTICAL);
+
+                TextView loading = new TextView(ims);
+                loading.setText(I18n.tr("Загрузка списка голосов…", "Loading voices…", "Cargando voces…"));
+                loading.setTextColor(textSecondary);
+                loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                loading.setPadding(dp(ims, 8), dp(ims, 12), dp(ims, 8), dp(ims, 12));
+                list.addView(loading);
+
+                scroll.addView(list);
+                card.addView(scroll, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(ims, 210)));
+
+                FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+                int margin = dp(ims, 16);
+                cardLp.setMargins(margin, dp(ims, 8), margin, dp(ims, 8));
+                scrim.addView(card, cardLp);
+                inputArea.addView(scrim, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                String currentVoice = ModSettings.ttsVoiceName();
+                loadAvailableVoices(ims, voices -> {
+                    if (scrim.getParent() == null) return;
+                    list.removeAllViews();
+
+                    String defLabel = (currentVoice.isEmpty() ? "✓ " : "")
+                            + I18n.tr("По умолчанию движка", "Engine default", "Predeterminada del motor");
+                    addMenuRow(ims, list, defLabel,
+                            currentVoice.isEmpty() ? accent : itemBg,
+                            currentVoice.isEmpty() ? accent : itemStroke,
+                            currentVoice.isEmpty() ? ModUiStyle.onColor(accent) : textPrimary,
+                            () -> {
+                                ModSettings.preferences(ims).edit().putString(ModSettings.TTS_VOICE_NAME, "").apply();
+                                dismissQuickMenu(inputArea);
+                                showToast(ims, I18n.tr("Голос: по умолчанию", "Voice: engine default", "Voz: predeterminada"));
+                            });
+
+                    if (voices.isEmpty()) {
+                        TextView empty = new TextView(ims);
+                        empty.setText(I18n.tr(
+                                "Движок не вернул список голосов (используется голос по умолчанию).",
+                                "Engine did not expose a voice list (using default voice).",
+                                "El motor no expuso lista de voces (se usará la predeterminada)."));
+                        empty.setTextColor(textSecondary);
+                        empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        empty.setPadding(dp(ims, 6), dp(ims, 10), dp(ims, 6), dp(ims, 6));
+                        list.addView(empty);
+                        if (isMyTtsInstalled(ims)) {
+                            addMenuRow(ims, list,
+                                    I18n.tr("Открыть выбор моделей MyTTS…", "Open MyTTS model picker…", "Abrir selector MyTTS…"),
+                                    itemBg, itemStroke, textPrimary,
+                                    () -> {
+                                        dismissQuickMenu(inputArea);
+                                        openMyTtsPickVoiceDialog(ims);
+                                    });
+                        }
+                        return;
+                    }
+
+                    int limit = Math.min(voices.size(), 40);
+                    for (int i = 0; i < limit; i++) {
+                        VoiceEntry v = voices.get(i);
+                        boolean active = v.name.equals(currentVoice);
+                        String badge = v.offline
+                                ? I18n.tr("офлайн", "offline", "sin red")
+                                : I18n.tr("онлайн", "online", "en línea");
+                        String rowText = (active ? "✓ " : "") + v.displayName + " (" + badge + ")";
+                        addMenuRow(ims, list, rowText,
+                                active ? accent : itemBg,
+                                active ? accent : itemStroke,
+                                active ? ModUiStyle.onColor(accent) : textPrimary,
+                                () -> {
+                                    ModSettings.preferences(ims).edit().putString(ModSettings.TTS_VOICE_NAME, v.name).apply();
+                                    dismissQuickMenu(inputArea);
+                                    showToast(ims, v.displayName);
+                                });
+                    }
+                });
+            } catch (Throwable t) {
+                Log.e(TAG, "Failed to show inline voice picker", t);
             }
         });
     }
@@ -662,8 +1107,8 @@ public final class TtsBridge {
         TextView btn = new TextView(ctx);
         btn.setText(text);
         btn.setTextColor(textColor);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        btn.setPadding(dp(ctx, 14), dp(ctx, 11), dp(ctx, 14), dp(ctx, 11));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        btn.setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10));
         btn.setBackground(ModUiStyle.roundedRect(fillColor, dp(ctx, 13), dp(ctx, 1), strokeColor));
         btn.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

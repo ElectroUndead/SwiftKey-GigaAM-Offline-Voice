@@ -53,7 +53,27 @@ public class TtsBridgeTest {
         assertNull(TtsBridge.resolveTargetEnginePackage(TtsBridge.ENGINE_SYSTEM, true));
         assertNull(TtsBridge.resolveTargetEnginePackage(TtsBridge.ENGINE_SYSTEM, false));
 
+        assertEquals("com.google.android.tts",
+                TtsBridge.resolveTargetEnginePackage("com.google.android.tts", true));
         assertEquals(TtsBridge.ENGINE_AUTO, TtsBridge.normalizeEngineMode("unknown"));
+    }
+
+    @Test
+    public void formatVoiceDisplayNameAndSortingPreferLanguageThenOfflineThenQuality() {
+        String formatted = TtsBridge.formatVoiceDisplayName("ru-ru-x-dfc-local", new java.util.Locale("ru", "RU"), true);
+        assertTrue(formatted.contains("DFC"));
+
+        java.util.List<TtsBridge.VoiceEntry> list = new java.util.ArrayList<>();
+        list.add(new TtsBridge.VoiceEntry("en-online", "English · A", "en-US", "en", false, 400));
+        list.add(new TtsBridge.VoiceEntry("ru-online", "Russian · B", "ru-RU", "ru", false, 500));
+        list.add(new TtsBridge.VoiceEntry("ru-offline-low", "Russian · C", "ru-RU", "ru", true, 300));
+        list.add(new TtsBridge.VoiceEntry("ru-offline-hi", "Russian · D", "ru-RU", "ru", true, 500));
+
+        TtsBridge.sortVoiceEntries(list, "ru");
+        assertEquals("ru-offline-hi", list.get(0).name);
+        assertEquals("ru-offline-low", list.get(1).name);
+        assertEquals("ru-online", list.get(2).name);
+        assertEquals("en-online", list.get(3).name);
     }
 
     @Test

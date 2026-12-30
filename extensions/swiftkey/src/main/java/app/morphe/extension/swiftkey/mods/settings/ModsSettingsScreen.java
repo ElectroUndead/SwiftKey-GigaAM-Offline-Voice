@@ -49,6 +49,7 @@ import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.editor.TextEditCustomizerScreen;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
 import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
+import app.morphe.extension.swiftkey.mods.tts.TtsSettingsScreen;
 import app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects;
 import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeCatalogScreen;
@@ -95,6 +96,7 @@ public final class ModsSettingsScreen {
     private static final String EXTRA_MODS_SETTINGS = "app.morphe.swiftkey.MODS_SETTINGS";
     private static final String EXTRA_APPEARANCE_SCREEN = "app.morphe.swiftkey.APPEARANCE_SETTINGS";
     private static final String EXTRA_TYPING_SCREEN = "app.morphe.swiftkey.TYPING_SETTINGS";
+    private static final String EXTRA_TTS_SCREEN = "app.morphe.swiftkey.TTS_SETTINGS";
     private static final String EXTRA_BACKUP_SCREEN = "app.morphe.swiftkey.BACKUP_SETTINGS";
     private static final String EXTRA_ABOUT_SCREEN = "app.morphe.swiftkey.ABOUT_MOD";
     private static final String EXTRA_HIGHLIGHT_TARGET = "app.morphe.swiftkey.HIGHLIGHT_TARGET";
@@ -155,6 +157,11 @@ public final class ModsSettingsScreen {
         return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_TYPING_SCREEN, true);
     }
 
+    /** Opens the Material 3 Text-to-Speech (TTS / MyTTS) settings sub-screen. */
+    public static Intent ttsIntent(Context context) {
+        return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_TTS_SCREEN, true);
+    }
+
     /** Opens the Backup & reset sub-screen. */
     public static Intent backupIntent(Context context) {
         return new Intent().setClassName(context, HOST_ACTIVITY).putExtra(EXTRA_BACKUP_SCREEN, true);
@@ -187,6 +194,11 @@ public final class ModsSettingsScreen {
         return intent != null && intent.getBooleanExtra(EXTRA_TYPING_SCREEN, false);
     }
 
+    private static boolean isTtsScreen(Activity activity) {
+        Intent intent = activity.getIntent();
+        return intent != null && intent.getBooleanExtra(EXTRA_TTS_SCREEN, false);
+    }
+
     private static boolean isBackupScreen(Activity activity) {
         Intent intent = activity.getIntent();
         return intent != null && intent.getBooleanExtra(EXTRA_BACKUP_SCREEN, false);
@@ -212,8 +224,8 @@ public final class ModsSettingsScreen {
             return;
         }
         if (!isModsScreen(activity) && !isAppearanceScreen(activity)
-                && !isTypingScreen(activity) && !isBackupScreen(activity)
-                && !isAboutScreen(activity)) return;
+                && !isTypingScreen(activity) && !isTtsScreen(activity)
+                && !isBackupScreen(activity) && !isAboutScreen(activity)) return;
         // DayNight follows the system dark mode; it needs API 29.
         activity.setTheme(Build.VERSION.SDK_INT >= 29
                 ? android.R.style.Theme_DeviceDefault_DayNight
@@ -242,6 +254,12 @@ public final class ModsSettingsScreen {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
             activeScreens.put(activity, screen);
             screen.buildTyping();
+            return true;
+        }
+        if (isTtsScreen(activity)) {
+            ModsSettingsScreen screen = new ModsSettingsScreen(activity);
+            activeScreens.put(activity, screen);
+            screen.buildTts();
             return true;
         }
         if (isBackupScreen(activity)) {
@@ -474,6 +492,15 @@ public final class ModsSettingsScreen {
 
         header(I18n.tr("Инструменты", "Tools", "Herramientas"));
 
+        list.addView(ModUiStyle.navCard(activity,
+                ModUiIcons.Icon.SPEAKER,
+                I18n.tr("Озвучка текста (TTS)", "Text-to-Speech (TTS)", "Texto a voz (TTS)"),
+                I18n.tr("Выбор движка, голосов, скорости речи, тона и интеграция MyTTS.",
+                        "Engine & voice selector, speech rate, pitch, and optional MyTTS.",
+                        "Motor, voces, velocidad, tono e integración opcional con MyTTS."),
+                TtsBridge.activeEngineBadgeLabel(activity), ModUiStyle.BADGE_NEUTRAL, null,
+                () -> activity.startActivity(ttsIntent(activity))));
+
         if (canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)) {
             list.addView(ModUiStyle.navCard(activity,
                     ModUiIcons.Icon.SLIDERS,
@@ -592,6 +619,8 @@ public final class ModsSettingsScreen {
                 return ModUiIcons.Icon.SLIDERS;
             case ModSearchIndex.SECTION_GIGAAM:
                 return ModUiIcons.Icon.MIC;
+            case ModSearchIndex.SECTION_TTS:
+                return ModUiIcons.Icon.SPEAKER;
             case ModSearchIndex.SECTION_MAC_CLIPBOARD:
                 return ModUiIcons.Icon.LAPTOP;
             case ModSearchIndex.SECTION_BACKUP:
@@ -618,6 +647,8 @@ public final class ModsSettingsScreen {
                 return I18n.tr("Панель", "Toolbar", "Barra");
             case ModSearchIndex.SECTION_GIGAAM:
                 return "GigaAM";
+            case ModSearchIndex.SECTION_TTS:
+                return "TTS";
             case ModSearchIndex.SECTION_BACKUP:
                 return "ZIP";
             default:
@@ -673,6 +704,8 @@ public final class ModsSettingsScreen {
             case ModSearchIndex.SECTION_GIGAAM:
                 return canOpenActivity(GIGAAM_SETTINGS_ACTIVITY)
                         ? () -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY)) : null;
+            case ModSearchIndex.SECTION_TTS:
+                return () -> activity.startActivity(ttsIntent(activity));
             case ModSearchIndex.SECTION_TOOLBAR:
                 return canOpenActivity(TOOLBAR_SETTINGS_ACTIVITY)
                         ? () -> activity.startActivity(withHighlight(activityIntent(TOOLBAR_SETTINGS_ACTIVITY), entry.id)) : null;
@@ -1669,102 +1702,60 @@ public final class ModsSettingsScreen {
 
     private void addTtsSettingsSection() {
         int ttsIdx = list.getChildCount();
-        header(I18n.tr("Озвучка текста (MyTTS / TTS)", "Text-to-Speech (MyTTS / TTS)", "Texto a voz (MyTTS / TTS)"));
+        header(I18n.tr("Озвучка текста (TTS)", "Text-to-Speech (TTS)", "Texto a voz (TTS)"));
         registerAnchor("tts_mytts", ttsIdx);
 
-        boolean myTtsInstalled = TtsBridge.isMyTtsInstalled(activity);
-        TextView statusView = label(
-                myTtsInstalled
-                        ? I18n.tr("MyTTS установлен — доступен для кнопки тулбара, панели редактирования и зон жестов.",
-                                "MyTTS is installed — ready for toolbar button, editing panel, and gesture zones.",
-                                "MyTTS está instalado: disponible para barra, panel de edición y gestos.")
-                        : I18n.tr("MyTTS не обнаружен — будет использоваться системный TTS (можно установить MyTTS позже).",
-                                "MyTTS not detected — system TTS will be used (you can install MyTTS anytime).",
-                                "MyTTS no detectado: se usará el TTS del sistema (puedes instalar MyTTS luego)."),
-                13, android.R.attr.textColorSecondary);
-        statusView.setPadding(dp(16), dp(2), dp(16), dp(8));
-        list.addView(statusView);
+        list.addView(ModUiStyle.navCard(activity,
+                ModUiIcons.Icon.SPEAKER,
+                I18n.tr("Настройки озвучки (Material 3)", "TTS studio (Material 3)", "Ajustes TTS (Material 3)"),
+                I18n.tr("Выбор движка, голосов, скорости речи, тона и тест озвучки.",
+                        "Engine & voice picker, speech rate, pitch, and live tester.",
+                        "Selector de motor y voz, velocidad, tono y prueba en vivo."),
+                TtsBridge.activeEngineBadgeLabel(activity), ModUiStyle.BADGE_NEUTRAL, null,
+                () -> activity.startActivity(ttsIntent(activity))));
+    }
 
-        LinearLayout engineRow = new LinearLayout(activity);
-        engineRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams erLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        erLp.setMargins(dp(12), dp(2), dp(12), dp(8));
+    private void buildTts() {
+        String title = I18n.tr("Озвучка текста (TTS)", "Text-to-Speech (TTS)", "Texto a voz (TTS)");
+        activity.setTitle(title);
+        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-        Button autoBtn = new Button(activity);
-        Button myTtsBtn = new Button(activity);
-        Button systemBtn = new Button(activity);
-        autoBtn.setText(I18n.tr("Авто", "Auto", "Auto"));
-        myTtsBtn.setText("MyTTS");
-        systemBtn.setText(I18n.tr("Системный", "System", "Sistema"));
+        preferences = ModSettings.preferences(activity);
+        pendingHighlightTarget = activity.getIntent() != null
+                ? activity.getIntent().getStringExtra(EXTRA_HIGHLIGHT_TARGET) : null;
+        anchorViews.clear();
 
-        Runnable refreshEngineButtons = () -> {
-            String cur = TtsBridge.normalizeEngineMode(
-                    preferences.getString(ModSettings.TTS_ENGINE, ModSettings.TTS_ENGINE_DEFAULT));
-            if (TtsBridge.ENGINE_AUTO.equals(cur)) ModUiStyle.stylePrimaryButton(autoBtn, activity, 10);
-            else ModUiStyle.styleSecondaryButton(autoBtn, activity, 10);
-            if (TtsBridge.ENGINE_MYTTS.equals(cur)) ModUiStyle.stylePrimaryButton(myTtsBtn, activity, 10);
-            else ModUiStyle.styleSecondaryButton(myTtsBtn, activity, 10);
-            if (TtsBridge.ENGINE_SYSTEM.equals(cur)) ModUiStyle.stylePrimaryButton(systemBtn, activity, 10);
-            else ModUiStyle.styleSecondaryButton(systemBtn, activity, 10);
-        };
-        autoBtn.setOnClickListener(v -> {
-            preferences.edit().putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_AUTO).apply();
-            refreshEngineButtons.run();
+        list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(8), 0, dp(24));
+
+        Runnable refreshTopCards = TtsSettingsScreen.buildCards(activity, list, preferences);
+
+        header(I18n.tr("Параметры речи", "Speech parameters", "Parámetros de voz"));
+        list.addView(slider(
+                I18n.tr("Скорость речи", "Speech rate", "Velocidad de voz"),
+                ModSettings.TTS_SPEECH_RATE, 50, 200, 5,
+                ModSettings.TTS_SPEECH_RATE_DEFAULT, "%d%%", 1f));
+        list.addView(slider(
+                I18n.tr("Тон (высота голоса)", "Voice pitch", "Tono de voz"),
+                ModSettings.TTS_PITCH, 50, 200, 5,
+                ModSettings.TTS_PITCH_DEFAULT, "%d%%", 1f));
+
+        Button resetTtsBtn = new Button(activity);
+        resetTtsBtn.setText(I18n.tr("Сбросить параметры озвучки", "Reset TTS settings", "Restablecer ajustes TTS"));
+        ModUiStyle.styleSecondaryButton(resetTtsBtn, activity, 12, ModUiIcons.Icon.RESET);
+        resetTtsBtn.setOnClickListener(v -> {
+            ModSettings.resetTtsSettings(preferences);
+            TtsBridge.shutdown();
+            Toast.makeText(activity, I18n.tr(
+                    "Параметры озвучки сброшены",
+                    "TTS settings reset",
+                    "Ajustes TTS restablecidos"), Toast.LENGTH_SHORT).show();
+            activity.recreate();
         });
-        myTtsBtn.setOnClickListener(v -> {
-            preferences.edit().putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_MYTTS).apply();
-            refreshEngineButtons.run();
-        });
-        systemBtn.setOnClickListener(v -> {
-            preferences.edit().putString(ModSettings.TTS_ENGINE, TtsBridge.ENGINE_SYSTEM).apply();
-            refreshEngineButtons.run();
-        });
-        refreshEngineButtons.run();
+        list.addView(resetTtsBtn, ModUiStyle.fullWidthButtonParams(activity, 10, 8));
 
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        b1.setMarginEnd(dp(6));
-        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        b2.setMarginEnd(dp(6));
-        LinearLayout.LayoutParams b3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        engineRow.addView(autoBtn, b1);
-        engineRow.addView(myTtsBtn, b2);
-        engineRow.addView(systemBtn, b3);
-        list.addView(engineRow, erLp);
-
-        Button testSpeakBtn = new Button(activity);
-        testSpeakBtn.setText(I18n.tr("Проверить озвучку", "Test read aloud", "Probar lectura"));
-        ModUiStyle.styleSecondaryButton(testSpeakBtn, activity, 12, ModUiIcons.Icon.SPEAKER);
-        testSpeakBtn.setOnClickListener(v -> TtsBridge.speakText(activity,
-                I18n.tr("Привет! Озвучка текста в SwiftKey Reborn работает отлично.",
-                        "Hello! Text to speech in SwiftKey Reborn is working.",
-                        "Hola! La lectura de texto en SwiftKey Reborn funciona.")));
-        list.addView(testSpeakBtn, ModUiStyle.fullWidthButtonParams(activity, 2, 6));
-
-        if (myTtsInstalled) {
-            LinearLayout myTtsActions = new LinearLayout(activity);
-            myTtsActions.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams maLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            maLp.setMargins(dp(12), dp(0), dp(12), dp(8));
-
-            Button pickVoiceBtn = new Button(activity);
-            pickVoiceBtn.setText(I18n.tr("Выбрать голос", "Pick voice", "Elegir voz"));
-            ModUiStyle.styleSecondaryButton(pickVoiceBtn, activity, 12);
-            pickVoiceBtn.setOnClickListener(v -> TtsBridge.openPickVoice(activity));
-
-            Button openMyTtsBtn = new Button(activity);
-            openMyTtsBtn.setText(I18n.tr("Открыть MyTTS", "Open MyTTS", "Abrir MyTTS"));
-            ModUiStyle.styleSecondaryButton(openMyTtsBtn, activity, 12);
-            openMyTtsBtn.setOnClickListener(v -> TtsBridge.openMyTtsApp(activity));
-
-            LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            p1.setMarginEnd(dp(8));
-            LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            myTtsActions.addView(pickVoiceBtn, p1);
-            myTtsActions.addView(openMyTtsBtn, p2);
-            list.addView(myTtsActions, maLp);
-        }
+        attachScrollRoot(title);
     }
 
     private void buildBackup() {

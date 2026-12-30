@@ -39,8 +39,14 @@ public final class ModSettings {
     public static final String TEXT_EDIT_LAYOUT_JSON = "revanced_text_edit_layout_json";
     /** Long-pressing a non-repeatable button without a hold action opens quick cell config. */
     public static final String TEXT_EDIT_LONG_PRESS_CONFIG = "revanced_text_edit_long_press_config";
-    /** Preferred TTS engine mode: "auto", "mytts", or "system". */
+    /** Preferred TTS engine mode: "auto", "mytts", "system", or an explicit TTS package name. */
     public static final String TTS_ENGINE = "revanced_tts_engine";
+    /** Selected TextToSpeech Voice.getName() (empty = engine default). */
+    public static final String TTS_VOICE_NAME = "revanced_tts_voice_name";
+    /** Speech rate in percent (50..200, default 100 = 1.0x). */
+    public static final String TTS_SPEECH_RATE = "revanced_tts_speech_rate";
+    /** Speech pitch in percent (50..200, default 100 = 1.0x). */
+    public static final String TTS_PITCH = "revanced_tts_pitch";
     /** Keys Cafe style touch/swipe effects overlay. */
     public static final String KEYS_CAFE_ENABLED = "revanced_keys_cafe_enabled";
     public static final String KEYS_CAFE_EFFECT = "revanced_keys_cafe_effect";
@@ -89,6 +95,9 @@ public final class ModSettings {
     public static final String TEXT_EDIT_LAYOUT_JSON_DEFAULT = "";
     public static final boolean TEXT_EDIT_LONG_PRESS_CONFIG_DEFAULT = true;
     public static final String TTS_ENGINE_DEFAULT = "auto";
+    public static final String TTS_VOICE_NAME_DEFAULT = "";
+    public static final int TTS_SPEECH_RATE_DEFAULT = 100;
+    public static final int TTS_PITCH_DEFAULT = 100;
     public static final boolean KEYS_CAFE_ENABLED_DEFAULT = true;
     public static final String KEYS_CAFE_EFFECT_DEFAULT = "NEON_GLOW";
     public static final String KEYS_CAFE_PALETTE_DEFAULT = "NEON";
@@ -138,6 +147,9 @@ public final class ModSettings {
     private static volatile String textEditLayoutJson = TEXT_EDIT_LAYOUT_JSON_DEFAULT;
     private static volatile boolean textEditLongPressConfig = TEXT_EDIT_LONG_PRESS_CONFIG_DEFAULT;
     private static volatile String ttsEngine = TTS_ENGINE_DEFAULT;
+    private static volatile String ttsVoiceName = TTS_VOICE_NAME_DEFAULT;
+    private static volatile int ttsSpeechRate = TTS_SPEECH_RATE_DEFAULT;
+    private static volatile int ttsPitch = TTS_PITCH_DEFAULT;
     private static volatile boolean keysCafeEnabled = KEYS_CAFE_ENABLED_DEFAULT;
     private static volatile String keysCafeEffect = KEYS_CAFE_EFFECT_DEFAULT;
     private static volatile String keysCafePalette = KEYS_CAFE_PALETTE_DEFAULT;
@@ -205,6 +217,9 @@ public final class ModSettings {
         textEditLayoutJson = p.getString(TEXT_EDIT_LAYOUT_JSON, TEXT_EDIT_LAYOUT_JSON_DEFAULT);
         textEditLongPressConfig = p.getBoolean(TEXT_EDIT_LONG_PRESS_CONFIG, TEXT_EDIT_LONG_PRESS_CONFIG_DEFAULT);
         ttsEngine = p.getString(TTS_ENGINE, TTS_ENGINE_DEFAULT);
+        ttsVoiceName = p.getString(TTS_VOICE_NAME, TTS_VOICE_NAME_DEFAULT);
+        ttsSpeechRate = p.getInt(TTS_SPEECH_RATE, TTS_SPEECH_RATE_DEFAULT);
+        ttsPitch = p.getInt(TTS_PITCH, TTS_PITCH_DEFAULT);
         keysCafeEnabled = p.getBoolean(KEYS_CAFE_ENABLED, KEYS_CAFE_ENABLED_DEFAULT);
         keysCafeEffect = p.getString(KEYS_CAFE_EFFECT, KEYS_CAFE_EFFECT_DEFAULT);
         keysCafePalette = p.getString(KEYS_CAFE_PALETTE, KEYS_CAFE_PALETTE_DEFAULT);
@@ -347,9 +362,44 @@ public final class ModSettings {
         return textEditLongPressConfig;
     }
 
-    /** Preferred TTS engine mode ("auto", "mytts", or "system"). */
+    /** Preferred TTS engine mode ("auto", "mytts", "system", or explicit package name). */
     public static String ttsEngine() {
         return ttsEngine != null ? ttsEngine : TTS_ENGINE_DEFAULT;
+    }
+
+    /** Selected TTS voice name (empty = engine default). */
+    public static String ttsVoiceName() {
+        return ttsVoiceName != null ? ttsVoiceName : TTS_VOICE_NAME_DEFAULT;
+    }
+
+    /** TTS speech rate in percent (50..200, default 100). */
+    public static int ttsSpeechRatePercent() {
+        return Math.max(50, Math.min(200, ttsSpeechRate));
+    }
+
+    /** TTS speech rate multiplier (0.5..2.0, default 1.0). */
+    public static float ttsSpeechRate() {
+        return ttsSpeechRatePercent() / 100f;
+    }
+
+    /** TTS pitch in percent (50..200, default 100). */
+    public static int ttsPitchPercent() {
+        return Math.max(50, Math.min(200, ttsPitch));
+    }
+
+    /** TTS pitch multiplier (0.5..2.0, default 1.0). */
+    public static float ttsPitch() {
+        return ttsPitchPercent() / 100f;
+    }
+
+    /** Resets TTS voice, rate, pitch, and engine back to defaults. */
+    public static void resetTtsSettings(SharedPreferences p) {
+        p.edit()
+                .putString(TTS_ENGINE, TTS_ENGINE_DEFAULT)
+                .putString(TTS_VOICE_NAME, TTS_VOICE_NAME_DEFAULT)
+                .putInt(TTS_SPEECH_RATE, TTS_SPEECH_RATE_DEFAULT)
+                .putInt(TTS_PITCH, TTS_PITCH_DEFAULT)
+                .apply();
     }
 
     /** Keys Cafe style touch/swipe effects overlay. */

@@ -16,6 +16,7 @@ public final class ModSearchIndex {
     public static final String SECTION_THEME_CATALOG = "THEME_CATALOG";
     public static final String SECTION_LAYOUT_STUDIO = "LAYOUT_STUDIO";
     public static final String SECTION_GIGAAM = "GIGAAM";
+    public static final String SECTION_TTS = "TTS";
     public static final String SECTION_TOOLBAR = "TOOLBAR";
     public static final String SECTION_MAC_CLIPBOARD = "MAC_CLIPBOARD";
     public static final String SECTION_BACKUP = "BACKUP";
@@ -162,12 +163,12 @@ public final class ModSearchIndex {
 
         list.add(new Entry(
                 "tts_mytts",
-                "Озвучка текста (MyTTS / TTS)", "Text-to-Speech (MyTTS / TTS)", "Texto a voz (MyTTS / TTS)",
-                "Офлайн-озвучка выделенного текста и буфера через MyTTS или системный TTS.",
-                "Read selected text or clipboard aloud via MyTTS or system TTS engine.",
-                "Lee texto seleccionado o portapapeles en voz alta con MyTTS o TTS del sistema.",
-                "озвучка озвучить голос mytts tts text to speech чтение текста ударение выбрать голос speak read aloud voice stress",
-                SECTION_TYPING));
+                "Озвучка текста (TTS / MyTTS)", "Text-to-Speech (TTS / MyTTS)", "Texto a voz (TTS / MyTTS)",
+                "Выбор движка, голосов, скорости речи, тона и озвучка выделенного текста.",
+                "Engine & voice selector, speech rate, pitch, and read-aloud controls.",
+                "Selector de motor y voz, velocidad, tono y lectura en voz alta.",
+                "озвучка озвучить голос mytts tts text to speech чтение текста ударение выбрать голос скорость тон speak read aloud voice stress rate pitch",
+                SECTION_TTS));
 
         list.add(new Entry(
                 "two_thumb",
