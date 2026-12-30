@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-29T17:30:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.13",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.13 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): full sync with Gboard-ASR beta.8–beta.11 — smooth panel editor without layout jumps or flashing (keeps exact scroll position across edits, soft top and bottom scroll fades, flush right alignment), exact dimensions shown in preview status (e.g. 78%×100% +24dp), solid backdrop behind narrowed panels without bottom offset so keyboard keys never peek out on the sides, smart Auto button mode using real card width (keeps text labels in landscape), and TinyLID noise filtering with immediate language switching.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.13/swiftkey-reborn-patches-0.8.2-beta.13.mpp",
+  "created_at": "2026-12-30T04:12:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.14",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.14 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): built-in Material 3 Text-to-Speech Studio with MyTTS & multi-engine discovery, voice picker with audition, rate/pitch sliders, floating mini-player with live speed toggle, smart URL/Markdown/emoji cleanup, 1-tap .m4a audio export & Share, keyboard-less system TTS (PROCESS_TEXT selection menu, Share sheet, Quick Settings tile with 1-tap add button, and compact Stop/speed playback notification), plus a Material 3 1-to-1 customizable Text Editing Panel with long-press symbols and fixed spacebar swipe-down.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.14/swiftkey-reborn-patches-0.8.2-beta.14.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.13"
+  "version": "0.8.2-beta.14"
 }
