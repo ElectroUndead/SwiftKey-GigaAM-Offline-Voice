@@ -45,6 +45,7 @@ import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
 import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 
 import java.lang.ref.WeakReference;
@@ -61,6 +62,7 @@ public final class TextEditOverlay {
     private static final String TAG = "SwiftKeyTextEdit";
     private static final String OVERLAY_TAG = "swiftkey_studio_text_edit_overlay";
     private static final String CELL_MENU_TAG = "swiftkey_studio_text_edit_cell_menu";
+    private static final Object TOUCH_TOKEN = new Object();
 
     private static volatile boolean visible = false;
     private static volatile boolean selectMode = false;
@@ -252,7 +254,7 @@ public final class TextEditOverlay {
                 panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                     @Override public void onViewAttachedToWindow(View v) {}
                     @Override public void onViewDetachedFromWindow(View v) {
-                        HANDLER.removeCallbacksAndMessages(null);
+                        HANDLER.removeCallbacksAndMessages(TOUCH_TOKEN);
                     }
                 });
 
@@ -289,7 +291,7 @@ public final class TextEditOverlay {
                 panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                     @Override public void onViewAttachedToWindow(View v) {}
                     @Override public void onViewDetachedFromWindow(View v) {
-                        HANDLER.removeCallbacksAndMessages(null);
+                        HANDLER.removeCallbacksAndMessages(TOUCH_TOKEN);
                     }
                 });
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -305,7 +307,7 @@ public final class TextEditOverlay {
     }
 
     public static void hide(InputMethodService ims) {
-        HANDLER.removeCallbacksAndMessages(null);
+        HANDLER.removeCallbacksAndMessages(TOUCH_TOKEN);
         HANDLER.post(() -> {
             visible = false;
             selectMode = false;
@@ -392,10 +394,151 @@ public final class TextEditOverlay {
     private static int currentIconSizePx = 0;
     private static int currentIconTopPadPx = 0;
     private static float currentLabelScale = 1f;
+    private static volatile EditorPalette cachedPalette;
+    private static volatile long cachedPaletteAtMs = 0L;
 
-    /** Material 3 surface color shared by live {@link TextEditOverlay} and {@link TextEditCustomizerScreen}. */
+    /** Resolved colors for {@link TextEditOverlay} derived from the active SwiftKey theme + Theme Studio overrides. */
+    static final class EditorPalette {
+        final boolean dark;
+        final int surface;
+        final int keyFill;
+        final int keyStroke;
+        final int navFill;
+        final int navStroke;
+        final int spaceFill;
+        final int spaceStroke;
+        final int textColor;
+        final int hintColor;
+        final int accent;
+        final int emptyStroke;
+        final int emptyFg;
+
+        EditorPalette(boolean dark, int surface, int keyFill, int keyStroke,
+                      int navFill, int navStroke, int spaceFill, int spaceStroke,
+                      int textColor, int hintColor, int accent,
+                      int emptyStroke, int emptyFg) {
+            this.dark = dark;
+            this.surface = surface;
+            this.keyFill = keyFill;
+            this.keyStroke = keyStroke;
+            this.navFill = navFill;
+            this.navStroke = navStroke;
+            this.spaceFill = spaceFill;
+            this.spaceStroke = spaceStroke;
+            this.textColor = textColor;
+            this.hintColor = hintColor;
+            this.accent = accent;
+            this.emptyStroke = emptyStroke;
+            this.emptyFg = emptyFg;
+        }
+    }
+
+    private static boolean isDarkRgb(int color) {
+        double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0;
+        return lum < 0.5;
+    }
+
+    private static boolean isUsableAccent(int color, int surface) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        if (hsv[1] < 0.22f) return false;
+        double diff = Math.abs(
+                (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color))
+                - (0.299 * Color.red(surface) + 0.587 * Color.green(surface) + 0.114 * Color.blue(surface)));
+        return diff > 36.0;
+    }
+
+    private static int colorDistance(int a, int b) {
+        return Math.abs(Color.red(a) - Color.red(b))
+                + Math.abs(Color.green(a) - Color.green(b))
+                + Math.abs(Color.blue(a) - Color.blue(b));
+    }
+
+    private static EditorPalette defaultEditorPalette(Context ctx) {
+        boolean dark = ModUiStyle.isDark(ctx);
+        int accent = ModUiStyle.accentColor(ctx);
+        int surface = dark ? Color.parseColor("#11131A") : Color.parseColor("#EEF1F7");
+        return new EditorPalette(
+                dark,
+                surface,
+                dark ? Color.parseColor("#1B1F2A") : Color.parseColor("#FFFFFF"),
+                dark ? Color.parseColor("#282E3E") : Color.parseColor("#DCE3F0"),
+                dark ? Color.parseColor("#222838") : Color.parseColor("#E3EAF6"),
+                dark ? Color.parseColor("#30384E") : Color.parseColor("#CFD9EC"),
+                dark ? Color.parseColor("#202533") : Color.parseColor("#FFFFFF"),
+                dark ? Color.parseColor("#353E54") : Color.parseColor("#CBD5E6"),
+                dark ? Color.parseColor("#E8ECF5") : Color.parseColor("#1B1F2A"),
+                dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent,
+                accent,
+                dark ? Color.parseColor("#232836") : Color.parseColor("#D5DCEB"),
+                dark ? Color.parseColor("#4B5563") : Color.parseColor("#9CA3AF")
+        );
+    }
+
+    static EditorPalette resolveEditorPalette(Context ctx, boolean forceRefresh) {
+        long now = SystemClock.uptimeMillis();
+        EditorPalette cached = cachedPalette;
+        if (!forceRefresh && cached != null && (now - cachedPaletteAtMs) < 1500L) {
+            return cached;
+        }
+        EditorPalette result = null;
+        try {
+            ThemeStudioRuntime.PreviewPalette tp =
+                    ThemeStudioRuntime.resolvePreviewPalette(ctx, ModUiStyle.isDark(ctx));
+            if (tp != null && tp.backgroundColor != null) {
+                int surface = tp.backgroundColor | 0xFF000000;
+                boolean dark = isDarkRgb(surface);
+                int textColor = (tp.textColor != null)
+                        ? (tp.textColor | 0xFF000000)
+                        : (dark ? Color.parseColor("#E8ECF5") : Color.parseColor("#1B1F2A"));
+                int keyFill = (tp.keyBgColor != null)
+                        ? (tp.keyBgColor | 0xFF000000)
+                        : blendOver(withAlpha(dark ? Color.WHITE : Color.BLACK, dark ? 0x16 : 0x0A), surface);
+                if (colorDistance(keyFill, surface) < 18) {
+                    keyFill = blendOver(withAlpha(dark ? Color.WHITE : Color.BLACK, dark ? 0x14 : 0x0E), surface);
+                }
+                int navFill = (tp.funcKeyBgColor != null)
+                        ? (tp.funcKeyBgColor | 0xFF000000)
+                        : blendOver(withAlpha(dark ? Color.WHITE : Color.BLACK, dark ? 0x20 : 0x14), surface);
+                if (colorDistance(navFill, surface) < 18) {
+                    navFill = blendOver(withAlpha(dark ? Color.WHITE : Color.BLACK, dark ? 0x20 : 0x16), surface);
+                }
+                int spaceFill = blendOver(withAlpha(keyFill, 0xCC), navFill);
+
+                int borderBase = (tp.seamless && tp.seamlessBorderColor != null)
+                        ? (tp.seamlessBorderColor | 0xFF000000)
+                        : textColor;
+                int keyStroke = blendOver(withAlpha(borderBase, dark ? 0x26 : 0x20), surface);
+                int navStroke = blendOver(withAlpha(borderBase, dark ? 0x32 : 0x2A), surface);
+                int spaceStroke = blendOver(withAlpha(borderBase, dark ? 0x38 : 0x2E), surface);
+
+                int accent = (tp.accentColor != null && isUsableAccent(tp.accentColor | 0xFF000000, surface))
+                        ? (tp.accentColor | 0xFF000000)
+                        : ModUiStyle.accentColor(ctx);
+                int hintColor = (tp.hintColor != null && colorDistance(tp.hintColor | 0xFF000000, keyFill) > 45)
+                        ? (tp.hintColor | 0xFF000000)
+                        : (dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent);
+                int emptyStroke = blendOver(withAlpha(textColor, 0x1E), surface);
+                int emptyFg = blendOver(withAlpha(textColor, 0x55), surface);
+
+                result = new EditorPalette(
+                        dark, surface, keyFill, keyStroke, navFill, navStroke,
+                        spaceFill, spaceStroke, textColor, hintColor, accent,
+                        emptyStroke, emptyFg);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (result == null) {
+            result = defaultEditorPalette(ctx);
+        }
+        cachedPalette = result;
+        cachedPaletteAtMs = now;
+        return result;
+    }
+
+    /** Surface color synced with the active SwiftKey theme (shared by live {@link TextEditOverlay} and {@link TextEditCustomizerScreen}). */
     static int panelSurfaceColor(Context ctx) {
-        return ModUiStyle.isDark(ctx) ? Color.parseColor("#11131A") : Color.parseColor("#EEF1F7");
+        return resolveEditorPalette(ctx, false).surface;
     }
 
     private static boolean isNavClusterAction(String actionId) {
@@ -446,11 +589,11 @@ public final class TextEditOverlay {
         return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
     }
 
-    private static Drawable keyCapNormalBg(Context ctx, TextEditLayout.Cell cell,
+    private static Drawable keyCapNormalBg(Context ctx, EditorPalette pal, TextEditLayout.Cell cell,
                                            boolean isSwapSelected, boolean isSelectActive, boolean isPreview) {
-        boolean dark = ModUiStyle.isDark(ctx);
-        int accent = ModUiStyle.accentColor(ctx);
-        int surface = panelSurfaceColor(ctx);
+        boolean dark = pal.dark;
+        int accent = pal.accent;
+        int surface = pal.surface;
         float radius = dp(ctx, 12);
         int stroke1 = dp(ctx, 1);
 
@@ -462,8 +605,7 @@ public final class TextEditOverlay {
         }
         if (TextEditLayout.ACT_EMPTY.equals(cell.action)) {
             if (!isPreview) return null;
-            int emptyStroke = dark ? Color.parseColor("#232836") : Color.parseColor("#D5DCEB");
-            return ModUiStyle.roundedRect(Color.TRANSPARENT, radius, stroke1, emptyStroke);
+            return ModUiStyle.roundedRect(Color.TRANSPARENT, radius, stroke1, pal.emptyStroke);
         }
         if (isAccentTonalAction(cell.action)) {
             int fill = blendOver(withAlpha(accent, dark ? 0x33 : 0x24), surface);
@@ -471,53 +613,49 @@ public final class TextEditOverlay {
             return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
         }
         if (TextEditLayout.ACT_SPACE.equals(cell.action)) {
-            int fill = dark ? Color.parseColor("#202533") : Color.parseColor("#FFFFFF");
-            int stroke = dark ? Color.parseColor("#353E54") : Color.parseColor("#CBD5E6");
-            return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+            return ModUiStyle.roundedRect(pal.spaceFill, radius, stroke1, pal.spaceStroke);
         }
         if (isNavClusterAction(cell.action)) {
-            int fill = dark ? Color.parseColor("#222838") : Color.parseColor("#E3EAF6");
-            int stroke = dark ? Color.parseColor("#30384E") : Color.parseColor("#CFD9EC");
-            return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+            return ModUiStyle.roundedRect(pal.navFill, radius, stroke1, pal.navStroke);
         }
-        int fill = dark ? Color.parseColor("#1B1F2A") : Color.parseColor("#FFFFFF");
-        int stroke = dark ? Color.parseColor("#282E3E") : Color.parseColor("#DCE3F0");
-        return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+        return ModUiStyle.roundedRect(pal.keyFill, radius, stroke1, pal.keyStroke);
     }
 
-    private static Drawable keyCapPressedBg(Context ctx) {
-        boolean dark = ModUiStyle.isDark(ctx);
-        int accent = ModUiStyle.accentColor(ctx);
-        int surface = panelSurfaceColor(ctx);
-        int fill = blendOver(withAlpha(accent, dark ? 0x52 : 0x3A), surface);
-        return ModUiStyle.roundedRect(fill, dp(ctx, 12), dp(ctx, 1), accent);
+    private static Drawable keyCapPressedBg(Context ctx, EditorPalette pal) {
+        int fill = blendOver(withAlpha(pal.accent, pal.dark ? 0x52 : 0x3A), pal.surface);
+        return ModUiStyle.roundedRect(fill, dp(ctx, 12), dp(ctx, 1), pal.accent);
     }
 
-    private static int keyCapFgColor(Context ctx, TextEditLayout.Cell cell,
+    private static int keyCapFgColor(EditorPalette pal, TextEditLayout.Cell cell,
                                      boolean isSwapSelected, boolean isSelectActive) {
-        boolean dark = ModUiStyle.isDark(ctx);
-        int accent = ModUiStyle.accentColor(ctx);
+        int accent = pal.accent;
         if (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(cell.action))) {
             return ModUiStyle.onColor(accent);
         }
         if (TextEditLayout.ACT_EMPTY.equals(cell.action)) {
-            return dark ? Color.parseColor("#4B5563") : Color.parseColor("#9CA3AF");
+            return pal.emptyFg;
         }
         if (isAccentTonalAction(cell.action)) {
-            return dark ? blendOver(withAlpha(Color.WHITE, 0x85), accent) : blendOver(withAlpha(Color.BLACK, 0x55), accent);
+            return pal.dark ? blendOver(withAlpha(Color.WHITE, 0x85), accent) : blendOver(withAlpha(Color.BLACK, 0x55), accent);
         }
-        return dark ? Color.parseColor("#E8ECF5") : Color.parseColor("#1B1F2A");
+        return pal.textColor;
     }
 
     /**
-     * Single shared Material 3 keycap builder used by BOTH the live {@link TextEditOverlay}
+     * Single shared keycap builder used by BOTH the live {@link TextEditOverlay}
      * and the {@link TextEditCustomizerScreen} preview so they match 1-to-1 pixel-for-pixel.
      */
     static FrameLayout createKeyCapView(Context ctx, TextEditLayout.Cell cell,
                                         boolean isSwapSelected, boolean isSelectActive,
                                         boolean isPreview, int iconPx, float labelScale) {
-        boolean dark = ModUiStyle.isDark(ctx);
-        int accent = ModUiStyle.accentColor(ctx);
+        return createKeyCapView(ctx, resolveEditorPalette(ctx, false), cell,
+                isSwapSelected, isSelectActive, isPreview, iconPx, labelScale);
+    }
+
+    static FrameLayout createKeyCapView(Context ctx, EditorPalette pal, TextEditLayout.Cell cell,
+                                        boolean isSwapSelected, boolean isSelectActive,
+                                        boolean isPreview, int iconPx, float labelScale) {
+        int accent = pal.accent;
         String actionId = cell.action;
         String longActionId = cell.longAction;
         boolean hasLongAction = !TextEditLayout.ACT_NONE.equals(longActionId);
@@ -527,9 +665,9 @@ public final class TextEditOverlay {
         int m = dp(ctx, 3);
         lp.setMargins(m, dp(ctx, 2), m, dp(ctx, 2));
         container.setLayoutParams(lp);
-        container.setBackground(keyCapNormalBg(ctx, cell, isSwapSelected, isSelectActive, isPreview));
+        container.setBackground(keyCapNormalBg(ctx, pal, cell, isSwapSelected, isSelectActive, isPreview));
 
-        int fgColor = keyCapFgColor(ctx, cell, isSwapSelected, isSelectActive);
+        int fgColor = keyCapFgColor(pal, cell, isSwapSelected, isSelectActive);
         Drawable iconDrawable = iconForAction(ctx, actionId, fgColor);
 
         if (iconDrawable != null) {
@@ -560,7 +698,7 @@ public final class TextEditOverlay {
         if (hasLongAction) {
             int hintColor = (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(actionId)))
                     ? withAlpha(ModUiStyle.onColor(accent), 0xCC)
-                    : (dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent);
+                    : pal.hintColor;
             Drawable longIcon = iconForAction(ctx, longActionId, hintColor);
             if (longIcon != null) {
                 int miniPx = Math.max(dp(ctx, 9), Math.round(iconPx * 0.48f));
@@ -593,11 +731,12 @@ public final class TextEditOverlay {
 
     private static View buildPanel(InputMethodService ims, int panelH, int bottomInset) {
         Context ctx = ims;
-        boolean dark = ModUiStyle.isDark(ctx);
-        int accent = ModUiStyle.accentColor(ctx);
+        EditorPalette pal = resolveEditorPalette(ctx, true);
+        boolean dark = pal.dark;
+        int accent = pal.accent;
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(panelSurfaceColor(ctx));
+        root.setBackgroundColor(pal.surface);
         int pad = dp(ctx, 6);
         int bottomPad = Math.max(dp(ctx, 8), bottomInset + dp(ctx, 8));
         int topPad = panelH < dp(ctx, 190) ? dp(ctx, 4) : dp(ctx, 6);
@@ -618,7 +757,7 @@ public final class TextEditOverlay {
             swapBanner.setTypeface(Typeface.DEFAULT_BOLD);
             swapBanner.setGravity(Gravity.CENTER);
             swapBanner.setBackground(ModUiStyle.roundedRect(
-                    blendOver(withAlpha(accent, dark ? 0x38 : 0x22), panelSurfaceColor(ctx)),
+                    blendOver(withAlpha(accent, dark ? 0x38 : 0x22), pal.surface),
                     dp(ctx, 10), dp(ctx, 1), accent));
             swapBanner.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
             swapBanner.setOnClickListener(v -> {
@@ -645,7 +784,7 @@ public final class TextEditOverlay {
             LinearLayout rowView = makeRow(ctx);
             for (int c = 0; c < rowCells.size(); c++) {
                 TextEditLayout.Cell cell = rowCells.get(c);
-                View keyView = makeCellView(ims, cell, r, c);
+                View keyView = makeCellView(ims, pal, cell, r, c);
                 if (TextEditLayout.ACT_SELECT_MODE.equals(cell.action)) {
                     selectBtnRef = new WeakReference<>(keyView);
                 }
@@ -661,11 +800,12 @@ public final class TextEditOverlay {
         View btn = selectBtnRef.get();
         if (btn == null) return;
         Context ctx = btn.getContext();
+        EditorPalette pal = resolveEditorPalette(ctx, false);
         TextEditLayout.Cell tagCell = (btn.getTag() instanceof TextEditLayout.Cell)
                 ? (TextEditLayout.Cell) btn.getTag()
                 : new TextEditLayout.Cell(TextEditLayout.ACT_SELECT_MODE, TextEditLayout.ACT_NONE, 1);
-        btn.setBackground(keyCapNormalBg(ctx, tagCell, false, selectMode, false));
-        int fg = keyCapFgColor(ctx, tagCell, false, selectMode);
+        btn.setBackground(keyCapNormalBg(ctx, pal, tagCell, false, selectMode, false));
+        int fg = keyCapFgColor(pal, tagCell, false, selectMode);
         if (btn instanceof ViewGroup && ((ViewGroup) btn).getChildCount() > 0) {
             View first = ((ViewGroup) btn).getChildAt(0);
             if (first instanceof ImageView) {
@@ -689,7 +829,7 @@ public final class TextEditOverlay {
         return lp;
     }
 
-    private static View makeCellView(InputMethodService ims, TextEditLayout.Cell cell, int rowIdx, int colIdx) {
+    private static View makeCellView(InputMethodService ims, EditorPalette pal, TextEditLayout.Cell cell, int rowIdx, int colIdx) {
         Context ctx = ims;
         String actionId = cell.action;
         String longActionId = cell.longAction;
@@ -698,11 +838,11 @@ public final class TextEditOverlay {
         boolean isSwapSource = swapSourceRow == rowIdx && swapSourceCol == colIdx;
 
         int iconPx = currentIconSizePx > 0 ? currentIconSizePx : dp(ctx, 22);
-        FrameLayout container = createKeyCapView(ctx, cell, isSwapSource, selectMode, false, iconPx, currentLabelScale);
+        FrameLayout container = createKeyCapView(ctx, pal, cell, isSwapSource, selectMode, false, iconPx, currentLabelScale);
         container.setTag(cell);
 
-        Drawable normalBg = keyCapNormalBg(ctx, cell, isSwapSource, selectMode, false);
-        Drawable pressedBg = keyCapPressedBg(ctx);
+        Drawable normalBg = keyCapNormalBg(ctx, pal, cell, isSwapSource, selectMode, false);
+        Drawable pressedBg = keyCapPressedBg(ctx, pal);
 
         if (swapSourceRow >= 0 && swapSourceCol >= 0) {
             container.setOnClickListener(v -> {
@@ -727,7 +867,7 @@ public final class TextEditOverlay {
             repeatTask[0] = () -> {
                 container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 executeAction(ims, actionId);
-                HANDLER.postDelayed(repeatTask[0], 70L);
+                HANDLER.postAtTime(repeatTask[0], TOUCH_TOKEN, SystemClock.uptimeMillis() + 70L);
             };
             container.setOnTouchListener((v, ev) -> {
                 int a = ev.getActionMasked();
@@ -735,7 +875,7 @@ public final class TextEditOverlay {
                     v.setBackground(pressedBg);
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     executeAction(ims, actionId);
-                    HANDLER.postDelayed(repeatTask[0], 320L);
+                    HANDLER.postAtTime(repeatTask[0], TOUCH_TOKEN, SystemClock.uptimeMillis() + 320L);
                     return true;
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     v.setBackground(normalBg);
@@ -766,7 +906,8 @@ public final class TextEditOverlay {
                     v.setBackground(pressedBg);
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (hasLongAction || ModSettings.textEditLongPressConfig()) {
-                        HANDLER.postDelayed(longTask, hasLongAction ? 420L : 480L);
+                        HANDLER.postAtTime(longTask, TOUCH_TOKEN,
+                                SystemClock.uptimeMillis() + (hasLongAction ? 420L : 480L));
                     }
                     return true;
                 } else if (a == MotionEvent.ACTION_MOVE) {
@@ -1415,7 +1556,9 @@ public final class TextEditOverlay {
                 if (target != null) {
                     hide(ims);
                     final View btn = target;
-                    HANDLER.postDelayed(() -> {
+                    // Post on the toolbar button's own handler (and keep TOUCH_TOKEN scoped on HANDLER)
+                    // so hide()'s onViewDetachedFromWindow cleanup never cancels the clipboard click.
+                    btn.postDelayed(() -> {
                         try {
                             if (!btn.performClick()) {
                                 btn.callOnClick();
