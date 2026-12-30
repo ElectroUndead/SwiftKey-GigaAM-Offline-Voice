@@ -1,12 +1,15 @@
 package app.morphe.extension.swiftkey.mods.tts;
 
 import android.app.PendingIntent;
+import android.app.StatusBarManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
+import android.widget.Toast;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
@@ -18,6 +21,47 @@ import app.morphe.extension.swiftkey.mods.settings.ModSettings;
  */
 public final class TtsQuickTileService extends TileService {
     private static final int REQ_CLIPBOARD_TRAMPOLINE = 49108;
+
+    /** Prompts Android 13+ system dialog to add this tile directly to the Quick Settings shade. */
+    public static void requestAddTile(Context context) {
+        if (context == null) return;
+        Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(appCtx, I18n.tr(
+                    "Откройте шторку → Изменить → добавьте «Озвучить буфер»",
+                    "Open Quick Settings → Edit → add «Read clipboard»",
+                    "Abre Ajustes rápidos → Editar → añade «Leer portapapeles»"), Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            StatusBarManager sbm = (StatusBarManager) appCtx.getSystemService(Context.STATUS_BAR_SERVICE);
+            if (sbm == null) return;
+            ComponentName cn = new ComponentName(appCtx, TtsQuickTileService.class);
+            int iconRes = appCtx.getResources().getIdentifier(
+                    "swiftkey_tts_tile_icon", "drawable", appCtx.getPackageName());
+            Icon icon = Icon.createWithResource(appCtx,
+                    iconRes != 0 ? iconRes : android.R.drawable.ic_lock_silent_mode_off);
+            String label = I18n.tr("Озвучить буфер", "Read clipboard", "Leer portapapeles");
+            sbm.requestAddTileService(cn, label, icon, appCtx.getMainExecutor(), resultCode -> {
+                if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                    Toast.makeText(appCtx, I18n.tr(
+                            "Плитка «Озвучить буфер» добавлена в шторку",
+                            "«Read clipboard» tile added to Quick Settings",
+                            "Mosaico «Leer portapapeles» añadido"), Toast.LENGTH_SHORT).show();
+                } else if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                    Toast.makeText(appCtx, I18n.tr(
+                            "Плитка уже добавлена в шторку",
+                            "Tile is already in Quick Settings",
+                            "El mosaico ya está añadido"), Toast.LENGTH_SHORT).show();
+                }
+            });
+        } catch (Throwable ignored) {
+            Toast.makeText(appCtx, I18n.tr(
+                    "Добавьте плитку «Озвучить буфер» в редакторе шторки",
+                    "Add «Read clipboard» tile in Quick Settings editor",
+                    "Añade el mosaico «Leer portapapeles» en el editor"), Toast.LENGTH_LONG).show();
+        }
+    }
 
     /** Requests Android to refresh the Quick Settings tile state when playback starts or stops. */
     public static void requestSync(Context context) {

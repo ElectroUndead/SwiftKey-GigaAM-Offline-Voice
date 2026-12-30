@@ -162,6 +162,19 @@ public final class TtsSettingsScreen {
         shLp.topMargin = dp(activity, 10);
         optsCard.addView(sysHint, shLp);
 
+        Button addTileBtn = new Button(activity);
+        addTileBtn.setText(I18n.tr(
+                "Добавить плитку «Озвучить буфер» в шторку",
+                "Add «Read clipboard» tile to Quick Settings",
+                "Añadir mosaico «Leer portapapeles»"));
+        configureBtn(addTileBtn, 12.5f);
+        ModUiStyle.styleSecondaryButton(addTileBtn, activity, 12);
+        addTileBtn.setPadding(dp(activity, 10), 0, dp(activity, 10), 0);
+        addTileBtn.setOnClickListener(v -> TtsQuickTileService.requestAddTile(activity));
+        LinearLayout.LayoutParams atLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, btnH);
+        atLp.topMargin = dp(activity, 8);
+        optsCard.addView(addTileBtn, atLp);
+
         if (android.os.Build.VERSION.SDK_INT >= 33 && !TtsNotificationHelper.canPostNotifications(activity)) {
             Button permBtn = new Button(activity);
             permBtn.setText(I18n.tr(
