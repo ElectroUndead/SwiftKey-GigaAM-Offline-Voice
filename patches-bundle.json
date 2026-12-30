@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-31T00:10:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.2",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 2 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds the community TinyASR RU+IT language pack (fine-tuned for conversational Russian and IT terms, alesha-pro, Apache-2.0), makes the Text Editor follow the active theme colors and fixes its Clipboard button, fixes the in-app updater so Pre-Release notes always appear, plus the Pre-Release-1 performance and voice-stability fixes (hot-path UI optimizations, voice recording/streaming fixes, layout-aware TinyLID, readable diagnostics and journal, full toolbar backup).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.2/swiftkey-reborn-patches-0.8.2-pre-release.2.mpp",
+  "created_at": "2026-12-31T01:00:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.3",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 3 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): upgrades the Text Editor to render the active SwiftKey theme's real background texture and keycap skins (.9.png, gradients, shapes, pressed states, seamless mode), adds live rendered keyboard & toolbar chromatic accent sampling so custom/textured themes (including Tufi themes) match pixel-for-pixel, and logs resolved editor palettes to ModJournal. Includes all Pre-Release 1–2 features (TinyASR RU+IT pack, voice stability overhaul, hot-path UI optimizations, updater & backup improvements).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.3/swiftkey-reborn-patches-0.8.2-pre-release.3.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-pre-release.2"
+  "version": "0.8.2-pre-release.3"
 }
