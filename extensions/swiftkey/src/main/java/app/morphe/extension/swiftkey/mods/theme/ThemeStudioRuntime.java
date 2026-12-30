@@ -2762,9 +2762,19 @@ public final class ThemeStudioRuntime {
 
         public android.graphics.drawable.Drawable keyDrawable(String keyType, boolean seamless,
                                                               android.graphics.drawable.Drawable fallback) {
+            return keyDrawable(keyType, false, seamless, fallback);
+        }
+
+        public android.graphics.drawable.Drawable keyPressedDrawable(String keyType, boolean seamless,
+                                                                     android.graphics.drawable.Drawable fallback) {
+            return keyDrawable(keyType, true, seamless, fallback);
+        }
+
+        private android.graphics.drawable.Drawable keyDrawable(String keyType, boolean pressed, boolean seamless,
+                                                               android.graphics.drawable.Drawable fallback) {
             try {
                 android.graphics.drawable.Drawable d =
-                        drawables.render(style, style.background(keyType, false), paletteDark, fallback);
+                        drawables.render(style, style.background(keyType, pressed), paletteDark, fallback);
                 if (seamless && d != null
                         && !(d instanceof android.graphics.drawable.GradientDrawable)
                         && !(d instanceof android.graphics.drawable.ColorDrawable)) {

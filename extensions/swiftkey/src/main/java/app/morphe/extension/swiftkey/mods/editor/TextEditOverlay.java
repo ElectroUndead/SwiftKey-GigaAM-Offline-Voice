@@ -15,8 +15,10 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.NinePatchDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Handler;
@@ -418,10 +420,12 @@ public final class TextEditOverlay {
         }
     }
 
-    /** Resolved colors for {@link TextEditOverlay} derived from the live keyboard snapshot + active SwiftKey theme. */
+    /** Resolved colors and real theme drawables for {@link TextEditOverlay}. */
     static final class EditorPalette {
         final String source;
         final boolean dark;
+        final boolean seamless;
+        final ThemeStudioRuntime.ThemePreviewAssets themeAssets;
         final int surface;
         final int keyFill;
         final int keyStroke;
@@ -435,12 +439,16 @@ public final class TextEditOverlay {
         final int emptyStroke;
         final int emptyFg;
 
-        EditorPalette(String source, boolean dark, int surface, int keyFill, int keyStroke,
+        EditorPalette(String source, boolean dark, boolean seamless,
+                      ThemeStudioRuntime.ThemePreviewAssets themeAssets,
+                      int surface, int keyFill, int keyStroke,
                       int navFill, int navStroke, int spaceFill, int spaceStroke,
                       int textColor, int hintColor, int accent,
                       int emptyStroke, int emptyFg) {
             this.source = source != null ? source : "default";
             this.dark = dark;
+            this.seamless = seamless;
+            this.themeAssets = themeAssets;
             this.surface = surface;
             this.keyFill = keyFill;
             this.keyStroke = keyStroke;
@@ -455,8 +463,13 @@ public final class TextEditOverlay {
             this.emptyFg = emptyFg;
         }
 
+        boolean hasThemeSkin() {
+            return themeAssets != null;
+        }
+
         String summary() {
             return source
+                    + " skin=" + (hasThemeSkin() ? "yes" : "no")
                     + " bg=" + hexRgb(surface)
                     + " key=" + hexRgb(keyFill)
                     + " nav=" + hexRgb(navFill)
@@ -721,6 +734,8 @@ public final class TextEditOverlay {
         return new EditorPalette(
                 "default",
                 dark,
+                false,
+                null,
                 surface,
                 dark ? Color.parseColor("#1B1F2A") : Color.parseColor("#FFFFFF"),
                 dark ? Color.parseColor("#282E3E") : Color.parseColor("#DCE3F0"),
@@ -737,6 +752,7 @@ public final class TextEditOverlay {
     }
 
     private static EditorPalette buildPalette(Context ctx, String source,
+                                              ThemeStudioRuntime.ThemePreviewAssets themeAssets,
                                               int surface, int keyFill, int navFill,
                                               Integer preferredText, Integer preferredHint,
                                               Integer preferredAccent,
@@ -774,9 +790,17 @@ public final class TextEditOverlay {
         int emptyFg = blendOver(withAlpha(textColor, 0x55), surface);
 
         return new EditorPalette(
-                source, dark, surface, keyFill, keyStroke, navFill, navStroke,
+                source, dark, seamless, themeAssets, surface, keyFill, keyStroke, navFill, navStroke,
                 spaceFill, spaceStroke, textColor, hintColor, accent,
                 emptyStroke, emptyFg);
+    }
+
+    private static ThemeStudioRuntime.ThemePreviewAssets loadThemeAssetsSafe(Context ctx) {
+        try {
+            return ThemeStudioRuntime.resolvePreviewAssets(ctx, ModUiStyle.isDark(ctx));
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static EditorPalette resolveEditorPaletteLive(InputMethodService ims, ViewGroup inputArea) {
@@ -787,6 +811,7 @@ public final class TextEditOverlay {
             tp = ThemeStudioRuntime.resolvePreviewPalette(ims, ModUiStyle.isDark(ims));
         } catch (Throwable ignored) {
         }
+        ThemeStudioRuntime.ThemePreviewAssets themeAssets = loadThemeAssetsSafe(ims);
 
         EditorPalette result;
         if (sampled != null) {
@@ -796,6 +821,7 @@ public final class TextEditOverlay {
             result = buildPalette(
                     ims,
                     "live",
+                    themeAssets,
                     sampled.surface,
                     sampled.keyFill,
                     sampled.navFill,
@@ -805,7 +831,7 @@ public final class TextEditOverlay {
                     tp != null && tp.seamless,
                     tp != null ? tp.seamlessBorderColor : null);
         } else {
-            result = resolveFromStyleOrDefault(ims, tp);
+            result = resolveFromStyleOrDefault(ims, tp, themeAssets);
         }
 
         cachedPalette = result;
@@ -816,7 +842,8 @@ public final class TextEditOverlay {
         return result;
     }
 
-    private static EditorPalette resolveFromStyleOrDefault(Context ctx, ThemeStudioRuntime.PreviewPalette tp) {
+    private static EditorPalette resolveFromStyleOrDefault(Context ctx, ThemeStudioRuntime.PreviewPalette tp,
+                                                           ThemeStudioRuntime.ThemePreviewAssets themeAssets) {
         if (tp != null && tp.backgroundColor != null) {
             int surface = tp.backgroundColor | 0xFF000000;
             boolean dark = isDarkRgb(surface);
@@ -827,7 +854,7 @@ public final class TextEditOverlay {
                     ? (tp.funcKeyBgColor | 0xFF000000)
                     : blendOver(withAlpha(dark ? Color.WHITE : Color.BLACK, dark ? 0x20 : 0x14), surface);
             return buildPalette(
-                    ctx, "style", surface, keyFill, navFill,
+                    ctx, "style", themeAssets, surface, keyFill, navFill,
                     tp.textColor, tp.hintColor, tp.accentColor,
                     tp.seamless, tp.seamlessBorderColor);
         }
@@ -845,7 +872,7 @@ public final class TextEditOverlay {
             tp = ThemeStudioRuntime.resolvePreviewPalette(ctx, ModUiStyle.isDark(ctx));
         } catch (Throwable ignored) {
         }
-        EditorPalette result = resolveFromStyleOrDefault(ctx, tp);
+        EditorPalette result = resolveFromStyleOrDefault(ctx, tp, loadThemeAssetsSafe(ctx));
         cachedPalette = result;
         cachedPaletteAtMs = now;
         return result;
@@ -904,6 +931,32 @@ public final class TextEditOverlay {
         return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
     }
 
+    private static boolean isUsableThemeKeyDrawable(Drawable d) {
+        if (d == null) return false;
+        if (d instanceof ColorDrawable) {
+            int c = ((ColorDrawable) d).getColor();
+            return ((c >>> 24) & 0xFF) >= 32;
+        }
+        return true;
+    }
+
+    private static Drawable themeKeyBgOrFallback(EditorPalette pal, String keyType, boolean pressed, Drawable fallback) {
+        if (pal == null || pal.themeAssets == null) return fallback;
+        try {
+            Drawable d = pressed
+                    ? pal.themeAssets.keyPressedDrawable(keyType, pal.seamless, null)
+                    : pal.themeAssets.keyDrawable(keyType, pal.seamless, null);
+            if (!isUsableThemeKeyDrawable(d) && !"base".equals(keyType)) {
+                d = pressed
+                        ? pal.themeAssets.keyPressedDrawable("base", pal.seamless, null)
+                        : pal.themeAssets.keyDrawable("base", pal.seamless, null);
+            }
+            if (isUsableThemeKeyDrawable(d)) return d;
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
     private static Drawable keyCapNormalBg(Context ctx, EditorPalette pal, TextEditLayout.Cell cell,
                                            boolean isSwapSelected, boolean isSelectActive, boolean isPreview) {
         boolean dark = pal.dark;
@@ -925,20 +978,32 @@ public final class TextEditOverlay {
         if (isAccentTonalAction(cell.action)) {
             int fill = blendOver(withAlpha(accent, dark ? 0x33 : 0x24), surface);
             int stroke = blendOver(withAlpha(accent, dark ? 0x66 : 0x4C), surface);
-            return ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+            Drawable fallback = ModUiStyle.roundedRect(fill, radius, stroke1, stroke);
+            // Keep accent tint on ABC / TTS keys, or use the theme's Go keycap when it has a real skin.
+            return themeKeyBgOrFallback(pal, "go", false, fallback);
         }
         if (TextEditLayout.ACT_SPACE.equals(cell.action)) {
-            return ModUiStyle.roundedRect(pal.spaceFill, radius, stroke1, pal.spaceStroke);
+            Drawable fallback = ModUiStyle.roundedRect(pal.spaceFill, radius, stroke1, pal.spaceStroke);
+            return themeKeyBgOrFallback(pal, "space", false, fallback);
         }
         if (isNavClusterAction(cell.action)) {
-            return ModUiStyle.roundedRect(pal.navFill, radius, stroke1, pal.navStroke);
+            Drawable fallback = ModUiStyle.roundedRect(pal.navFill, radius, stroke1, pal.navStroke);
+            return themeKeyBgOrFallback(pal, "function", false, fallback);
         }
-        return ModUiStyle.roundedRect(pal.keyFill, radius, stroke1, pal.keyStroke);
+        Drawable fallback = ModUiStyle.roundedRect(pal.keyFill, radius, stroke1, pal.keyStroke);
+        return themeKeyBgOrFallback(pal, "base", false, fallback);
     }
 
-    private static Drawable keyCapPressedBg(Context ctx, EditorPalette pal) {
+    private static Drawable keyCapPressedBg(Context ctx, EditorPalette pal, TextEditLayout.Cell cell) {
         int fill = blendOver(withAlpha(pal.accent, pal.dark ? 0x52 : 0x3A), pal.surface);
-        return ModUiStyle.roundedRect(fill, dp(ctx, 12), dp(ctx, 1), pal.accent);
+        Drawable fallback = ModUiStyle.roundedRect(fill, dp(ctx, 12), dp(ctx, 1), pal.accent);
+        if (cell != null && pal.hasThemeSkin()) {
+            String type = isAccentTonalAction(cell.action) ? "go"
+                    : (TextEditLayout.ACT_SPACE.equals(cell.action) ? "space"
+                    : (isNavClusterAction(cell.action) ? "function" : "base"));
+            return themeKeyBgOrFallback(pal, type, true, fallback);
+        }
+        return fallback;
     }
 
     private static int keyCapFgColor(EditorPalette pal, TextEditLayout.Cell cell,
@@ -977,10 +1042,13 @@ public final class TextEditOverlay {
 
         FrameLayout container = new FrameLayout(ctx);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, cell.weight);
-        int m = dp(ctx, 3);
-        lp.setMargins(m, dp(ctx, 2), m, dp(ctx, 2));
+        Drawable bg = keyCapNormalBg(ctx, pal, cell, isSwapSelected, isSelectActive, isPreview);
+        int mh = pal.seamless ? 0 : (bg instanceof NinePatchDrawable ? dp(ctx, 1) : dp(ctx, 3));
+        int mv = pal.seamless ? 0 : (bg instanceof NinePatchDrawable ? dp(ctx, 1) : dp(ctx, 2));
+        lp.setMargins(mh, mv, mh, mv);
         container.setLayoutParams(lp);
-        container.setBackground(keyCapNormalBg(ctx, pal, cell, isSwapSelected, isSelectActive, isPreview));
+        container.setBackground(bg);
+        container.setPadding(0, 0, 0, 0);
 
         int fgColor = keyCapFgColor(pal, cell, isSwapSelected, isSelectActive);
         Drawable iconDrawable = iconForAction(ctx, actionId, fgColor);
@@ -1050,7 +1118,15 @@ public final class TextEditOverlay {
         int accent = pal.accent;
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(pal.surface);
+        Drawable panelBg = null;
+        if (pal.themeAssets != null) {
+            panelBg = pal.themeAssets.backgroundDrawable(null);
+        }
+        if (isUsableThemeKeyDrawable(panelBg)) {
+            root.setBackground(panelBg);
+        } else {
+            root.setBackgroundColor(pal.surface);
+        }
         int pad = dp(ctx, 6);
         int bottomPad = Math.max(dp(ctx, 8), bottomInset + dp(ctx, 8));
         int topPad = panelH < dp(ctx, 190) ? dp(ctx, 4) : dp(ctx, 6);
@@ -1155,8 +1231,8 @@ public final class TextEditOverlay {
         FrameLayout container = createKeyCapView(ctx, pal, cell, isSwapSource, selectMode, false, iconPx, currentLabelScale);
         container.setTag(cell);
 
-        Drawable normalBg = keyCapNormalBg(ctx, pal, cell, isSwapSource, selectMode, false);
-        Drawable pressedBg = keyCapPressedBg(ctx, pal);
+        Drawable normalBg = container.getBackground();
+        Drawable pressedBg = keyCapPressedBg(ctx, pal, cell);
 
         if (swapSourceRow >= 0 && swapSourceCol >= 0) {
             container.setOnClickListener(v -> {
