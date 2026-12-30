@@ -26,6 +26,8 @@ public final class TtsProcessTextActivity extends Activity {
             "app.morphe.extension.swiftkey.mods.tts.EXTRA_READ_CLIPBOARD";
     public static final String EXTRA_READ_SCREEN =
             "app.morphe.extension.swiftkey.mods.tts.EXTRA_READ_SCREEN";
+    public static final String EXTRA_SHOW_SPEED_SHEET =
+            "app.morphe.extension.swiftkey.mods.tts.EXTRA_SHOW_SPEED_SHEET";
     private static final long CLIPBOARD_FOCUS_TIMEOUT_MS = 750L;
     private static final long SCREEN_SHADE_COLLAPSE_DELAY_MS = 420L;
 
@@ -62,6 +64,10 @@ public final class TtsProcessTextActivity extends Activity {
         ModSettings.init(this);
 
         Intent intent = getIntent();
+        if (intent != null && intent.getBooleanExtra(EXTRA_SHOW_SPEED_SHEET, false)) {
+            setContentView(TtsSpeedSheet.buildContentView(this, this::finishSilently));
+            return;
+        }
         if (intent != null && intent.getBooleanExtra(EXTRA_READ_SCREEN, false)) {
             final android.content.Context appCtx = getApplicationContext();
             finishSilently();

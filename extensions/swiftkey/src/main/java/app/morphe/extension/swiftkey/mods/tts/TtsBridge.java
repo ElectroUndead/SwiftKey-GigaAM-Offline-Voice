@@ -653,15 +653,35 @@ public final class TtsBridge {
         }
     }
 
+    private static volatile int lastNotifChunk = 1;
+    private static volatile int lastNotifTotal = 1;
+
     /** Advances playback speed to the next preset step and restarts from the current chunk. */
     public static int cycleSpeedAndRestart(Context context) {
-        rememberContext(context);
         int next = TtsMiniPlayer.nextSpeedPercent(ModSettings.ttsSpeechRatePercent());
-        if (context != null) {
-            ModSettings.preferences(context).edit().putInt(ModSettings.TTS_SPEECH_RATE, next).apply();
+        return setSpeedPercentAndRestart(context, next);
+    }
+
+    /** Steps playback speed up or down by {@code deltaPercent} (clamped to 50%..200%) and restarts. */
+    public static int stepSpeedAndRestart(Context context, int deltaPercent) {
+        int cur = ModSettings.ttsSpeechRatePercent();
+        int target = TtsSpeedSheet.clampPercent(cur + deltaPercent);
+        return setSpeedPercentAndRestart(context, target);
+    }
+
+    /** Applies an exact playback speed percentage (50%..200%), updates the notification, and restarts. */
+    public static int setSpeedPercentAndRestart(Context context, int percent) {
+        rememberContext(context);
+        int clamped = TtsSpeedSheet.clampPercent(percent);
+        Context prefCtx = context != null ? context : lastAppContext;
+        if (prefCtx != null) {
+            ModSettings.preferences(prefCtx).edit().putInt(ModSettings.TTS_SPEECH_RATE, clamped).apply();
         }
-        restartFromCurrentChunk(context);
-        return next;
+        restartFromCurrentChunk(prefCtx);
+        if (prefCtx != null && isSpeaking()) {
+            TtsNotificationHelper.showOrUpdate(prefCtx, lastNotifChunk, lastNotifTotal);
+        }
+        return clamped;
     }
 
     private static void rememberContext(Context context) {
@@ -674,6 +694,8 @@ public final class TtsBridge {
         Context ctx = lastAppContext;
         if (ctx == null) return;
         if (active) {
+            lastNotifChunk = Math.max(1, currentChunkOneBased);
+            lastNotifTotal = Math.max(1, totalChunks);
             TtsNotificationHelper.showOrUpdate(ctx, currentChunkOneBased, totalChunks);
         } else {
             TtsNotificationHelper.cancel(ctx);

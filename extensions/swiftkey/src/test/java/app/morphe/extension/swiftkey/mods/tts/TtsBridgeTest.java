@@ -96,6 +96,14 @@ public class TtsBridgeTest {
         assertEquals("1.0×", TtsMiniPlayer.formatSpeedLabel(100));
         assertEquals("1.25×", TtsMiniPlayer.formatSpeedLabel(125));
         assertEquals("1.5×", TtsMiniPlayer.formatSpeedLabel(150));
+
+        // Floating speed sheet clamping & SeekBar mapping (50%..200%, 5% step)
+        assertEquals(50, TtsSpeedSheet.clampPercent(10));
+        assertEquals(200, TtsSpeedSheet.clampPercent(300));
+        assertEquals(125, TtsSpeedSheet.clampPercent(124));
+        assertEquals(10, TtsSpeedSheet.percentToProgress(100));
+        assertEquals(100, TtsSpeedSheet.progressToPercent(10));
+        assertEquals(135, TtsSpeedSheet.progressToPercent(TtsSpeedSheet.percentToProgress(135)));
     }
 
     @Test
