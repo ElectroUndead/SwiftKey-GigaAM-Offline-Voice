@@ -510,10 +510,12 @@ public final class TextEditOverlay {
         int sy1 = Math.min(h, y1);
         int borderW = Math.max(2, w / 32);
         int borderH = Math.max(2, h / 16);
+        int maxBorderY = (int) (h * 0.82f);
 
         for (int y = sy0; y < sy1; y++) {
             int rowOff = y * w;
-            boolean yEdge = (y < borderH || y >= h - borderH);
+            boolean yEdge = (y < borderH);
+            if (borderOnly && y >= maxBorderY) continue;
             for (int x = sx0; x < sx1; x++) {
                 if (borderOnly && !yEdge && x >= borderW && x < w - borderW) {
                     continue;
@@ -549,14 +551,65 @@ public final class TextEditOverlay {
     }
 
     /**
+     * Finds the dominant chromatic (saturated) accent color across a pixel buffer — e.g. purple/blue
+     * toolbar icons, candidate text, function-key labels, or a colored Enter/Go button.
+     */
+    static Integer dominantChromaticAccent(int[] pixels, int w, int h, int surface) {
+        if (pixels == null || w <= 0 || h <= 0 || pixels.length < w * h) return null;
+        int[] counts = new int[4096];
+        long[] sumR = new long[4096];
+        long[] sumG = new long[4096];
+        long[] sumB = new long[4096];
+        float[] hsv = new float[3];
+
+        int total = w * h;
+        for (int i = 0; i < total; i++) {
+            int px = pixels[i];
+            if (((px >>> 24) & 0xFF) < 128) continue;
+            int r = (px >>> 16) & 0xFF;
+            int g = (px >>> 8) & 0xFF;
+            int b = px & 0xFF;
+            Color.RGBToHSV(r, g, b, hsv);
+            if (hsv[1] < 0.24f || hsv[2] < 0.28f) continue;
+            int rgb = Color.rgb(r, g, b);
+            if (colorDistance(rgb, surface) < 36) continue;
+            int bucket = ((r >>> 4) << 8) | ((g >>> 4) << 4) | (b >>> 4);
+            counts[bucket]++;
+            sumR[bucket] += r;
+            sumG[bucket] += g;
+            sumB[bucket] += b;
+        }
+
+        int bestIdx = -1;
+        int bestCount = 0;
+        for (int i = 0; i < 4096; i++) {
+            if (counts[i] > bestCount) {
+                bestCount = counts[i];
+                bestIdx = i;
+            }
+        }
+        // Require at least a small cluster of chromatic pixels so anti-aliasing noise never triggers.
+        if (bestIdx < 0 || bestCount < 8) return null;
+        return Color.rgb(
+                (int) (sumR[bestIdx] / bestCount),
+                (int) (sumG[bestIdx] / bestCount),
+                (int) (sumB[bestIdx] / bestCount));
+    }
+
+    /**
      * Pure pixel-array sampler (unit-testable without Android Views).
      * Extracts:
      * 1) panel surface from outer border strips of the keyboard,
      * 2) primary keycap fill from the central letter-key grid,
      * 3) function/nav keycap fill from the left function-key column (Shift / 123),
-     * 4) optional accent candidate from the bottom-right Enter/Go key or the most chromatic cluster.
+     * 4) optional accent candidate from the bottom-right Enter/Go key or the dominant chromatic cluster.
      */
     static SampledColors samplePaletteFromPixels(int[] pixels, int w, int h) {
+        return samplePaletteFromPixels(pixels, w, h, null, 0, 0);
+    }
+
+    static SampledColors samplePaletteFromPixels(int[] pixels, int w, int h,
+                                                 int[] chromePixels, int cw, int ch) {
         if (pixels == null || w < 12 || h < 8 || pixels.length < w * h) return null;
 
         Integer surface = dominantRegionColor(pixels, w, h, 0, 0, w, h, true);
@@ -572,7 +625,7 @@ public final class TextEditOverlay {
         int resolvedKey = keyFill != null ? keyFill : resolvedSurface;
         int resolvedNav = navFill != null ? navFill : resolvedKey;
 
-        // Check bottom-right Enter/Go key for an explicit theme accent color.
+        // 1) Check bottom-right Enter/Go key for an explicit colored Go button.
         Integer accentCandidate = null;
         Integer enterColor = dominantRegionColor(pixels, w, h,
                 (int) (w * 0.86f), (int) (h * 0.76f),
@@ -582,12 +635,21 @@ public final class TextEditOverlay {
                 && colorDistance(enterColor, resolvedKey) > 40) {
             accentCandidate = enterColor;
         }
+        // 2) Otherwise look for dominant chromatic accent in toolbar/candidate strip (e.g. purple/blue icons & text).
+        if (accentCandidate == null && chromePixels != null && cw > 0 && ch > 0) {
+            accentCandidate = dominantChromaticAccent(chromePixels, cw, ch, resolvedSurface);
+        }
+        // 3) Otherwise look for dominant chromatic accent in the keyboard pixels themselves (e.g. colored 123/Enter icons).
+        if (accentCandidate == null) {
+            accentCandidate = dominantChromaticAccent(pixels, w, h, resolvedSurface);
+        }
         return new SampledColors(resolvedSurface, resolvedKey, resolvedNav, accentCandidate);
     }
 
     /**
-     * Captures a tiny downscaled bitmap of the live keyboard frame right before the editor overlay
-     * is added, so glossy / bitmap / 9-patch / gradient themes are matched accurately.
+     * Captures a tiny downscaled bitmap of the live keyboard frame (and top toolbar/candidate strip)
+     * right before the editor overlay is added, so glossy / bitmap / 9-patch / textured themes
+     * and their icon/text accent colors are matched accurately.
      */
     private static SampledColors captureLiveKeyboardColors(InputMethodService ims, ViewGroup inputArea) {
         if (ims == null || inputArea == null) return null;
@@ -599,6 +661,7 @@ public final class TextEditOverlay {
         if (tw <= 0 || th <= 0) return null;
 
         Bitmap bmp = null;
+        Bitmap chromeBmp = null;
         try {
             bmp = Bitmap.createBitmap(SAMPLE_W, SAMPLE_H, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bmp);
@@ -606,6 +669,7 @@ public final class TextEditOverlay {
             float sy = SAMPLE_H / (float) th;
             canvas.scale(sx, sy);
 
+            int chromeH = 0;
             if (target == keyFrame && inputArea.getWidth() > 0 && inputArea.getHeight() > 0) {
                 int[] rootLoc = new int[2];
                 int[] kfLoc = new int[2];
@@ -613,6 +677,7 @@ public final class TextEditOverlay {
                 keyFrame.getLocationInWindow(kfLoc);
                 int ox = kfLoc[0] - rootLoc[0];
                 int oy = kfLoc[1] - rootLoc[1];
+                chromeH = oy;
                 canvas.translate(-ox, -oy);
                 inputArea.draw(canvas);
             } else {
@@ -621,13 +686,30 @@ public final class TextEditOverlay {
 
             int[] pixels = new int[SAMPLE_W * SAMPLE_H];
             bmp.getPixels(pixels, 0, SAMPLE_W, 0, 0, SAMPLE_W, SAMPLE_H);
-            return samplePaletteFromPixels(pixels, SAMPLE_W, SAMPLE_H);
+
+            int[] chromePixels = null;
+            int cw = 0, ch = 0;
+            if (chromeH > 12 && inputArea.getWidth() > 0) {
+                cw = SAMPLE_W;
+                ch = 24;
+                chromeBmp = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
+                Canvas cc = new Canvas(chromeBmp);
+                cc.scale(cw / (float) inputArea.getWidth(), ch / (float) chromeH);
+                inputArea.draw(cc);
+                chromePixels = new int[cw * ch];
+                chromeBmp.getPixels(chromePixels, 0, cw, 0, 0, cw, ch);
+            }
+
+            return samplePaletteFromPixels(pixels, SAMPLE_W, SAMPLE_H, chromePixels, cw, ch);
         } catch (Throwable t) {
             Log.w(TAG, "Live keyboard color sampling failed", t);
             return null;
         } finally {
             if (bmp != null && !bmp.isRecycled()) {
                 bmp.recycle();
+            }
+            if (chromeBmp != null && !chromeBmp.isRecycled()) {
+                chromeBmp.recycle();
             }
         }
     }

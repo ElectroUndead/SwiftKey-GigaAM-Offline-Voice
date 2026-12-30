@@ -78,4 +78,29 @@ public class TextEditOverlayTest {
         assertEquals(nav, c.navFill);
         assertNull(c.accentCandidate);
     }
+
+    @Test
+    public void extractsPurpleAccentFromToolbarChromeOnDarkTheme() {
+        int w = 96, h = 48;
+        int bg = Color.rgb(16, 16, 18);
+        int key = Color.rgb(26, 26, 28);
+        int purple = Color.rgb(118, 102, 168);
+
+        int[] kbPx = new int[w * h];
+        Arrays.fill(kbPx, bg);
+        fillRect(kbPx, w, h, 16, 10, 80, 34, key);
+
+        int[] chromePx = new int[w * 24];
+        Arrays.fill(chromePx, bg);
+        // Simulate purple toolbar icons & candidate text
+        fillRect(chromePx, w, 24, 10, 6, 30, 12, purple);
+
+        TextEditOverlay.SampledColors c =
+                TextEditOverlay.samplePaletteFromPixels(kbPx, w, h, chromePx, w, 24);
+        assertNotNull(c);
+        assertEquals(bg, c.surface);
+        assertEquals(key, c.keyFill);
+        assertNotNull(c.accentCandidate);
+        assertEquals(purple, c.accentCandidate.intValue());
+    }
 }
