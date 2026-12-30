@@ -86,14 +86,16 @@ final class VoiceOverlayEditor {
         final int tabHdp = compactHeight ? 25 : 28;
         final int footerBtnDp = compactHeight ? 28 : 32;
 
-        final int clampedTab = (initialTab >= 0 && initialTab <= 2) ? initialTab : 0;
-        final int[] activeTab = {clampedTab}; // 0=Buttons, 1=Blocks, 2=Style
-        final int[] savedScrollY = {0, 0, 0};
+        final int clampedTab = (initialTab >= 0 && initialTab <= 3) ? initialTab : 0;
+        final int[] activeTab = {clampedTab}; // 0=Buttons, 1=Blocks, 2=Style, 3=Gestures
+        final int[] savedScrollY = {0, 0, 0, 0};
         final boolean[] suppressScrollCapture = {false};
         final boolean[] selIsTools = {true};
         final int[] selIdx = {-1};
         // pickerMode: 0 = hidden, 1 = add to toolsRow, 2 = add to bottomRow, 3 = replace selected
         final int[] pickerMode = {0};
+        // expandedGestureSlot: -1 = none, 0..5 = expanded gesture slot inline picker
+        final int[] expandedGestureSlot = {-1};
 
         final FrameLayout wrapper = new FrameLayout(ctx);
         wrapper.setClickable(true);
@@ -160,15 +162,16 @@ final class VoiceOverlayEditor {
         hdrLp.bottomMargin = dp(d, 3);
         root.addView(header, hdrLp);
 
-        // 2. Persistent Tab bar: Buttons | Blocks | Style
+        // 2. Persistent Tab bar: Buttons | Blocks | Style | Gestures
         LinearLayout tabs = new LinearLayout(ctx);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         String[] tabLabels = {
                 I18n.tr("Кнопки", "Buttons", "Botones"),
-                I18n.tr("Блоки и размер", "Blocks & size", "Bloques"),
-                I18n.tr("Стиль и пресеты", "Style & presets", "Estilo")
+                I18n.tr("Блоки", "Blocks", "Bloques"),
+                I18n.tr("Стиль", "Style", "Estilo"),
+                I18n.tr("Жесты", "Gestures", "Gestos")
         };
-        float[] tabWeights = {0.82f, 1.09f, 1.09f};
+        float[] tabWeights = {1f, 1f, 1f, 1f};
         final TextView[] tabViews = new TextView[tabLabels.length];
         for (int i = 0; i < tabLabels.length; i++) {
             final int idx = i;
@@ -270,8 +273,10 @@ final class VoiceOverlayEditor {
             savedScrollY[0] = 0;
             savedScrollY[1] = 0;
             savedScrollY[2] = 0;
+            savedScrollY[3] = 0;
             selIdx[0] = -1;
             pickerMode[0] = 0;
+            expandedGestureSlot[0] = -1;
             scroll.scrollTo(0, 0);
             topFade.setVisibility(View.INVISIBLE);
             if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
@@ -362,11 +367,13 @@ final class VoiceOverlayEditor {
                         () -> {
                             if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
                         });
-            } else {
+            } else if (activeTab[0] == 2) {
                 buildStyleTab(ctx, body, working, pal, d, () -> {
                     if (callbacks != null) callbacks.onLiveChromeChanged(working.copy());
                     refreshBodyAndChrome[0].run();
                 });
+            } else {
+                buildGesturesTab(ctx, body, working, pal, d, expandedGestureSlot, refreshBodyAndChrome[0]);
             }
         };
 
@@ -438,6 +445,7 @@ final class VoiceOverlayEditor {
                 savedScrollY[activeTab[0]] = scroll.getScrollY();
                 activeTab[0] = idx;
                 pickerMode[0] = 0;
+                expandedGestureSlot[0] = -1;
                 animateTabRefresh[0].run();
             });
         }
@@ -1026,7 +1034,16 @@ final class VoiceOverlayEditor {
             chip.setSingleLine(true);
             chip.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                copyInto(working, VoiceOverlayLayout.forPreset(pid));
+                VoiceOverlayLayout presetLayout = VoiceOverlayLayout.forPreset(pid);
+                // Preserve user's custom gesture bindings when switching visual presets
+                presetLayout.gesturesEnabled = working.gesturesEnabled;
+                presetLayout.gestureSwipeLeft = working.gestureSwipeLeft;
+                presetLayout.gestureSwipeRight = working.gestureSwipeRight;
+                presetLayout.gestureSwipeUp = working.gestureSwipeUp;
+                presetLayout.gestureSwipeDown = working.gestureSwipeDown;
+                presetLayout.gestureTap = working.gestureTap;
+                presetLayout.gestureLongPress = working.gestureLongPress;
+                copyInto(working, presetLayout);
                 onChanged.run();
             });
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
@@ -1290,6 +1307,205 @@ final class VoiceOverlayEditor {
         return lp;
     }
 
+    private static void buildGesturesTab(
+            Context ctx,
+            LinearLayout body,
+            VoiceOverlayLayout working,
+            Palette pal,
+            float d,
+            int[] expandedSlot,
+            Runnable refresh) {
+        // Master toggle row
+        LinearLayout masterRow = new LinearLayout(ctx);
+        masterRow.setOrientation(LinearLayout.HORIZONTAL);
+        masterRow.setGravity(Gravity.CENTER_VERTICAL);
+        masterRow.setPadding(dp(d, 10), dp(d, 7), dp(d, 10), dp(d, 7));
+        masterRow.setBackground(makePressBg(
+                working.gesturesEnabled ? pal.accent : pal.card,
+                working.gesturesEnabled ? pal.accent : pal.stroke,
+                pal.ripple, dp(d, 10), dp(d, 1)));
+        TextView masterTv = new TextView(ctx);
+        masterTv.setText(working.gesturesEnabled
+                ? I18n.tr("Жесты на панели: Вкл", "Panel gestures: On", "Gestos en panel: Sí")
+                : I18n.tr("Жесты на панели: Выкл", "Panel gestures: Off", "Gestos en panel: No"));
+        masterTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        masterTv.setTypeface(Typeface.DEFAULT_BOLD);
+        masterTv.setTextColor(working.gesturesEnabled ? pal.accentFg : pal.fg);
+        VoiceOverlayIcons.setStartIcon(masterTv,
+                working.gesturesEnabled ? VoiceOverlayIcons.ICON_CHECK : VoiceOverlayIcons.ICON_CIRCLE,
+                13, working.gesturesEnabled ? pal.accentFg : pal.sub, 6);
+        masterRow.addView(masterTv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        masterRow.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            working.gesturesEnabled = !working.gesturesEnabled;
+            expandedSlot[0] = -1;
+            refresh.run();
+        });
+        LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 34));
+        mrLp.bottomMargin = dp(d, 5);
+        body.addView(masterRow, mrLp);
+
+        TextView hint = new TextView(ctx);
+        hint.setText(I18n.tr(
+                "Проведите по центру панели (по волне), чтобы управлять вслепую. Верните палец назад — отмена жеста. Можно проверить прямо в «Превью».",
+                "Swipe across the center waveform zone for eyes-free control. Drag back to cancel. Try it live in Preview.",
+                "Desliza por el centro del panel sin mirar. Arrastra de vuelta para cancelar. Pruébalo en Vista previa."));
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        hint.setTextColor(pal.sub);
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hLp.bottomMargin = dp(d, 7);
+        body.addView(hint, hLp);
+
+        if (!working.gesturesEnabled) return;
+
+        final String[] slotTitles = {
+                I18n.tr("←  Свайп влево", "←  Swipe left", "←  Deslizar izq."),
+                I18n.tr("→  Свайп вправо", "→  Swipe right", "→  Deslizar der."),
+                I18n.tr("↑  Свайп вверх", "↑  Swipe up", "↑  Deslizar arriba"),
+                I18n.tr("↓  Свайп вниз", "↓  Swipe down", "↓  Deslizar abajo"),
+                I18n.tr("●  Тап по центру", "●  Tap center", "●  Toque centro"),
+                I18n.tr("◉  Долгий тап", "◉  Long press", "◉  Pulsación larga")
+        };
+        final String[] slotValues = {
+                working.gestureSwipeLeft,
+                working.gestureSwipeRight,
+                working.gestureSwipeUp,
+                working.gestureSwipeDown,
+                working.gestureTap,
+                working.gestureLongPress
+        };
+
+        for (int s = 0; s < slotTitles.length; s++) {
+            final int slotIndex = s;
+            final String curAction = slotValues[s];
+            final boolean isOpen = expandedSlot[0] == s;
+            final boolean active = VoiceOverlayLayout.isActiveGestureAction(curAction);
+
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(d, 10), dp(d, 6), dp(d, 10), dp(d, 6));
+            row.setBackground(makePressBg(
+                    pal.card, isOpen ? pal.accent : pal.stroke, pal.ripple, dp(d, 10), dp(d, 1)));
+
+            TextView titleTv = new TextView(ctx);
+            titleTv.setText(slotTitles[s]);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+            titleTv.setTextColor(pal.fg);
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView valBadge = new TextView(ctx);
+            valBadge.setText(VoiceOverlayLayout.getGestureActionLabel(curAction));
+            valBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            valBadge.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            valBadge.setTextColor(active ? pal.accent : pal.sub);
+            valBadge.setSingleLine(true);
+            valBadge.setEllipsize(TextUtils.TruncateAt.END);
+            valBadge.setPadding(dp(d, 6), 0, 0, 0);
+            VoiceOverlayIcons.setEndIcon(valBadge,
+                    isOpen ? VoiceOverlayIcons.ICON_CHEVRON_UP : VoiceOverlayIcons.ICON_CHEVRON_DOWN,
+                    11, active ? pal.accent : pal.sub, 3);
+            row.addView(valBadge, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            row.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                expandedSlot[0] = (expandedSlot[0] == slotIndex) ? -1 : slotIndex;
+                refresh.run();
+            });
+
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 34));
+            rLp.bottomMargin = dp(d, isOpen ? 4 : 5);
+            body.addView(row, rLp);
+
+            if (isOpen) {
+                LinearLayout pickerBox = new LinearLayout(ctx);
+                pickerBox.setOrientation(LinearLayout.VERTICAL);
+                pickerBox.setPadding(dp(d, 6), dp(d, 6), dp(d, 6), dp(d, 2));
+                pickerBox.setBackground(pill(pal.bg, pal.stroke, dp(d, 10), dp(d, 1)));
+
+                List<String> actions = VoiceOverlayLayout.ALL_GESTURE_ACTIONS;
+                for (int i = 0; i < actions.size(); i += 2) {
+                    LinearLayout gridRow = new LinearLayout(ctx);
+                    gridRow.setOrientation(LinearLayout.HORIZONTAL);
+                    for (int c = 0; c < 2; c++) {
+                        int idx = i + c;
+                        if (idx < actions.size()) {
+                            final String actId = actions.get(idx);
+                            boolean sel = actId.equals(curAction);
+                            TextView opt = makeChip(ctx,
+                                    VoiceOverlayLayout.getGestureActionLabel(actId),
+                                    sel ? pal.accent : pal.card,
+                                    sel ? pal.accent : pal.stroke,
+                                    sel ? pal.accentFg : pal.fg,
+                                    pal.ripple, d, 11, 8, 0, 8);
+                            opt.setGravity(Gravity.CENTER);
+                            opt.setSingleLine(true);
+                            opt.setMaxLines(1);
+                            opt.setEllipsize(TextUtils.TruncateAt.END);
+                            applyChipAutoSize(opt, 7, 10);
+                            opt.setOnClickListener(v -> {
+                                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                setGestureSlot(working, slotIndex, actId);
+                                expandedSlot[0] = -1;
+                                refresh.run();
+                            });
+                            LinearLayout.LayoutParams oLp = new LinearLayout.LayoutParams(0, dp(d, 30), 1f);
+                            if (c == 0) oLp.rightMargin = dp(d, 5);
+                            gridRow.addView(opt, oLp);
+                        } else {
+                            gridRow.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+                        }
+                    }
+                    LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    gLp.bottomMargin = dp(d, 4);
+                    pickerBox.addView(gridRow, gLp);
+                }
+
+                LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pLp.bottomMargin = dp(d, 6);
+                body.addView(pickerBox, pLp);
+            }
+        }
+
+        TextView resetGestBtn = makeChip(ctx,
+                I18n.tr("Сбросить жесты по умолчанию", "Reset gestures to defaults", "Restablecer gestos"),
+                pal.card, pal.stroke, pal.sub, pal.ripple, d, 11, 10, 0, 9);
+        resetGestBtn.setGravity(Gravity.CENTER);
+        resetGestBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            working.resetGesturesToDefault();
+            expandedSlot[0] = -1;
+            refresh.run();
+        });
+        LinearLayout.LayoutParams rgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(d, 32));
+        rgLp.topMargin = dp(d, 3);
+        body.addView(resetGestBtn, rgLp);
+    }
+
+    private static void setGestureSlot(VoiceOverlayLayout layout, int slotIndex, String actId) {
+        String safe = VoiceOverlayLayout.sanitizeGestureAction(actId, VoiceOverlayLayout.GEST_NONE);
+        switch (slotIndex) {
+            case 0: layout.gestureSwipeLeft = safe; break;
+            case 1: layout.gestureSwipeRight = safe; break;
+            case 2: layout.gestureSwipeUp = safe; break;
+            case 3: layout.gestureSwipeDown = safe; break;
+            case 4: layout.gestureTap = safe; break;
+            case 5: layout.gestureLongPress = safe; break;
+            default: break;
+        }
+    }
+
     private static void copyInto(VoiceOverlayLayout dst, VoiceOverlayLayout src) {
         dst.presetId = src.presetId;
         dst.heightMode = src.heightMode;
@@ -1315,6 +1531,13 @@ final class VoiceOverlayEditor {
         dst.toolsRow.addAll(src.toolsRow);
         dst.bottomRow.clear();
         dst.bottomRow.addAll(src.bottomRow);
+        dst.gesturesEnabled = src.gesturesEnabled;
+        dst.gestureSwipeLeft = src.gestureSwipeLeft;
+        dst.gestureSwipeRight = src.gestureSwipeRight;
+        dst.gestureSwipeUp = src.gestureSwipeUp;
+        dst.gestureSwipeDown = src.gestureSwipeDown;
+        dst.gestureTap = src.gestureTap;
+        dst.gestureLongPress = src.gestureLongPress;
     }
 
     static final class Palette {

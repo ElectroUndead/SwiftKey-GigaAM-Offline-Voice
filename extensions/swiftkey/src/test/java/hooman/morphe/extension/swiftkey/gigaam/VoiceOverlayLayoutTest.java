@@ -905,6 +905,125 @@ public final class VoiceOverlayLayoutTest {
                         == android.graphics.Color.TRANSPARENT);
     }
 
+    @Test
+    public void voiceOverlayGesturesSerializeRoundTripAndDefaultSafely() {
+        // Legacy JSON without gesture fields must hydrate with intuitive defaults
+        VoiceOverlayLayout legacy = VoiceOverlayLayout.fromJson("{\"v\":2,\"preset\":\"minimal\"}");
+        assertTrue(legacy.gesturesEnabled);
+        assertEquals(VoiceOverlayLayout.ACT_DONE, legacy.gestureSwipeLeft);
+        assertEquals(VoiceOverlayLayout.ACT_BACKSPACE_WORD, legacy.gestureSwipeRight);
+        assertEquals(VoiceOverlayLayout.ACT_SEND, legacy.gestureSwipeUp);
+        assertEquals(VoiceOverlayLayout.ACT_CANCEL, legacy.gestureSwipeDown);
+        assertEquals(VoiceOverlayLayout.GEST_PAUSE, legacy.gestureTap);
+        assertEquals(VoiceOverlayLayout.GEST_NONE, legacy.gestureLongPress);
+
+        // Custom gesture mapping round-trips cleanly
+        VoiceOverlayLayout custom = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        custom.gesturesEnabled = false;
+        custom.gestureSwipeLeft = VoiceOverlayLayout.ACT_SEND;
+        custom.gestureSwipeRight = VoiceOverlayLayout.ACT_MULTI_LANG;
+        custom.gestureSwipeUp = VoiceOverlayLayout.GEST_TTS_SPEAK;
+        custom.gestureSwipeDown = VoiceOverlayLayout.ACT_CLEAR;
+        custom.gestureTap = VoiceOverlayLayout.ACT_DONE;
+        custom.gestureLongPress = VoiceOverlayLayout.GEST_SWITCH_ENGINE;
+
+        VoiceOverlayLayout rt = VoiceOverlayLayout.fromJson(custom.toJson());
+        assertFalse(rt.gesturesEnabled);
+        assertEquals(VoiceOverlayLayout.ACT_SEND, rt.gestureSwipeLeft);
+        assertEquals(VoiceOverlayLayout.ACT_MULTI_LANG, rt.gestureSwipeRight);
+        assertEquals(VoiceOverlayLayout.GEST_TTS_SPEAK, rt.gestureSwipeUp);
+        assertEquals(VoiceOverlayLayout.ACT_CLEAR, rt.gestureSwipeDown);
+        assertEquals(VoiceOverlayLayout.ACT_DONE, rt.gestureTap);
+        assertEquals(VoiceOverlayLayout.GEST_SWITCH_ENGINE, rt.gestureLongPress);
+    }
+
+    @Test
+    public void gestureControllerClassifiesSwipesAndGuardsScreenEdges() {
+        float thresh = 100f;
+        assertEquals(VoiceOverlayGestureController.DIR_LEFT,
+                VoiceOverlayGestureController.classifySwipe(-120f, 15f, thresh));
+        assertEquals(VoiceOverlayGestureController.DIR_RIGHT,
+                VoiceOverlayGestureController.classifySwipe(130f, -20f, thresh));
+        assertEquals(VoiceOverlayGestureController.DIR_UP,
+                VoiceOverlayGestureController.classifySwipe(10f, -125f, thresh));
+        assertEquals(VoiceOverlayGestureController.DIR_DOWN,
+                VoiceOverlayGestureController.classifySwipe(-12f, 125f, thresh));
+        // Below threshold -> none
+        assertEquals(VoiceOverlayGestureController.DIR_NONE,
+                VoiceOverlayGestureController.classifySwipe(-60f, 0f, thresh));
+        // Ambiguous diagonal -> none
+        assertEquals(VoiceOverlayGestureController.DIR_NONE,
+                VoiceOverlayGestureController.classifySwipe(110f, 105f, thresh));
+
+        // Screen edge back-gesture guard
+        assertTrue(VoiceOverlayGestureController.isNearScreenEdge(10f, 1080, 72f));
+        assertTrue(VoiceOverlayGestureController.isNearScreenEdge(1060f, 1080, 72f));
+        assertFalse(VoiceOverlayGestureController.isNearScreenEdge(540f, 1080, 72f));
+    }
+
+    @Test
+    public void gestureStageFrameFiresSwipeLeftAndCancelsOnPullBack() {
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        VoiceOverlayEditor.Palette pal = VoiceOverlayEditor.Palette.of(true, layout);
+        float d = context.getResources().getDisplayMetrics().density;
+        final String[] fired = {null};
+        VoiceOverlayGestureController.GestureStageFrame stage =
+                new VoiceOverlayGestureController.GestureStageFrame(
+                        context, layout, pal, d, (dir, act) -> fired[0] = dir + ":" + act);
+        stage.mountFeedbackPill();
+
+        // 1. Swipe left past threshold from center -> fires ACT_DONE
+        long t = 1000L;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 200f - 80f * d, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 200f - 80f * d, 100f, 0));
+        assertEquals(VoiceOverlayGestureController.DIR_LEFT + ":" + VoiceOverlayLayout.ACT_DONE, fired[0]);
+
+        // 2. Drag past threshold then pull back to start -> cancels cleanly
+        fired[0] = null;
+        t = 2000L;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 20, android.view.MotionEvent.ACTION_MOVE, 200f - 80f * d, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_MOVE, 200f - 5f * d, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, 200f - 5f * d, 100f, 0));
+        assertEquals(null, fired[0]);
+
+        // 3. Clean tap in center -> fires default GEST_PAUSE
+        t = 3000L;
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 200f, 100f, 0));
+        stage.onTouchEvent(android.view.MotionEvent.obtain(t, t + 30, android.view.MotionEvent.ACTION_UP, 200f, 100f, 0));
+        assertEquals(VoiceOverlayGestureController.DIR_TAP + ":" + VoiceOverlayLayout.GEST_PAUSE, fired[0]);
+    }
+
+    @Test
+    public void editorGesturesTabRendersSlotsAndReassignsAction() {
+        VoiceOverlayLayout layout = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
+        final VoiceOverlayLayout[] saved = {null};
+        View editor = VoiceOverlayEditor.build(context, layout, 0, 3, new VoiceOverlayEditor.Callbacks() {
+            @Override public void onSave(VoiceOverlayLayout l) { saved[0] = l; }
+            @Override public void onCancel() {}
+            @Override public void onPreviewRequested(VoiceOverlayLayout l, Runnable back) {}
+            @Override public void onLiveChromeChanged(VoiceOverlayLayout l) {}
+        });
+        assertTrue("Gestures tab toggle must render",
+                findTextViewContaining(editor, "Panel gestures: On") != null
+                        || findTextViewContaining(editor, "Жесты на панели: Вкл") != null);
+        TextView leftSlot = findTextViewContaining(editor, "Swipe left");
+        if (leftSlot == null) leftSlot = findTextViewContaining(editor, "Свайп влево");
+        assertTrue("Swipe left slot must render", leftSlot != null);
+        ((View) leftSlot.getParent()).performClick();
+
+        TextView ttsOpt = findTextViewContaining(editor, "Read aloud (TTS)");
+        if (ttsOpt == null) ttsOpt = findTextViewContaining(editor, "Озвучить (TTS)");
+        assertTrue("Inline action picker must expose TTS option", ttsOpt != null);
+        ttsOpt.performClick();
+
+        TextView saveBtn = findTextViewContaining(editor, "Save");
+        if (saveBtn == null) saveBtn = findTextViewContaining(editor, "Сохранить");
+        saveBtn.performClick();
+        assertEquals(VoiceOverlayLayout.GEST_TTS_SPEAK, saved[0].gestureSwipeLeft);
+    }
+
     private static TextView findTextViewContaining(View root, String needle) {
         if (root instanceof TextView) {
             CharSequence t = ((TextView) root).getText();

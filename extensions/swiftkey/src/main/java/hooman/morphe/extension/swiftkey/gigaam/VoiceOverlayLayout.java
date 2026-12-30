@@ -108,6 +108,29 @@ public final class VoiceOverlayLayout {
     public static final String ACT_DONE = "done";
     public static final String ACT_SETTINGS = "settings";
 
+    // Gesture-only extra actions
+    public static final String GEST_NONE = "none";
+    public static final String GEST_PAUSE = "pause";
+    public static final String GEST_SWITCH_ENGINE = "switch_engine";
+    public static final String GEST_TTS_SPEAK = "tts_speak";
+
+    public static final List<String> ALL_GESTURE_ACTIONS = Collections.unmodifiableList(Arrays.asList(
+            GEST_NONE,
+            ACT_DONE,
+            ACT_SEND,
+            GEST_PAUSE,
+            ACT_BACKSPACE_WORD,
+            ACT_UNDO,
+            ACT_CLEAR,
+            ACT_CANCEL,
+            ACT_MULTI_LANG,
+            GEST_SWITCH_ENGINE,
+            ACT_AI,
+            GEST_TTS_SPEAK
+    ));
+
+    private static final Set<String> VALID_GESTURE_ACTIONS = new LinkedHashSet<>(ALL_GESTURE_ACTIONS);
+
     public static final int MAX_TOOLS_ROW = 6;
     public static final int MAX_BOTTOM_ROW = 5;
 
@@ -164,6 +187,15 @@ public final class VoiceOverlayLayout {
 
     public final List<String> toolsRow = new ArrayList<>();
     public final List<String> bottomRow = new ArrayList<>();
+
+    // Eyes-free gestures on the central waveform/status zone
+    public boolean gesturesEnabled = true;
+    public String gestureSwipeLeft = ACT_DONE;
+    public String gestureSwipeRight = ACT_BACKSPACE_WORD;
+    public String gestureSwipeUp = ACT_SEND;
+    public String gestureSwipeDown = ACT_CANCEL;
+    public String gestureTap = GEST_PAUSE;
+    public String gestureLongPress = GEST_NONE;
 
     public VoiceOverlayLayout() {
         toolsRow.addAll(Arrays.asList(ACT_SELECT, ACT_COPY, ACT_CLEAR, ACT_AI, ACT_NEWLINE));
@@ -283,6 +315,13 @@ public final class VoiceOverlayLayout {
         c.toolsRow.addAll(this.toolsRow);
         c.bottomRow.clear();
         c.bottomRow.addAll(this.bottomRow);
+        c.gesturesEnabled = this.gesturesEnabled;
+        c.gestureSwipeLeft = this.gestureSwipeLeft;
+        c.gestureSwipeRight = this.gestureSwipeRight;
+        c.gestureSwipeUp = this.gestureSwipeUp;
+        c.gestureSwipeDown = this.gestureSwipeDown;
+        c.gestureTap = this.gestureTap;
+        c.gestureLongPress = this.gestureLongPress;
         return c;
     }
 
@@ -331,6 +370,29 @@ public final class VoiceOverlayLayout {
 
     public static boolean isValidAction(String actionId) {
         return actionId != null && VALID_ACTIONS.contains(actionId);
+    }
+
+    public static boolean isValidGestureAction(String actionId) {
+        return actionId != null && (VALID_GESTURE_ACTIONS.contains(actionId) || VALID_ACTIONS.contains(actionId));
+    }
+
+    public static boolean isActiveGestureAction(String actionId) {
+        return isValidGestureAction(actionId) && !GEST_NONE.equals(actionId);
+    }
+
+    public static String sanitizeGestureAction(String actionId, String fallback) {
+        if (isValidGestureAction(actionId)) return actionId;
+        return isValidGestureAction(fallback) ? fallback : GEST_NONE;
+    }
+
+    public void resetGesturesToDefault() {
+        this.gesturesEnabled = true;
+        this.gestureSwipeLeft = ACT_DONE;
+        this.gestureSwipeRight = ACT_BACKSPACE_WORD;
+        this.gestureSwipeUp = ACT_SEND;
+        this.gestureSwipeDown = ACT_CANCEL;
+        this.gestureTap = GEST_PAUSE;
+        this.gestureLongPress = GEST_NONE;
     }
 
     public int resolveAccentColor(boolean dark) {
@@ -472,6 +534,13 @@ public final class VoiceOverlayLayout {
             obj.put("showBottomRow", showBottomRow);
             obj.put("toolsRow", new JSONArray(toolsRow));
             obj.put("bottomRow", new JSONArray(bottomRow));
+            obj.put("gesturesEnabled", gesturesEnabled);
+            obj.put("gestureLeft", gestureSwipeLeft);
+            obj.put("gestureRight", gestureSwipeRight);
+            obj.put("gestureUp", gestureSwipeUp);
+            obj.put("gestureDown", gestureSwipeDown);
+            obj.put("gestureTap", gestureTap);
+            obj.put("gestureLong", gestureLongPress);
             return obj.toString();
         } catch (Throwable ignored) {
             return "";
@@ -528,6 +597,13 @@ public final class VoiceOverlayLayout {
                 l.bottomRow.clear();
                 parseActionArray(obj.optJSONArray("bottomRow"), l.bottomRow, MAX_BOTTOM_ROW);
             }
+            l.gesturesEnabled = obj.optBoolean("gesturesEnabled", true);
+            l.gestureSwipeLeft = sanitizeGestureAction(obj.optString("gestureLeft", null), ACT_DONE);
+            l.gestureSwipeRight = sanitizeGestureAction(obj.optString("gestureRight", null), ACT_BACKSPACE_WORD);
+            l.gestureSwipeUp = sanitizeGestureAction(obj.optString("gestureUp", null), ACT_SEND);
+            l.gestureSwipeDown = sanitizeGestureAction(obj.optString("gestureDown", null), ACT_CANCEL);
+            l.gestureTap = sanitizeGestureAction(obj.optString("gestureTap", null), GEST_PAUSE);
+            l.gestureLongPress = sanitizeGestureAction(obj.optString("gestureLong", null), GEST_NONE);
             return l;
         } catch (Throwable ignored) {
             return def;
@@ -617,6 +693,21 @@ public final class VoiceOverlayLayout {
         if (BTN_STYLE_TEXT.equals(style)) return I18n.tr("Текст", "Text", "Texto");
         if (BTN_STYLE_ICONS.equals(style)) return I18n.tr("Иконки", "Icons", "Iconos");
         return I18n.tr("Авто", "Auto", "Auto");
+    }
+
+    public static String getGestureActionLabel(String actionId) {
+        if (GEST_NONE.equals(actionId)) return I18n.tr("Выкл", "Off", "No");
+        if (GEST_PAUSE.equals(actionId)) return I18n.tr("Пауза / Продолжить", "Pause / Resume", "Pausar / Seguir");
+        if (GEST_SWITCH_ENGINE.equals(actionId)) return I18n.tr("Сменить движок", "Switch engine", "Cambiar motor");
+        if (GEST_TTS_SPEAK.equals(actionId)) return I18n.tr("Озвучить (TTS)", "Read aloud (TTS)", "Leer en voz alta");
+        if (ACT_SEND.equals(actionId)) return I18n.tr("Готово + Отправить", "Done + Send", "Listo + Enviar");
+        if (ACT_BACKSPACE_WORD.equals(actionId)) return I18n.tr("Стереть слово", "Delete word", "Borrar palabra");
+        if (ACT_UNDO.equals(actionId)) return I18n.tr("Отменить фразу", "Undo phrase", "Deshacer frase");
+        if (ACT_CLEAR.equals(actionId)) return I18n.tr("Стереть диктовку", "Clear dictated", "Borrar dictado");
+        if (ACT_CANCEL.equals(actionId)) return I18n.tr("Отмена (закрыть)", "Cancel (close)", "Cancelar (cerrar)");
+        if (ACT_MULTI_LANG.equals(actionId)) return I18n.tr("Сменить язык", "Switch language", "Cambiar idioma");
+        if (ACT_AI.equals(actionId)) return I18n.tr("Улучшить AI", "AI refine", "Mejorar IA");
+        return getActionLabel(actionId);
     }
 
     public static String getActionLabel(String actionId) {

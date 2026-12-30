@@ -2159,6 +2159,31 @@ public final class GigaAmVoiceOverlay {
             }
         };
 
+        final Runnable toggleEnginePicker = () -> {
+            if (isPreview) return;
+            beginSwitcherTransition(root);
+            TextView ep = enginePillTv;
+            if (enginePickerScroll.getVisibility() == View.VISIBLE) {
+                enginePickerScroll.setVisibility(View.GONE);
+                if (ep != null) {
+                    ep.setText(formatEngineLabel(ims));
+                    VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
+                }
+                if (multiLangScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
+                    applyCompactMode[0].run();
+                }
+            } else {
+                multiLangScroll.setVisibility(View.GONE);
+                rebuildEnginePicker.run();
+                enginePickerScroll.setVisibility(View.VISIBLE);
+                if (ep != null) {
+                    ep.setText(formatEngineLabel(ims));
+                    VoiceOverlayIcons.setEndIcon(ep, VoiceOverlayIcons.ICON_CHEVRON_UP, 11, pal.fg, 4);
+                }
+                if (applyCompactMode[1] != null) applyCompactMode[1].run();
+            }
+        };
+
         final Runnable toggleMultiLangPicker = () -> {
             if (isPreview) return;
             beginSwitcherTransition(root);
@@ -2198,22 +2223,7 @@ public final class GigaAmVoiceOverlay {
             if (!isPreview) {
                 epTv.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    beginSwitcherTransition(root);
-                    if (enginePickerScroll.getVisibility() == View.VISIBLE) {
-                        enginePickerScroll.setVisibility(View.GONE);
-                        epTv.setText(formatEngineLabel(ims));
-                        VoiceOverlayIcons.setEndIcon(epTv, VoiceOverlayIcons.ICON_CHEVRON_DOWN, 11, pal.fg, 4);
-                        if (multiLangScroll.getVisibility() != View.VISIBLE && applyCompactMode[0] != null) {
-                            applyCompactMode[0].run();
-                        }
-                    } else {
-                        multiLangScroll.setVisibility(View.GONE);
-                        rebuildEnginePicker.run();
-                        enginePickerScroll.setVisibility(View.VISIBLE);
-                        epTv.setText(formatEngineLabel(ims));
-                        VoiceOverlayIcons.setEndIcon(epTv, VoiceOverlayIcons.ICON_CHEVRON_UP, 11, pal.fg, 4);
-                        if (applyCompactMode[1] != null) applyCompactMode[1].run();
-                    }
+                    toggleEnginePicker.run();
                 });
                 epTv.setOnLongClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -2410,10 +2420,12 @@ public final class GigaAmVoiceOverlay {
                     ? I18n.tr("Продолжить запись", "Resume recording", "Reanudar")
                     : I18n.tr("Поставить на паузу", "Pause recording", "Pausar"));
             if (!isPreview) {
-                localInd.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    togglePause();
-                });
+                if (!layout.gesturesEnabled) {
+                    localInd.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        togglePause();
+                    });
+                }
                 liveIndicatorView = localInd;
                 pauseBtnBox = null;
                 pauseIconView = null;
@@ -2471,10 +2483,12 @@ public final class GigaAmVoiceOverlay {
             localPauseBox.addView(localPauseIcon, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (!isPreview) {
-                localPauseBox.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    togglePause();
-                });
+                if (!layout.gesturesEnabled) {
+                    localPauseBox.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        togglePause();
+                    });
+                }
                 pauseBtnBox = localPauseBox;
                 pauseIconView = localPauseIcon;
                 waveformView = layout.showWaveform ? localWave : null;
@@ -2507,10 +2521,27 @@ public final class GigaAmVoiceOverlay {
             pauseLpHolder[0] = pauseLp;
         }
 
+        final VoiceOverlayGestureController.GestureStageFrame centerHost =
+                new VoiceOverlayGestureController.GestureStageFrame(
+                        ims, layout, pal, d, (dir, actId) -> {
+                    if (isPreview) {
+                        setStatusTextSafe(ims, localStatusTv,
+                                I18n.tr("Жест ", "Gesture ", "Gesto ")
+                                        + VoiceOverlayGestureController.formatPillLabel(dir, actId));
+                        return;
+                    }
+                    dispatchGestureAction(ims, actId, toggleMultiLangPicker, toggleEnginePicker);
+                });
+        centerHost.setClipChildren(true);
+        centerHost.setClipToPadding(true);
+        centerHost.addView(center, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        centerHost.mountFeedbackPill();
+
         final LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         centerLp.bottomMargin = vmNormal.centerGapPx;
-        root.addView(center, centerLp);
+        root.addView(centerHost, centerLp);
 
         // 3. Dynamic Row 1 (Tools)
         final LinearLayout toolsBar = new LinearLayout(ims);
@@ -2608,7 +2639,7 @@ public final class GigaAmVoiceOverlay {
                 }
             }
             centerLp.bottomMargin = m.centerGapPx;
-            center.setLayoutParams(centerLp);
+            centerHost.setLayoutParams(centerLp);
             if (hasToolsFinal) {
                 toolsLp.bottomMargin = m.toolsGapPx;
                 toolsBar.setLayoutParams(toolsLp);
@@ -3059,6 +3090,27 @@ public final class GigaAmVoiceOverlay {
         } else if (VoiceOverlayLayout.ACT_SETTINGS.equals(act)) {
             openVoiceSettings(ims);
         }
+    }
+
+    private static void dispatchGestureAction(
+            InputMethodService ims,
+            String act,
+            Runnable toggleMultiLangPicker,
+            Runnable toggleEnginePicker) {
+        if (ims == null || !VoiceOverlayLayout.isActiveGestureAction(act)) return;
+        if (VoiceOverlayLayout.GEST_PAUSE.equals(act)) {
+            togglePause();
+            return;
+        }
+        if (VoiceOverlayLayout.GEST_SWITCH_ENGINE.equals(act)) {
+            if (toggleEnginePicker != null) toggleEnginePicker.run();
+            return;
+        }
+        if (VoiceOverlayLayout.GEST_TTS_SPEAK.equals(act)) {
+            app.morphe.extension.swiftkey.mods.tts.TtsBridge.speakOrStop(ims);
+            return;
+        }
+        dispatchAction(ims, act, false, toggleMultiLangPicker);
     }
 
     private static String formatCurrentTimer() {
