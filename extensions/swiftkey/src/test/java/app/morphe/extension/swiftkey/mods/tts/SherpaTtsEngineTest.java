@@ -26,6 +26,7 @@ import java.util.Set;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(RobolectricTestRunner.class)
@@ -125,6 +126,19 @@ public class SherpaTtsEngineTest {
 
         ModSettings.resetTtsSettings(prefs);
         assertEquals("ru_irina", ModSettings.ttsBuiltinVoiceId());
+    }
+
+    @Test
+    public void espeakPhonemizerNormalizesToNfdCodepointsAndSkipsBlanks() {
+        int[][] cps = EspeakPhonemizer.sentencesToNfdCodepoints(new String[]{"  ", "p\u02B2r\u02B2i\u02C8v\u02B2et.", "\u00E7"});
+        assertNotNull(cps);
+        assertEquals(2, cps.length);
+        assertTrue(cps[0].length > 5);
+        // 'ç' (U+00E7) must decompose under NFD into 'c' (U+0063) + combining cedilla (U+0327)
+        assertEquals(2, cps[1].length);
+        assertEquals('c', cps[1][0]);
+        assertEquals(0x0327, cps[1][1]);
+        assertNull(EspeakPhonemizer.sentencesToNfdCodepoints(new String[]{"", "   "}));
     }
 
     private static void writeTarEntry(ByteArrayOutputStream out, String path, byte[] data) throws Exception {

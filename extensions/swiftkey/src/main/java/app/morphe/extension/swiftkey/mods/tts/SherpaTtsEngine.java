@@ -13,6 +13,7 @@ import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 import com.k2fsa.sherpa.onnx.GeneratedAudio;
+import com.k2fsa.sherpa.onnx.GenerationConfig;
 import com.k2fsa.sherpa.onnx.OfflineTts;
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
@@ -78,20 +79,20 @@ public final class SherpaTtsEngine {
     }
 
     public static final List<VoiceModel> CATALOG = Collections.unmodifiableList(Arrays.asList(
-            new VoiceModel("ru_irina", "Ирина (RU · жен.)", "Irina (RU · female)", "ru", 34,
-                    "vits-piper-ru_RU-irina-medium-fp16.tar.bz2", 0),
-            new VoiceModel("ru_dmitri", "Дмитрий (RU · муж.)", "Dmitri (RU · male)", "ru", 34,
-                    "vits-piper-ru_RU-dmitri-medium-fp16.tar.bz2", 0),
-            new VoiceModel("ru_ruslan", "Руслан (RU · муж.)", "Ruslan (RU · male)", "ru", 34,
-                    "vits-piper-ru_RU-ruslan-medium-fp16.tar.bz2", 0),
-            new VoiceModel("ru_denis", "Денис (RU · муж.)", "Denis (RU · male)", "ru", 34,
-                    "vits-piper-ru_RU-denis-medium-fp16.tar.bz2", 0),
-            new VoiceModel("uk_multi", "Украинский · 3 голоса (UK)", "Ukrainian · 3 voices (UK)", "uk", 40,
-                    "vits-piper-uk_UA-ukrainian_tts-medium-fp16.tar.bz2", 0),
-            new VoiceModel("en_lessac", "Lessac (EN · жен.)", "Lessac (EN · female)", "en", 34,
-                    "vits-piper-en_US-lessac-medium-fp16.tar.bz2", 0),
-            new VoiceModel("en_amy", "Amy (EN · жен.)", "Amy (EN · female)", "en", 34,
-                    "vits-piper-en_US-amy-medium-fp16.tar.bz2", 0)
+            new VoiceModel("ru_irina", "Ирина (RU · жен.)", "Irina (RU · female)", "ru", 20,
+                    "vits-piper-ru_RU-irina-medium-int8.tar.bz2", 0),
+            new VoiceModel("ru_dmitri", "Дмитрий (RU · муж.)", "Dmitri (RU · male)", "ru", 20,
+                    "vits-piper-ru_RU-dmitri-medium-int8.tar.bz2", 0),
+            new VoiceModel("ru_ruslan", "Руслан (RU · муж.)", "Ruslan (RU · male)", "ru", 20,
+                    "vits-piper-ru_RU-ruslan-medium-int8.tar.bz2", 0),
+            new VoiceModel("ru_denis", "Денис (RU · муж.)", "Denis (RU · male)", "ru", 20,
+                    "vits-piper-ru_RU-denis-medium-int8.tar.bz2", 0),
+            new VoiceModel("uk_multi", "Украинский · 3 голоса (UK)", "Ukrainian · 3 voices (UK)", "uk", 21,
+                    "vits-piper-uk_UA-ukrainian_tts-medium-int8.tar.bz2", 0),
+            new VoiceModel("en_lessac", "Lessac (EN · жен.)", "Lessac (EN · female)", "en", 19,
+                    "vits-piper-en_US-lessac-medium-int8.tar.bz2", 0),
+            new VoiceModel("en_amy", "Amy (EN · жен.)", "Amy (EN · female)", "en", 20,
+                    "vits-piper-en_US-amy-medium-int8.tar.bz2", 0)
     ));
 
     public interface DownloadListener {
@@ -118,6 +119,7 @@ public final class SherpaTtsEngine {
     private static OfflineTts cachedTts;
     private static String cachedVoiceId;
     private static String cachedModelPath;
+    private static String cachedEspeakDataDir;
 
     private static final Object PLAY_LOCK = new Object();
     private static final AtomicInteger playGeneration = new AtomicInteger(0);
@@ -455,11 +457,11 @@ public final class SherpaTtsEngine {
                 if (sr <= 0) sr = 22050;
                 int minBuf = AudioTrack.getMinBufferSize(
                         sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                int bufBytes = Math.max(minBuf * 2, sr * 2 / 4); // >= 250ms buffer
+                int bufBytes = Math.max(minBuf * 2, sr * 2 / 2); // >= 500ms buffer
 
                 track = new AudioTrack.Builder()
                         .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                                 .build())
                         .setAudioFormat(new AudioFormat.Builder()
@@ -492,18 +494,42 @@ public final class SherpaTtsEngine {
                     String chunkText = chunks.get(i);
                     if (chunkText == null || chunkText.trim().isEmpty()) continue;
 
-                    tts.generateWithCallback(chunkText, voice.defaultSpeakerId, speed, samples -> {
-                        if (playGeneration.get() != gen) return 0;
-                        if (samples != null && samples.length > 0) {
-                            short[] pcm = floatToPcm16(samples);
-                            try {
-                                playTrack.write(pcm, 0, pcm.length);
-                            } catch (Throwable ignored) {
-                                return 0;
+                    GenerationConfig genCfg = buildGenerationConfig(tts, voice, chunkText, speed);
+                    if (genCfg != null) {
+                        tts.generateWithConfigAndCallback("", genCfg, samples -> {
+                            if (playGeneration.get() != gen) return 0;
+                            if (samples != null && samples.length > 0) {
+                                short[] pcm = floatToPcm16(samples);
+                                try {
+                                    playTrack.write(pcm, 0, pcm.length);
+                                } catch (Throwable ignored) {
+                                    return 0;
+                                }
                             }
-                        }
-                        return playGeneration.get() == gen ? 1 : 0;
-                    });
+                            return playGeneration.get() == gen ? 1 : 0;
+                        });
+                    } else {
+                        tts.generateWithCallback(chunkText, voice.defaultSpeakerId, speed, samples -> {
+                            if (playGeneration.get() != gen) return 0;
+                            if (samples != null && samples.length > 0) {
+                                short[] pcm = floatToPcm16(samples);
+                                try {
+                                    playTrack.write(pcm, 0, pcm.length);
+                                } catch (Throwable ignored) {
+                                    return 0;
+                                }
+                            }
+                            return playGeneration.get() == gen ? 1 : 0;
+                        });
+                    }
+                }
+                if (playGeneration.get() == gen) {
+                    // Pad brief trailing silence so the final word drains before AudioTrack.release()
+                    try {
+                        short[] tail = new short[Math.max(2205, sr / 5)];
+                        playTrack.write(tail, 0, tail.length);
+                    } catch (Throwable ignored) {
+                    }
                 }
             } catch (Throwable t) {
                 Log.e(TAG, "Built-in Sherpa TTS playback error", t);
@@ -569,7 +595,10 @@ public final class SherpaTtsEngine {
                 File tmpDir = new File(appCtx.getCacheDir(), "sherpa_tts_export");
                 tmpDir.mkdirs();
                 for (int i = 0; i < chunks.size(); i++) {
-                    GeneratedAudio audio = tts.generate(chunks.get(i), voice.defaultSpeakerId, speed);
+                    GenerationConfig genCfg = buildGenerationConfig(tts, voice, chunks.get(i), speed);
+                    GeneratedAudio audio = genCfg != null
+                            ? tts.generateWithConfig("", genCfg)
+                            : tts.generate(chunks.get(i), voice.defaultSpeakerId, speed);
                     if (audio == null || audio.getSamples() == null || audio.getSamples().length == 0) continue;
                     File wav = new File(tmpDir, "part_" + System.currentTimeMillis() + "_" + i + ".wav");
                     writePcm16Wav(wav, audio.getSamples(), audio.getSampleRate());
@@ -603,16 +632,31 @@ public final class SherpaTtsEngine {
             OfflineTts tts = ensureModelLoaded(context, voice);
             if (tts == null) return false;
             final int sr = tts.sampleRate() > 0 ? tts.sampleRate() : 22050;
-            tts.generateWithCallback(text, voice.defaultSpeakerId, Math.max(0.5f, Math.min(2.0f, speed)), samples -> {
-                if (cancelled.get()) return 0;
-                if (samples != null && samples.length > 0) {
-                    byte[] pcmBytes = floatToPcm16LeBytes(samples);
-                    if (!sink.onPcmBytes(sr, pcmBytes, pcmBytes.length)) {
-                        return 0;
+            float clampedSpeed = Math.max(0.5f, Math.min(2.0f, speed));
+            GenerationConfig genCfg = buildGenerationConfig(tts, voice, text, clampedSpeed);
+            if (genCfg != null) {
+                tts.generateWithConfigAndCallback("", genCfg, samples -> {
+                    if (cancelled.get()) return 0;
+                    if (samples != null && samples.length > 0) {
+                        byte[] pcmBytes = floatToPcm16LeBytes(samples);
+                        if (!sink.onPcmBytes(sr, pcmBytes, pcmBytes.length)) {
+                            return 0;
+                        }
                     }
-                }
-                return cancelled.get() ? 0 : 1;
-            });
+                    return cancelled.get() ? 0 : 1;
+                });
+            } else {
+                tts.generateWithCallback(text, voice.defaultSpeakerId, clampedSpeed, samples -> {
+                    if (cancelled.get()) return 0;
+                    if (samples != null && samples.length > 0) {
+                        byte[] pcmBytes = floatToPcm16LeBytes(samples);
+                        if (!sink.onPcmBytes(sr, pcmBytes, pcmBytes.length)) {
+                            return 0;
+                        }
+                    }
+                    return cancelled.get() ? 0 : 1;
+                });
+            }
             return !cancelled.get();
         } catch (Throwable t) {
             Log.e(TAG, "System TTS synthesis failed", t);
@@ -625,6 +669,38 @@ public final class SherpaTtsEngine {
         synchronized (MODEL_LOCK) {
             releaseCachedModelLocked();
         }
+    }
+
+    static String resolveEspeakVoice(OfflineTts tts, VoiceModel voice) {
+        if (tts != null) {
+            try {
+                String modelLang = tts.lang();
+                if (modelLang != null && !modelLang.trim().isEmpty()) {
+                    return modelLang.trim();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (voice != null) {
+            if ("ru".equals(voice.lang)) return "ru";
+            if ("uk".equals(voice.lang)) return "uk";
+        }
+        return "en-us";
+    }
+
+    private static GenerationConfig buildGenerationConfig(
+            OfflineTts tts, VoiceModel voice, String text, float speed) {
+        String espeakDir = cachedEspeakDataDir;
+        if (espeakDir == null || espeakDir.isEmpty()) return null;
+        String espeakVoice = resolveEspeakVoice(tts, voice);
+        int[][] codepoints = EspeakPhonemizer.phonemizeToCodepoints(espeakDir, espeakVoice, text);
+        if (codepoints == null || codepoints.length == 0) return null;
+        GenerationConfig cfg = new GenerationConfig();
+        cfg.setSid(voice != null ? voice.defaultSpeakerId : 0);
+        cfg.setSpeed(Math.max(0.5f, Math.min(2.5f, speed)));
+        cfg.setSilenceScale(0.2f);
+        cfg.setPhonemeCodepoints(codepoints);
+        return cfg;
     }
 
     private static OfflineTts ensureModelLoaded(Context context, VoiceModel voice) {
@@ -647,7 +723,7 @@ public final class SherpaTtsEngine {
             OfflineTtsVitsModelConfig vits = new OfflineTtsVitsModelConfig();
             vits.setModel(onnx.getAbsolutePath());
             vits.setTokens(tokens.getAbsolutePath());
-            vits.setDataDir(dataDirPath);
+            vits.setDataDir("");
             vits.setLexicon("");
             vits.setDictDir("");
             vits.setNoiseScale(0.667f);
@@ -665,9 +741,23 @@ public final class SherpaTtsEngine {
             cfg.setMaxNumSentences(1);
             cfg.setSilenceScale(0.2f);
 
-            cachedTts = new OfflineTts(null, cfg);
+            try {
+                cachedTts = new OfflineTts(null, cfg);
+            } catch (Throwable t) {
+                String msg = t.getMessage() != null ? t.getMessage() : "";
+                if (msg.contains("float16")) {
+                    // Clean up legacy FP16 Piper model incompatible with ORT 1.28+ so user can re-download INT8
+                    deleteRecursive(dir);
+                    throw new RuntimeException(I18n.tr(
+                            "Старая FP16-модель несовместима — нажмите «Скачать» ещё раз (~20 МБ)",
+                            "Legacy FP16 voice model is incompatible — tap Download again (~20 MB)",
+                            "Modelo FP16 antiguo incompatible — pulsa Descargar de nuevo (~20 MB)"), t);
+                }
+                throw t;
+            }
             cachedVoiceId = voice.id;
             cachedModelPath = onnx.getAbsolutePath();
+            cachedEspeakDataDir = dataDirPath;
             return cachedTts;
         }
     }
@@ -681,6 +771,7 @@ public final class SherpaTtsEngine {
             cachedTts = null;
             cachedVoiceId = null;
             cachedModelPath = null;
+            cachedEspeakDataDir = null;
         }
     }
 

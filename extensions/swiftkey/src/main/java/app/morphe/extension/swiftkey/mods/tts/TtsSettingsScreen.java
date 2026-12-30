@@ -423,9 +423,9 @@ public final class TtsSettingsScreen {
 
         TextView biSub = new TextView(activity);
         biSub.setText(I18n.tr(
-                "Работают без MyTTS и без интернета на уже встроенном движке. Модели (~34 МБ, FP16) скачиваются с официального GitHub k2-fsa/sherpa-onnx.",
-                "Runs completely offline inside SwiftKey with zero extra apps. Compact FP16 models (~34 MB) download from official k2-fsa/sherpa-onnx GitHub Releases.",
-                "Funciona sin conexión dentro de SwiftKey sin apps externas. Modelos FP16 (~34 MB) desde GitHub oficial k2-fsa/sherpa-onnx."));
+                "Работают без MyTTS и без интернета на встроенном движке Sherpa-ONNX + eSpeak-NG. Компактные INT8-модели (~20 МБ) скачиваются с официального GitHub k2-fsa/sherpa-onnx.",
+                "Runs completely offline inside SwiftKey via Sherpa-ONNX + eSpeak-NG with zero extra apps. Compact INT8 models (~20 MB) download from official k2-fsa/sherpa-onnx GitHub Releases.",
+                "Funciona sin conexión dentro de SwiftKey vía Sherpa-ONNX + eSpeak-NG. Modelos INT8 (~20 MB) desde GitHub oficial k2-fsa/sherpa-onnx."));
         biSub.setTextColor(secondaryText);
         biSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         LinearLayout.LayoutParams bisLp = new LinearLayout.LayoutParams(
@@ -584,9 +584,9 @@ public final class TtsSettingsScreen {
                         ? I18n.tr("Установлено встроенных голосов: " + count + " (выбор выше)",
                                 "Installed built-in voices: " + count + " (select above)",
                                 "Voces integradas instaladas: " + count)
-                        : I18n.tr("Нажмите «Скачать» в списке голосов выше (~34 МБ)",
-                                "Tap Download on any voice above (~34 MB)",
-                                "Pulsa Descargar en cualquier voz arriba (~34 MB)"));
+                        : I18n.tr("Нажмите «Скачать» в списке голосов выше (~20 МБ)",
+                                "Tap Download on any voice above (~20 MB)",
+                                "Pulsa Descargar en cualquier voz arriba (~20 MB)"));
                 pickVoiceBtn.setVisibility(View.GONE);
                 return;
             }
@@ -958,9 +958,9 @@ public final class TtsSettingsScreen {
                             ? I18n.tr("Без MyTTS · голос: " + activeVm.displayName(),
                                     "Zero external apps · voice: " + activeVm.displayName(),
                                     "Sin apps externas · voz: " + activeVm.displayName())
-                            : I18n.tr("Скачайте голос ниже (~34 МБ) — работает без MyTTS",
-                                    "Download a voice below (~34 MB) — no MyTTS needed",
-                                    "Descarga una voz abajo (~34 MB)"),
+                            : I18n.tr("Скачайте голос ниже (~20 МБ) — работает без MyTTS",
+                                    "Download a voice below (~20 MB) — no MyTTS needed",
+                                    "Descarga una voz abajo (~20 MB)"),
                     TtsBridge.ENGINE_BUILTIN_SHERPA.equals(currentMode),
                     () -> selectEngine(prefs, TtsBridge.ENGINE_BUILTIN_SHERPA, refreshUi[0]));
 
