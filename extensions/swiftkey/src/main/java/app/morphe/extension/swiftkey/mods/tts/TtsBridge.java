@@ -902,6 +902,9 @@ public final class TtsBridge {
             }
         } catch (Throwable t) {
             Log.e(TAG, "Failed to initialize TextToSpeech (" + requestedKey + ")", t);
+            app.morphe.extension.swiftkey.mods.settings.ModJournal.record(
+                    app.morphe.extension.swiftkey.mods.settings.ModJournal.Event.TTS_ERROR,
+                    "init " + requestedKey + ": " + t.getClass().getSimpleName());
             tts = null;
             ttsInitializing = false;
             ttsReady = false;
@@ -1229,6 +1232,9 @@ public final class TtsBridge {
             TtsMiniPlayer.hide();
             notifyPlaybackUi(false, 0, 0);
             Log.e(TAG, "TTS speak failed", t);
+            app.morphe.extension.swiftkey.mods.settings.ModJournal.record(
+                    app.morphe.extension.swiftkey.mods.settings.ModJournal.Event.TTS_ERROR,
+                    "speak: " + t.getClass().getSimpleName());
             return false;
         }
     }

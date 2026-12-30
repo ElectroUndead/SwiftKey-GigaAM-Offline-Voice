@@ -29,7 +29,7 @@ public class ModJournalTest {
             ModJournal.record(ModJournal.Event.VOICE_ONNX);
             for (int i = 0; i < 200; i++) ModJournal.record(ModJournal.Event.THEME_IMPORT);
             String report = ModJournal.report(context, "empty");
-            assertEquals(200, report.lines().filter(line -> line.endsWith("THEME_IMPORT")).count());
+            assertEquals(200, report.lines().filter(line -> line.contains("Тема импортирована")).count());
             assertFalse(report.contains("VOICE_ONNX"));
             assertTrue(report.contains("Firmware: "));
             assertTrue(report.contains("Mod: " + ModBuildVersion.VALUE));

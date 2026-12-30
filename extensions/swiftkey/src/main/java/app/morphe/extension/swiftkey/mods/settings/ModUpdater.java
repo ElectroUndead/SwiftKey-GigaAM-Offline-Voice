@@ -278,6 +278,8 @@ public final class ModUpdater {
         if (context != null && !updateAvailable) {
             cleanupCachedUpdates(context, null);
         }
+        ModJournal.record(ModJournal.Event.UPDATE_CHECK,
+                remoteTag + (updateAvailable ? " (доступно)" : " (актуальна)"));
 
         return new UpdateInfo(
                 currentVersion,
@@ -427,6 +429,7 @@ public final class ModUpdater {
             }
 
             listener.onProgress(downloaded, totalBytes > 0 ? totalBytes : downloaded);
+            ModJournal.record(ModJournal.Event.UPDATE_DOWNLOAD, info.apkName + " (" + formatMegabytes(downloaded) + ")");
             listener.onReadyToInstall(targetFile);
         } catch (Throwable t) {
             if (partFile.exists()) {

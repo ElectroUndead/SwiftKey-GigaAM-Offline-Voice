@@ -34,6 +34,7 @@ public final class ModUpdateReceiver extends BroadcastReceiver {
         }
 
         if (status == PackageInstaller.STATUS_SUCCESS) {
+            ModJournal.record(ModJournal.Event.UPDATE_INSTALL, "успешно");
             ModUpdater.cleanupCachedUpdates(context, null);
             Toast.makeText(context,
                     I18n.tr("Обновление установлено", "Update installed", "Actualizaci\u00f3n instalada"),
@@ -48,6 +49,8 @@ public final class ModUpdateReceiver extends BroadcastReceiver {
                     : I18n.tr("Ошибка установки: ", "Install error: ", "Error de instalaci\u00f3n: ")
                             + (msg != null && !msg.isEmpty() ? msg : String.valueOf(status));
             Toast.makeText(context, errText, Toast.LENGTH_LONG).show();
+            ModJournal.record(ModJournal.Event.UPDATE_ERROR,
+                    msg != null && !msg.isEmpty() ? msg : ("status=" + status));
         }
         ModUpdater.dispatchInstallStatus(status, msg);
     }

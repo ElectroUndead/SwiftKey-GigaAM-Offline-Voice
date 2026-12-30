@@ -12,9 +12,14 @@ import java.util.Locale;
 
 public final class ModJournal {
     public enum Event {
-        ENABLED, VOICE_ONNX, VOICE_GGUF, VOICE_CLOUD, VOICE_STOP, VOICE_CANCEL, VOICE_RESULT, VOICE_ERROR,
-        THEME_IMPORT, THEME_EXPORT, THEME_ERROR, LAYOUT_IMPORT, LAYOUT_EXPORT, LAYOUT_ERROR,
-        BACKUP_SAVED, BACKUP_RESTORED, BACKUP_ERROR, CLIPBOARD_SYNC, CLIPBOARD_ERROR
+        ENABLED,
+        VOICE_ONNX, VOICE_GGUF, VOICE_CLOUD, VOICE_STOP, VOICE_CANCEL, VOICE_RESULT, VOICE_ERROR,
+        THEME_IMPORT, THEME_EXPORT, THEME_ERROR,
+        LAYOUT_IMPORT, LAYOUT_EXPORT, LAYOUT_ERROR,
+        BACKUP_SAVED, BACKUP_RESTORED, BACKUP_ERROR,
+        CLIPBOARD_SYNC, CLIPBOARD_ERROR,
+        TTS_SPEAK, TTS_ERROR,
+        UPDATE_CHECK, UPDATE_DOWNLOAD, UPDATE_INSTALL, UPDATE_ERROR
     }
 
     private static final int LIMIT = 200;
@@ -31,39 +36,74 @@ public final class ModJournal {
 
     public static synchronized void record(Event event, String detail) {
         if (event == null) return;
-        String suffix = (detail != null && !detail.isEmpty()) ? ("  " + oneLine(detail)) : "";
-        String line = Instant.now() + "  " + event.name() + suffix;
+        String pretty = formatReadableLine(event, detail);
         if (isVoiceEvent(event)) {
-            String pretty = formatVoiceLine(event, detail);
             if (recentVoiceEvents.size() == VOICE_LIMIT) recentVoiceEvents.removeFirst();
             recentVoiceEvents.addLast(pretty);
         }
         if (!ModSettings.debug()) return;
         if (entries.size() == LIMIT) entries.removeFirst();
-        entries.addLast(line);
+        entries.addLast(pretty);
     }
 
-    private static String formatVoiceLine(Event event, String detail) {
+    private static String formatReadableLine(Event event, String detail) {
         String ts = VOICE_TIME_FMT.format(new Date());
         String d = (detail != null && !detail.isEmpty()) ? oneLine(detail) : "";
+        String tail = d.isEmpty() ? "" : (" — " + d);
         switch (event) {
+            case ENABLED:
+                return ts + "  \uD83D\uDCDD Журнал отладки включён";
             case VOICE_ONNX:
             case VOICE_GGUF:
             case VOICE_CLOUD:
                 if (d.startsWith("TinyLID")) {
                     return ts + "  \uD83C\uDF10 " + d;
                 }
-                return ts + "  \uD83C\uDF99 " + (d.isEmpty() ? event.name() : d);
+                return ts + "  \uD83C\uDF99 Голос: " + (d.isEmpty() ? event.name() : d);
             case VOICE_RESULT:
-                return ts + "  \u2705 " + (d.isEmpty() ? "Распознано" : d);
+                return ts + "  \u2705 Голос: " + (d.isEmpty() ? "Распознано" : d);
             case VOICE_STOP:
-                return ts + "  \u23F9 Стоп" + (d.isEmpty() ? "" : (" (" + d + ")"));
+                return ts + "  \u23F9 Голос: стоп" + tail;
             case VOICE_CANCEL:
-                return ts + "  \u2716 Отмена" + (d.isEmpty() ? "" : (" (" + d + ")"));
+                return ts + "  \u2716 Голос: отмена" + tail;
             case VOICE_ERROR:
-                return ts + "  \u274C Ошибка: " + describeVoiceError(d);
+                return ts + "  \u274C Голос (ошибка): " + describeVoiceError(d);
+            case THEME_IMPORT:
+                return ts + "  \uD83C\uDFA8 Тема импортирована" + tail;
+            case THEME_EXPORT:
+                return ts + "  \uD83C\uDFA8 Тема экспортирована" + tail;
+            case THEME_ERROR:
+                return ts + "  \u274C Тема (ошибка)" + tail;
+            case LAYOUT_IMPORT:
+                return ts + "  \u2328\uFE0F Раскладка импортирована" + tail;
+            case LAYOUT_EXPORT:
+                return ts + "  \u2328\uFE0F Раскладка экспортирована" + tail;
+            case LAYOUT_ERROR:
+                return ts + "  \u274C Раскладка (ошибка)" + tail;
+            case BACKUP_SAVED:
+                return ts + "  \uD83D\uDCBE Бэкап сохранён" + tail;
+            case BACKUP_RESTORED:
+                return ts + "  \uD83D\uDCBE Бэкап восстановлен" + tail;
+            case BACKUP_ERROR:
+                return ts + "  \u274C Бэкап (ошибка)" + tail;
+            case CLIPBOARD_SYNC:
+                return ts + "  \uD83D\uDCCB Буфер Mac: синхронизировано" + tail;
+            case CLIPBOARD_ERROR:
+                return ts + "  \u274C Буфер Mac (ошибка)" + tail;
+            case TTS_SPEAK:
+                return ts + "  \uD83D\uDD0A Озвучка (TTS)" + tail;
+            case TTS_ERROR:
+                return ts + "  \u274C Озвучка TTS (ошибка)" + tail;
+            case UPDATE_CHECK:
+                return ts + "  \uD83D\uDD04 Проверка обновлений" + tail;
+            case UPDATE_DOWNLOAD:
+                return ts + "  \u2B07\uFE0F Загрузка обновления" + tail;
+            case UPDATE_INSTALL:
+                return ts + "  \uD83D\uDCE6 Установка обновления" + tail;
+            case UPDATE_ERROR:
+                return ts + "  \u274C Обновление (ошибка)" + tail;
             default:
-                return ts + "  " + event.name() + (d.isEmpty() ? "" : ("  " + d));
+                return ts + "  " + event.name() + tail;
         }
     }
 
