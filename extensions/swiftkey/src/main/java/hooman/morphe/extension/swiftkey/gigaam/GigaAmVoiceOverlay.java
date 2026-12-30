@@ -192,6 +192,7 @@ public final class GigaAmVoiceOverlay {
         }
         final int mySession = sessionSeq.incrementAndGet();
         imsRef = new WeakReference<>(ims);
+        visible = true;
         recording.set(true);
         paused.set(false);
         cancelled.set(false);
@@ -605,6 +606,7 @@ public final class GigaAmVoiceOverlay {
             long lastPartialMs = startMs;
             long lastWaveMs = 0L;
             int lastPartialBytes = 0;
+            int zeroReadStreak = 0;
 
             while (recording.get() && !cancelled.get() && sessionSeq.get() == mySession) {
                 if (resetAudioRequested.getAndSet(false)) {
@@ -632,6 +634,21 @@ public final class GigaAmVoiceOverlay {
                     lastVoiceMs = lastPartialMs;
                 }
                 int read = record.read(chunk, 0, chunk.length);
+                if (read < 0) {
+                    Log.w(TAG, "AudioRecord.read error code=" + read + " — stopping capture");
+                    ModJournal.record(ModJournal.Event.VOICE_ERROR, "audiorecord_read_" + read);
+                    break;
+                }
+                if (read == 0) {
+                    zeroReadStreak++;
+                    if (zeroReadStreak >= 200 || (System.currentTimeMillis() - startMs) >= MAX_RECORD_MS) {
+                        Log.w(TAG, "AudioRecord.read returned 0 repeatedly — stopping capture");
+                        break;
+                    }
+                    try { Thread.sleep(10L); } catch (InterruptedException ignored) { break; }
+                    continue;
+                }
+                zeroReadStreak = 0;
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
                     tinyPendingPcm.reset();
@@ -705,12 +722,12 @@ public final class GigaAmVoiceOverlay {
                                 });
                                 PARTIAL_EXEC.execute(() -> {
                                     try {
-                                        if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
+                                        if (cancelled.get() || sessionSeq.get() != mySession) return;
                                         String phrase = GigaAmRecognitionService.decodeAudioStatic(ctx, pauseEngine, finalLang, pauseSnap);
-                                        if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != pauseEpoch) return;
+                                        if (cancelled.get() || sessionSeq.get() != mySession) return;
                                         if (phrase != null && !phrase.isEmpty()) {
                                             hasComposing.set(false);
-                                            GigaAmVoiceHook.commitStreamingFinalIfEpoch(phrase, pauseEpoch, chunkEpoch);
+                                            GigaAmVoiceHook.commitStreamingFinal(phrase);
                                             sessionCommittedChars.addAndGet(phrase.length() + 1);
                                         }
                                         HANDLER.post(() -> {
@@ -1020,12 +1037,12 @@ public final class GigaAmVoiceOverlay {
                             final String flushEngine = activeEngine;
                             PARTIAL_EXEC.execute(() -> {
                                 try {
-                                    if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != flushEpoch) return;
+                                    if (cancelled.get() || sessionSeq.get() != mySession) return;
                                     String phrase = GigaAmRecognitionService.decodeAudioStatic(ctx, flushEngine, finalLang, phraseSnap);
-                                    if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != flushEpoch) return;
+                                    if (cancelled.get() || sessionSeq.get() != mySession) return;
                                     if (phrase != null && !phrase.isEmpty()) {
                                         hasComposing.set(false);
-                                        GigaAmVoiceHook.commitStreamingFinalIfEpoch(phrase, flushEpoch, chunkEpoch);
+                                        GigaAmVoiceHook.commitStreamingFinal(phrase);
                                         sessionCommittedChars.addAndGet(phrase.length() + 1);
                                         HANDLER.post(() -> {
                                             if (chunkEpoch.get() != flushEpoch) return;
@@ -1052,6 +1069,9 @@ public final class GigaAmVoiceOverlay {
             }
         } catch (Throwable t) {
             Log.e(TAG, "VoiceOverlay capture error", t);
+            if (tinySessionActive.getAndSet(false) || tinySessionHandle.get() != 0L) {
+                PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
+            }
             showToast(ctx, I18n.tr("Ошибка записи аудио", "Audio recording error", "Error de grabación"));
             hideIfSession(ims, mySession);
             return;
@@ -1082,9 +1102,11 @@ public final class GigaAmVoiceOverlay {
             final int finishEpoch = chunkEpoch.get();
             try {
                 PARTIAL_EXEC.submit(() -> finishTinySessionAndCommit(
-                        ctx, tinySessionHandle, finalTail, finalLang, mySession, finishEpoch, chunkEpoch, hasComposing, false)).get();
+                        ctx, tinySessionHandle, finalTail, finalLang, mySession, finishEpoch, chunkEpoch, hasComposing, false))
+                        .get(12L, java.util.concurrent.TimeUnit.SECONDS);
             } catch (Throwable t) {
-                Log.e(TAG, "TinyASR streaming finish failed", t);
+                Log.e(TAG, "TinyASR streaming finish failed/timed out", t);
+                PARTIAL_EXEC.execute(() -> closeTinySessionQuietly(tinySessionHandle));
                 if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
             } finally {
                 hideIfSession(ims, mySession);
@@ -1092,39 +1114,54 @@ public final class GigaAmVoiceOverlay {
             return;
         }
 
-        byte[] raw = pcm.toByteArray();
+        final byte[] raw = pcm.toByteArray();
+        final String finalEngine = activeEngine;
         if (raw.length < 3200) {
-            if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
-            hideIfSession(ims, mySession);
+            // Drain any in-flight CHUNK_FLUSH / pause flush before hiding
+            PARTIAL_EXEC.execute(() -> {
+                if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+                hideIfSession(ims, mySession);
+            });
             return;
         }
 
-        try {
-            String text = GigaAmRecognitionService.decodeAudioStatic(ctx, activeEngine, finalLang, raw);
-            if (cancelled.get() || sessionSeq.get() != mySession) {
-                if (sessionSeq.get() == mySession) {
-                    if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
-                    hideIfSession(ims, mySession);
+        // Offload final decode to PARTIAL_EXEC so SESSION_EXEC is immediately free for a new recording
+        // if the user taps the mic again while a slow Cloud/GGUF request is finishing.
+        PARTIAL_EXEC.execute(() -> {
+            try {
+                if (cancelled.get() || sessionSeq.get() != mySession) {
+                    if (sessionSeq.get() == mySession) {
+                        if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+                        hideIfSession(ims, mySession);
+                    }
+                    return;
                 }
-                return;
-            }
-            if (text != null && !text.isEmpty()) {
-                ModJournal.record(ModJournal.Event.VOICE_RESULT);
-                if (hasComposing.get()) {
-                    GigaAmVoiceHook.commitStreamingFinal(text);
-                } else {
-                    GigaAmVoiceHook.commitTextDirect(text);
+                String text = GigaAmRecognitionService.decodeAudioStatic(ctx, finalEngine, finalLang, raw);
+                if (cancelled.get() || sessionSeq.get() != mySession) {
+                    if (sessionSeq.get() == mySession) {
+                        if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
+                        hideIfSession(ims, mySession);
+                    }
+                    return;
                 }
-                sessionCommittedChars.addAndGet(text.length() + 1);
-            } else if (hasComposing.get()) {
-                GigaAmVoiceHook.setComposingDirect("");
+                if (text != null && !text.isEmpty()) {
+                    ModJournal.record(ModJournal.Event.VOICE_RESULT);
+                    if (hasComposing.get()) {
+                        GigaAmVoiceHook.commitStreamingFinal(text);
+                    } else {
+                        GigaAmVoiceHook.commitTextDirect(text);
+                    }
+                    sessionCommittedChars.addAndGet(text.length() + 1);
+                } else if (text != null && hasComposing.get()) {
+                    // Only clear composing on confirmed empty decode, not on null error
+                    GigaAmVoiceHook.setComposingDirect("");
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "VoiceOverlay decode failed", t);
+            } finally {
+                hideIfSession(ims, mySession);
             }
-        } catch (Throwable t) {
-            Log.e(TAG, "VoiceOverlay decode failed", t);
-            if (hasComposing.get()) GigaAmVoiceHook.setComposingDirect("");
-        } finally {
-            hideIfSession(ims, mySession);
-        }
+        });
     }
 
     private static void closeTinySessionQuietly(java.util.concurrent.atomic.AtomicLong handleBox) {
@@ -1490,6 +1527,9 @@ public final class GigaAmVoiceOverlay {
                 TransitionManager.beginDelayedTransition(inputArea, makeSmoothTransition(170L, 130L, 80L));
             } catch (Throwable ignored) {}
         }
+        // Update overlayRef BEFORE removing the previous view so its onViewDetachedFromWindow
+        // does not mistake an intentional relayout/editor replacement for an external IME destroy.
+        overlayRef = new WeakReference<>(panel);
         if (existing != null) inputArea.removeView(existing);
 
         panel.setTag(OVERLAY_TAG);

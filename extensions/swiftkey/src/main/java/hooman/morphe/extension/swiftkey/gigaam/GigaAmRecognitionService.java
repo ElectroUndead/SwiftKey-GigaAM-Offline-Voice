@@ -190,8 +190,22 @@ public final class GigaAmRecognitionService extends RecognitionService {
             final AtomicInteger chunkEpoch = new AtomicInteger(0);
             final AtomicBoolean hasComposing = new AtomicBoolean(false);
 
+            int zeroReadStreak = 0;
             while (recording.get() && !cancelled.get()) {
                 int read = record.read(chunk, 0, chunk.length);
+                if (read < 0) {
+                    Log.w(TAG, "RecognitionService AudioRecord.read error code=" + read);
+                    break;
+                }
+                if (read == 0) {
+                    zeroReadStreak++;
+                    if (zeroReadStreak >= 200 || (System.currentTimeMillis() - startMs) >= MAX_RECORD_MS) {
+                        break;
+                    }
+                    try { Thread.sleep(10L); } catch (InterruptedException ignored) { break; }
+                    continue;
+                }
+                zeroReadStreak = 0;
                 if (read > 0) {
                     pcm.write(chunk, 0, read);
                     float rms = computeRmsDb(chunk, read);
@@ -404,9 +418,9 @@ public final class GigaAmRecognitionService extends RecognitionService {
         if (vadLevel <= 0) return true;
         if (pcm == null || pcm.length < 3200) return false;
         final int winBytes = 1600; // 50 ms at 16kHz PCM16
-        float minDb = 2.0f + vadLevel * 0.45f;      // level 1 -> 2.45 dB, level 5 -> 4.25 dB, level 10 -> 6.5 dB
-        float minPeakDb = 2.5f + vadLevel * 0.55f;  // level 1 -> 3.05 dB, level 5 -> 5.25 dB, level 10 -> 8.0 dB
-        int minWindows = vadLevel >= 5 ? 3 : 2;
+        float minDb = 2.0f + vadLevel * 0.45f;      // aligned with computeRmsDb (/ 100.0 reference)
+        float minPeakDb = 2.5f + vadLevel * 0.55f;
+        int minWindows = vadLevel >= 5 ? 2 : 1;     // allow crisp 1-syllable words ("да", "ок", "нет")
         int voiceWindows = 0;
         float peakDb = 0f;
         for (int off = 0; off + winBytes <= pcm.length; off += winBytes) {
@@ -417,7 +431,7 @@ public final class GigaAmRecognitionService extends RecognitionService {
                 sum += (long) s * s;
             }
             double rms = Math.sqrt((double) sum / n);
-            float db = rms < 1.0 ? 0f : (float) Math.max(0.0, 20.0 * Math.log10(rms / 300.0));
+            float db = rms < 1.0 ? 0f : (float) Math.max(0.0, 20.0 * Math.log10(rms / 100.0));
             if (db > peakDb) peakDb = db;
             if (db >= minDb) voiceWindows++;
         }

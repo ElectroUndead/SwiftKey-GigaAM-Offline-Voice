@@ -53,7 +53,7 @@ public final class GigaAmVoiceHook {
     private static volatile boolean customRecognizerFinished = true;
     private static volatile long customRecognizerStartMs = 0L;
     private static volatile long lastNotReadyToastMs = 0L;
-    private static String streamingPartialText = "";
+    private static volatile String streamingPartialText = "";
     private static final int[] MIC_LOC_BUF = new int[2];
 
     private GigaAmVoiceHook() {}
@@ -220,10 +220,10 @@ public final class GigaAmVoiceHook {
             if (action == MotionEvent.ACTION_DOWN && !GigaAmVoiceOverlay.isVisible()) {
                 View mic = findMicViewInToolbar(ims, win.getDecorView(), ev.getRawX(), ev.getRawY());
                 if (mic != null) {
-                    holdActive = true;
-                    holdDownMs = System.currentTimeMillis();
                     Log.i(TAG, "Hold-to-talk DOWN on mic view");
                     if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims) && GigaAmVoiceOverlay.start(ims)) {
+                        holdActive = true;
+                        holdDownMs = System.currentTimeMillis();
                         return true;
                     }
                     notifyModelNotReadyIfNeeded(ims);

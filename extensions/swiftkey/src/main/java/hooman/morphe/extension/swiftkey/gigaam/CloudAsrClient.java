@@ -95,6 +95,10 @@ public final class CloudAsrClient {
             conn.setReadTimeout(8000);
             conn.setRequestProperty(headerName, headerValue);
             int code = conn.getResponseCode();
+            try {
+                java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                if (is != null) is.close();
+            } catch (Throwable ignored) {}
             long elapsed = Math.max(1L, System.currentTimeMillis() - t0);
             return classifyPingStatus(code, elapsed, accept403Scoped);
         } catch (Throwable t) {
@@ -136,6 +140,9 @@ public final class CloudAsrClient {
     }
 
     public static String transcribe(String engine, String apiKey, byte[] pcm16le, String lang) throws Exception {
+        if (pcm16le == null || pcm16le.length < 3200) {
+            return "";
+        }
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(engine)) {
             return transcribeDeepgram(apiKey, pcm16le, lang);
         }
