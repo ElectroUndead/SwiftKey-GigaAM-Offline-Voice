@@ -1785,6 +1785,10 @@ final class VoiceOverlayEditor {
     static void applyChipAutoSize(TextView tv, int minDp, int maxDp) {
         if (tv == null) return;
         tv.setIncludeFontPadding(false);
+        // setSingleLine(true) sets horizontallyScrolling=true which silently disables autoSizeText
+        tv.setSingleLine(false);
+        tv.setMaxLines(1);
+        tv.setHorizontallyScrolling(false);
         int maxInt = Math.max(7, maxDp);
         int minInt = Math.min(maxInt, Math.max(6, minDp));
         if (Build.VERSION.SDK_INT >= 26 && maxInt > minInt) {

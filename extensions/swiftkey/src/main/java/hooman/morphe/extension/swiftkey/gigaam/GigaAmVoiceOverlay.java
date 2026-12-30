@@ -2944,6 +2944,97 @@ public final class GigaAmVoiceOverlay {
         }
     }
 
+    interface WidthMeasurer {
+        float measure(float textSizePx);
+    }
+
+    /**
+     * Binary-searches the largest text size in [minPx, maxPx] whose measured single-line width fits
+     * within {@code availWidthPx}. Works identically on stock Roboto and wide custom serif/display
+     * system fonts where Android's built-in autoSizeText fails under setSingleLine/WRAP_CONTENT.
+     */
+    static float computeFitTextSizePx(float availWidthPx, float minPx, float maxPx, WidthMeasurer measurer) {
+        float lo = Math.max(1f, minPx);
+        float hi = Math.max(lo, maxPx);
+        if (availWidthPx <= 0f || measurer == null) return hi;
+        if (measurer.measure(hi) <= availWidthPx) return hi;
+        if (measurer.measure(lo) >= availWidthPx) return lo;
+        for (int i = 0; i < 10; i++) {
+            float mid = (lo + hi) * 0.5f;
+            if (measurer.measure(mid) <= availWidthPx) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    /**
+     * Single-line button label that always fits its measured width (including inside icon+text
+     * horizontal LinearLayouts and on wide custom system fonts) without premature "..." ellipsis.
+     */
+    static final class FitTextView extends TextView {
+        private float minSizePx;
+        private float maxSizePx;
+
+        FitTextView(Context ctx) {
+            super(ctx);
+            setIncludeFontPadding(false);
+            setMaxLines(1);
+            setHorizontallyScrolling(false);
+            setEllipsize(TextUtils.TruncateAt.END);
+        }
+
+        void setFitRangePx(float minPx, float maxPx) {
+            minSizePx = Math.max(1f, minPx);
+            maxSizePx = Math.max(minSizePx, maxPx);
+            if (getWidth() > 0) {
+                refit(getText(), getWidth());
+            } else {
+                super.setTextSize(TypedValue.COMPLEX_UNIT_PX, maxSizePx);
+            }
+        }
+
+        private void refit(CharSequence cs, int viewWidth) {
+            if (viewWidth <= 0 || maxSizePx <= 0f) return;
+            float avail = viewWidth - getTotalPaddingLeft() - getTotalPaddingRight() - 1f;
+            if (avail <= 0f) return;
+            final String text = cs != null ? cs.toString() : "";
+            if (text.isEmpty()) return;
+            final android.text.TextPaint tp = new android.text.TextPaint(getPaint());
+            float best = computeFitTextSizePx(avail, minSizePx, maxSizePx, sizePx -> {
+                tp.setTextSize(sizePx);
+                return tp.measureText(text);
+            });
+            if (Math.abs(getTextSize() - best) > 0.25f) {
+                super.setTextSize(TypedValue.COMPLEX_UNIT_PX, best);
+            }
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int mode = MeasureSpec.getMode(widthMeasureSpec);
+            int size = MeasureSpec.getSize(widthMeasureSpec);
+            if (mode != MeasureSpec.UNSPECIFIED && size > 0 && maxSizePx > 0f) {
+                refit(getText(), size);
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w != oldw && w > 0) refit(getText(), w);
+        }
+
+        @Override
+        protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
+            super.onTextChanged(text, start, lengthBefore, lengthAfter);
+            if (getWidth() > 0) refit(text, getWidth());
+        }
+    }
+
     static void applyActionButtonAutoSize(TextView tv, float maxDp, int btnHeightPx, float d) {
         applyActionButtonAutoSize(tv, maxDp, btnHeightPx, d, 6);
     }
@@ -2955,6 +3046,14 @@ public final class GigaAmVoiceOverlay {
         int heightCap = Math.max(7, (int) Math.floor(btnHeightDp * 0.44f));
         int maxInt = Math.max(7, Math.min(Math.round(maxDp), heightCap));
         int minInt = Math.min(maxInt, Math.max(5, minFloorDp));
+        if (tv instanceof FitTextView) {
+            ((FitTextView) tv).setFitRangePx(minInt * d, maxInt * d);
+            return;
+        }
+        // setSingleLine(true) sets horizontallyScrolling=true which disables Android's autoSizeText!
+        tv.setSingleLine(false);
+        tv.setMaxLines(1);
+        tv.setHorizontallyScrolling(false);
         if (Build.VERSION.SDK_INT >= 26) {
             if (maxInt > minInt) {
                 tv.setAutoSizeTextTypeUniformWithConfiguration(
@@ -2970,17 +3069,20 @@ public final class GigaAmVoiceOverlay {
 
     /**
      * Computes a proportional horizontal LinearLayout weight for a text action button so long
-     * labels like "Копировать" borrow excess empty space from short ones like "✨ AI" and never
-     * ellipsize even on wide serif system fonts or large font scales.
+     * labels like "Копировать" / "Авто·голос" borrow excess empty space from short or narrow
+     * punctuation buttons like ". , ? !" / "✨ AI" and never ellipsize even on wide serif fonts.
      */
     static float computeActionButtonWeight(String act, String label, boolean hasStartIcon, boolean isToolsRow) {
         if (!isToolsRow && VoiceOverlayLayout.ACT_DONE.equals(act)) {
             return 1.24f;
         }
+        if (VoiceOverlayLayout.ACT_PUNCT.equals(act)) {
+            return 0.78f;
+        }
         int len = label != null ? label.trim().length() : 4;
         int effectiveLen = len + (hasStartIcon ? 2 : 0);
         float w = 0.52f + 0.075f * effectiveLen;
-        return Math.max(0.72f, Math.min(1.36f, w));
+        return Math.max(0.72f, Math.min(1.42f, w));
     }
 
     private static int countVisibleActions(
@@ -3207,14 +3309,11 @@ public final class GigaAmVoiceOverlay {
         int padH = dp(d, ultraTightRow ? 1 : (tightRow ? 3 : (isToolsRow ? 4 : 5)));
         int startIcon = VoiceOverlayIcons.iconForAction(act);
 
-        TextView tv = new TextView(ims);
+        FitTextView tv = new FitTextView(ims);
         tv.setText(label);
         tv.setTextColor(fg);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
-        tv.setMaxLines(1);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
         applyActionButtonAutoSize(tv, textSp, btnH, d, ultraTightRow ? 5 : 6);
 
         View buttonRoot;

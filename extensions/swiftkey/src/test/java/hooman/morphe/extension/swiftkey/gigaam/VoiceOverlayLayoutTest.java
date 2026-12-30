@@ -387,6 +387,27 @@ public final class VoiceOverlayLayoutTest {
     }
 
     @Test
+    public void fitTextSizeShrinksForWideSerifFontsAndPunctuationWeightLeavesRoomForLongLabels() {
+        // Simulate a wide serif font where "Авто·голос" (10 chars) is 0.78 * sizePx per char
+        GigaAmVoiceOverlay.WidthMeasurer wideSerif = sizePx -> 10f * 0.78f * sizePx;
+        float fitted = GigaAmVoiceOverlay.computeFitTextSizePx(210f, 18f, 36f, wideSerif);
+        assertTrue("Fitted size must fit within 210px (got width " + wideSerif.measure(fitted) + ")",
+                wideSerif.measure(fitted) <= 210.5f);
+        assertTrue("Fitted size should shrink below max 36px for wide font", fitted < 30f);
+        assertTrue("Fitted size should stay well above min 18px", fitted > 25f);
+
+        // Short text stays at max size without unnecessary shrinking
+        float shortFitted = GigaAmVoiceOverlay.computeFitTextSizePx(210f, 18f, 36f, sizePx -> 3f * 0.6f * sizePx);
+        assertEquals(36f, shortFitted, 0.01f);
+
+        // Punctuation button ". , ? !" gets compact weight so "Авто·голос" gets wider slot
+        float punctW = GigaAmVoiceOverlay.computeActionButtonWeight(VoiceOverlayLayout.ACT_PUNCT, ". , ? !", false, true);
+        float langW = GigaAmVoiceOverlay.computeActionButtonWeight(VoiceOverlayLayout.ACT_MULTI_LANG, "Авто·голос", false, true);
+        assertTrue("Punctuation weight (" + punctW + ") must be smaller than language button (" + langW + ")",
+                punctW < langW - 0.35f);
+    }
+
+    @Test
     public void inlineLangPickerSupportAndTwoRowPickerMetricsFitWithoutOverlap() {
         assertTrue(GigaAmVoiceOverlay.supportsInlineLangPicker(GigaAmVoiceConfig.ENGINE_TINYASR));
         assertTrue(GigaAmVoiceOverlay.supportsInlineLangPicker(GigaAmVoiceConfig.ENGINE_MULTILINGUAL));
