@@ -1062,7 +1062,7 @@ public final class TtsSettingsScreen {
                 .putString(ModSettings.TTS_ENGINE, engineValue)
                 .putString(ModSettings.TTS_VOICE_NAME, "")
                 .apply();
-        TtsBridge.shutdown();
+        TtsBridge.shutdownAsync();
         refreshUi.run();
     }
 
