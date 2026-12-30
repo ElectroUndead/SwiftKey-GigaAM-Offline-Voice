@@ -88,6 +88,10 @@ fi
 mkdir -p "$OUT_DIR"
 KEY_PASS="${KEY_PASS:-$KS_PASS}"
 
+if [[ -z "$KEYSTORE" && "$ALLOW_UNSIGNED" != "true" && -f "$HOME/.android/swiftkey-release.keystore" ]]; then
+  KEYSTORE="$HOME/.android/swiftkey-release.keystore"
+fi
+
 if [[ "$ALLOW_UNSIGNED" != "true" && ( -z "$KEYSTORE" || ! -f "$KEYSTORE" ) ]]; then
   echo "ERROR: Provide --keystore <path> or pass --unsigned." >&2
   exit 1
