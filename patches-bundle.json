@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T18:06:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.21",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.21 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes a Resources$NotFoundException crash when opening the layout picker on non-Russian system locales (missing default string/custom_layout_en_kirhe), plus all v0.8.2-beta.20 fixes (WebViewAuthImeGuard MSAL sign-in freeze fix and DefaultLanguagesPatch phantom <en> fix).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.21/swiftkey-reborn-patches-0.8.2-beta.21.mpp",
+  "created_at": "2026-12-30T19:23:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.22",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.22 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): major typing & visual smoothness overhaul — eliminates synchronous /sdcard FUSE I/O on every touch event (10-34ms -> <1ms), eliminates per-tap full-keyboard KeyPressRipple re-measurement (+2.7MB/tap -> +128KB/tap) with shared SweepGradient & cached neighbor clip paths, adds dedicated KeysCafeUnderlayView + VSYNC postOnAnimation across visual effects, and replaces per-segment JNI HSVToColor in RainbowTrailPatch with a precomputed 360-entry RGB LUT.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.22/swiftkey-reborn-patches-0.8.2-beta.22.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.21"
+  "version": "0.8.2-beta.22"
 }
