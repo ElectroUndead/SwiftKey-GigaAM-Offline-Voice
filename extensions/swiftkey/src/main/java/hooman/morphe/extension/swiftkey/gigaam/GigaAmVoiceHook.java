@@ -36,7 +36,7 @@ public final class GigaAmVoiceHook {
     private static volatile long holdDownMs = 0L;
     private static volatile boolean interceptedMicTap = false;
     private static volatile SpeechRecognizer activeCustomRecognizer;
-    private static volatile Activity activeCustomActivity;
+    private static volatile WeakReference<Activity> activeCustomActivityRef = new WeakReference<>(null);
     private static volatile boolean customRecognizerFinished = true;
     private static volatile long customRecognizerStartMs = 0L;
     private static volatile long lastNotReadyToastMs = 0L;
@@ -142,6 +142,29 @@ public final class GigaAmVoiceHook {
             try {
                 app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.refreshCandidateSizing();
             } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Hooked from KeyboardService.onFinishInputView(boolean) to release mic, repeaters, and tilt sensor immediately. */
+    public static void onFinishInputView(InputMethodService ims) {
+        try {
+            app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.hide(ims);
+        } catch (Throwable ignored) {}
+        try {
+            GigaAmVoiceOverlay.cancelAndHideForIms(ims);
+        } catch (Throwable ignored) {}
+        try {
+            app.morphe.extension.swiftkey.mods.visual.GlassTilt.unregister();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Hooked from KeyboardService.onDestroy() to guarantee zero leaked mic/sensors/overlays. */
+    public static void onServiceDestroy(InputMethodService ims) {
+        onFinishInputView(ims);
+        WeakReference<InputMethodService> ref = activeIms;
+        if (ref != null && ref.get() == ims) {
+            activeIms = new WeakReference<>(null);
+            hookedWindowHash = 0;
         }
     }
 
@@ -678,7 +701,7 @@ public final class GigaAmVoiceHook {
             SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(ctx,
                     new ComponentName(ctx.getPackageName(), GigaAmRecognitionService.class.getName()));
             activeCustomRecognizer = recognizer;
-            activeCustomActivity = activity;
+            activeCustomActivityRef = new WeakReference<>(activity);
             customRecognizerFinished = false;
             customRecognizerStartMs = android.os.SystemClock.uptimeMillis();
             recognizer.setRecognitionListener(new RecognitionListener() {
@@ -740,7 +763,7 @@ public final class GigaAmVoiceHook {
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "beginCustomListening failed", t);
-            destroyCustomRecognizer();
+            finishCustom();
             return false;
         }
     }
@@ -751,8 +774,9 @@ public final class GigaAmVoiceHook {
     }
 
     private static void finishCustomActivity() {
-        Activity a = activeCustomActivity;
-        activeCustomActivity = null;
+        WeakReference<Activity> ref = activeCustomActivityRef;
+        activeCustomActivityRef = new WeakReference<>(null);
+        Activity a = ref != null ? ref.get() : null;
         if (a != null) {
             try { a.finish(); } catch (Throwable ignored) { }
         }

@@ -41,7 +41,7 @@ public final class WebViewAuthImeGuard {
     private static volatile boolean authActivityResumed = false;
 
     private static WeakReference<InputConnection> lastRawRef = new WeakReference<>(null);
-    private static InputConnection lastWrapped = null;
+    private static WeakReference<InputConnection> lastWrappedRef = new WeakReference<>(null);
 
     private WebViewAuthImeGuard() {
     }
@@ -75,6 +75,10 @@ public final class WebViewAuthImeGuard {
         synchronized (ACTIVE_AUTH_IDS) {
             ACTIVE_AUTH_IDS.remove(System.identityHashCode(activity));
             authActivityResumed = !ACTIVE_AUTH_IDS.isEmpty();
+            if (!authActivityResumed) {
+                lastRawRef = new WeakReference<>(null);
+                lastWrappedRef = new WeakReference<>(null);
+            }
         }
     }
 
@@ -85,7 +89,7 @@ public final class WebViewAuthImeGuard {
         }
         CALLBACKS_REGISTERED.set(false);
         lastRawRef = new WeakReference<>(null);
-        lastWrapped = null;
+        lastWrappedRef = new WeakReference<>(null);
     }
 
     static boolean isAuthActivityResumed() {
@@ -102,12 +106,13 @@ public final class WebViewAuthImeGuard {
             return ic;
         }
         InputConnection cachedRaw = lastRawRef.get();
-        if (cachedRaw == ic && lastWrapped != null) {
-            return lastWrapped;
+        InputConnection cachedWrapped = lastWrappedRef.get();
+        if (cachedRaw == ic && cachedWrapped != null) {
+            return cachedWrapped;
         }
         NonBlockingReadInputConnection wrapped = new NonBlockingReadInputConnection(ic);
         lastRawRef = new WeakReference<>(ic);
-        lastWrapped = wrapped;
+        lastWrappedRef = new WeakReference<>(wrapped);
         Log.d(TAG, "Guarding in-process MSAL WebView InputConnection for " + selfPkg);
         return wrapped;
     }

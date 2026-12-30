@@ -25,7 +25,7 @@ import java.util.WeakHashMap;
  * Tilt-driven highlight offset for Liquid Glass keys. The gravity sensor is only listened to
  * while keys keep drawing; it unregisters itself shortly after the keyboard stops drawing.
  */
-final class GlassTilt implements SensorEventListener {
+public final class GlassTilt implements SensorEventListener {
     private static final String TAG = "GlassTilt";
     private static final long IDLE_MS = 2000;
     private static final long FRAME_MS = 33;
@@ -84,6 +84,21 @@ final class GlassTilt implements SensorEventListener {
             }
         } catch (Throwable t) {
             Log.e(TAG, "Could not start the tilt sensor", t);
+        }
+    }
+
+    /** Immediately unregisters the tilt sensor when the keyboard hides or destroys. */
+    public static void unregister() {
+        GlassTilt inst = instance;
+        if (inst == null) return;
+        try {
+            if (inst.registered) {
+                inst.sensors.unregisterListener(inst);
+                inst.registered = false;
+            }
+            inst.x = 0f;
+            inst.y = 0f;
+        } catch (Throwable ignored) {
         }
     }
 

@@ -34,6 +34,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
@@ -77,6 +78,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -101,7 +103,6 @@ public final class ModsSettingsScreen {
     private static final String EXTRA_ABOUT_SCREEN = "app.morphe.swiftkey.ABOUT_MOD";
     private static final String EXTRA_HIGHLIGHT_TARGET = "app.morphe.swiftkey.HIGHLIGHT_TARGET";
     private static final String URL_GITHUB_REPO = "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice";
-    private static final String URL_GITHUB_RELEASES_API = "https://api.github.com/repos/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases?per_page=10";
     private static final String URL_TELEGRAM = "https://t.me/swiftkey_reborn";
     private static final String URL_BOOSTY = "https://boosty.to/electroundead";
     private static final String URL_4PDA_PROFILE = "https://4pda.to/forum/index.php?showuser=1951052";
@@ -119,7 +120,9 @@ public final class ModsSettingsScreen {
     private static final int REQUEST_EXPORT_BACKUP = 0x5360;
     private static final int REQUEST_IMPORT_BACKUP = 0x534E;
 
-    private static final java.util.WeakHashMap<Activity, ModsSettingsScreen> activeScreens = new java.util.WeakHashMap<>();
+    // Values MUST be wrapped in WeakReference because ModsSettingsScreen holds a strong
+    // reference to its Activity key; otherwise WeakHashMap entries can never be GC'd.
+    private static final java.util.WeakHashMap<Activity, WeakReference<ModsSettingsScreen>> activeScreens = new java.util.WeakHashMap<>();
 
     private final Activity activity;
     private SharedPreferences preferences;
@@ -247,37 +250,38 @@ public final class ModsSettingsScreen {
         if (LayoutStudioScreen.isPatchEnabled() && LayoutStudioScreen.onCreate(activity)) return true;
         if (isAppearanceScreen(activity)) {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-            activeScreens.put(activity, screen);
+            activeScreens.put(activity, new WeakReference<>(screen));
             screen.buildAppearance();
             return true;
         }
         if (isTypingScreen(activity)) {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-            activeScreens.put(activity, screen);
+            activeScreens.put(activity, new WeakReference<>(screen));
             screen.buildTyping();
             return true;
         }
         if (isTtsScreen(activity)) {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-            activeScreens.put(activity, screen);
+            activeScreens.put(activity, new WeakReference<>(screen));
             screen.buildTts();
             return true;
         }
         if (isBackupScreen(activity)) {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-            activeScreens.put(activity, screen);
+            activeScreens.put(activity, new WeakReference<>(screen));
             screen.buildBackup();
             return true;
         }
         if (isAboutScreen(activity)) {
             ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-            activeScreens.put(activity, screen);
+            activeScreens.put(activity, new WeakReference<>(screen));
+            ModUpdater.setActiveActivity(activity);
             screen.buildAbout();
             return true;
         }
         if (!isModsScreen(activity)) return false;
         ModsSettingsScreen screen = new ModsSettingsScreen(activity);
-        activeScreens.put(activity, screen);
+        activeScreens.put(activity, new WeakReference<>(screen));
         screen.build();
         return true;
     }
@@ -293,7 +297,8 @@ public final class ModsSettingsScreen {
             return;
         }
         if (!isModsScreen(activity) && !isBackupScreen(activity)) return;
-        ModsSettingsScreen screen = activeScreens.get(activity);
+        WeakReference<ModsSettingsScreen> ref = activeScreens.get(activity);
+        ModsSettingsScreen screen = ref != null ? ref.get() : null;
         if (screen != null && screen.activity == activity) {
             screen.handleActivityResult(requestCode, resultCode, data);
         }
@@ -1347,7 +1352,8 @@ public final class ModsSettingsScreen {
         list.setPadding(0, dp(20), 0, dp(28));
 
         String pkgName = activity.getPackageName();
-        boolean isBeta = pkgName != null && pkgName.endsWith(".beta");
+        boolean isBeta = ModUpdater.isBetaBuild(pkgName, ModBuildVersion.VALUE);
+        boolean isClone = ModUpdater.isCloneBuild(pkgName);
         String swiftKeyVersion = "";
         try {
             android.content.pm.PackageInfo info = activity.getPackageManager().getPackageInfo(pkgName, 0);
@@ -1356,7 +1362,9 @@ public final class ModsSettingsScreen {
         }
 
         TextView brand = new TextView(activity);
-        brand.setText(isBeta ? "SwiftKey Reborn Beta" : "SwiftKey Reborn");
+        String brandText = isBeta ? "SwiftKey Reborn Beta" : "SwiftKey Reborn";
+        if (isClone) brandText += " (Clone)";
+        brand.setText(brandText);
         brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         brand.setTextColor(dark ? 0xFF8AB4F8 : 0xFF1A64D6);
@@ -1383,8 +1391,84 @@ public final class ModsSettingsScreen {
         LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         updLp.topMargin = dp(6);
-        updLp.bottomMargin = dp(18);
+        updLp.bottomMargin = dp(14);
         list.addView(updateStatus, updLp);
+
+        // Dynamic update card: shown when a newer version is available or during active download/install.
+        LinearLayout updateCard = new LinearLayout(activity);
+        updateCard.setOrientation(LinearLayout.VERTICAL);
+        updateCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        updateCard.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF132238 : 0xFFEAF2FF,
+                dp(18), dp(1), dark ? 0xFF2D4C7A : 0xFF9AC0F5));
+        LinearLayout.LayoutParams ucLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ucLp.setMargins(dp(16), 0, dp(16), dp(14));
+        updateCard.setVisibility(View.GONE);
+
+        TextView updateCardTitle = new TextView(activity);
+        updateCardTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        updateCardTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        updateCardTitle.setTextColor(dark ? 0xFFEAF2FF : 0xFF0E3A78);
+        updateCard.addView(updateCardTitle);
+
+        TextView updateCardSub = new TextView(activity);
+        updateCardSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        updateCardSub.setTextColor(dark ? 0xFFA6C4EA : 0xFF335B96);
+        LinearLayout.LayoutParams ucsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ucsLp.topMargin = dp(4);
+        updateCard.addView(updateCardSub, ucsLp);
+
+        ProgressBar updateProgress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        updateProgress.setMax(100);
+        updateProgress.setProgress(0);
+        updateProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams upLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
+        upLp.topMargin = dp(10);
+        updateCard.addView(updateProgress, upLp);
+
+        LinearLayout updateActionsRow = new LinearLayout(activity);
+        updateActionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        updateActionsRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams uarLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        uarLp.topMargin = dp(12);
+        updateCard.addView(updateActionsRow, uarLp);
+
+        TextView updateActionBtn = new TextView(activity);
+        updateActionBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        updateActionBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        updateActionBtn.setTextColor(0xFFFFFFFF);
+        updateActionBtn.setGravity(Gravity.CENTER);
+        updateActionBtn.setPadding(dp(16), dp(11), dp(16), dp(11));
+        updateActionBtn.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF2563EB : 0xFF1A64D6, dp(22), 0, 0));
+        updateActionBtn.setClickable(true);
+        updateActionBtn.setFocusable(true);
+        LinearLayout.LayoutParams uabLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        updateActionsRow.addView(updateActionBtn, uabLp);
+
+        TextView changelogBtn = new TextView(activity);
+        changelogBtn.setText(I18n.tr("Что нового", "Changelog", "Cambios"));
+        changelogBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        changelogBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        changelogBtn.setTextColor(dark ? 0xFF9AC0F5 : 0xFF1557B8);
+        changelogBtn.setGravity(Gravity.CENTER);
+        changelogBtn.setPadding(dp(14), dp(11), dp(14), dp(11));
+        changelogBtn.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF1B3050 : 0xFFD6E6FC, dp(22), dp(1), dark ? 0xFF355485 : 0xFF93B8F2));
+        changelogBtn.setClickable(true);
+        changelogBtn.setFocusable(true);
+        changelogBtn.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbLp.leftMargin = dp(8);
+        updateActionsRow.addView(changelogBtn, cbLp);
+
+        list.addView(updateCard, ucLp);
 
         LinearLayout infoCard = new LinearLayout(activity);
         infoCard.setOrientation(LinearLayout.VERTICAL);
@@ -1412,6 +1496,116 @@ public final class ModsSettingsScreen {
                 pkgName != null ? pkgName : "\u2014", dark));
         list.addView(infoCard, icLp);
 
+        // Patch notes card: shows release notes for the latest/current version right inside About,
+        // with expand toggle and a full multi-version history dialog.
+        LinearLayout notesCard = new LinearLayout(activity);
+        notesCard.setOrientation(LinearLayout.VERTICAL);
+        notesCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        notesCard.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF141922 : 0xFFF3F5F8,
+                dp(18), dp(1), dark ? 0xFF2B3442 : 0xFFD9E1EC));
+        LinearLayout.LayoutParams ncLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ncLp.setMargins(dp(16), 0, dp(16), dp(14));
+        notesCard.setVisibility(View.GONE);
+
+        LinearLayout notesHeader = new LinearLayout(activity);
+        notesHeader.setOrientation(LinearLayout.HORIZONTAL);
+        notesHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView notesTitle = new TextView(activity);
+        notesTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        notesTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        notesTitle.setTextColor(dark ? 0xFFEAF0F8 : 0xFF141820);
+        notesHeader.addView(notesTitle, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView historyBtn = new TextView(activity);
+        historyBtn.setText(I18n.tr("История \u25B8", "History \u25B8", "Historial \u25B8"));
+        historyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        historyBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        historyBtn.setTextColor(dark ? 0xFF8AB4F8 : 0xFF1557B8);
+        historyBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        historyBtn.setBackground(ModUiStyle.roundedRect(
+                dark ? 0xFF1D2D46 : 0xFFDCE8FA, dp(12), 0, 0));
+        historyBtn.setClickable(true);
+        historyBtn.setFocusable(true);
+        historyBtn.setVisibility(View.GONE);
+        notesHeader.addView(historyBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        notesCard.addView(notesHeader);
+
+        TextView notesBody = new TextView(activity);
+        notesBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        notesBody.setTextColor(dark ? 0xFFC5D0E0 : 0xFF2D3748);
+        notesBody.setLineSpacing(dp(3), 1.0f);
+        notesBody.setMaxLines(9);
+        notesBody.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nbLp.topMargin = dp(10);
+        notesCard.addView(notesBody, nbLp);
+
+        TextView notesExpand = new TextView(activity);
+        notesExpand.setText(I18n.tr("Показать полностью", "Show more", "Ver m\u00e1s"));
+        notesExpand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        notesExpand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        notesExpand.setTextColor(dark ? 0xFF8AB4F8 : 0xFF1557B8);
+        notesExpand.setPadding(0, dp(8), 0, 0);
+        notesExpand.setClickable(true);
+        notesExpand.setFocusable(true);
+        notesExpand.setVisibility(View.GONE);
+        notesCard.addView(notesExpand);
+
+        final boolean[] notesExpanded = new boolean[] { false };
+        final Runnable updateExpandUi = () -> {
+            notesBody.setMaxLines(notesExpanded[0] ? Integer.MAX_VALUE : 9);
+            notesBody.setEllipsize(notesExpanded[0] ? null : android.text.TextUtils.TruncateAt.END);
+            notesExpand.setText(notesExpanded[0]
+                    ? I18n.tr("Свернуть", "Show less", "Ver menos")
+                    : I18n.tr("Показать полностью", "Show more", "Ver m\u00e1s"));
+        };
+        notesExpand.setOnClickListener(v -> {
+            notesExpanded[0] = !notesExpanded[0];
+            updateExpandUi.run();
+        });
+
+        final java.util.function.Consumer<List<ModUpdater.ReleaseNote>> renderNotesCard = (notes) -> {
+            if (notes == null || notes.isEmpty()) {
+                return;
+            }
+            ModUpdater.ReleaseNote latest = notes.get(0);
+            String titleTxt = I18n.tr("Патчноут ", "Patch notes ", "Cambios ") + latest.tag;
+            if (latest.date != null && !latest.date.isEmpty()) {
+                titleTxt += " \u2022 " + latest.date;
+            }
+            notesTitle.setText(titleTxt);
+            notesBody.setText(renderBoldMarkdownSpans(latest.body));
+            notesCard.setVisibility(View.VISIBLE);
+            boolean isLong = latest.body.length() > 360 || latest.body.split("\n").length > 6;
+            notesExpand.setVisibility(isLong ? View.VISIBLE : View.GONE);
+            updateExpandUi.run();
+            if (notes.size() > 1) {
+                historyBtn.setVisibility(View.VISIBLE);
+                historyBtn.setOnClickListener(v -> showReleaseHistoryDialog(notes, dark));
+            } else {
+                historyBtn.setVisibility(View.GONE);
+            }
+        };
+
+        // Pre-populate cached patch notes immediately (works even offline).
+        SharedPreferences notePrefs = ModSettings.preferences(activity);
+        String cachedTag = notePrefs.getString("about_notes_tag", "");
+        String cachedDate = notePrefs.getString("about_notes_date", "");
+        String cachedBody = notePrefs.getString("about_notes_body", "");
+        if (!cachedTag.isEmpty() && !cachedBody.isEmpty()) {
+            List<ModUpdater.ReleaseNote> cachedList = new ArrayList<>();
+            cachedList.add(new ModUpdater.ReleaseNote(cachedTag, cachedDate, cachedBody));
+            renderNotesCard.accept(cachedList);
+        }
+
+        list.addView(notesCard, ncLp);
+
         TextView credits = new TextView(activity);
         credits.setText(I18n.tr("ElectroUndead \u2022 На базе M1zir, gusruben, Tanh, 4PDA",
                 "ElectroUndead \u2022 Based on M1zir, gusruben, Tanh, 4PDA",
@@ -1424,15 +1618,259 @@ public final class ModsSettingsScreen {
         crLp.setMargins(dp(16), 0, dp(16), dp(24));
         list.addView(credits, crLp);
 
-        final String[] latestUrlHolder = new String[] { URL_GITHUB_REPO + "/releases" };
-        Runnable checkUpdatesTask = () -> checkLatestReleaseAsync(isBeta, updateStatus, latestUrlHolder);
+        final String[] latestUrlHolder = new String[] { ModUpdater.YADISK_PUBLIC_FOLDER };
+        final ModUpdater.UpdateInfo[] latestInfoHolder = new ModUpdater.UpdateInfo[1];
+        final AtomicBoolean[] activeCancelHolder = new AtomicBoolean[1];
+        final boolean[] downloadingFlag = new boolean[] { false };
 
-        list.addView(aboutPillButton(
+        final Runnable[] renderIdleCard = new Runnable[1];
+        final java.util.function.Consumer<ModUpdater.UpdateInfo>[] startDownloadFlow = new java.util.function.Consumer[1];
+
+        renderIdleCard[0] = () -> {
+            ModUpdater.UpdateInfo info = latestInfoHolder[0];
+            if (info == null || (!info.updateAvailable && !downloadingFlag[0])) {
+                updateCard.setVisibility(View.GONE);
+                return;
+            }
+            updateCard.setVisibility(View.VISIBLE);
+            updateProgress.setVisibility(View.GONE);
+            updateCardTitle.setText(I18n.tr("Доступно обновление ", "Update available ", "Actualizaci\u00f3n disponible ") + info.remoteTag);
+            if (info.hasDirectApk()) {
+                File cached = ModUpdater.getCachedApkIfValid(activity, info);
+                String sizeTxt = ModUpdater.formatMegabytes(info.apkSizeBytes);
+                String variantTxt = info.isClone
+                        ? I18n.tr("Клон APK", "Clone APK", "APK clon")
+                        : I18n.tr("Основной APK", "Standard APK", "APK est\u00e1ndar");
+                updateCardSub.setText(variantTxt + (sizeTxt.isEmpty() ? "" : " \u2022 " + sizeTxt)
+                        + " \u2022 " + I18n.tr("Яндекс.Диск", "Yandex Disk", "Yandex Disk"));
+                updateActionBtn.setText(cached != null
+                        ? I18n.tr("Установить ", "Install ", "Instalar ") + info.remoteTag
+                        : I18n.tr("Скачать и установить", "Download & install", "Descargar e instalar"));
+                updateActionBtn.setBackground(ModUiStyle.roundedRect(
+                        dark ? 0xFF2563EB : 0xFF1A64D6, dp(22), 0, 0));
+                updateActionBtn.setOnClickListener(v -> startDownloadFlow[0].accept(info));
+            } else {
+                updateCardSub.setText(I18n.tr("Откройте страницу релиза для скачивания",
+                        "Open the release page to download",
+                        "Abre la p\u00e1gina de la versi\u00f3n para descargar"));
+                updateActionBtn.setText(I18n.tr("Открыть релиз", "Open release", "Abrir versi\u00f3n"));
+                updateActionBtn.setBackground(ModUiStyle.roundedRect(
+                        dark ? 0xFF2563EB : 0xFF1A64D6, dp(22), 0, 0));
+                updateActionBtn.setOnClickListener(v -> openUrl(info.releasePageUrl));
+            }
+
+            if (info.changelog != null && !info.changelog.trim().isEmpty()) {
+                changelogBtn.setVisibility(View.VISIBLE);
+                changelogBtn.setOnClickListener(v -> showChangelogDialog(info.remoteTag, info.changelog));
+            } else {
+                changelogBtn.setVisibility(View.GONE);
+            }
+        };
+
+        startDownloadFlow[0] = (info) -> {
+            if (info == null || !info.hasDirectApk() || downloadingFlag[0]) return;
+            if (!ModUpdater.canInstallPackages(activity)) {
+                new AlertDialog.Builder(activity)
+                        .setTitle(I18n.tr("Разрешение на установку",
+                                "Install permission required",
+                                "Permiso de instalaci\u00f3n"))
+                        .setMessage(I18n.tr(
+                                "Чтобы устанавливать обновления прямо из SwiftKey Reborn, включите «Установка неизвестных приложений» для этого приложения в настройках Android.\n\nПосле включения вернитесь назад и нажмите «Скачать и установить» ещё раз.",
+                                "To install updates directly from SwiftKey Reborn, enable \"Install unknown apps\" for this app in Android settings.\n\nAfter enabling it, come back and tap \"Download & install\" again.",
+                                "Para instalar actualizaciones directamente desde SwiftKey Reborn, activa \"Instalar apps desconocidas\" en los ajustes de Android.\n\nLuego vuelve y pulsa de nuevo."))
+                        .setPositiveButton(I18n.tr("Открыть настройки", "Open settings", "Abrir ajustes"),
+                                (d, w) -> {
+                                    try {
+                                        activity.startActivity(ModUpdater.buildUnknownSourcesSettingsIntent(activity));
+                                    } catch (Throwable t) {
+                                        openUrl(ModUpdater.YADISK_PUBLIC_FOLDER);
+                                    }
+                                })
+                        .setNeutralButton(I18n.tr("В браузере", "In browser", "En navegador"),
+                                (d, w) -> openUrl(ModUpdater.YADISK_PUBLIC_FOLDER))
+                        .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                        .show();
+                return;
+            }
+
+            downloadingFlag[0] = true;
+            AtomicBoolean cancelled = new AtomicBoolean(false);
+            activeCancelHolder[0] = cancelled;
+
+            updateCard.setVisibility(View.VISIBLE);
+            updateCardTitle.setText(I18n.tr("Обновление ", "Updating ", "Actualizando ") + info.remoteTag);
+            updateCardSub.setText(I18n.tr("Подключение к Яндекс.Диску\u2026",
+                    "Connecting to Yandex Disk\u2026",
+                    "Conectando con Yandex Disk\u2026"));
+            updateProgress.setVisibility(View.VISIBLE);
+            updateProgress.setIndeterminate(true);
+            changelogBtn.setVisibility(View.GONE);
+            updateActionBtn.setText(I18n.tr("Отмена", "Cancel", "Cancelar"));
+            updateActionBtn.setBackground(ModUiStyle.roundedRect(
+                    dark ? 0xFF3A4454 : 0xFF64748B, dp(22), 0, 0));
+            updateActionBtn.setOnClickListener(v -> {
+                cancelled.set(true);
+                updateCardSub.setText(I18n.tr("Отмена\u2026", "Cancelling\u2026", "Cancelando\u2026"));
+            });
+
+            ModUpdater.setActiveActivity(activity);
+            ModUpdater.setInstallStatusListener((status, msg) -> activity.runOnUiThread(() -> {
+                downloadingFlag[0] = false;
+                activeCancelHolder[0] = null;
+                if (!activity.isFinishing()) {
+                    renderIdleCard[0].run();
+                }
+            }));
+
+            new Thread(() -> ModUpdater.downloadApk(activity, info, cancelled, new ModUpdater.DownloadListener() {
+                @Override
+                public void onProgress(long downloadedBytes, long totalBytes) {
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing() || cancelled.get()) return;
+                        if (totalBytes > 0) {
+                            int pct = (int) Math.min(100L, (downloadedBytes * 100L) / totalBytes);
+                            updateProgress.setIndeterminate(false);
+                            updateProgress.setProgress(pct);
+                            updateCardSub.setText(I18n.tr("Загрузка: ", "Downloading: ", "Descargando: ")
+                                    + ModUpdater.formatMegabytes(downloadedBytes)
+                                    + " / " + ModUpdater.formatMegabytes(totalBytes)
+                                    + " (" + pct + "%)");
+                        } else {
+                            updateProgress.setIndeterminate(true);
+                            updateCardSub.setText(I18n.tr("Загрузка: ", "Downloading: ", "Descargando: ")
+                                    + ModUpdater.formatMegabytes(downloadedBytes));
+                        }
+                    });
+                }
+
+                @Override
+                public void onReadyToInstall(File apkFile) {
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing()) return;
+                        updateProgress.setIndeterminate(true);
+                        updateCardSub.setText(I18n.tr("Запуск системного установщика\u2026",
+                                "Launching Android installer\u2026",
+                                "Abriendo instalador de Android\u2026"));
+                        updateActionBtn.setEnabled(false);
+                    });
+                    try {
+                        ModUpdater.installApkViaPackageInstaller(activity, apkFile);
+                        activity.runOnUiThread(() -> {
+                            updateActionBtn.setEnabled(true);
+                            downloadingFlag[0] = false;
+                            if (!activity.isFinishing()) {
+                                updateCardSub.setText(I18n.tr("Подтвердите установку в системном окне",
+                                        "Confirm update in the system dialog",
+                                        "Confirma la actualizaci\u00f3n en el di\u00e1logo"));
+                            }
+                        });
+                    } catch (Throwable t) {
+                        activity.runOnUiThread(() -> {
+                            updateActionBtn.setEnabled(true);
+                            downloadingFlag[0] = false;
+                            if (!activity.isFinishing()) {
+                                Toast.makeText(activity,
+                                        I18n.tr("Не удалось запустить установщик: ",
+                                                "Could not start installer: ",
+                                                "No se pudo iniciar el instalador: ")
+                                                + (t.getMessage() != null ? t.getMessage() : ""),
+                                        Toast.LENGTH_LONG).show();
+                                renderIdleCard[0].run();
+                            }
+                        });
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    activity.runOnUiThread(() -> {
+                        downloadingFlag[0] = false;
+                        activeCancelHolder[0] = null;
+                        if (!activity.isFinishing()) {
+                            Toast.makeText(activity,
+                                    I18n.tr("Ошибка загрузки: ", "Download error: ", "Error de descarga: ")
+                                            + (message != null ? message : ""),
+                                    Toast.LENGTH_LONG).show();
+                            renderIdleCard[0].run();
+                        }
+                    });
+                }
+
+                @Override
+                public void onCancelled() {
+                    activity.runOnUiThread(() -> {
+                        downloadingFlag[0] = false;
+                        activeCancelHolder[0] = null;
+                        if (!activity.isFinishing()) {
+                            renderIdleCard[0].run();
+                        }
+                    });
+                }
+            })).start();
+        };
+
+        Runnable checkUpdatesTask = () -> {
+            if (downloadingFlag[0]) return;
+            updateStatus.setText(I18n.tr("Проверка обновлений\u2026", "Checking for updates\u2026", "Comprobando actualizaciones\u2026"));
+            new Thread(() -> {
+                ModUpdater.UpdateInfo info = ModUpdater.checkForUpdate(activity, ModBuildVersion.VALUE);
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing()) return;
+                    if (info == null) {
+                        updateStatus.setText(I18n.tr("Не удалось проверить обновления",
+                                "Could not check for updates",
+                                "No se pudo comprobar actualizaciones"));
+                        updateCard.setVisibility(View.GONE);
+                        return;
+                    }
+                    latestInfoHolder[0] = info;
+                    if (info.releasePageUrl != null && !info.releasePageUrl.isEmpty()) {
+                        latestUrlHolder[0] = info.releasePageUrl;
+                    }
+                    if (!info.releaseNotes.isEmpty()) {
+                        ModUpdater.ReleaseNote first = info.releaseNotes.get(0);
+                        ModSettings.preferences(activity).edit()
+                                .putString("about_notes_tag", first.tag)
+                                .putString("about_notes_date", first.date != null ? first.date : "")
+                                .putString("about_notes_body", first.body)
+                                .apply();
+                        renderNotesCard.accept(info.releaseNotes);
+                    }
+                    if (!info.updateAvailable) {
+                        updateStatus.setText(I18n.tr("Установлена актуальная версия (",
+                                "Up to date (",
+                                "Est\u00e1s al d\u00eda (") + info.remoteTag + ")");
+                        updateCard.setVisibility(View.GONE);
+                    } else {
+                        updateStatus.setText(I18n.tr("Доступно обновление: ",
+                                "Update available: ",
+                                "Actualizaci\u00f3n disponible: ") + info.remoteTag);
+                        renderIdleCard[0].run();
+                    }
+                });
+            }).start();
+        };
+
+        TextView checkBtn = aboutPillButton(
                 I18n.tr("Проверить обновления", "Check for updates", "Buscar actualizaciones"),
                 dark ? 0xFF223656 : 0xFFDCE8FA,
                 dark ? 0xFF355485 : 0xFF93B8F2,
                 dark ? 0xFF8AB4F8 : 0xFF1557B8,
-                checkUpdatesTask));
+                checkUpdatesTask);
+        // Long-press lets the user reinstall/repair the current latest build directly from Yandex Disk.
+        checkBtn.setOnLongClickListener(v -> {
+            ModUpdater.UpdateInfo info = latestInfoHolder[0];
+            if (info == null || !info.hasDirectApk() || downloadingFlag[0]) return false;
+            new AlertDialog.Builder(activity)
+                    .setTitle(I18n.tr("Переустановить сборку?", "Reinstall build?", "\u00bfReinstalar versi\u00f3n?"))
+                    .setMessage(info.apkName + " (" + ModUpdater.formatMegabytes(info.apkSizeBytes) + ")")
+                    .setPositiveButton(I18n.tr("Скачать и установить", "Download & install", "Descargar e instalar"),
+                            (d, w) -> startDownloadFlow[0].accept(info))
+                    .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                    .show();
+            return true;
+        });
+        list.addView(checkBtn);
 
         list.addView(aboutPillButton(
                 "GitHub (ElectroUndead/SwiftKey Reborn)",
@@ -1467,6 +1905,90 @@ public final class ModsSettingsScreen {
         checkUpdatesTask.run();
 
         attachScrollRoot(screenTitle);
+    }
+
+    private void showChangelogDialog(String tag, String body) {
+        TextView tv = new TextView(activity);
+        tv.setText(renderBoldMarkdownSpans(body != null ? body.trim() : ""));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tv.setLineSpacing(dp(3), 1.0f);
+        tv.setPadding(dp(20), dp(14), dp(20), dp(14));
+        tv.setTextIsSelectable(true);
+        ScrollView sv = new ScrollView(activity);
+        sv.addView(tv);
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Что нового в ", "What's new in ", "Novedades en ") + tag)
+                .setView(sv)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void showReleaseHistoryDialog(List<ModUpdater.ReleaseNote> notes, boolean dark) {
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(18), dp(12), dp(18), dp(12));
+        for (int i = 0; i < notes.size(); i++) {
+            ModUpdater.ReleaseNote note = notes.get(i);
+            if (i > 0) {
+                View sep = new View(activity);
+                sep.setBackgroundColor(dark ? 0xFF2B3442 : 0xFFD9E1EC);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+                sLp.topMargin = dp(14);
+                sLp.bottomMargin = dp(14);
+                container.addView(sep, sLp);
+            }
+            TextView header = new TextView(activity);
+            String title = note.tag + (note.date != null && !note.date.isEmpty() ? "  \u2022  " + note.date : "");
+            header.setText(title);
+            header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            header.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            header.setTextColor(dark ? 0xFF8AB4F8 : 0xFF1557B8);
+            container.addView(header);
+
+            TextView bodyTv = new TextView(activity);
+            bodyTv.setText(renderBoldMarkdownSpans(note.body));
+            bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            bodyTv.setLineSpacing(dp(3), 1.0f);
+            bodyTv.setTextIsSelectable(true);
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bLp.topMargin = dp(6);
+            container.addView(bodyTv, bLp);
+        }
+        ScrollView sv = new ScrollView(activity);
+        sv.addView(container);
+        new AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("История изменений", "Release history", "Historial de cambios"))
+                .setView(sv)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private static CharSequence renderBoldMarkdownSpans(String text) {
+        if (text == null || text.isEmpty()) return "";
+        android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder();
+        int idx = 0;
+        int n = text.length();
+        while (idx < n) {
+            int open = text.indexOf("**", idx);
+            if (open < 0) {
+                ssb.append(text.substring(idx));
+                break;
+            }
+            int close = text.indexOf("**", open + 2);
+            if (close < 0) {
+                ssb.append(text.substring(idx));
+                break;
+            }
+            ssb.append(text.substring(idx, open));
+            int spanStart = ssb.length();
+            ssb.append(text.substring(open + 2, close));
+            ssb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    spanStart, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            idx = close + 2;
+        }
+        return ssb;
     }
 
     private LinearLayout aboutInfoRow(String key, String value, boolean dark) {
@@ -1516,90 +2038,6 @@ public final class ModsSettingsScreen {
         lp.setMargins(dp(16), dp(6), dp(16), dp(6));
         btn.setLayoutParams(lp);
         return btn;
-    }
-
-    private void checkLatestReleaseAsync(boolean isBeta, TextView statusView, String[] latestUrlHolder) {
-        statusView.setText(I18n.tr("Проверка обновлений\u2026", "Checking for updates\u2026", "Comprobando actualizaciones\u2026"));
-        new Thread(() -> {
-            String foundTag = null;
-            String foundUrl = null;
-            try {
-                java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
-                        new java.net.URL(URL_GITHUB_RELEASES_API).openConnection();
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "SwiftKeyReborn/" + ModBuildVersion.VALUE);
-                if (conn.getResponseCode() == 200) {
-                    java.io.BufferedReader br = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    org.json.JSONArray arr = new org.json.JSONArray(sb.toString());
-                    for (int i = 0; i < arr.length(); i++) {
-                        org.json.JSONObject rel = arr.getJSONObject(i);
-                        boolean pre = rel.optBoolean("prerelease", false);
-                        if (isBeta == pre) {
-                            foundTag = rel.optString("tag_name", "");
-                            foundUrl = rel.optString("html_url", "");
-                            break;
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-            final String tag = foundTag;
-            final String url = foundUrl;
-            activity.runOnUiThread(() -> {
-                if (tag == null || tag.isEmpty()) {
-                    statusView.setText(I18n.tr("Не удалось проверить обновления",
-                            "Could not check for updates",
-                            "No se pudo comprobar actualizaciones"));
-                    return;
-                }
-                if (url != null && !url.isEmpty()) latestUrlHolder[0] = url;
-                String normTag = tag.startsWith("v") ? tag.substring(1) : tag;
-                String cur = ModBuildVersion.VALUE;
-                if (!isRemoteNewer(normTag, cur)) {
-                    statusView.setText(I18n.tr("Установлена актуальная версия",
-                            "Up to date",
-                            "Est\u00e1s al d\u00eda"));
-                } else {
-                    statusView.setText(I18n.tr("Доступно обновление: ", "Update available: ", "Actualizaci\u00f3n disponible: ") + tag);
-                }
-            });
-        }).start();
-    }
-
-    private static boolean isRemoteNewer(String remote, String current) {
-        if (remote == null || current == null) return false;
-        int[] r = parseVersionParts(remote);
-        int[] c = parseVersionParts(current);
-        int len = Math.max(r.length, c.length);
-        for (int i = 0; i < len; i++) {
-            int rv = i < r.length ? r[i] : 0;
-            int cv = i < c.length ? c[i] : 0;
-            if (rv != cv) return rv > cv;
-        }
-        return false;
-    }
-
-    private static int[] parseVersionParts(String ver) {
-        String[] tokens = ver.split("[^0-9]+");
-        java.util.ArrayList<Integer> nums = new java.util.ArrayList<>();
-        for (String t : tokens) {
-            if (!t.isEmpty()) {
-                try {
-                    nums.add(Integer.parseInt(t));
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-        int[] out = new int[nums.size()];
-        for (int i = 0; i < nums.size(); i++) out[i] = nums.get(i);
-        return out;
     }
 
     private void openUrl(String url) {

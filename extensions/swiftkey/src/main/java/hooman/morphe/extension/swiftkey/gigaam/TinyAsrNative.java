@@ -10,8 +10,10 @@ import org.json.JSONObject;
 public final class TinyAsrNative {
     public static volatile int loadState;
     public static final float MIN_LID_CONFIDENCE = 0.45f;
-    public static final int LID_SPEECH_BYTES = 22400; // ~0.7 s at 16 kHz PCM16
-    public static final long LID_MAX_WAIT_MS = 1600L; // hard ceiling so Auto-Voice never stalls
+    public static final float LID_RETRY_CONFIDENCE = 0.55f;
+    public static final int LID_SPEECH_BYTES = 28800; // ~0.9 s at 16 kHz PCM16 (enough syllables for reliable LID)
+    public static final int LID_SPEECH_MIN_FRAMES = 3; // ~150 ms sustained voice (ignores 50 ms mic-tap clicks)
+    public static final long LID_MAX_WAIT_MS = 2200L; // hard ceiling so Auto-Voice never stalls
 
     private TinyAsrNative() {}
 

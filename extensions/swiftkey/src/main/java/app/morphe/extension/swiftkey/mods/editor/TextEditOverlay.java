@@ -249,6 +249,12 @@ public final class TextEditOverlay {
                 dismissCellMenu(inputArea);
                 View panel = buildPanel(ims, panelH, bottomInset);
                 panel.setTag(OVERLAY_TAG);
+                panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View v) {}
+                    @Override public void onViewDetachedFromWindow(View v) {
+                        HANDLER.removeCallbacksAndMessages(null);
+                    }
+                });
 
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, panelH);
@@ -280,6 +286,12 @@ public final class TextEditOverlay {
                 int bottomInset = lastBottomInset >= 0 ? lastBottomInset : resolveBottomInset(inputArea);
                 View panel = buildPanel(ims, panelH, bottomInset);
                 panel.setTag(OVERLAY_TAG);
+                panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View v) {}
+                    @Override public void onViewDetachedFromWindow(View v) {
+                        HANDLER.removeCallbacksAndMessages(null);
+                    }
+                });
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, panelH);
                 lp.gravity = Gravity.BOTTOM;
@@ -293,6 +305,7 @@ public final class TextEditOverlay {
     }
 
     public static void hide(InputMethodService ims) {
+        HANDLER.removeCallbacksAndMessages(null);
         HANDLER.post(() -> {
             visible = false;
             selectMode = false;

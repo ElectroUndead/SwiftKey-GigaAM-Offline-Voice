@@ -176,12 +176,26 @@ public final class TwoThumbMode {
     }
 
     static void onKeyboardHidden() {
-        if (wordOpen) commitWord("keyboard hidden", null);
+        if (wordOpen) {
+            commitWord("keyboard hidden", null);
+        } else if (session != null) {
+            Handler h = TwoThumbSwipe.handler();
+            LiveSession s = session;
+            if (h != null) h.post(s::dropWord);
+        }
         undo.clear();
         period.clear();
-        // a hold must never reach SwiftKey without its lift (its repeat would run on)
+        // a hold or long-press must never reach SwiftKey without its lift (its repeat would run on)
         ui.removeCallbacks(holdTimer);
-        bsDown = null;
+        ui.removeCallbacks(longPressTimer);
+        if (bsDown != null) {
+            bsDown.recycle();
+            bsDown = null;
+        }
+        if (lpDown != null) {
+            lpDown.recycle();
+            lpDown = null;
+        }
     }
 
     // =========================================================================================

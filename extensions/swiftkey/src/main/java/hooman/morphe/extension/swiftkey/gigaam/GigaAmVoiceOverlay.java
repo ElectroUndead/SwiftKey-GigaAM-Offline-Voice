@@ -563,8 +563,11 @@ public final class GigaAmVoiceOverlay {
         final boolean[] tinyLidPending = {
                 GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx) && GigaAmVoiceConfig.isTinyAsrLidReady(ctx)
         };
+        final AtomicBoolean tinyLidRetryPending = new AtomicBoolean(false);
+        ByteArrayOutputStream tinyRetryPcm = new ByteArrayOutputStream(TinyAsrNative.LID_SPEECH_BYTES * 2);
         boolean tinySessionDispatched = false;
         boolean lidSpeechStarted = false;
+        int lidSpeechFrames = 0;
         long lidWaitStartMs = System.currentTimeMillis();
         final AtomicInteger chunkEpoch = activeChunkEpoch;
         chunkEpoch.incrementAndGet();
@@ -607,10 +610,13 @@ public final class GigaAmVoiceOverlay {
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
                     tinyPendingPcm.reset();
+                    tinyRetryPcm.reset();
                     tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
                             && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
+                    tinyLidRetryPending.set(false);
                     tinySessionDispatched = false;
                     lidSpeechStarted = false;
+                    lidSpeechFrames = 0;
                     lidWaitStartMs = System.currentTimeMillis();
                     if (tinySessionActive.getAndSet(false)) {
                         PARTIAL_EXEC.execute(() -> {
@@ -629,10 +635,13 @@ public final class GigaAmVoiceOverlay {
                 if (resetAudioRequested.getAndSet(false)) {
                     pcm.reset();
                     tinyPendingPcm.reset();
+                    tinyRetryPcm.reset();
                     tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
                             && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
+                    tinyLidRetryPending.set(false);
                     tinySessionDispatched = false;
                     lidSpeechStarted = false;
+                    lidSpeechFrames = 0;
                     lidWaitStartMs = System.currentTimeMillis();
                     if (tinySessionActive.getAndSet(false)) {
                         PARTIAL_EXEC.execute(() -> {
@@ -655,10 +664,13 @@ public final class GigaAmVoiceOverlay {
                             if (tinySessionActive.getAndSet(false) || tinyPendingPcm.size() > 0) {
                                 final byte[] tailSnap = tinyPendingPcm.toByteArray();
                                 tinyPendingPcm.reset();
+                                tinyRetryPcm.reset();
                                 tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
                                         && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
+                                tinyLidRetryPending.set(false);
                                 tinySessionDispatched = false;
                                 lidSpeechStarted = false;
+                                lidSpeechFrames = 0;
                                 speechStarted = false;
                                 final int pauseEpoch = chunkEpoch.incrementAndGet();
                                 HANDLER.post(() -> {
@@ -791,10 +803,57 @@ public final class GigaAmVoiceOverlay {
                     if (useTinyNativeStream) {
                         tinyPendingPcm.write(chunk, 0, read);
                         // Decouple TinyLID speech trigger from user's RMS noise-gate slider (TinyLID
-                        // already runs neural Silero VAD internally) and enforce a hard wait deadline
-                        // so Auto-Voice mode can never stall or drop speech.
-                        if (!lidSpeechStarted && TinyAsrNative.isLidSpeechEnergy(rms, noiseFloor)) {
-                            lidSpeechStarted = true;
+                        // already runs neural Silero VAD internally), require ~150 ms of sustained
+                        // voice so single 50 ms mic-tap clicks don't fire LID prematurely on silence,
+                        // and enforce a hard wait deadline so Auto-Voice never stalls.
+                        if (TinyAsrNative.isLidSpeechEnergy(rms, noiseFloor)) {
+                            lidSpeechFrames++;
+                            if (!lidSpeechStarted && lidSpeechFrames >= TinyAsrNative.LID_SPEECH_MIN_FRAMES) {
+                                lidSpeechStarted = true;
+                            }
+                        } else if (!lidSpeechStarted) {
+                            lidSpeechFrames = 0;
+                        }
+                        // If initial LID ran during silence/pause and fell back to keyboard layout,
+                        // collect ~0.9s of real speech once the user actually speaks and re-check
+                        // TinyLID once so Auto-Voice never stays stuck in the wrong language.
+                        if (tinyLidRetryPending.get() && (lidSpeechStarted || speechStarted)) {
+                            tinyRetryPcm.write(chunk, 0, read);
+                            if (tinyRetryPcm.size() >= TinyAsrNative.LID_SPEECH_BYTES
+                                    && tinyLidRetryPending.compareAndSet(true, false)) {
+                                final byte[] retryBytes = tinyRetryPcm.toByteArray();
+                                tinyRetryPcm.reset();
+                                final int retryEpoch = chunkEpoch.get();
+                                PARTIAL_EXEC.execute(() -> {
+                                    try {
+                                        if (cancelled.get() || sessionSeq.get() != mySession || chunkEpoch.get() != retryEpoch) return;
+                                        float[] retrySamples = GigaAmRecognitionService.pcm16ToFloatStatic(retryBytes);
+                                        String curLang = tinySessionLang[0] != null ? tinySessionLang[0] : finalLang;
+                                        GigaAmRecognitionService.LidProbeResult probe =
+                                                GigaAmRecognitionService.detectTinyAsrVoiceLangDetailed(
+                                                        ctx, retrySamples, curLang, TinyAsrNative.LID_RETRY_CONFIDENCE);
+                                        if (probe.confirmed && probe.lang != null && !probe.lang.isEmpty()) {
+                                            detectedTinyAsrLang = probe.lang;
+                                            refreshLiveHeader(ctx);
+                                            if (!probe.lang.equalsIgnoreCase(curLang)) {
+                                                Log.i(TAG, "TinyLID retry switched session " + curLang + " -> " + probe.lang
+                                                        + " (p=" + probe.probability + ")");
+                                                closeTinySessionQuietly(tinySessionHandle);
+                                                long newH = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, probe.lang);
+                                                if (newH != 0L) {
+                                                    tinySessionHandle.set(newH);
+                                                    tinySessionLang[0] = probe.lang;
+                                                    String evJson = TinyAsrNative.nativeSessionPush(newH, retrySamples);
+                                                    applyTinySessionUpdate(ctx, TinyAsrNative.parseSessionEvents(evJson),
+                                                            mySession, retryEpoch, chunkEpoch, hasComposing, true);
+                                                }
+                                            }
+                                        }
+                                    } catch (Throwable t) {
+                                        Log.e(TAG, "TinyLID retry error", t);
+                                    }
+                                });
+                            }
                         }
                         boolean lidWaiting = tinyLidPending[0] && !tinySessionDispatched;
                         long lidWaitedMs = now - lidWaitStartMs;
@@ -833,11 +892,17 @@ public final class GigaAmVoiceOverlay {
                                         long h;
                                         String resolvedLang = finalLang;
                                         if (runLidNow) {
-                                            String detectedLang = GigaAmRecognitionService.detectTinyAsrVoiceLang(ctx, samples, finalLang);
-                                            resolvedLang = detectedLang;
-                                            h = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, detectedLang);
-                                            if (h != 0L && detectedLang != null && !detectedLang.isEmpty()) {
-                                                detectedTinyAsrLang = detectedLang;
+                                            GigaAmRecognitionService.LidProbeResult probe =
+                                                    GigaAmRecognitionService.detectTinyAsrVoiceLangDetailed(
+                                                            ctx, samples, finalLang, TinyAsrNative.MIN_LID_CONFIDENCE);
+                                            resolvedLang = probe.lang;
+                                            if (!probe.confirmed) {
+                                                // Initial probe had silence or low confidence: arm one-shot retry once real speech arrives
+                                                tinyLidRetryPending.set(true);
+                                            }
+                                            h = GigaAmRecognitionService.openTinyAsrSessionWithExactLang(ctx, resolvedLang);
+                                            if (h != 0L && resolvedLang != null && !resolvedLang.isEmpty()) {
+                                                detectedTinyAsrLang = resolvedLang;
                                                 refreshLiveHeader(ctx);
                                             }
                                         } else {
@@ -849,6 +914,8 @@ public final class GigaAmVoiceOverlay {
                                             h = GigaAmRecognitionService.openTinyAsrSession(ctx, finalLang);
                                         }
                                         if (h == 0L) {
+                                            Log.e(TAG, "Failed to open TinyASR streaming session (lang=" + resolvedLang + ")");
+                                            ModJournal.record(ModJournal.Event.VOICE_ERROR, "tinyasr_session_open_failed");
                                             tinySessionFailed.set(true);
                                             tinySessionActive.set(false);
                                             tinySessionLang[0] = null;
@@ -861,6 +928,9 @@ public final class GigaAmVoiceOverlay {
                                     String evJson = TinyAsrNative.nativeSessionPush(curHandle, samples);
                                     applyTinySessionUpdate(ctx, TinyAsrNative.parseSessionEvents(evJson),
                                             mySession, pushEpoch, chunkEpoch, hasComposing, true);
+                                } catch (Throwable t) {
+                                    Log.e(TAG, "TinyASR streaming push error", t);
+                                    ModJournal.record(ModJournal.Event.VOICE_ERROR, "tinyasr_push_" + t.getClass().getSimpleName());
                                 } finally {
                                     tinyQueuedPushes.decrementAndGet();
                                 }
@@ -877,10 +947,13 @@ public final class GigaAmVoiceOverlay {
                         // User switched engine or toggled After-Stop mid-session: finalize current TinyASR stream cleanly
                         final byte[] switchTail = tinyPendingPcm.toByteArray();
                         tinyPendingPcm.reset();
+                        tinyRetryPcm.reset();
                         tinyLidPending[0] = GigaAmVoiceConfig.isTinyAsrAutoVoice(ctx)
                                 && GigaAmVoiceConfig.isTinyAsrLidReady(ctx);
+                        tinyLidRetryPending.set(false);
                         tinySessionDispatched = false;
                         lidSpeechStarted = false;
+                        lidSpeechFrames = 0;
                         lidWaitStartMs = now;
                         final int switchEpoch = chunkEpoch.incrementAndGet();
                         PARTIAL_EXEC.execute(() -> finishTinySessionAndCommit(
@@ -1426,10 +1499,30 @@ public final class GigaAmVoiceOverlay {
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                // Safety net: never leave the keyboard blurred if the overlay is detached externally
+                // Safety net: never leave blur, mic recording, timers, or static View refs active
+                // if SwiftKey destroys/detaches the IME window externally without calling hide().
                 if (overlayRef.get() == v) {
                     clearBackdropBlur(ims, inputArea);
                     detachLayoutChangeListener();
+                    HANDLER.removeCallbacks(TIMER_TICK);
+                    if (recording.get()) {
+                        cancelled.set(true);
+                        recording.set(false);
+                        paused.set(false);
+                        sessionSeq.incrementAndGet();
+                    }
+                    visible = false;
+                    overlayRef = new WeakReference<>(null);
+                    statusTv = null;
+                    timerTv = null;
+                    enginePillTv = null;
+                    modePillTv = null;
+                    multiLangBtnTv = null;
+                    pauseBtnBox = null;
+                    pauseIconView = null;
+                    waveformView = null;
+                    liveIndicatorView = null;
+                    auroraEdgeView = null;
                 }
             }
         });

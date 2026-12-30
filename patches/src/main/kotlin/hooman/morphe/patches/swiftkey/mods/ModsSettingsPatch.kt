@@ -217,21 +217,26 @@ private val ttsQueriesResourcePatch = resourcePatch {
         document("AndroidManifest.xml").use { doc ->
             val manifest = doc.documentElement
 
-            // Ensure POST_NOTIFICATIONS is declared so Android 13+ can show the Stop playback notification.
-            val postNotifPerm = "android.permission.POST_NOTIFICATIONS"
-            val existingPerms = doc.getElementsByTagName("uses-permission")
-            var hasPostNotif = false
-            for (i in 0 until existingPerms.length) {
-                val el = existingPerms.item(i) as? org.w3c.dom.Element
-                if (el?.getAttribute("android:name") == postNotifPerm) {
-                    hasPostNotif = true
-                    break
+            // Ensure POST_NOTIFICATIONS and REQUEST_INSTALL_PACKAGES are declared
+            // (Stop TTS notification on Android 13+ and direct in-app APK updates on Android 8+).
+            for (permName in listOf(
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+            )) {
+                val existingPerms = doc.getElementsByTagName("uses-permission")
+                var hasPerm = false
+                for (i in 0 until existingPerms.length) {
+                    val el = existingPerms.item(i) as? org.w3c.dom.Element
+                    if (el?.getAttribute("android:name") == permName) {
+                        hasPerm = true
+                        break
+                    }
                 }
-            }
-            if (!hasPostNotif) {
-                val permEl = doc.createElement("uses-permission")
-                permEl.setAttribute("android:name", postNotifPerm)
-                manifest.appendChild(permEl)
+                if (!hasPerm) {
+                    val permEl = doc.createElement("uses-permission")
+                    permEl.setAttribute("android:name", permName)
+                    manifest.appendChild(permEl)
+                }
             }
 
             val existingQueries = doc.getElementsByTagName("queries")
@@ -349,21 +354,25 @@ private val ttsQueriesResourcePatch = resourcePatch {
                     appEl.appendChild(actEl)
                 }
 
-                val receiverName = "app.morphe.extension.swiftkey.mods.tts.TtsControlReceiver"
-                val existingRecvs = appEl.getElementsByTagName("receiver")
-                var hasReceiver = false
-                for (i in 0 until existingRecvs.length) {
-                    val el = existingRecvs.item(i) as? org.w3c.dom.Element
-                    if (el?.getAttribute("android:name") == receiverName) {
-                        hasReceiver = true
-                        break
+                for (receiverName in listOf(
+                    "app.morphe.extension.swiftkey.mods.tts.TtsControlReceiver",
+                    "app.morphe.extension.swiftkey.mods.settings.ModUpdateReceiver",
+                )) {
+                    val existingRecvs = appEl.getElementsByTagName("receiver")
+                    var hasReceiver = false
+                    for (i in 0 until existingRecvs.length) {
+                        val el = existingRecvs.item(i) as? org.w3c.dom.Element
+                        if (el?.getAttribute("android:name") == receiverName) {
+                            hasReceiver = true
+                            break
+                        }
                     }
-                }
-                if (!hasReceiver) {
-                    appEl.appendChild(doc.createElement("receiver").apply {
-                        setAttribute("android:name", receiverName)
-                        setAttribute("android:exported", "false")
-                    })
+                    if (!hasReceiver) {
+                        appEl.appendChild(doc.createElement("receiver").apply {
+                            setAttribute("android:name", receiverName)
+                            setAttribute("android:exported", "false")
+                        })
+                    }
                 }
 
                 val tileServiceName = "app.morphe.extension.swiftkey.mods.tts.TtsQuickTileService"

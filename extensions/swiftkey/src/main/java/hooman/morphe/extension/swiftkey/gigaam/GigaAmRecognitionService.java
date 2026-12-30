@@ -65,6 +65,18 @@ public final class GigaAmRecognitionService extends RecognitionService {
     private final AtomicBoolean partialBusy = new AtomicBoolean(false);
 
     @Override
+    public void onDestroy() {
+        cancelled.set(true);
+        recording.set(false);
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
+        try { executor.shutdownNow(); } catch (Throwable ignored) {}
+        try { partialExecutor.shutdownNow(); } catch (Throwable ignored) {}
+        super.onDestroy();
+    }
+
+    @Override
     protected void onStartListening(Intent recognizerIntent, Callback listener) {
         ModSettings.preferences(this);
         activeInstance = this;
@@ -259,6 +271,9 @@ public final class GigaAmRecognitionService extends RecognitionService {
             return;
         } finally {
             recording.set(false);
+            if (activeInstance == this) {
+                activeInstance = null;
+            }
             if (record != null) {
                 try { record.stop(); } catch (Throwable ignored) {}
                 try { record.release(); } catch (Throwable ignored) {}
@@ -521,33 +536,60 @@ public final class GigaAmRecognitionService extends RecognitionService {
         return sharedTinyLidHandle != 0L;
     }
 
+    /** Outcome of a TinyLID probe: distinguishes confident speech detection from silence fallback. */
+    public static final class LidProbeResult {
+        public final String lang;
+        public final boolean confirmed;
+        public final float probability;
+
+        public LidProbeResult(String lang, boolean confirmed, float probability) {
+            this.lang = lang;
+            this.confirmed = confirmed;
+            this.probability = probability;
+        }
+    }
+
+    /**
+     * Detects the spoken language among the active TinyASR pack's languages using TinyLID.
+     * Returns whether detection was confirmed by speech ({@code confirmed=true}) or fell back
+     * to {@code fallbackLang} due to silence/low confidence ({@code confirmed=false}).
+     */
+    public static LidProbeResult detectTinyAsrVoiceLangDetailed(
+            android.content.Context ctx, float[] samples, String fallbackLang, float minConfidence) {
+        synchronized (DECODE_LOCK) {
+            String fallbackResolved = ensureTinyAsrLoadedLocked(ctx, fallbackLang);
+            if (fallbackResolved == null) {
+                return new LidProbeResult(fallbackLang, false, 0f);
+            }
+            if (samples == null || samples.length < 3200 || !ensureTinyLidLoadedLocked(ctx)) {
+                return new LidProbeResult(fallbackResolved, false, 0f);
+            }
+            String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
+            String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
+            TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
+            if (lid != null && !lid.lang.trim().isEmpty() && lid.probability >= minConfidence) {
+                String picked = TinyAsrNative.pickSupportedLang(cands, lid.lang);
+                Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability
+                        + " samples=" + samples.length + " -> " + picked);
+                return new LidProbeResult(picked, true, lid.probability);
+            }
+            if (lid != null && !lid.lang.isEmpty()) {
+                Log.i(TAG, "TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability
+                        + " (min=" + minConfidence + ", samples=" + samples.length + ") -> fallback=" + fallbackResolved);
+                return new LidProbeResult(fallbackResolved, false, lid.probability);
+            }
+            Log.i(TAG, "TinyLID no speech/empty (samples=" + samples.length + ") -> fallback=" + fallbackResolved);
+            return new LidProbeResult(fallbackResolved, false, 0f);
+        }
+    }
+
     /**
      * Detects the spoken language among the active TinyASR pack's languages using TinyLID.
      * Falls back cleanly to {@code fallbackLang} (e.g. active keyboard layout) when TinyLID is
      * missing or no speech was heard.
      */
     public static String detectTinyAsrVoiceLang(android.content.Context ctx, float[] samples, String fallbackLang) {
-        synchronized (DECODE_LOCK) {
-            String fallbackResolved = ensureTinyAsrLoadedLocked(ctx, fallbackLang);
-            if (fallbackResolved == null) return fallbackLang;
-            if (samples == null || samples.length < 3200 || !ensureTinyLidLoadedLocked(ctx)) {
-                return fallbackResolved;
-            }
-            String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
-            String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
-            TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
-            if (lid != null && TinyAsrNative.shouldAcceptLidResult(lid.lang, lid.probability)) {
-                String picked = TinyAsrNative.pickSupportedLang(cands, lid.lang);
-                Log.i(TAG, "TinyLID detected lang=" + lid.lang + " p=" + lid.probability + " -> " + picked);
-                return picked;
-            }
-            if (lid != null && !lid.lang.isEmpty()) {
-                Log.i(TAG, "TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability + " -> fallback=" + fallbackResolved);
-            } else {
-                Log.i(TAG, "TinyLID no speech/empty -> fallback=" + fallbackResolved);
-            }
-            return fallbackResolved;
-        }
+        return detectTinyAsrVoiceLangDetailed(ctx, samples, fallbackLang, TinyAsrNative.MIN_LID_CONFIDENCE).lang;
     }
 
     /** Opens a native TinyASR streaming session using the shared loaded model handle. */
@@ -602,9 +644,12 @@ public final class GigaAmRecognitionService extends RecognitionService {
             String cands = loadedTinyAsrLangs != null ? loadedTinyAsrLangs : "";
             String raw = TinyAsrNative.nativeLidDetect(sharedTinyLidHandle, samples, cands);
             TinyAsrNative.LidResult lid = TinyAsrNative.parseLidResult(raw);
-            if (lid != null && !lid.lang.isEmpty()) {
+            if (lid != null && TinyAsrNative.shouldAcceptLidResult(lid.lang, lid.probability)) {
                 resolvedLang = TinyAsrNative.pickSupportedLang(cands, lid.lang);
                 Log.i(TAG, "TinyASR batch TinyLID -> " + resolvedLang + " (p=" + lid.probability + ")");
+            } else if (lid != null && !lid.lang.isEmpty()) {
+                Log.i(TAG, "TinyASR batch TinyLID low confidence lang=" + lid.lang + " p=" + lid.probability
+                        + " -> keeping fallback=" + resolvedLang);
             }
         }
         String json = TinyAsrNative.nativeTranscribeBatch(sharedTinyAsrHandle, resolvedLang, samples, 0);

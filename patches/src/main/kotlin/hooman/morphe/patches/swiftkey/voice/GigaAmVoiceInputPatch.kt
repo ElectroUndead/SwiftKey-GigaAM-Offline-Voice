@@ -179,6 +179,14 @@ val gigaAmVoiceInputPatch = bytecodePatch(
                 invoke-static {p0}, $HOOK_CLASS->setInputMethodService(Landroid/inputmethodservice/InputMethodService;)V
             """.trimIndent(),
         )
+        kbClass.methods.firstOrNull { it.name == "onFinishInputView" }?.addInstructionsWithLabels(
+            0,
+            "invoke-static {p0}, $HOOK_CLASS->onFinishInputView(Landroid/inputmethodservice/InputMethodService;)V",
+        )
+        kbClass.methods.firstOrNull { it.name == "onDestroy" }?.addInstructionsWithLabels(
+            0,
+            "invoke-static {p0}, $HOOK_CLASS->onServiceDestroy(Landroid/inputmethodservice/InputMethodService;)V",
+        )
 
         // The toolbar mic in 9.13.21.4 opens VoiceInputHelperActivity, which
         // delegates to an external recognizer activity via RecognizerIntent
