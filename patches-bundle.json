@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T16:48:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.18",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.18 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): tapping TinyASR / Multi v2 in the voice overlay now immediately reveals the inline language selector strip; fixes truncated button labels (e.g. 'Авто·гол...') on wide custom system fonts with FitTextView and balanced weights; moves our 5x6 Text Edit Panel to dedicated toolbar ID 96 so stock Microsoft AI Editor (ID 36) and Copilot (ID 29) remain intact; and stamps the mod version into android:versionName (keeping versionCode stock for effortless rollback).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.18/swiftkey-reborn-patches-0.8.2-beta.18.mpp",
+  "created_at": "2026-12-30T17:10:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-beta.19",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn Beta 0.8.2-beta.19 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): exposes stock Microsoft Writing Assistant / Editor (ID 36) directly in the top-level toolbar & overflow menu alongside our 5x6 Text Edit Panel (ID 96) and stock Copilot (ID 29), plus all v0.8.2-beta.18 features (instant inline language strip on TinyASR / Multi v2 tap, FitTextView fix for truncated button labels on wide fonts, and mod versionName stamping with stock versionCode for effortless rollback).",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-beta.19/swiftkey-reborn-patches-0.8.2-beta.19.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-beta.18"
+  "version": "0.8.2-beta.19"
 }
