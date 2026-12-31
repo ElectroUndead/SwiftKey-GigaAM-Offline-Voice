@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.animation.PathInterpolator;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -22,30 +23,41 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 import app.morphe.extension.swiftkey.I18n;
-import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 import app.morphe.extension.swiftkey.ModUiStyle;
+import app.morphe.extension.swiftkey.mods.settings.ModSettings;
 
 /**
- * Injects a compact filter chip bar (All / Text / Photos / Pinned + Date filter) above SwiftKey's
- * native clipboard RecyclerView and drives the adapter's built-in filtered-list mode (u/t).
+ * Enhances SwiftKey's native clipboard panel with:
+ * - Filter chips: All / Text / Photos / Links / Pinned + Date cycle + Reset (X)
+ * - Live inline grid column switcher (Auto / 1 / 2 / 3)
+ * - Inline "Clear unpinned" action with 1-tap in-IME confirmation strip
+ * - Clean empty-state card with "Reset filters" button
+ * - Compact card density tuning in 2-3 column grid mode
  */
 @SuppressWarnings("unused")
 public final class ClipboardFilterBar {
     private static final String TAG = "ClipboardFilterBar";
     private static final String BAR_TAG = "morphe_clipboard_filter_bar";
-    private static final int TAG_SYNC_INSTALLED = 0x7F0F4321;
+    private static final int TAG_HOLDER = 0x7F0F4321;
+    private static final int TAG_RV_HOOKED = 0x7F0F4322;
 
     public static final int TYPE_ALL = 0;
     public static final int TYPE_TEXT = 1;
     public static final int TYPE_PHOTO = 2;
-    public static final int TYPE_PINNED = 3;
+    public static final int TYPE_LINKS = 3;
+    public static final int TYPE_PINNED = 4;
 
     public static final int DATE_ALL = 0;
     public static final int DATE_TODAY = 1;
     public static final int DATE_7D = 2;
     public static final int DATE_30D = 3;
+
+    private static final Pattern URL_PATTERN = Pattern.compile(
+            "(?i)(https?://|www\\.|t\\.me/|youtu\\.be/|github\\.com/|\\b[a-z0-9-]+\\.(com|ru|org|net|io|dev|me|gg|kg|uz|kz|ua)/)");
 
     private static volatile int activeType = TYPE_ALL;
     private static volatile int activeDate = DATE_ALL;
@@ -73,34 +85,41 @@ public final class ClipboardFilterBar {
             View existing = container.findViewWithTag(BAR_TAG);
             if (!enabled) {
                 if (existing != null) existing.setVisibility(View.GONE);
+                if (existing != null && existing.getTag(TAG_HOLDER) instanceof BarHolder) {
+                    BarHolder h = (BarHolder) existing.getTag(TAG_HOLDER);
+                    h.hideConfirm();
+                    h.updateEmptyState(false);
+                }
                 if (isFilterActive()) {
                     activeType = TYPE_ALL;
                     activeDate = DATE_ALL;
                     applyFilter(adapter, null);
                 }
+                installRvHooks(rv, null);
                 return;
             }
 
             BarHolder holder;
-            if (existing != null && existing.getTag(TAG_SYNC_INSTALLED) instanceof BarHolder) {
-                holder = (BarHolder) existing.getTag(TAG_SYNC_INSTALLED);
+            if (existing != null && existing.getTag(TAG_HOLDER) instanceof BarHolder) {
+                holder = (BarHolder) existing.getTag(TAG_HOLDER);
+                holder.controller = controller;
                 holder.adapter = adapter;
                 holder.rv = rv;
                 existing.setVisibility(View.VISIBLE);
             } else {
-                holder = buildAndInsertBar(container, rv, adapter);
+                holder = buildAndInsertBar(container, rv, controller, adapter);
                 if (holder == null) return;
             }
 
-            installLiveSyncOnRecyclerView(rv, holder);
+            installRvHooks(rv, holder);
             int matched = applyFilter(adapter, holder);
-            holder.refreshChips(matched);
+            holder.refreshAll(matched);
         } catch (Throwable t) {
             Log.w(TAG, "attachToController failed", t);
         }
     }
 
-    private static BarHolder buildAndInsertBar(ViewGroup container, View rv, Object adapter) {
+    private static BarHolder buildAndInsertBar(ViewGroup container, View rv, Object controller, Object adapter) {
         Context ctx = rv.getContext();
         float d = ctx.getResources().getDisplayMetrics().density;
 
@@ -118,8 +137,22 @@ public final class ClipboardFilterBar {
         hsv.addView(row, new HorizontalScrollView.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        BarHolder holder = new BarHolder(ctx, d, hsv, row, rv, adapter);
-        hsv.setTag(TAG_SYNC_INSTALLED, holder);
+        // Inline confirmation strip for "Clear unpinned" (safe inside IME window)
+        LinearLayout confirmBar = new LinearLayout(ctx);
+        confirmBar.setOrientation(LinearLayout.HORIZONTAL);
+        confirmBar.setGravity(Gravity.CENTER_VERTICAL);
+        confirmBar.setPadding(dp(d, 12), dp(d, 6), dp(d, 12), dp(d, 6));
+        confirmBar.setVisibility(View.GONE);
+
+        // Empty-state view when active filter yields 0 items
+        LinearLayout emptyView = new LinearLayout(ctx);
+        emptyView.setOrientation(LinearLayout.VERTICAL);
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setPadding(dp(d, 20), dp(d, 24), dp(d, 20), dp(d, 24));
+        emptyView.setVisibility(View.GONE);
+
+        BarHolder holder = new BarHolder(ctx, d, hsv, row, confirmBar, emptyView, rv, controller, adapter);
+        hsv.setTag(TAG_HOLDER, holder);
 
         // Wrap RecyclerView in a vertical LinearLayout that inherits rv's exact ConstraintLayout.LayoutParams
         // (R8-proof: avoids reflecting obfuscated ConstraintLayout.LayoutParams fields and guarantees
@@ -131,6 +164,10 @@ public final class ClipboardFilterBar {
         container.removeView(rv);
         wrapper.addView(hsv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wrapper.addView(confirmBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wrapper.addView(emptyView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         wrapper.addView(rv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         if (origLp != null) {
@@ -141,26 +178,105 @@ public final class ClipboardFilterBar {
         return holder;
     }
 
-    private static void installLiveSyncOnRecyclerView(View rv, BarHolder holder) {
-        if (Boolean.TRUE.equals(rv.getTag(TAG_SYNC_INSTALLED))) return;
-        rv.setTag(TAG_SYNC_INSTALLED, Boolean.TRUE);
-        rv.setOnTouchListener((v, ev) -> {
-            if (isFilterActive() && ev.getActionMasked() == MotionEvent.ACTION_UP) {
-                v.postDelayed(() -> {
-                    try {
-                        if (!isFilterActive()) return;
-                        List<?> source = extractSourceList(holder.adapter);
-                        long fp = computeSourceFingerprint(source);
-                        if (fp != holder.lastFingerprint) {
-                            int matched = applyFilter(holder.adapter, holder);
-                            holder.refreshChips(matched);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }, 180L);
+    private static void installRvHooks(View rv, BarHolder holder) {
+        if (rv instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) rv;
+            // Re-tune currently attached children right away when columns change
+            float d = rv.getContext().getResources().getDisplayMetrics().density;
+            boolean compactGrid = isCompactGridActive(rv);
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                tuneCardDensity(vg.getChildAt(i), compactGrid, d);
             }
-            return false;
-        });
+            if (!Boolean.TRUE.equals(rv.getTag(TAG_RV_HOOKED))) {
+                rv.setTag(TAG_RV_HOOKED, Boolean.TRUE);
+                vg.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+                    @Override
+                    public void onChildViewAdded(View parent, View child) {
+                        try {
+                            tuneCardDensity(child, isCompactGridActive(parent),
+                                    parent.getContext().getResources().getDisplayMetrics().density);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+
+                    @Override
+                    public void onChildViewRemoved(View parent, View child) {
+                    }
+                });
+                rv.setOnTouchListener((v, ev) -> {
+                    if (isFilterActive() && ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                        v.postDelayed(() -> {
+                            try {
+                                if (!isFilterActive()) return;
+                                ViewParent p = v.getParent();
+                                if (!(p instanceof ViewGroup)) return;
+                                View bar = ((ViewGroup) p).findViewWithTag(BAR_TAG);
+                                if (bar == null || !(bar.getTag(TAG_HOLDER) instanceof BarHolder)) return;
+                                BarHolder h = (BarHolder) bar.getTag(TAG_HOLDER);
+                                List<?> source = extractSourceList(h.adapter);
+                                long fp = computeSourceFingerprint(source);
+                                if (fp != h.lastFingerprint) {
+                                    int matched = applyFilter(h.adapter, h);
+                                    h.refreshAll(matched);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }, 180L);
+                    }
+                    return false;
+                });
+            }
+        }
+    }
+
+    private static boolean isCompactGridActive(View rv) {
+        int prefCols = ModSettings.clipboardGridColumns();
+        if (prefCols >= 2) return true;
+        if (prefCols == 1) return false;
+        try {
+            Method m = rv.getClass().getMethod("getSpanCount");
+            Object res = m.invoke(rv);
+            if (res instanceof Integer) return ((Integer) res) >= 2;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** Tightens outer padding and overflow ImageButton footprint in 2-3 column grid so text has more horizontal room. */
+    private static void tuneCardDensity(View cardRoot, boolean compact, float d) {
+        if (cardRoot == null) return;
+        int outerPad = compact ? dp(d, 3) : dp(d, 6);
+        cardRoot.setPadding(outerPad, outerPad, outerPad, outerPad);
+        if (cardRoot instanceof ViewGroup) {
+            tuneCardChildren((ViewGroup) cardRoot, compact, d, 0);
+        }
+    }
+
+    private static void tuneCardChildren(ViewGroup vg, boolean compact, float d, int depth) {
+        if (depth > 5) return;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            if (child instanceof ImageButton) {
+                ViewGroup.LayoutParams lp = child.getLayoutParams();
+                if (lp != null) {
+                    int target = compact ? dp(d, 28) : ViewGroup.LayoutParams.WRAP_CONTENT;
+                    if (lp.width != target || lp.height != target) {
+                        lp.width = target;
+                        lp.height = target;
+                        child.setLayoutParams(lp);
+                    }
+                }
+                int p = compact ? dp(d, 4) : dp(d, 8);
+                child.setPadding(p, p, p, p);
+            } else if (child instanceof TextView) {
+                TextView tv = (TextView) child;
+                if (compact) {
+                    tv.setMaxLines(4);
+                }
+            } else if (child instanceof ViewGroup) {
+                tuneCardChildren((ViewGroup) child, compact, d, depth + 1);
+            }
+        }
     }
 
     private static int applyFilter(Object adapter, BarHolder holder) {
@@ -173,6 +289,7 @@ public final class ClipboardFilterBar {
             if (!isFilterActive()) {
                 setAdapterFilteredState(adapter, false, null);
                 notifyAdapterChanged(adapter);
+                if (holder != null) holder.updateEmptyState(false);
                 return source != null ? source.size() : 0;
             }
             ArrayList<Object> filtered = new ArrayList<>();
@@ -187,6 +304,7 @@ public final class ClipboardFilterBar {
             }
             setAdapterFilteredState(adapter, true, filtered);
             notifyAdapterChanged(adapter);
+            if (holder != null) holder.updateEmptyState(filtered.isEmpty());
             return filtered.size();
         } catch (Throwable t) {
             Log.w(TAG, "applyFilter failed", t);
@@ -211,21 +329,68 @@ public final class ClipboardFilterBar {
         return 0L;
     }
 
+    static boolean isLinkText(String text) {
+        return text != null && !text.isEmpty() && URL_PATTERN.matcher(text).find();
+    }
+
     private static boolean matchesFilter(Object item, int typeMode, long cutoffMs) {
         boolean hasImage = getFieldObj(item, "c") != null;
         String text = (String) getFieldObj(item, "a");
         boolean isPinned = getFieldBool(item, "h");
         long timeMs = getFieldLong(item, "g");
 
-        // Skip non-content placeholder/tip entries when filtering
         if (!hasImage && (text == null || text.isEmpty())) {
             return false;
         }
         if (typeMode == TYPE_TEXT && hasImage) return false;
         if (typeMode == TYPE_PHOTO && !hasImage) return false;
+        if (typeMode == TYPE_LINKS && (hasImage || !isLinkText(text))) return false;
         if (typeMode == TYPE_PINNED && !isPinned) return false;
         if (cutoffMs > 0L && timeMs > 0L && timeMs < cutoffMs) return false;
         return true;
+    }
+
+    private static int countUnpinned(Object adapter) {
+        List<?> source = extractSourceList(adapter);
+        if (source == null) return 0;
+        int n = 0;
+        for (Object item : source) {
+            if (item == null) continue;
+            boolean hasContent = getFieldObj(item, "c") != null
+                    || (getFieldObj(item, "a") instanceof String && !((String) getFieldObj(item, "a")).isEmpty());
+            if (hasContent && !getFieldBool(item, "h")) n++;
+        }
+        return n;
+    }
+
+    private static int deleteAllUnpinned(Object adapter) {
+        if (adapter == null) return 0;
+        try {
+            Object model = getFieldObj(adapter, "f"); // Lx90/o;
+            Object sourceEnum = getFieldObj(adapter, "g"); // Lsz/p0;
+            List<?> source = extractSourceList(adapter);
+            if (model == null || sourceEnum == null || source == null) return 0;
+
+            ArrayList<Long> idsToDelete = new ArrayList<>();
+            for (Object item : source) {
+                if (item == null) continue;
+                boolean hasContent = getFieldObj(item, "c") != null
+                        || (getFieldObj(item, "a") instanceof String && !((String) getFieldObj(item, "a")).isEmpty());
+                if (hasContent && !getFieldBool(item, "h")) {
+                    idsToDelete.add(getFieldLong(item, "i"));
+                }
+            }
+            if (idsToDelete.isEmpty()) return 0;
+
+            Method delMethod = model.getClass().getMethod("h", long.class, sourceEnum.getClass());
+            for (long id : idsToDelete) {
+                delMethod.invoke(model, id, sourceEnum);
+            }
+            return idsToDelete.size();
+        } catch (Throwable t) {
+            Log.w(TAG, "deleteAllUnpinned failed", t);
+            return 0;
+        }
     }
 
     private static long computeSourceFingerprint(List<?> source) {
@@ -242,7 +407,6 @@ public final class ClipboardFilterBar {
     }
 
     private static View findRecyclerView(Object controller) {
-        // controller.t (binding Lra0/e;) -> field of type AutoItemWidthGridRecyclerView
         Object binding = getFieldObj(controller, "t");
         if (binding != null) {
             Object rv = getFieldObj(binding, "i");
@@ -285,16 +449,15 @@ public final class ClipboardFilterBar {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static List<?> extractSourceList(Object adapter) {
         try {
-            Object model = getFieldObj(adapter, "f"); // Lx90/o;
+            Object model = getFieldObj(adapter, "f");
             if (model == null) return null;
-            Object loader = getFieldObj(model, "e"); // Ljp/u;
+            Object loader = getFieldObj(model, "e");
             if (loader == null) return null;
-            Object store = getFieldObj(loader, "c"); // Lx90/y;
+            Object store = getFieldObj(loader, "c");
             if (store == null) return null;
-            Object list = getFieldObj(store, "a"); // ArrayList<Lx90/v;>
+            Object list = getFieldObj(store, "a");
             if (list instanceof List) return (List<?>) list;
         } catch (Throwable ignored) {
         }
@@ -322,6 +485,16 @@ public final class ClipboardFilterBar {
                 m.invoke(adapter);
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    private static void invokeControllerLayoutRefresh(Object controller) {
+        if (controller == null) return;
+        try {
+            Method m = controller.getClass().getMethod("n");
+            m.invoke(controller);
+        } catch (Throwable t) {
+            Log.w(TAG, "invokeControllerLayoutRefresh failed", t);
         }
     }
 
@@ -382,28 +555,52 @@ public final class ClipboardFilterBar {
         final Context ctx;
         final float d;
         final HorizontalScrollView bar;
-        final TextView[] typeChips = new TextView[4];
+        final LinearLayout confirmBar;
+        final LinearLayout emptyView;
+        final TextView[] typeChips = new TextView[5];
         final TextView dateChip;
+        final TextView resetChip;
+        final TextView gridChip;
+        final TextView clearChip;
+        final TextView confirmLabel;
+        final TextView confirmYesBtn;
+        final TextView confirmCancelBtn;
+        final TextView emptyTitle;
+        final TextView emptyResetBtn;
         View rv;
+        Object controller;
         Object adapter;
         long lastFingerprint = -1L;
 
-        BarHolder(Context ctx, float d, HorizontalScrollView bar, LinearLayout row, View rv, Object adapter) {
+        BarHolder(
+                Context ctx,
+                float d,
+                HorizontalScrollView bar,
+                LinearLayout row,
+                LinearLayout confirmBar,
+                LinearLayout emptyView,
+                View rv,
+                Object controller,
+                Object adapter) {
             this.ctx = ctx;
             this.d = d;
             this.bar = bar;
+            this.confirmBar = confirmBar;
+            this.emptyView = emptyView;
             this.rv = rv;
+            this.controller = controller;
             this.adapter = adapter;
 
-            final int[] types = {TYPE_ALL, TYPE_TEXT, TYPE_PHOTO, TYPE_PINNED};
+            final int[] types = {TYPE_ALL, TYPE_TEXT, TYPE_PHOTO, TYPE_LINKS, TYPE_PINNED};
             for (int i = 0; i < types.length; i++) {
                 final int tVal = types[i];
                 TextView chip = makeChip(ctx, d);
                 chip.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    hideConfirm();
                     activeType = tVal;
                     int matched = applyFilter(this.adapter, this);
-                    refreshChips(matched);
+                    refreshAll(matched);
                 });
                 typeChips[i] = chip;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -412,22 +609,164 @@ public final class ClipboardFilterBar {
                 row.addView(chip, lp);
             }
 
-            View div = new View(ctx);
-            div.setBackgroundColor(ModUiStyle.isDark(ctx) ? 0x33FFFFFF : 0x22000000);
-            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(dp(d, 1), dp(d, 16));
-            divLp.leftMargin = dp(d, 8);
-            divLp.rightMargin = dp(d, 8);
-            row.addView(div, divLp);
+            row.addView(makeDivider(ctx, d));
 
             dateChip = makeChip(ctx, d);
             dateChip.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                hideConfirm();
                 activeDate = (activeDate + 1) % 4;
                 int matched = applyFilter(this.adapter, this);
-                refreshChips(matched);
+                refreshAll(matched);
             });
             row.addView(dateChip, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30)));
+
+            resetChip = makeChip(ctx, d);
+            resetChip.setText("✕");
+            resetChip.setPadding(dp(d, 9), 0, dp(d, 9), 0);
+            resetChip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                resetFilters();
+            });
+            LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30));
+            resetLp.leftMargin = dp(d, 6);
+            row.addView(resetChip, resetLp);
+
+            row.addView(makeDivider(ctx, d));
+
+            // Inline 1/2/3/Auto grid switcher
+            gridChip = makeChip(ctx, d);
+            gridChip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                hideConfirm();
+                int cur = ModSettings.clipboardGridColumns();
+                int next = (cur + 1) % 4;
+                ModSettings.preferences(ctx).edit()
+                        .putInt(ModSettings.CLIPBOARD_GRID_COLUMNS, next)
+                        .apply();
+                invokeControllerLayoutRefresh(this.controller);
+            });
+            row.addView(gridChip, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30)));
+
+            // Clear unpinned button (listener wired below after confirmBar views are initialized)
+            clearChip = makeChip(ctx, d);
+            clearChip.setText("🗑");
+            clearChip.setPadding(dp(d, 9), 0, dp(d, 9), 0);
+            LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30));
+            clrLp.leftMargin = dp(d, 6);
+            row.addView(clearChip, clrLp);
+
+            // Build inline confirmation strip
+            confirmLabel = new TextView(ctx);
+            confirmLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            confirmLabel.setTypeface(Typeface.DEFAULT_BOLD);
+            confirmLabel.setSingleLine(true);
+            confirmBar.addView(confirmLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            confirmYesBtn = makeChip(ctx, d);
+            confirmYesBtn.setText(I18n.tr("Удалить", "Clear", "Borrar"));
+            confirmYesBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                hideConfirm();
+                deleteAllUnpinned(this.adapter);
+                int matched = applyFilter(this.adapter, this);
+                refreshAll(matched);
+            });
+            LinearLayout.LayoutParams yesLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 28));
+            yesLp.leftMargin = dp(d, 8);
+            confirmBar.addView(confirmYesBtn, yesLp);
+
+            confirmCancelBtn = makeChip(ctx, d);
+            confirmCancelBtn.setText(I18n.tr("Отмена", "Cancel", "Cancelar"));
+            confirmCancelBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                hideConfirm();
+            });
+            LinearLayout.LayoutParams canLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 28));
+            canLp.leftMargin = dp(d, 6);
+            confirmBar.addView(confirmCancelBtn, canLp);
+
+            clearChip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                int unpinned = countUnpinned(this.adapter);
+                if (unpinned <= 0) {
+                    confirmLabel.setText(I18n.tr(
+                            "Нет незакреплённых записей",
+                            "No unpinned clips",
+                            "No hay elementos sin fijar"));
+                    confirmYesBtn.setVisibility(View.GONE);
+                    confirmBar.setVisibility(View.VISIBLE);
+                    confirmBar.postDelayed(this::hideConfirm, 1600L);
+                } else {
+                    confirmLabel.setText(I18n.tr(
+                            "Очистить незакреплённые (" + unpinned + ")?",
+                            "Clear unpinned (" + unpinned + ")?",
+                            "¿Borrar sin fijar (" + unpinned + ")?"));
+                    confirmYesBtn.setVisibility(View.VISIBLE);
+                    confirmBar.setVisibility(View.VISIBLE);
+                }
+            });
+
+            // Build empty-state view
+            emptyTitle = new TextView(ctx);
+            emptyTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            emptyTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            emptyTitle.setGravity(Gravity.CENTER);
+            emptyView.addView(emptyTitle, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            emptyResetBtn = makeChip(ctx, d);
+            emptyResetBtn.setText(I18n.tr("Сбросить фильтры", "Reset filters", "Restablecer filtros"));
+            emptyResetBtn.setPadding(dp(d, 14), 0, dp(d, 14), 0);
+            emptyResetBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                resetFilters();
+            });
+            LinearLayout.LayoutParams erLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 34));
+            erLp.topMargin = dp(d, 10);
+            emptyView.addView(emptyResetBtn, erLp);
+        }
+
+        private void resetFilters() {
+            hideConfirm();
+            activeType = TYPE_ALL;
+            activeDate = DATE_ALL;
+            int matched = applyFilter(this.adapter, this);
+            refreshAll(matched);
+        }
+
+        void hideConfirm() {
+            confirmBar.setVisibility(View.GONE);
+        }
+
+        void updateEmptyState(boolean isEmpty) {
+            emptyView.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+            if (rv != null) {
+                rv.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+            }
+            if (isEmpty) {
+                emptyTitle.setText(I18n.tr(
+                        "Нет записей по выбранному фильтру",
+                        "No clips match this filter",
+                        "No hay elementos para este filtro"));
+            }
+        }
+
+        private static View makeDivider(Context ctx, float d) {
+            View div = new View(ctx);
+            div.setBackgroundColor(ModUiStyle.isDark(ctx) ? 0x33FFFFFF : 0x22000000);
+            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(dp(d, 1), dp(d, 16));
+            divLp.leftMargin = dp(d, 7);
+            divLp.rightMargin = dp(d, 7);
+            div.setLayoutParams(divLp);
+            return div;
         }
 
         private static TextView makeChip(Context ctx, float d) {
@@ -442,7 +781,7 @@ public final class ClipboardFilterBar {
             return tv;
         }
 
-        void refreshChips(int matchedCount) {
+        void refreshAll(int matchedCount) {
             boolean dark = ModUiStyle.isDark(ctx);
             int accent = ModUiStyle.accentColor(ctx);
             int idleBg = dark ? 0xFF222A3D : 0xFFE9EEF5;
@@ -454,6 +793,7 @@ public final class ClipboardFilterBar {
                     I18n.tr("Все", "All", "Todo"),
                     I18n.tr("Текст", "Text", "Texto"),
                     I18n.tr("Фото", "Photos", "Fotos"),
+                    I18n.tr("Ссылки", "Links", "Enlaces"),
                     I18n.tr("Закреп.", "Pinned", "Fijados")
             };
             for (int i = 0; i < typeChips.length; i++) {
@@ -482,6 +822,32 @@ public final class ClipboardFilterBar {
             dateChip.setText(dateLabel);
             dateChip.setTextColor(dateActive ? activeFg : idleFg);
             dateChip.setBackground(pillBg(dateActive ? accent : idleBg, dateActive ? accent : idleStroke, d));
+
+            resetChip.setVisibility(isFilterActive() ? View.VISIBLE : View.GONE);
+            resetChip.setTextColor(idleFg);
+            resetChip.setBackground(pillBg(idleBg, idleStroke, d));
+
+            int cols = ModSettings.clipboardGridColumns();
+            String gridLabel = cols == 0
+                    ? I18n.tr("▦ Авто", "▦ Auto", "▦ Auto")
+                    : ("▦ " + cols);
+            gridChip.setText(gridLabel);
+            gridChip.setTextColor(cols >= 2 ? activeFg : idleFg);
+            gridChip.setBackground(pillBg(cols >= 2 ? accent : idleBg, cols >= 2 ? accent : idleStroke, d));
+
+            clearChip.setTextColor(idleFg);
+            clearChip.setBackground(pillBg(idleBg, idleStroke, d));
+
+            confirmBar.setBackgroundColor(dark ? 0xFF1A2233 : 0xFFEAF0F9);
+            confirmLabel.setTextColor(dark ? 0xFFF2F5FA : 0xFF141820);
+            confirmYesBtn.setTextColor(Color.WHITE);
+            confirmYesBtn.setBackground(pillBg(0xFFDC2626, 0xFFDC2626, d));
+            confirmCancelBtn.setTextColor(idleFg);
+            confirmCancelBtn.setBackground(pillBg(idleBg, idleStroke, d));
+
+            emptyTitle.setTextColor(dark ? 0xFF9AA7B8 : 0xFF5A6678);
+            emptyResetBtn.setTextColor(activeFg);
+            emptyResetBtn.setBackground(pillBg(accent, accent, d));
         }
 
         private static GradientDrawable pillBg(int fill, int stroke, float d) {
