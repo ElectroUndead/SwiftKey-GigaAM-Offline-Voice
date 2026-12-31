@@ -3,6 +3,7 @@ package hooman.morphe.patches.swiftkey.clipboard
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
@@ -90,6 +91,17 @@ val clipboardGridPatch = bytecodePatch(
     compatibleWith(swiftKeyCompatibility)
     extendWith("extensions/swiftkey.mpe")
     execute {
+        val filterClass = mutableClassDefBy(FILTER_BAR)
+        val isPatchEnabled = filterClass.methods.singleOrNull { it.name == "isPatchEnabled" }
+            ?: throw PatchException("Could not find ClipboardFilterBar.isPatchEnabled()")
+        isPatchEnabled.replaceInstructions(
+            0,
+            """
+                const/4 v0, 0x1
+                return v0
+            """,
+        )
+
         // 1. Override clipboard_single_column_enabled getter so both RecyclerView and card ViewHolders stay in sync.
         val singleColMethod = clipboardSingleColumnPrefFingerprint.method
         val singleColInsns = singleColMethod.instructions.toList()

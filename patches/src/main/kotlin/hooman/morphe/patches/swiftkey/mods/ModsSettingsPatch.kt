@@ -157,7 +157,7 @@ val exportModScreensDebugPatch = resourcePatch(
  * Adds Android 11+ package visibility queries for TTS services and MyTTS so SwiftKey
  * can bind TextToSpeech engines and launch MyTTS helper dialogs.
  */
-private val ttsQueriesResourcePatch = resourcePatch {
+internal val ttsQueriesResourcePatch = resourcePatch {
     compatibleWith(swiftKeyCompatibility)
 
     execute {
@@ -465,7 +465,7 @@ val modsSettingsScreenPatch = bytecodePatch(
     description = "Adds a mod settings screen to SwiftKey settings: toggles for rainbow swipe trail, key ripple, watermark hints, capital I and two-finger input.",
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch, ttsQueriesResourcePatch)
+    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch)
     extendWith("extensions/swiftkey.mpe")
 
     execute {

@@ -685,16 +685,20 @@ public final class ToolbarSettingsActivity extends Activity {
                 catalog.put(id, new Item(id, ToolbarItems.textActionLabel(id), ToolbarIcons.textActionIcon(id)));
             }
         }
-        catalog.put(ToolbarItems.TTS, new Item(ToolbarItems.TTS,
-                ToolbarItems.textActionLabel(ToolbarItems.TTS), ToolbarIcons.TTS));
+        if (app.morphe.extension.swiftkey.mods.tts.TtsBridge.isPatchEnabled()) {
+            catalog.put(ToolbarItems.TTS, new Item(ToolbarItems.TTS,
+                    ToolbarItems.textActionLabel(ToolbarItems.TTS), ToolbarIcons.TTS));
+        }
         catalog.put(ToolbarItems.MOD_SETTINGS, new Item(ToolbarItems.MOD_SETTINGS,
                 ToolbarItems.textActionLabel(ToolbarItems.MOD_SETTINGS), ToolbarIcons.MOD_SETTINGS));
         catalog.put(ToolbarItems.THEME_STUDIO, new Item(ToolbarItems.THEME_STUDIO,
                 ToolbarItems.textActionLabel(ToolbarItems.THEME_STUDIO), ToolbarIcons.THEME_STUDIO));
         catalog.put(ToolbarItems.LAYOUT_STUDIO, new Item(ToolbarItems.LAYOUT_STUDIO,
                 ToolbarItems.textActionLabel(ToolbarItems.LAYOUT_STUDIO), ToolbarIcons.LAYOUT_STUDIO));
-        catalog.put(ToolbarItems.TTS_SETTINGS, new Item(ToolbarItems.TTS_SETTINGS,
-                ToolbarItems.textActionLabel(ToolbarItems.TTS_SETTINGS), ToolbarIcons.TTS_SETTINGS));
+        if (app.morphe.extension.swiftkey.mods.tts.TtsBridge.isPatchEnabled()) {
+            catalog.put(ToolbarItems.TTS_SETTINGS, new Item(ToolbarItems.TTS_SETTINGS,
+                    ToolbarItems.textActionLabel(ToolbarItems.TTS_SETTINGS), ToolbarIcons.TTS_SETTINGS));
+        }
         catalog.put(ToolbarItems.ASR_SETTINGS, new Item(ToolbarItems.ASR_SETTINGS,
                 ToolbarItems.textActionLabel(ToolbarItems.ASR_SETTINGS), ToolbarIcons.ASR_SETTINGS));
         // Keep an unknown saved entry visible so the user can remove it.

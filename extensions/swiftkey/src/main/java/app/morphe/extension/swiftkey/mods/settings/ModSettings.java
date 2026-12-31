@@ -598,7 +598,7 @@ public final class ModSettings {
 
     /** Liquid Glass key surface. */
     public static boolean liquidGlassEnabled() {
-        return liquidGlassEnabled;
+        return app.morphe.extension.swiftkey.mods.visual.LiquidGlassShader.isPatchEnabled() && liquidGlassEnabled;
     }
 
     public static boolean glassStripPills() {

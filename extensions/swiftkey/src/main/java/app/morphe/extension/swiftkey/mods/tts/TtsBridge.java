@@ -67,6 +67,11 @@ import java.util.concurrent.Executors;
 @SuppressWarnings("unused")
 public final class TtsBridge {
     private static final String TAG = "SwiftKeyTts";
+
+    /** Replaced with {@code return true} by TtsPatch when Text-to-Speech (TTS) patch is included. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
     private static final String MENU_OVERLAY_TAG = "swiftkey_reborn_tts_menu_overlay";
 
     public static final String MYTTS_PACKAGE = "com.andreykamd.mykeyboard.tts";
@@ -495,7 +500,7 @@ public final class TtsBridge {
      * selection -> input field -> clipboard and speaks it.
      */
     public static boolean speakOrStop(InputMethodService ims) {
-        if (ims == null) return false;
+        if (!isPatchEnabled() || ims == null) return false;
         if (isSpeaking()) {
             stop();
             showToast(ims, I18n.tr("Озвучка остановлена", "Speech stopped", "Lectura detenida"));
@@ -522,7 +527,7 @@ public final class TtsBridge {
 
     /** Dedicated action: reads strictly from the system clipboard (or stops if already speaking). */
     public static boolean speakClipboard(Context context) {
-        if (context == null) return false;
+        if (!isPatchEnabled() || context == null) return false;
         if (isSpeaking()) {
             stop();
             showToast(context, I18n.tr("Озвучка остановлена", "Speech stopped", "Lectura detenida"));
@@ -541,7 +546,7 @@ public final class TtsBridge {
 
     /** Speaks an arbitrary text string using the configured engine, voice, rate, and pitch. */
     public static boolean speakText(Context context, String rawText) {
-        if (context == null) return false;
+        if (!isPatchEnabled() || context == null) return false;
         rememberContext(context);
         String prepared = prepareTextForSpeech(rawText);
         if (prepared.isEmpty()) return false;

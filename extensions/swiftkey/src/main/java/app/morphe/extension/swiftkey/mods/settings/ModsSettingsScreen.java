@@ -47,11 +47,14 @@ import app.morphe.extension.swiftkey.CustomLayoutsRuntime;
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiIcons;
 import app.morphe.extension.swiftkey.ModUiStyle;
+import app.morphe.extension.swiftkey.mods.clipboard.ClipboardFilterBar;
 import app.morphe.extension.swiftkey.mods.editor.TextEditCustomizerScreen;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.gestures.GestureZonesManager;
 import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 import app.morphe.extension.swiftkey.mods.tts.TtsSettingsScreen;
 import app.morphe.extension.swiftkey.mods.visual.KeysCafeEffects;
+import app.morphe.extension.swiftkey.mods.visual.LiquidGlassShader;
 import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeCatalogScreen;
 import app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime;
@@ -498,7 +501,7 @@ public final class ModsSettingsScreen {
 
         header(I18n.tr("Инструменты", "Tools", "Herramientas"));
 
-        {
+        if (TtsBridge.isPatchEnabled()) {
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
                     ModUiIcons.Icon.SPEAKER,
@@ -2114,9 +2117,13 @@ public final class ModsSettingsScreen {
             list.addView(customizerBtn, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
         }
 
-        addClipboardGridSection();
+        if (ClipboardFilterBar.isPatchEnabled()) {
+            addClipboardGridSection();
+        }
 
-        addTtsSettingsSection();
+        if (TtsBridge.isPatchEnabled()) {
+            addTtsSettingsSection();
+        }
 
         int spaceIdx = list.getChildCount();
         header(I18n.tr("Свайп по пробелу", "Spacebar swipe", "Deslizar en la barra espaciadora"));
@@ -2133,18 +2140,20 @@ public final class ModsSettingsScreen {
                         "Ignora deslizamientos diagonales hacia arriba para evitar cambios accidentales de idioma."),
                 ModSettings.SPACE_SWIPE_ANGLE_LOCK, ModSettings.SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
 
-        int gzIdx = list.getChildCount();
-        header(I18n.tr("Зоны жестов", "Gesture zones", "Zonas de gestos"));
-        registerAnchor("gesture_zones", gzIdx);
-        Button gestureZonesBtn = new Button(activity);
-        gestureZonesBtn.setText(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"));
-        ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12, ModUiIcons.Icon.GESTURE);
-        gestureZonesBtn.setOnClickListener(v ->
-                app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
-        LinearLayout.LayoutParams gzLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        gzLp.topMargin = dp(8);
-        list.addView(gestureZonesBtn, gzLp);
+        if (GestureZonesManager.isPatchEnabled()) {
+            int gzIdx = list.getChildCount();
+            header(I18n.tr("Зоны жестов", "Gesture zones", "Zonas de gestos"));
+            registerAnchor("gesture_zones", gzIdx);
+            Button gestureZonesBtn = new Button(activity);
+            gestureZonesBtn.setText(I18n.tr("Настроить зоны жестов", "Configure gesture zones", "Configurar zonas de gestos"));
+            ModUiStyle.styleSecondaryButton(gestureZonesBtn, activity, 12, ModUiIcons.Icon.GESTURE);
+            gestureZonesBtn.setOnClickListener(v ->
+                    app.morphe.extension.swiftkey.mods.gestures.GestureZonesScreen.open(activity));
+            LinearLayout.LayoutParams gzLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            gzLp.topMargin = dp(8);
+            list.addView(gestureZonesBtn, gzLp);
+        }
 
         attachScrollRoot(title);
     }
@@ -2580,13 +2589,19 @@ public final class ModsSettingsScreen {
             list.addView(banner, blp);
         }
 
-        header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
-        int glassIdx = list.getChildCount();
-        addLiquidGlassSettings();
-        registerAnchor("liquid_glass", glassIdx);
-        int cafeIdx = list.getChildCount();
-        addKeysCafeSettings();
-        registerAnchor("keys_cafe", cafeIdx);
+        if (LiquidGlassShader.isPatchEnabled() || KeysCafeEffects.isPatchEnabled()) {
+            header(I18n.tr("Эффекты клавиш", "Key effects", "Efectos de teclas"));
+            if (LiquidGlassShader.isPatchEnabled()) {
+                int glassIdx = list.getChildCount();
+                addLiquidGlassSettings();
+                registerAnchor("liquid_glass", glassIdx);
+            }
+            if (KeysCafeEffects.isPatchEnabled()) {
+                int cafeIdx = list.getChildCount();
+                addKeysCafeSettings();
+                registerAnchor("keys_cafe", cafeIdx);
+            }
+        }
 
         boolean hasRainbowTrail = RainbowTrailPatch.isPatchEnabled();
         boolean hasKeyRipple = KeyPressRipple.isPatchEnabled();

@@ -75,6 +75,11 @@ public final class GestureZonesManager {
     private GestureZonesManager() {
     }
 
+    /** Replaced with {@code return true} by GestureZonesPatch when Gesture zones patch is included. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     private static Context storageContext(Context context) {
         Context app = context.getApplicationContext();
         if (app == null) app = context;
@@ -171,7 +176,7 @@ public final class GestureZonesManager {
      * was actually triggered so normal typing passes through untouched.
      */
     public static boolean handleWindowTouch(InputMethodService ims, Window win, MotionEvent ev) {
-        if (ims == null || win == null || ev == null) return false;
+        if (!isPatchEnabled() || ims == null || win == null || ev == null) return false;
         if (!isEnabled(ims)) {
             resetTracking();
             return false;

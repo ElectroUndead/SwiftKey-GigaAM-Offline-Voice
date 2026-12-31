@@ -13,8 +13,13 @@ import android.util.Log;
  * tilt-responsive specular glare, subtle chromatic dispersion, and optional colored
  * glass tint on key press so under-key Keys Cafe glows shine vividly through neighboring keys.
  */
-final class LiquidGlassShader {
+public final class LiquidGlassShader {
     private static final String TAG = "LiquidGlassShader";
+
+    /** Replaced with {@code return true} by LiquidGlassPatch when Liquid Glass keys patch is included. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
     private static volatile boolean shaderBroken = false;
     private static RuntimeShader capShader;
     private static final Paint shaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

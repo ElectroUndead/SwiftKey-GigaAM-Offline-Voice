@@ -73,6 +73,11 @@ public final class ClipboardFilterBar {
     private ClipboardFilterBar() {
     }
 
+    /** Replaced with {@code return true} by ClipboardGridPatch when Clipboard grid layout patch is included. */
+    public static boolean isPatchEnabled() {
+        return false;
+    }
+
     public static boolean isFilterActive() {
         return activeType != TYPE_ALL || activeDate != DATE_ALL;
     }
@@ -158,7 +163,7 @@ public final class ClipboardFilterBar {
 
                 int ttsInsertIdx = menuContainer.indexOfChild(shareRow) + 1;
                 TextView ttsRow = ensureMenuRow(menuContainer, searchBtn, "morphe_clip_menu_tts", ttsInsertIdx);
-                if (ModSettings.clipboardMenuTts() && hasText) {
+                if (TtsBridge.isPatchEnabled() && ModSettings.clipboardMenuTts() && hasText) {
                     ttsRow.setText(I18n.tr("Озвучить", "Speak", "Leer"));
                     setCompoundStartIcon(ttsRow, new SpeakerIconDrawable(ttsRow.getCurrentTextColor(), d), d);
                     ttsRow.setVisibility(View.VISIBLE);
