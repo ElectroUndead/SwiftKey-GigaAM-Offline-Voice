@@ -1,9 +1,16 @@
 package app.morphe.extension.swiftkey.mods.clipboard;
 
 import android.content.Context;
+import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -67,6 +74,151 @@ public final class ClipboardFilterBar {
 
     public static boolean isFilterActive() {
         return activeType != TYPE_ALL || activeDate != DATE_ALL;
+    }
+
+    /**
+     * Replaces SwiftKey's "Search with Bing" button in the clipboard item context menu
+     * with a native Android "Share" button for both text and image clips.
+     */
+    public static void bindShareAction(Object controller, Object item) {
+        if (controller == null || item == null) return;
+        try {
+            Object binding = getFieldObj(controller, "t");
+            if (binding == null) return;
+            Object rawBtn = getFieldObj(binding, "a");
+            Object rawModal = getFieldObj(binding, "d");
+            if (!(rawBtn instanceof TextView)) return;
+            TextView shareBtn = (TextView) rawBtn;
+            View modalDialog = rawModal instanceof View ? (View) rawModal : null;
+
+            String text = getFieldObj(item, "a") instanceof String ? (String) getFieldObj(item, "a") : null;
+            Object imgData = getFieldObj(item, "c");
+            Uri imageUri = extractImageUri(imgData);
+            boolean canShare = (text != null && !text.isEmpty()) || imageUri != null;
+            if (!canShare) {
+                shareBtn.setVisibility(View.GONE);
+                return;
+            }
+
+            Context ctx = shareBtn.getContext();
+            float d = ctx.getResources().getDisplayMetrics().density;
+            shareBtn.setText(I18n.tr("Поделиться", "Share", "Compartir"));
+            try {
+                Method setIcon = shareBtn.getClass().getMethod("setIcon", Drawable.class);
+                setIcon.invoke(shareBtn, new ShareIconDrawable(shareBtn.getCurrentTextColor(), d));
+            } catch (Throwable ignored) {
+            }
+            shareBtn.setVisibility(View.VISIBLE);
+            shareBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (modalDialog != null) {
+                    modalDialog.setVisibility(View.GONE);
+                }
+                launchShareSheet(v.getContext(), text, imageUri);
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "bindShareAction failed", t);
+        }
+    }
+
+    private static Uri extractImageUri(Object imgData) {
+        if (imgData == null) return null;
+        try {
+            for (Field f : imgData.getClass().getDeclaredFields()) {
+                f.setAccessible(true);
+                Object val = f.get(imgData);
+                if (val instanceof Uri) return (Uri) val;
+                if (val instanceof String) {
+                    String s = (String) val;
+                    if (s.startsWith("content://") || s.startsWith("file://")) {
+                        return Uri.parse(s);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void launchShareSheet(Context ctx, String text, Uri imageUri) {
+        if (ctx == null) return;
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            if (imageUri != null) {
+                send.setType("image/*");
+                send.putExtra(Intent.EXTRA_STREAM, imageUri);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (text != null && !text.isEmpty()) {
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                }
+            } else {
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+            }
+            Intent chooser = Intent.createChooser(send, I18n.tr("Поделиться", "Share", "Compartir"));
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (imageUri != null) {
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            ctx.startActivity(chooser);
+        } catch (Throwable t) {
+            Log.w(TAG, "launchShareSheet failed", t);
+        }
+    }
+
+    private static final class ShareIconDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int sizePx;
+
+        ShareIconDrawable(int color, float d) {
+            this.sizePx = dp(d, 20);
+            paint.setColor(color);
+            paint.setStrokeWidth(Math.max(1.5f, 1.7f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            float w = getBounds().width() > 0 ? getBounds().width() : sizePx;
+            float h = getBounds().height() > 0 ? getBounds().height() : sizePx;
+            float x0 = getBounds().left;
+            float y0 = getBounds().top;
+            float r = w * 0.13f;
+            float lx = x0 + w * 0.24f, ly = y0 + h * 0.50f;
+            float rx = x0 + w * 0.74f, ty = y0 + h * 0.22f, by = y0 + h * 0.78f;
+            paint.setStyle(Paint.Style.STROKE);
+            c.drawLine(lx, ly, rx, ty, paint);
+            c.drawLine(lx, ly, rx, by, paint);
+            paint.setStyle(Paint.Style.FILL);
+            c.drawCircle(lx, ly, r, paint);
+            c.drawCircle(rx, ty, r, paint);
+            c.drawCircle(rx, by, r, paint);
+        }
+
+        @Override
+        public int getIntrinsicWidth() {
+            return sizePx;
+        }
+
+        @Override
+        public int getIntrinsicHeight() {
+            return sizePx;
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     /** Called from SwiftKey's clipboard panel controller setup (be0/v1.n()). */

@@ -58,6 +58,26 @@ private val clipboardGridLayoutSetupFingerprint = Fingerprint(
     },
 )
 
+private val clipboardModalBindFingerprint = Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+    custom = { method, _ ->
+        val insns = method.implementation?.instructions ?: return@Fingerprint false
+        var hasSetIcon = false
+        var hasClipItem = false
+        for (insn in insns) {
+            val ref = (insn as? ReferenceInstruction)?.reference
+            if (ref is MethodReference && ref.definingClass == "Lcom/google/android/material/button/MaterialButton;" && ref.name == "setIcon") {
+                hasSetIcon = true
+            }
+            if (ref is FieldReference && ref.definingClass == "Lx90/v;" && ref.name == "c") {
+                hasClipItem = true
+            }
+        }
+        hasSetIcon && hasClipItem
+    },
+)
+
 /**
  * Lets the user override SwiftKey's clipboard panel column layout (Auto / 1 / 2 / 3 columns)
  * using SwiftKey's native StaggeredGridLayoutManager inside AutoItemWidthGridRecyclerView.
@@ -131,6 +151,35 @@ val clipboardGridPatch = bytecodePatch(
             0,
             """
                 invoke-static {p0}, $FILTER_BAR->attachToController(Ljava/lang/Object;)V
+            """.trimIndent(),
+        )
+
+        // 3. Replace "Search with Bing" in clipboard item context menu with "Share" (text & images).
+        val modalMethod = clipboardModalBindFingerprint.method
+        val modalInsns = modalMethod.instructions.toList()
+        val unitGetIdx = modalInsns.indexOfLast { insn ->
+            insn.opcode == Opcode.SGET_OBJECT &&
+                ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.let {
+                    it.type == "Lgm0/g0;" || it.type == "Lkotlin/Unit;"
+                } == true
+        }
+        if (unitGetIdx < 0) {
+            throw PatchException("Clipboard modal bind Unit return not found.")
+        }
+        val controllerReg = modalInsns.firstNotNullOfOrNull { insn ->
+            if (insn.opcode == Opcode.CHECK_CAST &&
+                ((insn as? ReferenceInstruction)?.reference?.toString() == setupMethod.definingClass)
+            ) {
+                (insn as OneRegisterInstruction).registerA
+            } else {
+                null
+            }
+        } ?: throw PatchException("Clipboard modal bind controller register not found.")
+        modalMethod.addInstructions(
+            unitGetIdx,
+            """
+                move-object/from16 v0, p1
+                invoke-static {v$controllerReg, v0}, $FILTER_BAR->bindShareAction(Ljava/lang/Object;Ljava/lang/Object;)V
             """.trimIndent(),
         )
     }
