@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-31T15:55:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.4",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 4 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds native 1/2/3-column Clipboard Grid with All/Text/Photos/Links/Pinned + Date filters, live column switcher, clear-unpinned bar, and customizable card context menu (Share, Read Aloud TTS, Google/Yandex/DuckDuckGo/Bing search); syncs the Voice Dictation panel with Gboard (compact One-Hand mode, guaranteed Newline button in all presets, smooth top drag resize, Emil Kowalski motion polish); adds ElectroUndead author distilled TinyASR RU+UZ and RU+KY packs under a dedicated Author packs picker plus TinyASR IT/RU+UZ/RU+KY badges; adds 5 quick-access mod toolbar shortcuts; and splits TTS, Gesture Zones, and Liquid Glass keys into standalone modular Morphe Manager patches.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.4/swiftkey-reborn-patches-0.8.2-pre-release.4.mpp",
+  "created_at": "2026-12-31T18:22:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.5",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 5 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes Text Editing Panel contrast across all light, dark, mixed, OLED, neon, and custom Tufi themes using per-slot WCAG 2.1 checks against real rendered keycap skins and exact toolbar accent sync for the ABC button; fixes unreadable pale/dark language labels on the spacebar (lssb) across light and dark themes (White Keys, Blue, Light, IOS, Darkness, etc.); fixes white-on-white preview text on light .9.png keycaps in Layout Studio; and hardens Clipboard photo loading (Fresco attach order + stale height reset) with a one-tap Broken photos cleanup chip for missing local image files.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.5/swiftkey-reborn-patches-0.8.2-pre-release.5.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-pre-release.4"
+  "version": "0.8.2-pre-release.5"
 }
