@@ -757,6 +757,26 @@ public final class ClipboardFilterBar {
                         "No clips match this filter",
                         "No hay elementos para este filtro"));
             }
+            // Hide SwiftKey's native "No saved clips" empty overlay while our filtered empty-state is shown
+            // so the two messages never overlap.
+            Runnable syncNativeEmpty = () -> {
+                try {
+                    ViewParent wp = bar.getParent();
+                    ViewParent gp = wp != null ? wp.getParent() : null;
+                    if (!(gp instanceof ViewGroup) || !(wp instanceof View)) return;
+                    ViewGroup root = (ViewGroup) gp;
+                    int wrapIdx = root.indexOfChild((View) wp);
+                    if (wrapIdx >= 0 && wrapIdx + 1 < root.getChildCount()) {
+                        View sibling = root.getChildAt(wrapIdx + 1);
+                        if (sibling instanceof ViewGroup && sibling.getClass().getSimpleName().equals("FrameLayout")) {
+                            sibling.setAlpha(isEmpty ? 0f : 1f);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            };
+            syncNativeEmpty.run();
+            emptyView.post(syncNativeEmpty);
         }
 
         private static View makeDivider(Context ctx, float d) {
