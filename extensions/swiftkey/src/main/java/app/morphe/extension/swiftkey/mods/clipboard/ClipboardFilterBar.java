@@ -764,8 +764,10 @@ public final class ClipboardFilterBar {
                     View nativeEmpty = null;
                     Object binding = getFieldObj(this.controller, "t");
                     if (binding != null) {
-                        Object h = getFieldObj(binding, "h");
-                        if (h instanceof View) nativeEmpty = (View) h;
+                        Object j = getFieldObj(binding, "j");
+                        if (j instanceof android.widget.FrameLayout) {
+                            nativeEmpty = (View) j;
+                        }
                     }
                     if (nativeEmpty == null) {
                         ViewParent wp = bar.getParent();
