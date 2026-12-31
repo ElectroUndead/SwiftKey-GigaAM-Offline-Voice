@@ -30,6 +30,10 @@ public final class ToolbarIcons {
     public static final int EDITOR = 0x7e000008;
     public static final int TTS = 0x7e000009;
     public static final int MOD_SETTINGS = 0x7e00000a;
+    public static final int THEME_STUDIO = 0x7e00000b;
+    public static final int LAYOUT_STUDIO = 0x7e00000c;
+    public static final int TTS_SETTINGS = 0x7e00000d;
+    public static final int ASR_SETTINGS = 0x7e00000e;
 
     public static int textActionIcon(int id) {
         return COPY + id - ToolbarItems.COPY;
@@ -124,6 +128,41 @@ public final class ToolbarIcons {
                 path.addRect(3, 17, 14, 19, Path.Direction.CW);
                 path.addRect(18, 17, 21, 19, Path.Direction.CW);
                 path.addRect(15, 15.5f, 17, 20.5f, Path.Direction.CW);
+                return path;
+            case THEME_STUDIO:
+                // Artist palette with 4 paint dots cutout
+                path.addOval(new RectF(3, 3, 21, 21), Path.Direction.CW);
+                path.addCircle(8.5f, 9.5f, 1.6f, Path.Direction.CCW);
+                path.addCircle(12.5f, 7.2f, 1.6f, Path.Direction.CCW);
+                path.addCircle(16.2f, 9.8f, 1.6f, Path.Direction.CCW);
+                path.addCircle(15.2f, 15.0f, 2.2f, Path.Direction.CCW);
+                path.setFillType(Path.FillType.EVEN_ODD);
+                return path;
+            case LAYOUT_STUDIO:
+                // Compact 3-row keyboard grid
+                outline(path, 2, 5, 22, 19);
+                for (int x = 5; x <= 17; x += 4) {
+                    path.addRect(x, 8, x + 2.4f, 10.4f, Path.Direction.CW);
+                    path.addRect(x, 11.5f, x + 2.4f, 13.8f, Path.Direction.CW);
+                }
+                path.addRect(7, 15.2f, 17, 17.2f, Path.Direction.CW);
+                return path;
+            case TTS_SETTINGS:
+                // Speaker + small horizontal slider bar below
+                polygon(path, 3, 7, 7, 7, 11.5f, 3.5f, 11.5f, 15.5f, 7, 12, 3, 12);
+                polygon(path, 14.5f, 6.2f, 16.2f, 5.2f, 17.2f, 7.5f, 17.2f, 11.5f, 16.2f, 13.8f, 14.5f, 12.8f, 15.3f, 11.2f, 15.3f, 7.8f);
+                path.addRect(3, 18.5f, 11, 20.3f, Path.Direction.CW);
+                path.addRect(15, 18.5f, 21, 20.3f, Path.Direction.CW);
+                path.addRect(12, 17.2f, 14, 21.6f, Path.Direction.CW);
+                return path;
+            case ASR_SETTINGS:
+                // Microphone capsule + cradle + stem on 24x24 grid
+                path.addRoundRect(new RectF(9, 3, 15, 13), 3, 3, Path.Direction.CW);
+                path.addRect(6, 10, 7.8f, 13.2f, Path.Direction.CW);
+                path.addRect(16.2f, 10, 18, 13.2f, Path.Direction.CW);
+                path.addRect(6, 13.2f, 18, 15.2f, Path.Direction.CW);
+                path.addRect(11.1f, 15.2f, 12.9f, 19.2f, Path.Direction.CW);
+                path.addRect(8, 19.2f, 16, 21, Path.Direction.CW);
                 return path;
             default:
                 return null;

@@ -671,6 +671,18 @@ public final class VoiceOverlayLayout {
                 l.bottomRow.clear();
                 parseActionArray(obj.optJSONArray("bottomRow"), l.bottomRow, MAX_BOTTOM_ROW);
             }
+            // Auto-migrate unmodified built-in presets saved by older builds so newline is always present.
+            if (PRESET_ONE_HAND.equals(l.presetId)
+                    && !l.toolsRow.contains(ACT_NEWLINE) && !l.bottomRow.contains(ACT_NEWLINE)
+                    && l.toolsRow.size() < MAX_TOOLS_ROW) {
+                int idx = Math.min(2, l.toolsRow.size());
+                l.toolsRow.add(idx, ACT_NEWLINE);
+            } else if (PRESET_MINIMAL.equals(l.presetId)
+                    && !l.bottomRow.contains(ACT_NEWLINE)
+                    && l.bottomRow.size() < MAX_BOTTOM_ROW) {
+                int doneIdx = l.bottomRow.indexOf(ACT_DONE);
+                l.bottomRow.add(doneIdx >= 0 ? doneIdx : l.bottomRow.size(), ACT_NEWLINE);
+            }
             l.gesturesEnabled = obj.optBoolean("gesturesEnabled", true);
             l.gestureAreaMode = sanitizeGestureAreaMode(obj.optString("gestureArea", GEST_AREA_CENTER));
             l.gestureRectShowBorder = obj.optBoolean("gestureRectBorder", false);

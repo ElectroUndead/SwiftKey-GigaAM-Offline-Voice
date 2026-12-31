@@ -311,7 +311,7 @@ public final class GigaAmSettingsActivity extends Activity {
         if (maybeRouteModScreen()) return;
         GigaAmVoiceConfig.init(this);
 
-        String title = I18n.tr("Голосовой ввод", "Voice input", "Dictado por voz");
+        String title = I18n.tr("Голосовой ввод (ASR)", "Voice input (ASR)", "Dictado por voz (ASR)");
         setTitle(title);
 
         String curEngine = GigaAmVoiceConfig.getEngine(this);

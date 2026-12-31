@@ -16,7 +16,9 @@ import java.util.function.Supplier;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.layout.LayoutStudioScreen;
 import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
+import app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen;
 import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbMode;
 import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
@@ -38,6 +40,10 @@ public final class ToolbarItems {
     // so stock Editor / Tone Rewrite and our 5x6 Text Edit Panel coexist cleanly.
     public static final int EDITOR = 96;
     public static final int MOD_SETTINGS = 97;
+    public static final int THEME_STUDIO = 98;
+    public static final int LAYOUT_STUDIO = 99;
+    public static final int TTS_SETTINGS = 100;
+    public static final int ASR_SETTINGS = 101;
 
     private static final String TAG = "SwiftKeyMods";
     // Same telemetry slot as the autocorrect button; the item needs one.
@@ -67,7 +73,11 @@ public final class ToolbarItems {
     }
 
     public static List<Integer> addModSettings(List<Integer> items) {
-        return add(items, MOD_SETTINGS);
+        List<Integer> list = new ArrayList<>(items);
+        for (int id : new int[]{MOD_SETTINGS, THEME_STUDIO, LAYOUT_STUDIO, TTS_SETTINGS, ASR_SETTINGS}) {
+            if (!list.contains(id)) list.add(id);
+        }
+        return Collections.unmodifiableList(list);
     }
 
     /** Exposes stock Microsoft Writing Assistant (id 36) in the top-level toolbar item list. */
@@ -91,6 +101,10 @@ public final class ToolbarItems {
             case SELECT_ALL: return I18n.tr("Выделить всё", "Select all", "Seleccionar todo");
             case TTS: return I18n.tr("Озвучка (TTS)", "Read aloud (TTS)", "Leer en voz alta (TTS)");
             case MOD_SETTINGS: return I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod");
+            case THEME_STUDIO: return "Theme Studio";
+            case LAYOUT_STUDIO: return "Layout Studio";
+            case TTS_SETTINGS: return I18n.tr("Настройки TTS", "TTS settings", "Ajustes TTS");
+            case ASR_SETTINGS: return I18n.tr("Голосовой ввод (ASR)", "Voice input (ASR)", "Voz (ASR)");
             default: throw new IllegalArgumentException("Unknown text action: " + id);
         }
     }
@@ -116,20 +130,23 @@ public final class ToolbarItems {
                     });
         }
         if (id == MOD_SETTINGS) {
-            String label = textActionLabel(MOD_SETTINGS);
-            return toggleItem(itemClass, id, () -> ToolbarIcons.MOD_SETTINGS, () -> label, label,
-                    () -> {
-                        InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
-                        if (ims != null) {
-                            try {
-                                Intent i = ModsSettingsScreen.intent(ims);
-                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                ims.startActivity(i);
-                            } catch (Throwable t) {
-                                Log.w(TAG, "Failed opening Mod Settings from toolbar", t);
-                            }
-                        }
-                    });
+            return shortcutItem(itemClass, id, ToolbarIcons.MOD_SETTINGS, ims -> ModsSettingsScreen.intent(ims));
+        }
+        if (id == THEME_STUDIO) {
+            return shortcutItem(itemClass, id, ToolbarIcons.THEME_STUDIO, ims -> ThemeStudioScreen.intent(ims));
+        }
+        if (id == LAYOUT_STUDIO) {
+            return shortcutItem(itemClass, id, ToolbarIcons.LAYOUT_STUDIO, ims -> LayoutStudioScreen.intent(ims, null));
+        }
+        if (id == TTS_SETTINGS) {
+            return shortcutItem(itemClass, id, ToolbarIcons.TTS_SETTINGS, ims -> ModsSettingsScreen.ttsIntent(ims));
+        }
+        if (id == ASR_SETTINGS) {
+            return shortcutItem(itemClass, id, ToolbarIcons.ASR_SETTINGS, ims -> {
+                Intent i = new Intent();
+                i.setClassName(ims, "hooman.morphe.extension.swiftkey.gigaam.GigaAmSettingsActivity");
+                return i;
+            });
         }
         if (id == EDITOR && TextEditOverlay.isPatchEnabled()) {
             String label = textActionLabel(EDITOR);
@@ -142,6 +159,29 @@ public final class ToolbarItems {
                     () -> runTextAction(id));
         }
         return null;
+    }
+
+    private interface IntentFactory {
+        Intent build(InputMethodService ims);
+    }
+
+    private static Object shortcutItem(Class<?> itemClass, int id, int iconId, IntentFactory factory) {
+        String label = textActionLabel(id);
+        return toggleItem(itemClass, id, () -> iconId, () -> label, label,
+                () -> {
+                    InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
+                    if (ims != null) {
+                        try {
+                            Intent i = factory.build(ims);
+                            if (i != null) {
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                ims.startActivity(i);
+                            }
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Failed opening toolbar shortcut id=" + id, t);
+                        }
+                    }
+                });
     }
 
     private static void runTextAction(int id) {

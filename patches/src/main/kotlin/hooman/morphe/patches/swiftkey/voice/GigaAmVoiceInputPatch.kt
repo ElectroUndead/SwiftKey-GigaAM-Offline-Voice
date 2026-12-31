@@ -35,14 +35,14 @@ private val gigaAmVoiceResourcesPatch = resourcePatch(
         val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
         addLocalizedStrings(mapOf(
             "gigaam_voice_label" to Localized(
-                ru = "Голосовой ввод GigaAM",
-                en = "GigaAM voice input",
-                es = "Dictado por voz GigaAM",
+                ru = "Голосовой ввод (ASR)",
+                en = "Voice input (ASR)",
+                es = "Dictado por voz (ASR)",
             ),
             "gigaam_voice_title" to Localized(
-                ru = "Голосовой ввод GigaAM (ONNX / GGUF)",
-                en = "GigaAM voice input (ONNX / GGUF)",
-                es = "Dictado por voz GigaAM (ONNX / GGUF)",
+                ru = "Голосовой ввод (ASR)",
+                en = "Voice input (ASR)",
+                es = "Dictado por voz (ASR)",
             ),
             "gigaam_voice_summary" to Localized(
                 ru = "Офлайн-диктовка, модели и режим работы",

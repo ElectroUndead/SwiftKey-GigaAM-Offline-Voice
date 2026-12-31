@@ -145,7 +145,7 @@ public final class ModSearchIndex {
 
         list.add(new Entry(
                 "gigaam_voice",
-                "Голосовой ввод GigaAM", "GigaAM voice input", "Dictado por voz GigaAM",
+                "Голосовой ввод (ASR)", "Voice input (ASR)", "Dictado por voz (ASR)",
                 "Офлайн-диктовка (ONNX / GGUF), модели и режим работы микрофона.",
                 "Offline dictation (ONNX / GGUF), models, and microphone engine mode.",
                 "Dictado sin conexión (ONNX / GGUF), modelos y modo.",

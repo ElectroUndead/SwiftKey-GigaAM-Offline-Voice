@@ -426,7 +426,7 @@ public final class ModsSettingsScreen {
             TextView[] ref = new TextView[1];
             list.addView(ModUiStyle.navCard(activity,
                     ModUiIcons.Icon.MIC,
-                    I18n.tr("Голосовой ввод GigaAM (ONNX / GGUF)", "GigaAM voice input (ONNX / GGUF)", "Dictado por voz GigaAM (ONNX / GGUF)"),
+                    I18n.tr("Голосовой ввод (ASR)", "Voice input (ASR)", "Dictado por voz (ASR)"),
                     I18n.tr("Офлайн-диктовка, модели и режим работы.", "Offline dictation, models and engine mode.", "Dictado sin conexión, modelos y modo."),
                     "", ModUiStyle.BADGE_NEUTRAL, ref,
                     () -> activity.startActivity(activityIntent(GIGAAM_SETTINGS_ACTIVITY))));
