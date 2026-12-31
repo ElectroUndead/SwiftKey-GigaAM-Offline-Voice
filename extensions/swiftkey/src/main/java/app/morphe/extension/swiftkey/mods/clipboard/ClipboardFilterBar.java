@@ -909,26 +909,39 @@ public final class ClipboardFilterBar {
                         "No clips match this filter",
                         "No hay elementos para este filtro"));
             }
-            // Hide SwiftKey's native "No saved clips" empty overlay while our filtered empty-state is shown
-            // using scale=0 (immune to SwiftKey resetting visibility or alpha after notifyDataSetChanged).
+            // Hide SwiftKey's native "No saved clips" empty overlay (id/clipboard_panel_empty_layout)
+            // while our filtered empty-state is shown, using scale=0 + alpha=0 + GONE.
             Runnable syncNativeEmpty = () -> {
                 try {
                     View nativeEmpty = null;
-                    Object binding = getFieldObj(this.controller, "t");
-                    if (binding != null) {
-                        Object j = getFieldObj(binding, "j");
-                        if (j instanceof android.widget.FrameLayout) {
-                            nativeEmpty = (View) j;
+                    ViewParent wp = bar.getParent();
+                    ViewParent gp = wp != null ? wp.getParent() : null;
+                    if (gp instanceof ViewGroup) {
+                        ViewGroup root = (ViewGroup) gp;
+                        int emptyId = ctx.getResources().getIdentifier(
+                                "clipboard_panel_empty_layout", "id", ctx.getPackageName());
+                        if (emptyId == 0) {
+                            emptyId = ctx.getResources().getIdentifier(
+                                    "clipboard_panel_empty_layout", "id", "com.touchtype.swiftkey.beta");
+                        }
+                        if (emptyId != 0) {
+                            nativeEmpty = root.findViewById(emptyId);
                         }
                     }
-                    if (nativeEmpty == null) {
-                        ViewParent wp = bar.getParent();
-                        ViewParent gp = wp != null ? wp.getParent() : null;
-                        if (gp instanceof ViewGroup) {
-                            ViewGroup root = (ViewGroup) gp;
-                            int emptyId = ctx.getResources().getIdentifier(
-                                    "clipboard_panel_empty_layout", "id", ctx.getPackageName());
-                            if (emptyId != 0) nativeEmpty = root.findViewById(emptyId);
+                    if (nativeEmpty == null && rv != null) {
+                        // Fallback: inspect AccessibilityEmptyRecyclerView superclass for the empty View field
+                        Class<?> sup = rv.getClass().getSuperclass();
+                        if (sup != null) {
+                            for (Field f : sup.getDeclaredFields()) {
+                                if (View.class.isAssignableFrom(f.getType())) {
+                                    f.setAccessible(true);
+                                    Object val = f.get(rv);
+                                    if (val instanceof View && val != rv) {
+                                        nativeEmpty = (View) val;
+                                        break;
+                                    }
+                                }
+                            }
                         }
                     }
                     if (nativeEmpty != null) {
