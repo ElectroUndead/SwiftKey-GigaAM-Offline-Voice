@@ -1597,13 +1597,14 @@ public final class GigaAmVoiceOverlay {
         lp.bottomMargin = bottomMargin;
         inputArea.addView(panel, lp);
         if (!replacing) {
+            // Frequent-action entrance (emil-design-eng): crisp 110ms ease-out with minimal 4dp lift
             panel.setAlpha(0f);
-            panel.setTranslationY(dp(d, 18));
+            panel.setTranslationY(dp(d, 4));
             panel.animate()
                     .alpha(1f)
                     .translationY(0f)
-                    .setDuration(170L)
-                    .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f))
+                    .setDuration(110L)
+                    .setInterpolator(new PathInterpolator(0.25f, 1f, 0.5f, 1f))
                     .start();
         }
         overlayRef = new WeakReference<>(panel);
@@ -1990,7 +1991,16 @@ public final class GigaAmVoiceOverlay {
                         dragMoved[0] = true;
                     }
                     if (dragMoved[0]) {
-                        int targetH = Math.max(minDragH, Math.min(maxCeilingH, Math.round(dragState[1] + dy)));
+                        float rawH = dragState[1] + dy;
+                        // Gentle elastic rubber-band resistance past min/max bounds (gestures skill)
+                        float overscrollY = 0f;
+                        if (rawH < minDragH) {
+                            overscrollY = (minDragH - rawH) * 0.20f;
+                        } else if (rawH > maxCeilingH) {
+                            overscrollY = -(rawH - maxCeilingH) * 0.20f;
+                        }
+                        wrapper.setTranslationY(overscrollY);
+                        int targetH = Math.max(minDragH, Math.min(maxCeilingH, Math.round(rawH)));
                         int targetContentH = Math.max(1, targetH - bottomInset - extraMarginPx);
                         int pct = Math.max(VoiceOverlayLayout.MIN_HEIGHT_PERCENT,
                                 Math.min(VoiceOverlayLayout.MAX_HEIGHT_PERCENT,
@@ -2019,6 +2029,13 @@ public final class GigaAmVoiceOverlay {
                 if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                     draggingHandle = false;
                     pillBg.setColor(VoiceOverlayIndicator.withAlpha(pal.sub, dark ? 135 : 110));
+                    if (wrapper.getTranslationY() != 0f) {
+                        wrapper.animate()
+                                .translationY(0f)
+                                .setDuration(160L)
+                                .setInterpolator(new PathInterpolator(0.25f, 1f, 0.5f, 1f))
+                                .start();
+                    }
                     if (dragMoved[0]) {
                         int newPct = Math.round(dragState[2]);
                         VoiceOverlayLayout next = layout.copy();
@@ -2282,20 +2299,28 @@ public final class GigaAmVoiceOverlay {
                     || multiLangScroll.getVisibility() == View.VISIBLE;
             if (anyVisible) {
                 if (floatingSwitcherCard.getVisibility() != View.VISIBLE) {
+                    floatingSwitcherCard.setPivotX(0f);
+                    floatingSwitcherCard.setPivotY(0f);
                     floatingSwitcherCard.setAlpha(0f);
-                    floatingSwitcherCard.setTranslationY(-dp(d, 6));
+                    floatingSwitcherCard.setScaleX(0.96f);
+                    floatingSwitcherCard.setScaleY(0.96f);
+                    floatingSwitcherCard.setTranslationY(-dp(d, 4));
                     floatingSwitcherCard.setVisibility(View.VISIBLE);
                     floatingSwitcherCard.animate()
                             .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
                             .translationY(0f)
-                            .setDuration(130L)
-                            .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f))
+                            .setDuration(140L)
+                            .setInterpolator(new PathInterpolator(0.25f, 1f, 0.5f, 1f))
                             .start();
                 }
             } else if (floatingSwitcherCard.getVisibility() == View.VISIBLE) {
                 floatingSwitcherCard.animate()
                         .alpha(0f)
-                        .translationY(-dp(d, 4))
+                        .scaleX(0.97f)
+                        .scaleY(0.97f)
+                        .translationY(-dp(d, 3))
                         .setDuration(90L)
                         .withEndAction(() -> floatingSwitcherCard.setVisibility(View.GONE))
                         .start();
@@ -2632,6 +2657,7 @@ public final class GigaAmVoiceOverlay {
 
             if (layout.showTimer) {
                 TextView tmTv = new TextView(ims);
+                tmTv.setFontFeatureSettings("tnum");
                 tmTv.setText(isPreview ? "00:12" : formatCurrentTimer());
                 tmTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP,
                         VoiceOverlayEditor.clampedTextDp(ims, isOneHandFinal ? 11.5f : 12.5f, 1.10f));
@@ -3342,6 +3368,22 @@ public final class GigaAmVoiceOverlay {
                 "Vista \u00b7 " + dims + tail);
     }
 
+    /** Subtle scale(0.96) tactile press feedback (emil-design-eng / ui-cheatsheet) without blocking clicks. */
+    private static void attachTactilePress(View v) {
+        if (v == null) return;
+        v.setOnTouchListener((view, ev) -> {
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90L)
+                        .setInterpolator(new PathInterpolator(0.25f, 1f, 0.5f, 1f)).start();
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(120L)
+                        .setInterpolator(new PathInterpolator(0.25f, 1f, 0.5f, 1f)).start();
+            }
+            return false;
+        });
+    }
+
     static boolean isNarrowCardWidthDp(float cardWidthDp) {
         return cardWidthDp <= 340f;
     }
@@ -3512,6 +3554,7 @@ public final class GigaAmVoiceOverlay {
                 multiLangBtnTv = null;
             }
             if (!isPreview) {
+                attachTactilePress(box);
                 box.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     dispatchAction(ims, act, false, toggleMultiLangPicker);
@@ -3535,6 +3578,7 @@ public final class GigaAmVoiceOverlay {
         int startIcon = VoiceOverlayIcons.iconForAction(act);
 
         FitTextView tv = new FitTextView(ims);
+        if (!isPreview) attachTactilePress(tv);
         tv.setText(label);
         tv.setTextColor(fg);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
