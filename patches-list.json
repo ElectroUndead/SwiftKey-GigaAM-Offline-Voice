@@ -1,11 +1,38 @@
 {
   "NOTE": "Generated from the compiled MPP by :catalog:generatePatchesList. Do not edit manually.",
-  "version": "0.8.2-pre-release.3",
+  "version": "0.8.2-pre-release.4",
   "patches": [
     {
       "name": "Capital I",
       "description": "Adds an optional i / I button to capitalise the English pronoun I.",
       "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Clipboard grid layout",
+      "description": "Allows choosing 1, 2, or 3 columns (or Auto) in the SwiftKey clipboard panel using its built-in staggered grid layout.",
+      "default": true,
       "category": null,
       "compatiblePackages": [
         {
@@ -167,6 +194,33 @@
     {
       "name": "Extra symbols on layouts",
       "description": "Adds extra long-press symbols to the standard layouts so you do not have to switch to the number/symbol panel. Russian: С — «», П — — –, Б — /, Ю — …, М — apostrophe and stress mark, К — © ®, Г and Ш — arrows, Р — ±, Й — °, О — ≈ ≠, А — • ✓. English (US): C — «», G — — –, V — apostrophe and stress mark, R — © ®, U and I — arrows, H — ±, Q — °, J — ≈ ≠, F — • ✓.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Gesture zones",
+      "description": "Adds customizable hold, swipe-up, and swipe-down gesture zones over the keyboard for quick actions (select all, copy, paste, undo, delete word, hide keyboard).",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -481,6 +535,33 @@
       "options": []
     },
     {
+      "name": "Liquid Glass keys",
+      "description": "Adds translucent Liquid Glass keycap shader with rim-lighting, pressed key lens, jelly spring response, and glass toolbar/candidate pills.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Offline GigaAM v4 voice input",
       "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nAdds offline GigaAM v4 voice input (sherpa-onnx) to SwiftKey with a switch between GigaAM and the stock system voice input.",
       "default": true,
@@ -621,6 +702,33 @@
       "name": "Text editing panel",
       "description": "Adds a 5x6 text editing overlay (cursor joystick, selection mode, copy/paste, case toggle) opened by swiping down on the spacebar, with a toggle in Mod settings.",
       "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.touchtype.swiftkey.beta",
+          "name": "Microsoft SwiftKey Beta",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#00A4EF",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "9.13.22.5",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Text-to-Speech (TTS)",
+      "description": "Adds offline and system Text-to-Speech synthesis (Sherpa-ONNX, Silero, system TTS, optional MyTTS), floating mini-player, selection Read Aloud action, and clipboard reading tile.",
+      "default": false,
       "category": null,
       "compatiblePackages": [
         {

@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-31T01:00:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.3",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 3 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): upgrades the Text Editor to render the active SwiftKey theme's real background texture and keycap skins (.9.png, gradients, shapes, pressed states, seamless mode), adds live rendered keyboard & toolbar chromatic accent sampling so custom/textured themes (including Tufi themes) match pixel-for-pixel, and logs resolved editor palettes to ModJournal. Includes all Pre-Release 1–2 features (TinyASR RU+IT pack, voice stability overhaul, hot-path UI optimizations, updater & backup improvements).",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.3/swiftkey-reborn-patches-0.8.2-pre-release.3.mpp",
+  "created_at": "2026-12-31T15:55:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.4",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 4 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds native 1/2/3-column Clipboard Grid with All/Text/Photos/Links/Pinned + Date filters, live column switcher, clear-unpinned bar, and customizable card context menu (Share, Read Aloud TTS, Google/Yandex/DuckDuckGo/Bing search); syncs the Voice Dictation panel with Gboard (compact One-Hand mode, guaranteed Newline button in all presets, smooth top drag resize, Emil Kowalski motion polish); adds ElectroUndead author distilled TinyASR RU+UZ and RU+KY packs under a dedicated Author packs picker plus TinyASR IT/RU+UZ/RU+KY badges; adds 5 quick-access mod toolbar shortcuts; and splits TTS, Gesture Zones, and Liquid Glass keys into standalone modular Morphe Manager patches.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.4/swiftkey-reborn-patches-0.8.2-pre-release.4.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-pre-release.3"
+  "version": "0.8.2-pre-release.4"
 }
