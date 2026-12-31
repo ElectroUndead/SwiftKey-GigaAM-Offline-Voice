@@ -1,0 +1,129 @@
+package hooman.morphe.patches.swiftkey.clipboard
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.bytecodePatch
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
+
+private const val MOD_SETTINGS = "Lapp/morphe/extension/swiftkey/mods/settings/ModSettings;"
+private const val GRID_RV = "Lcom/touchtype/ui/AutoItemWidthGridRecyclerView;"
+
+private val clipboardSingleColumnPrefFingerprint = Fingerprint(
+    returnType = "Z",
+    parameters = emptyList(),
+    strings = listOf("clipboard_single_column_enabled"),
+)
+
+private val clipboardGridLayoutSetupFingerprint = Fingerprint(
+    returnType = "V",
+    parameters = emptyList(),
+    custom = { method, _ ->
+        val insns = method.implementation?.instructions ?: return@Fingerprint false
+        var hasGetDim = false
+        var hasFloatPut = false
+        var hasIntObjPut = false
+        for (insn in insns) {
+            when (insn.opcode) {
+                Opcode.INVOKE_VIRTUAL -> {
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    if (ref?.definingClass == "Landroid/content/res/Resources;" && ref.name == "getDimension") {
+                        hasGetDim = true
+                    }
+                }
+                Opcode.IPUT -> {
+                    val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                    if (ref?.definingClass == GRID_RV && ref.type == "F") {
+                        hasFloatPut = true
+                    }
+                }
+                Opcode.IPUT_OBJECT -> {
+                    val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                    if (ref?.definingClass == GRID_RV && ref.type == "Ljava/lang/Integer;") {
+                        hasIntObjPut = true
+                    }
+                }
+                else -> Unit
+            }
+        }
+        hasGetDim && hasFloatPut && hasIntObjPut
+    },
+)
+
+/**
+ * Lets the user override SwiftKey's clipboard panel column layout (Auto / 1 / 2 / 3 columns)
+ * using SwiftKey's native StaggeredGridLayoutManager inside AutoItemWidthGridRecyclerView.
+ */
+@Suppress("unused")
+val clipboardGridPatch = bytecodePatch(
+    name = "Clipboard grid layout",
+    description = "Allows choosing 1, 2, or 3 columns (or Auto) in the SwiftKey clipboard panel using its built-in staggered grid layout.",
+) {
+    compatibleWith(swiftKeyCompatibility)
+    extendWith("extensions/swiftkey.mpe")
+    execute {
+        // 1. Override clipboard_single_column_enabled getter so both RecyclerView and card ViewHolders stay in sync.
+        val singleColMethod = clipboardSingleColumnPrefFingerprint.method
+        val singleColInsns = singleColMethod.instructions.toList()
+        val returnIdx = singleColInsns.indexOfLast { it.opcode == Opcode.RETURN }
+        if (returnIdx < 0) {
+            throw PatchException("Clipboard single-column getter has no return instruction.")
+        }
+        val retReg = (singleColInsns[returnIdx] as OneRegisterInstruction).registerA
+        singleColMethod.addInstructions(
+            returnIdx,
+            """
+                invoke-static {v$retReg}, $MOD_SETTINGS->resolveClipboardSingleColumn(Z)Z
+                move-result v$retReg
+            """.trimIndent(),
+        )
+
+        // 2. Override item width & max column count right before StaggeredGridLayoutManager setup.
+        val setupMethod = clipboardGridLayoutSetupFingerprint.method
+        val setupInsns = setupMethod.instructions.toList()
+        val getDimIdx = setupInsns.indexOfFirst { insn ->
+            insn.opcode == Opcode.INVOKE_VIRTUAL &&
+                ((insn as? ReferenceInstruction)?.reference as? MethodReference)?.let {
+                    it.definingClass == "Landroid/content/res/Resources;" && it.name == "getDimension"
+                } == true
+        }
+        if (getDimIdx < 0 || getDimIdx + 1 >= setupInsns.size || setupInsns[getDimIdx + 1].opcode != Opcode.MOVE_RESULT) {
+            throw PatchException("Clipboard grid setup getDimension move-result not found.")
+        }
+        val widthReg = (setupInsns[getDimIdx + 1] as OneRegisterInstruction).registerA
+
+        val valueOfIdx = setupInsns.withIndex().indexOfFirst { (idx, insn) ->
+            idx > getDimIdx && insn.opcode == Opcode.INVOKE_STATIC &&
+                ((insn as? ReferenceInstruction)?.reference as? MethodReference)?.let {
+                    it.definingClass == "Ljava/lang/Integer;" && it.name == "valueOf"
+                } == true
+        }
+        if (valueOfIdx < 0) {
+            throw PatchException("Clipboard grid setup Integer.valueOf(maxColumns) not found.")
+        }
+        val maxColReg = (setupInsns[valueOfIdx] as FiveRegisterInstruction).registerC
+
+        // Insert in descending index order so earlier indices remain valid.
+        setupMethod.addInstructions(
+            valueOfIdx,
+            """
+                invoke-static {v$maxColReg}, $MOD_SETTINGS->resolveClipboardMaxColumns(I)I
+                move-result v$maxColReg
+            """.trimIndent(),
+        )
+        setupMethod.addInstructions(
+            getDimIdx + 2,
+            """
+                invoke-static {v$widthReg}, $MOD_SETTINGS->resolveClipboardItemWidth(F)F
+                move-result v$widthReg
+            """.trimIndent(),
+        )
+    }
+}

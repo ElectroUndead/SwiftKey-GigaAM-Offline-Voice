@@ -88,6 +88,8 @@ public final class ModSettings {
     /** Spacebar swipe controls. */
     public static final String SPACE_SWIPE_THRESHOLD = "revanced_space_swipe_threshold";
     public static final String SPACE_SWIPE_ANGLE_LOCK = "revanced_space_swipe_angle_lock";
+    /** Clipboard panel column count: 0 = Auto (stock), 1 = Single column, 2 = 2-column grid, 3 = 3-column grid. */
+    public static final String CLIPBOARD_GRID_COLUMNS = "revanced_clipboard_grid_columns";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
     /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
@@ -140,6 +142,7 @@ public final class ModSettings {
     public static final int TOOLBAR_ICON_SIZE_DEFAULT = 100;
     public static final int SPACE_SWIPE_THRESHOLD_DEFAULT = 25;
     public static final boolean SPACE_SWIPE_ANGLE_LOCK_DEFAULT = false;
+    public static final int CLIPBOARD_GRID_COLUMNS_DEFAULT = 0;
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
@@ -197,6 +200,7 @@ public final class ModSettings {
     private static volatile int toolbarIconSize = TOOLBAR_ICON_SIZE_DEFAULT;
     private static volatile int spaceSwipeThreshold = SPACE_SWIPE_THRESHOLD_DEFAULT;
     private static volatile boolean spaceSwipeAngleLock = SPACE_SWIPE_ANGLE_LOCK_DEFAULT;
+    private static volatile int clipboardGridColumns = CLIPBOARD_GRID_COLUMNS_DEFAULT;
     private static volatile boolean debugLogging = DEBUG_LOGGING_DEFAULT;
 
     private ModSettings() {
@@ -277,6 +281,8 @@ public final class ModSettings {
         toolbarIconSize = p.getInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT);
         spaceSwipeThreshold = p.getInt(SPACE_SWIPE_THRESHOLD, SPACE_SWIPE_THRESHOLD_DEFAULT);
         spaceSwipeAngleLock = p.getBoolean(SPACE_SWIPE_ANGLE_LOCK, SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
+        int rawClipCols = p.getInt(CLIPBOARD_GRID_COLUMNS, CLIPBOARD_GRID_COLUMNS_DEFAULT);
+        clipboardGridColumns = Math.max(0, Math.min(3, rawClipCols));
         if (prevShowCand != showCandidateStrip || prevCandH != candidateStripHeight
                 || prevCandF != candidateFontSize
                 || prevTbH != toolbarHeight || prevTbI != toolbarIconSize) {
@@ -688,5 +694,30 @@ public final class ModSettings {
     /** Fraction of the key height. */
     public static float watermarkOffsetY() {
         return watermarkOffsetY / 100f;
+    }
+
+    /** 0 = Auto (stock), 1 = single column, 2 = 2-column grid, 3 = 3-column grid. */
+    public static int clipboardGridColumns() {
+        return clipboardGridColumns;
+    }
+
+    /** Bytecode hook for SwiftKey's clipboard_single_column_enabled getter. */
+    public static boolean resolveClipboardSingleColumn(boolean stockSingleColumn) {
+        int mode = clipboardGridColumns;
+        if (mode == 1) return true;
+        if (mode == 2 || mode == 3) return false;
+        return stockSingleColumn;
+    }
+
+    /** Bytecode hook for AutoItemWidthGridRecyclerView item width in clipboard panel. */
+    public static float resolveClipboardItemWidth(float stockWidthPx) {
+        int mode = clipboardGridColumns;
+        return (mode == 2 || mode == 3) ? 1.0f : stockWidthPx;
+    }
+
+    /** Bytecode hook for AutoItemWidthGridRecyclerView max span count in clipboard panel. */
+    public static int resolveClipboardMaxColumns(int stockMaxColumns) {
+        int mode = clipboardGridColumns;
+        return (mode == 2 || mode == 3) ? mode : stockMaxColumns;
     }
 }

@@ -234,6 +234,15 @@ public final class ModSearchIndex {
                 SECTION_TOOLBAR));
 
         list.add(new Entry(
+                "clipboard_grid",
+                "Сетка буфера обмена", "Clipboard grid layout", "Cuadrícula del portapapeles",
+                "Выбор числа столбцов в буфере обмена: Авто, 1, 2 или 3 колонки.",
+                "Choose column count in the clipboard panel: Auto, 1, 2, or 3 columns.",
+                "Elige el número de columnas en el portapapeles: Auto, 1, 2 o 3.",
+                "буфер обмена сетка колонки столбец плитка gboard clipboard grid columns",
+                SECTION_TYPING));
+
+        list.add(new Entry(
                 "mac_clipboard",
                 "Буфер обмена с Mac", "Mac clipboard sync", "Portapapeles con el Mac",
                 "Синхронизация буфера обмена между телефоном и Mac.",

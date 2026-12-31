@@ -2114,6 +2114,8 @@ public final class ModsSettingsScreen {
             list.addView(customizerBtn, ModUiStyle.fullWidthButtonParams(activity, 4, 8));
         }
 
+        addClipboardGridSection();
+
         addTtsSettingsSection();
 
         int spaceIdx = list.getChildCount();
@@ -2145,6 +2147,83 @@ public final class ModsSettingsScreen {
         list.addView(gestureZonesBtn, gzLp);
 
         attachScrollRoot(title);
+    }
+
+    private void addClipboardGridSection() {
+        int clipIdx = list.getChildCount();
+        header(I18n.tr("Буфер обмена", "Clipboard", "Portapapeles"));
+        registerAnchor("clipboard_grid", clipIdx);
+
+        boolean darkCard = ModUiStyle.isDark(activity);
+        LinearLayout card = ModUiStyle.card(activity);
+        TextView title = new TextView(activity);
+        title.setText(I18n.tr("Сетка буфера обмена", "Clipboard grid layout", "Cuadrícula del portapapeles"));
+        title.setTextColor(darkCard ? 0xFFF2F5FA : 0xFF141820);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView sub = new TextView(activity);
+        sub.setText(I18n.tr(
+                "Сколько столбцов показывать в панели буфера обмена (2–3 столбца — плиточная сетка как в Gboard).",
+                "Number of columns in the clipboard panel (2–3 columns for a Gboard-style staggered grid).",
+                "Número de columnas en el panel del portapapeles (2–3 columnas para cuadrícula estilo Gboard)."));
+        sub.setTextColor(darkCard ? 0xFF9AA7B8 : 0xFF5A6678);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(4);
+        subLp.bottomMargin = dp(10);
+        card.addView(sub, subLp);
+
+        final int[] values = {0, 1, 2, 3};
+        final String[] labels = {
+                I18n.tr("Авто", "Auto", "Auto"),
+                I18n.tr("1 кол.", "1 col", "1 col"),
+                I18n.tr("2 кол.", "2 cols", "2 cols"),
+                I18n.tr("3 кол.", "3 cols", "3 cols")
+        };
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final TextView[] chips = new TextView[values.length];
+        final Runnable refresh = () -> {
+            int cur = preferences.getInt(ModSettings.CLIPBOARD_GRID_COLUMNS, ModSettings.CLIPBOARD_GRID_COLUMNS_DEFAULT);
+            int accent = ModUiStyle.accentColor(activity);
+            boolean dark = ModUiStyle.isDark(activity);
+            int idleFill = dark ? 0xFF222A3D : 0xFFEFF3F8;
+            int idleStroke = dark ? 0xFF313A4F : 0xFFD6DCE6;
+            int idleFg = dark ? 0xFFF2F5FA : 0xFF141820;
+            for (int i = 0; i < values.length; i++) {
+                boolean active = values[i] == cur;
+                TextView c = chips[i];
+                if (c == null) continue;
+                c.setBackground(ModUiStyle.roundedRect(
+                        active ? accent : idleFill, dp(12), dp(1), active ? accent : idleStroke));
+                c.setTextColor(active ? 0xFFFFFFFF : idleFg);
+                c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            }
+        };
+        for (int i = 0; i < values.length; i++) {
+            final int val = values[i];
+            TextView chip = new TextView(activity);
+            chip.setText(labels[i]);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            chip.setPadding(dp(6), dp(10), dp(6), dp(10));
+            chip.setOnClickListener(v -> {
+                preferences.edit().putInt(ModSettings.CLIPBOARD_GRID_COLUMNS, val).apply();
+                refresh.run();
+            });
+            chips[i] = chip;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            if (i > 0) clp.leftMargin = dp(6);
+            row.addView(chip, clp);
+        }
+        refresh.run();
+        card.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        list.addView(card);
     }
 
     private void addTtsSettingsSection() {
