@@ -4806,8 +4806,14 @@ public final class GigaAmVoiceOverlay {
         if (areaW > 0 && areaH > 0 && kfH > 0 && kfW > 0) {
             int kfBottomInArea = kfTopInArea + kfH;
             int gapBelow = areaH - kfBottomInArea;
-            // Detect SwiftKey's Floating (undocked) keyboard when the key frame sits clearly above the nav bar
-            boolean floating = gapBelow > bottomInset + dp(d, 24) && kfH >= dp(d, 100);
+            // Detect SwiftKey's Floating (undocked) keyboard: either narrower than inputArea and clearly
+            // above the nav bar, or hovering well above Android's 24-48dp globe/hide chin bar.
+            // Never misclassify a full-width docked keyboard with a gesture chin bar as floating
+            // (which would disable One-Hand mode and cap vertical drag resizing).
+            boolean narrowerThanArea = kfW < areaW - dp(d, 20);
+            boolean floating = kfH >= dp(d, 100)
+                    && ((narrowerThanArea && gapBelow > bottomInset + dp(d, 24))
+                        || gapBelow > bottomInset + dp(d, 64));
             if (floating) {
                 int useLeft = (contentW >= dp(d, 180) && contentW <= kfW) ? contentLeftInArea : kfLeftInArea;
                 int useW = (contentW >= dp(d, 180) && contentW <= kfW) ? contentW : kfW;

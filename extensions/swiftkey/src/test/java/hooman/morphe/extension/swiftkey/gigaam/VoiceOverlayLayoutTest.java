@@ -676,6 +676,19 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(areaW, std.width);
         assertEquals(dockedH, std.bodyHeight);
 
+        // 4. Docked full-width keyboard with Android 14-16 globe/hide chin bar (~30dp below keyboard_frame)
+        int navGest = Math.round(18f * d);
+        int chinGap = navGest + Math.round(28f * d); // 46dp total gap below keyboard_frame
+        int chinKfH = Math.round(223f * d);
+        int chinKfTop = areaH - chinKfH - chinGap;
+        GigaAmVoiceOverlay.KeyboardAnchorBounds chinDocked = GigaAmVoiceOverlay.computeAnchorFromFrames(
+                areaW, areaH, navGest, 0, chinKfTop, areaW, chinKfH, 0, areaW, chinKfH + chinGap, d);
+        assertFalse("Docked full-width keyboard with gesture chin must NOT be classified as floating",
+                chinDocked.isFloating);
+        assertFalse(chinDocked.isSwiftKeyOneHand);
+        assertEquals(areaW, chinDocked.width);
+        assertEquals(chinKfH + chinGap, chinDocked.bodyHeight);
+
         // 4. Floating VoiceOverlayEditor uses rounded 4-corner card and fixed-dp Preview button (no wrap-content autosize clip)
         VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(VoiceOverlayLayout.PRESET_STANDARD);
         View floatingEditor = VoiceOverlayEditor.build(context, l, 0, 0, false, true, null);
