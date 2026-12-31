@@ -110,7 +110,7 @@ public final class ClipboardFilterBar {
         hsv.setHorizontalScrollBarEnabled(false);
         hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         hsv.setClipToPadding(false);
-        hsv.setPadding(dp(d, 10), dp(d, 6), dp(d, 10), dp(d, 4));
+        hsv.setPadding(dp(d, 10), dp(d, 4), dp(d, 10), dp(d, 6));
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -121,66 +121,24 @@ public final class ClipboardFilterBar {
         BarHolder holder = new BarHolder(ctx, d, hsv, row, rv, adapter);
         hsv.setTag(TAG_SYNC_INSTALLED, holder);
 
-        ViewGroup.LayoutParams rvLp = rv.getLayoutParams();
-        if (rvLp != null && rvLp.getClass().getName().contains("ConstraintLayout")) {
-            ViewGroup.LayoutParams barLp = cloneConstraintHeaderLp(rvLp);
-            if (barLp != null) {
-                container.addView(hsv, barLp);
-                reanchorRvBelowBar(rvLp, hsv.getId());
-                rv.setLayoutParams(rvLp);
-                return holder;
-            }
-        }
-        // Fallback for non-ConstraintLayout parents
+        // Wrap RecyclerView in a vertical LinearLayout that inherits rv's exact ConstraintLayout.LayoutParams
+        // (R8-proof: avoids reflecting obfuscated ConstraintLayout.LayoutParams fields and guarantees
+        // the filter bar always sits cleanly below the "Syncing ON" header without overlapping it).
         int idx = container.indexOfChild(rv);
-        container.addView(hsv, Math.max(0, idx), new ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams origLp = rv.getLayoutParams();
+        LinearLayout wrapper = new LinearLayout(ctx);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        container.removeView(rv);
+        wrapper.addView(hsv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wrapper.addView(rv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        if (origLp != null) {
+            container.addView(wrapper, Math.max(0, idx), origLp);
+        } else {
+            container.addView(wrapper, Math.max(0, idx));
+        }
         return holder;
-    }
-
-    private static ViewGroup.LayoutParams cloneConstraintHeaderLp(ViewGroup.LayoutParams rvLp) {
-        try {
-            Class<?> lpCls = rvLp.getClass();
-            ViewGroup.LayoutParams barLp = (ViewGroup.LayoutParams) lpCls
-                    .getConstructor(int.class, int.class)
-                    .newInstance(0, ViewGroup.LayoutParams.WRAP_CONTENT);
-            copyIntField(lpCls, rvLp, barLp, "topToTop");
-            copyIntField(lpCls, rvLp, barLp, "topToBottom");
-            copyIntField(lpCls, rvLp, barLp, "startToStart");
-            copyIntField(lpCls, rvLp, barLp, "endToEnd");
-            copyIntField(lpCls, rvLp, barLp, "leftToLeft");
-            copyIntField(lpCls, rvLp, barLp, "rightToRight");
-            return barLp;
-        } catch (Throwable t) {
-            Log.w(TAG, "ConstraintLayout LP clone failed", t);
-            return null;
-        }
-    }
-
-    private static void reanchorRvBelowBar(ViewGroup.LayoutParams rvLp, int barId) {
-        try {
-            Class<?> lpCls = rvLp.getClass();
-            setIntField(lpCls, rvLp, "topToTop", -1);
-            setIntField(lpCls, rvLp, "topToBottom", barId);
-        } catch (Throwable t) {
-            Log.w(TAG, "reanchorRvBelowBar failed", t);
-        }
-    }
-
-    private static void copyIntField(Class<?> cls, Object src, Object dst, String name) {
-        try {
-            Field f = cls.getField(name);
-            f.setInt(dst, f.getInt(src));
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void setIntField(Class<?> cls, Object dst, String name, int val) {
-        try {
-            Field f = cls.getField(name);
-            f.setInt(dst, val);
-        } catch (Throwable ignored) {
-        }
     }
 
     private static void installLiveSyncOnRecyclerView(View rv, BarHolder holder) {
