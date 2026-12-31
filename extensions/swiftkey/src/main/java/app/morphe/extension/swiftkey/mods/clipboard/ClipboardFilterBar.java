@@ -478,6 +478,7 @@ public final class ClipboardFilterBar {
                 return;
             }
 
+            boolean justWrapped = false;
             BarHolder holder;
             if (existing != null && existing.getTag(TAG_HOLDER) instanceof BarHolder) {
                 holder = (BarHolder) existing.getTag(TAG_HOLDER);
@@ -488,11 +489,27 @@ public final class ClipboardFilterBar {
             } else {
                 holder = buildAndInsertBar(container, rv, controller, adapter);
                 if (holder == null) return;
+                justWrapped = true;
             }
 
+            syncAdapterLayoutState(rv, adapter);
             installRvHooks(rv, holder);
-            int matched = applyFilter(adapter, holder);
-            holder.refreshAll(matched);
+            logImageDiagnostics(rv.getContext(), adapter);
+            if (isFilterActive()) {
+                int matched = applyFilter(adapter, holder);
+                holder.refreshAll(matched);
+            } else {
+                List<?> source = extractSourceList(adapter);
+                holder.lastFingerprint = computeSourceFingerprint(source);
+                holder.updateEmptyState(false);
+                holder.refreshAll(source != null ? source.size() : 0);
+                // After wrapping RecyclerView or changing grid columns, rebind once attached so
+                // Fresco SwiftKeyDraweeViews re-submit cleanly with fresh aspect-ratio heights.
+                if (justWrapped) {
+                    final Object ad = adapter;
+                    rv.post(() -> notifyAdapterChanged(ad));
+                }
+            }
         } catch (Throwable t) {
             Log.w(TAG, "attachToController failed", t);
         }
@@ -867,11 +884,138 @@ public final class ClipboardFilterBar {
         }
     }
 
+    /** Keeps adapter's cached LayoutManager field (s) in sync and clears stale imageHeights (r) on column change. */
+    private static void syncAdapterLayoutState(View rv, Object adapter) {
+        if (rv == null || adapter == null) return;
+        try {
+            Method getLm = rv.getClass().getMethod("getLayoutManager");
+            Object lm = getLm.invoke(rv);
+            if (lm != null) {
+                Field sField = adapter.getClass().getDeclaredField("s");
+                sField.setAccessible(true);
+                Object prevLm = sField.get(adapter);
+                if (prevLm != lm) {
+                    sField.set(adapter, lm);
+                    clearCachedImageHeights(adapter);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void clearCachedImageHeights(Object adapter) {
+        try {
+            Field rField = adapter.getClass().getDeclaredField("r");
+            rField.setAccessible(true);
+            Object map = rField.get(adapter);
+            if (map instanceof java.util.Map) {
+                ((java.util.Map<?, ?>) map).clear();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isImageClipReadable(Context ctx, Object item) {
+        if (ctx == null || item == null) return true;
+        Object img = getFieldObj(item, "c");
+        if (img == null) return true;
+        Uri uri = extractImageUri(img);
+        if (uri == null) return false;
+        if ("file".equals(uri.getScheme())) {
+            String path = uri.getPath();
+            if (path == null) return false;
+            java.io.File f = new java.io.File(path);
+            return f.isFile() && f.length() > 0;
+        }
+        try (java.io.InputStream is = ctx.getContentResolver().openInputStream(uri)) {
+            return is != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static int countBrokenImages(Context ctx, Object adapter) {
+        List<?> source = extractSourceList(adapter);
+        if (source == null || ctx == null) return 0;
+        int broken = 0;
+        for (Object item : source) {
+            if (item == null) continue;
+            if (getFieldObj(item, "c") == null) continue;
+            if (!isImageClipReadable(ctx, item)) broken++;
+        }
+        return broken;
+    }
+
+    private static int deleteBrokenImages(Context ctx, Object adapter) {
+        if (ctx == null || adapter == null) return 0;
+        try {
+            Object model = getFieldObj(adapter, "f");
+            Object sourceEnum = getFieldObj(adapter, "g");
+            List<?> source = extractSourceList(adapter);
+            if (model == null || sourceEnum == null || source == null) return 0;
+
+            ArrayList<Long> idsToDelete = new ArrayList<>();
+            for (Object item : source) {
+                if (item == null) continue;
+                if (getFieldObj(item, "c") == null) continue;
+                if (!isImageClipReadable(ctx, item)) {
+                    idsToDelete.add(getFieldLong(item, "i"));
+                }
+            }
+            if (idsToDelete.isEmpty()) return 0;
+
+            Method delMethod = model.getClass().getMethod("h", long.class, sourceEnum.getClass());
+            for (long id : idsToDelete) {
+                delMethod.invoke(model, id, sourceEnum);
+            }
+            clearCachedImageHeights(adapter);
+            Log.i(TAG, "Cleaned up " + idsToDelete.size() + " broken clipboard image entries");
+            return idsToDelete.size();
+        } catch (Throwable t) {
+            Log.w(TAG, "deleteBrokenImages failed", t);
+            return 0;
+        }
+    }
+
+    private static void logImageDiagnostics(Context ctx, Object adapter) {
+        try {
+            List<?> source = extractSourceList(adapter);
+            if (source == null || ctx == null) return;
+            int totalImg = 0, readable = 0, missing = 0;
+            String sampleMissing = null;
+            for (Object item : source) {
+                if (item == null) continue;
+                Object img = getFieldObj(item, "c");
+                if (img == null) continue;
+                totalImg++;
+                if (isImageClipReadable(ctx, item)) {
+                    readable++;
+                } else {
+                    missing++;
+                    Uri uri = extractImageUri(img);
+                    if (sampleMissing == null && uri != null) sampleMissing = uri.toString();
+                }
+            }
+            if (totalImg > 0) {
+                Log.i(TAG, "Clipboard images: total=" + totalImg + " readable=" + readable
+                        + " missing=" + missing + (sampleMissing != null ? " sampleMissing=" + sampleMissing : ""));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void invokeControllerLayoutRefresh(Object controller) {
         if (controller == null) return;
         try {
+            Object adapter = findAdapter(controller);
+            if (adapter != null) {
+                clearCachedImageHeights(adapter);
+            }
             Method m = controller.getClass().getMethod("n");
             m.invoke(controller);
+            if (adapter != null) {
+                notifyAdapterChanged(adapter);
+            }
         } catch (Throwable t) {
             Log.w(TAG, "invokeControllerLayoutRefresh failed", t);
         }
@@ -941,6 +1085,7 @@ public final class ClipboardFilterBar {
         final TextView resetChip;
         final TextView gridChip;
         final TextView clearChip;
+        final TextView brokenChip;
         final TextView confirmLabel;
         final TextView confirmYesBtn;
         final TextView confirmCancelBtn;
@@ -950,6 +1095,7 @@ public final class ClipboardFilterBar {
         Object controller;
         Object adapter;
         long lastFingerprint = -1L;
+        boolean confirmModeBroken = false;
 
         BarHolder(
                 Context ctx,
@@ -1039,6 +1185,14 @@ public final class ClipboardFilterBar {
             clrLp.leftMargin = dp(d, 6);
             row.addView(clearChip, clrLp);
 
+            // Cleanup broken/missing image entries chip (only visible when missing files exist on disk)
+            brokenChip = makeChip(ctx, d);
+            brokenChip.setVisibility(View.GONE);
+            LinearLayout.LayoutParams brkLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(d, 30));
+            brkLp.leftMargin = dp(d, 6);
+            row.addView(brokenChip, brkLp);
+
             // Build inline confirmation strip
             confirmLabel = new TextView(ctx);
             confirmLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -1050,8 +1204,13 @@ public final class ClipboardFilterBar {
             confirmYesBtn.setText(I18n.tr("Удалить", "Clear", "Borrar"));
             confirmYesBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                boolean cleanBroken = confirmModeBroken;
                 hideConfirm();
-                deleteAllUnpinned(this.adapter);
+                if (cleanBroken) {
+                    deleteBrokenImages(ctx, this.adapter);
+                } else {
+                    deleteAllUnpinned(this.adapter);
+                }
                 int matched = applyFilter(this.adapter, this);
                 refreshAll(matched);
             });
@@ -1073,6 +1232,7 @@ public final class ClipboardFilterBar {
 
             clearChip.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                confirmModeBroken = false;
                 int unpinned = countUnpinned(this.adapter);
                 if (unpinned <= 0) {
                     confirmLabel.setText(I18n.tr(
@@ -1087,6 +1247,23 @@ public final class ClipboardFilterBar {
                             "Очистить незакреплённые (" + unpinned + ")?",
                             "Clear unpinned (" + unpinned + ")?",
                             "¿Borrar sin fijar (" + unpinned + ")?"));
+                    confirmYesBtn.setVisibility(View.VISIBLE);
+                    confirmBar.setVisibility(View.VISIBLE);
+                }
+            });
+
+            brokenChip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                confirmModeBroken = true;
+                int broken = countBrokenImages(ctx, this.adapter);
+                if (broken <= 0) {
+                    brokenChip.setVisibility(View.GONE);
+                    hideConfirm();
+                } else {
+                    confirmLabel.setText(I18n.tr(
+                            "Удалить битые фото (" + broken + ")?",
+                            "Remove broken photos (" + broken + ")?",
+                            "¿Eliminar fotos rotas (" + broken + ")?"));
                     confirmYesBtn.setVisibility(View.VISIBLE);
                     confirmBar.setVisibility(View.VISIBLE);
                 }
@@ -1262,6 +1439,22 @@ public final class ClipboardFilterBar {
 
             clearChip.setTextColor(idleFg);
             clearChip.setBackground(pillBg(idleBg, idleStroke, d));
+
+            int brokenCount = countBrokenImages(ctx, this.adapter);
+            if (brokenCount > 0) {
+                brokenChip.setVisibility(View.VISIBLE);
+                brokenChip.setText(I18n.tr(
+                        "⚠ Битые · " + brokenCount,
+                        "⚠ Broken · " + brokenCount,
+                        "⚠ Rotas · " + brokenCount));
+                int warnBg = dark ? 0xFF3B2418 : 0xFFFEF3C7;
+                int warnStroke = dark ? 0x66F59E0B : 0x66D97706;
+                int warnFg = dark ? 0xFFFBBF24 : 0xFF92400E;
+                brokenChip.setTextColor(warnFg);
+                brokenChip.setBackground(pillBg(warnBg, warnStroke, d));
+            } else {
+                brokenChip.setVisibility(View.GONE);
+            }
 
             confirmBar.setBackgroundColor(dark ? 0xFF1A2233 : 0xFFEAF0F9);
             confirmLabel.setTextColor(dark ? 0xFFF2F5FA : 0xFF141820);

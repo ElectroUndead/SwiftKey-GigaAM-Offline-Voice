@@ -898,14 +898,17 @@ public final class ThemeStudioRuntime {
                 tweakCfg.hideSecondary = false;
             }
             if (!tweakCfg.enabled || !tweakCfg.hasStyleJsonOverrides()) {
-                return base;
+                return StudioStyle.fixUnreadableSpacebarLabel(base);
             }
             String result = ThemeStudioEngine.applyTweaks(base, tweakCfg);
             if (ModSettings.debug()) {
                 Log.d(TAG, "Transformed style.json (" + lastThemeName + "), len="
                         + rawJson.length() + " -> " + (result != null ? result.length() : 0));
             }
-            return result != null ? result : base;
+            String out = result != null ? result : base;
+            return (tweakCfg.spacebarBrandColor != null)
+                    ? out
+                    : StudioStyle.fixUnreadableSpacebarLabel(out);
         } catch (Throwable t) {
             Log.e(TAG, "Failed to transform style.json", t);
             return rawJson;
@@ -2676,9 +2679,21 @@ public final class ThemeStudioRuntime {
                 secondaryAlign = readSecondaryAlignFromStyle(root);
 
                 // 3. Coherent fallbacks based on the theme's own brightness (never mix light bg with dark-mode keys,
-                // and discard bogus dark fallback_color values left inside light .9.png themes like AI type classic)
-                boolean effectiveDark = text != null ? !isDarkColor(text)
-                        : (bg != null ? isDarkColor(bg) : themeDark);
+                // discard bogus dark fallback_color values left inside light .9.png themes like AI type classic,
+                // and never let saturated mid-luminance text like cyan/blue flip a dark theme to light)
+                String shadeStr = root.optString("shade", "");
+                boolean effectiveDark;
+                if ("DARK".equalsIgnoreCase(shadeStr)) {
+                    effectiveDark = true;
+                } else if ("LIGHT".equalsIgnoreCase(shadeStr)) {
+                    effectiveDark = false;
+                } else if (text != null && !isChromaticColor(text)) {
+                    effectiveDark = !isDarkColor(text);
+                } else if (bg != null) {
+                    effectiveDark = isDarkColor(bg);
+                } else {
+                    effectiveDark = themeDark;
+                }
                 if (bg == null || (text != null && isDarkColor(bg) != effectiveDark)) {
                     bg = effectiveDark ? 0xFF14161B : 0xFFDCE0E6;
                 }
@@ -2818,6 +2833,57 @@ public final class ThemeStudioRuntime {
             }
         }
 
+        public Integer keyIconColor(String keyType) {
+            try {
+                return opaqueColorOrNull(style.iconColor(keyType, paletteDark));
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+
+        /**
+         * Resolves the theme's authentic chromatic accent directly from {@code style.json} in visual priority order:
+         * toolbar icon tint ({@code toolbar.button_color}), Enter/Go icon color, emoji panel accent,
+         * top/alternative candidate text color, and palette accent entries.
+         */
+        public Integer themeAccentColor() {
+            try {
+                Integer[] candidates = new Integer[]{
+                        opaqueColorOrNull(style.color(
+                                StudioStyle.child(StudioStyle.child(style.root, "toolbar"), "button_color"),
+                                paletteDark)),
+                        opaqueColorOrNull(style.iconColor("go", paletteDark)),
+                        opaqueColorOrNull(style.color(
+                                StudioStyle.child(StudioStyle.child(style.root, "emoji_panel"), "accent_color"),
+                                paletteDark)),
+                        candidateTextColor("top"),
+                        candidateTextColor("alternative"),
+                        paletteDark
+                                ? firstPaletteColor(style.palette, "dark_accent_color", "accent_color")
+                                : firstPaletteColor(style.palette, "accent_color", "dark_accent_color")
+                };
+                for (Integer c : candidates) {
+                    if (c != null && isChromaticColor(c)) {
+                        return c;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return null;
+        }
+
+        private Integer candidateTextColor(String slot) {
+            try {
+                JSONObject cand = StudioStyle.child(StudioStyle.child(style.layout, "candidates"), slot);
+                String id = StudioStyle.child(cand, "text_style").optString("unpressed", "");
+                if (id.isEmpty()) return null;
+                return opaqueColorOrNull(style.color(
+                        StudioStyle.child(StudioStyle.child(style.styles, id), "color"), paletteDark));
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
         public Integer keyHintColor(String keyType) {
             try {
                 return opaqueColorOrNull(style.color(style.text(keyType, "top_text_style"), paletteDark));
@@ -2879,9 +2945,9 @@ public final class ThemeStudioRuntime {
                 return cachedPreviewAssets;
             }
             JSONObject obj = new JSONObject(raw);
-            boolean paletteDark = obj.optBoolean("light_dark_theme", true)
+            boolean paletteDark = obj.optBoolean("light_dark_theme", false)
                     ? darkMode
-                    : "DARK".equalsIgnoreCase(obj.optString("shade"));
+                    : isStyleDark(obj, darkMode);
             StudioStyle style;
             if (eff != null && eff.enabled && eff.hasStyleJsonOverrides()) {
                 style = new StudioStyle(new JSONObject(ThemeStudioEngine.applyTweaks(raw, eff)));
@@ -2905,6 +2971,12 @@ public final class ThemeStudioRuntime {
         return (r * 299 + g * 587 + b * 114) / 1000 < 140;
     }
 
+    private static boolean isChromaticColor(int argb) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(argb | 0xFF000000, hsv);
+        return hsv[1] >= 0.25f;
+    }
+
     private static Integer opaqueColorOrNull(Integer argb) {
         if (argb == null) return null;
         int a = (argb >>> 24) & 0xFF;
@@ -2913,15 +2985,22 @@ public final class ThemeStudioRuntime {
 
     private static boolean isStyleDark(JSONObject root, boolean fallback) {
         try {
-            StudioStyle st = new StudioStyle(root);
-            Integer txt = opaqueColorOrNull(st.color(st.text("base", "text_style"), false));
-            if (txt != null) {
-                // Light text -> dark theme; dark text -> light theme
-                return !isDarkColor(txt);
-            }
             String shade = root.optString("shade", "");
             if ("DARK".equalsIgnoreCase(shade)) return true;
             if ("LIGHT".equalsIgnoreCase(shade)) return false;
+            StudioStyle st = new StudioStyle(root);
+            Integer txt = opaqueColorOrNull(st.color(st.text("base", "text_style"), false));
+            if (txt != null && !isChromaticColor(txt)) {
+                // Neutral light text -> dark theme; neutral dark text -> light theme
+                return !isDarkColor(txt);
+            }
+            Integer bg = extractSolidOrFallbackColor(st, st.surface("backgroundColor"), fallback, 0);
+            if (bg != null) {
+                return isDarkColor(bg);
+            }
+            if (txt != null) {
+                return !isDarkColor(txt);
+            }
         } catch (Throwable ignored) {}
         return fallback;
     }

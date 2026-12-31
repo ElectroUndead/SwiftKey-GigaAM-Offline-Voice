@@ -434,7 +434,13 @@ public final class TextEditOverlay {
         final int spaceFill;
         final int spaceStroke;
         final int textColor;
+        final int navTextColor;
+        final int spaceTextColor;
+        final int accentKeyTextColor;
         final int hintColor;
+        final int navHintColor;
+        final int spaceHintColor;
+        final int accentKeyHintColor;
         final int accent;
         final int emptyStroke;
         final int emptyFg;
@@ -443,8 +449,9 @@ public final class TextEditOverlay {
                       ThemeStudioRuntime.ThemePreviewAssets themeAssets,
                       int surface, int keyFill, int keyStroke,
                       int navFill, int navStroke, int spaceFill, int spaceStroke,
-                      int textColor, int hintColor, int accent,
-                      int emptyStroke, int emptyFg) {
+                      int textColor, int navTextColor, int spaceTextColor, int accentKeyTextColor,
+                      int hintColor, int navHintColor, int spaceHintColor, int accentKeyHintColor,
+                      int accent, int emptyStroke, int emptyFg) {
             this.source = source != null ? source : "default";
             this.dark = dark;
             this.seamless = seamless;
@@ -457,7 +464,13 @@ public final class TextEditOverlay {
             this.spaceFill = spaceFill;
             this.spaceStroke = spaceStroke;
             this.textColor = textColor;
+            this.navTextColor = navTextColor;
+            this.spaceTextColor = spaceTextColor;
+            this.accentKeyTextColor = accentKeyTextColor;
             this.hintColor = hintColor;
+            this.navHintColor = navHintColor;
+            this.spaceHintColor = spaceHintColor;
+            this.accentKeyHintColor = accentKeyHintColor;
             this.accent = accent;
             this.emptyStroke = emptyStroke;
             this.emptyFg = emptyFg;
@@ -470,13 +483,19 @@ public final class TextEditOverlay {
         String summary() {
             return source
                     + " skin=" + (hasThemeSkin() ? "yes" : "no")
+                    + " dark=" + dark
                     + " bg=" + hexRgb(surface)
                     + " key=" + hexRgb(keyFill)
                     + " nav=" + hexRgb(navFill)
                     + " text=" + hexRgb(textColor)
+                    + " navText=" + hexRgb(navTextColor)
+                    + " goText=" + hexRgb(accentKeyTextColor)
                     + " accent=" + hexRgb(accent);
         }
     }
+
+    private static final int HIGH_CONTRAST_LIGHT_FG = 0xFFF1F5F9;
+    private static final int HIGH_CONTRAST_DARK_FG = 0xFF141821;
 
     private static String hexRgb(int color) {
         return String.format(java.util.Locale.US, "#%06X", color & 0xFFFFFF);
@@ -485,6 +504,132 @@ public final class TextEditOverlay {
     private static boolean isDarkRgb(int color) {
         double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0;
         return lum < 0.5;
+    }
+
+    private static double srgbToLinear(int channel) {
+        double c = channel / 255.0;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    static double wcagRelativeLuminance(int rgb) {
+        return 0.2126 * srgbToLinear(Color.red(rgb))
+                + 0.7152 * srgbToLinear(Color.green(rgb))
+                + 0.0722 * srgbToLinear(Color.blue(rgb));
+    }
+
+    static double wcagContrastRatio(int fgRgb, int bgRgb) {
+        double l1 = wcagRelativeLuminance(fgRgb);
+        double l2 = wcagRelativeLuminance(bgRgb);
+        double hi = Math.max(l1, l2);
+        double lo = Math.min(l1, l2);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
+    /**
+     * Guarantees WCAG contrast {@code >= minRatio} for a key foreground color against its ACTUAL
+     * rendered background RGB. Preserves authentic theme colors whenever contrast is already sufficient;
+     * for chromatic colors (e.g. cyan/blue/red/purple) that fall below {@code minRatio}, shifts lightness
+     * toward white or near-black just enough to meet {@code minRatio} while keeping the theme's hue.
+     */
+    static int ensureKeyForegroundContrast(Integer preferredFg, int actualKeyBgRgb, double minRatio) {
+        int bg = actualKeyBgRgb | 0xFF000000;
+        boolean preferLight = wcagContrastRatio(HIGH_CONTRAST_LIGHT_FG, bg)
+                >= wcagContrastRatio(HIGH_CONTRAST_DARK_FG, bg);
+        int fallback = preferLight ? HIGH_CONTRAST_LIGHT_FG : HIGH_CONTRAST_DARK_FG;
+        if (preferredFg == null) {
+            return fallback;
+        }
+        int cand = preferredFg | 0xFF000000;
+        if (wcagContrastRatio(cand, bg) >= minRatio) {
+            return cand;
+        }
+        float[] hsv = new float[3];
+        Color.colorToHSV(cand, hsv);
+        if (hsv[1] >= 0.16f) {
+            int target = preferLight ? Color.WHITE : 0xFF0B0E14;
+            for (int step = 1; step <= 14; step++) {
+                float t = step / 15f;
+                int r = Math.round(Color.red(cand) * (1f - t) + Color.red(target) * t);
+                int g = Math.round(Color.green(cand) * (1f - t) + Color.green(target) * t);
+                int b = Math.round(Color.blue(cand) * (1f - t) + Color.blue(target) * t);
+                int shifted = Color.rgb(r, g, b);
+                if (wcagContrastRatio(shifted, bg) >= minRatio) {
+                    return shifted;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    /**
+     * Composites the real panel background and keycap drawable into a 96x64 sample bitmap (large enough
+     * that xxxhdpi NinePatchDrawable bezels/shadows/glows never crush the stretchable center patch) and
+     * computes the trimmed-mean RGB of the inner center 50% (where the icon/text sits).
+     */
+    public static Integer sampleDrawableCenterRgb(Drawable panelBg, Drawable keyBg, int fallbackBg) {
+        if (panelBg == null && keyBg == null) return null;
+        final int w = 96;
+        final int h = 64;
+        Bitmap bmp = null;
+        try {
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            canvas.drawColor(fallbackBg | 0xFF000000);
+            if (panelBg != null) {
+                android.graphics.Rect saved = panelBg.copyBounds();
+                panelBg.setBounds(0, 0, w, h);
+                panelBg.draw(canvas);
+                panelBg.setBounds(saved);
+            }
+            if (keyBg != null) {
+                android.graphics.Rect saved = keyBg.copyBounds();
+                keyBg.setBounds(0, 0, w, h);
+                keyBg.draw(canvas);
+                keyBg.setBounds(saved);
+            }
+            int x0 = w / 4, x1 = w - w / 4;
+            int y0 = h / 4, y1 = h - h / 4;
+            int cw = x1 - x0;
+            int ch = y1 - y0;
+            int[] raw = new int[cw * ch];
+            bmp.getPixels(raw, 0, cw, x0, y0, cw, ch);
+            // Subsample every 2nd pixel (24x16 = 384 samples) and take middle 50% trimmed mean by luminance.
+            int sw = cw / 2;
+            int sh = ch / 2;
+            int n = sw * sh;
+            Integer[] boxed = new Integer[n];
+            int idx = 0;
+            for (int y = 0; y < sh; y++) {
+                int row = (y * 2) * cw;
+                for (int x = 0; x < sw; x++) {
+                    boxed[idx++] = raw[row + x * 2];
+                }
+            }
+            java.util.Arrays.sort(boxed, (a, b) -> {
+                int la = Color.red(a) * 299 + Color.green(a) * 587 + Color.blue(a) * 114;
+                int lb = Color.red(b) * 299 + Color.green(b) * 587 + Color.blue(b) * 114;
+                return Integer.compare(la, lb);
+            });
+            int lo = n / 4;
+            int hi = n - n / 4;
+            long sr = 0, sg = 0, sb = 0;
+            int cnt = 0;
+            for (int i = lo; i < hi; i++) {
+                int c = boxed[i];
+                sr += Color.red(c);
+                sg += Color.green(c);
+                sb += Color.blue(c);
+                cnt++;
+            }
+            if (cnt <= 0) return null;
+            return Color.rgb((int) (sr / cnt), (int) (sg / cnt), (int) (sb / cnt));
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (bmp != null && !bmp.isRecycled()) {
+                bmp.recycle();
+            }
+        }
     }
 
     private static boolean isUsableAccent(int color, int surface) {
@@ -703,11 +848,16 @@ public final class TextEditOverlay {
             int[] chromePixels = null;
             int cw = 0, ch = 0;
             if (chromeH > 12 && inputArea.getWidth() > 0) {
+                // Crop only the real toolbar + candidate strip directly above keyboard_frame (<= 96dp),
+                // instead of squishing 1400px of transparent empty inputArea above the keyboard.
+                int stripH = Math.min(chromeH, dp(ims, 96));
+                int stripTop = Math.max(0, chromeH - stripH);
                 cw = SAMPLE_W;
                 ch = 24;
                 chromeBmp = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
                 Canvas cc = new Canvas(chromeBmp);
-                cc.scale(cw / (float) inputArea.getWidth(), ch / (float) chromeH);
+                cc.scale(cw / (float) inputArea.getWidth(), ch / (float) stripH);
+                cc.translate(0, -stripTop);
                 inputArea.draw(cc);
                 chromePixels = new int[cw * ch];
                 chromeBmp.getPixels(chromePixels, 0, cw, 0, 0, cw, ch);
@@ -731,32 +881,59 @@ public final class TextEditOverlay {
         boolean dark = ModUiStyle.isDark(ctx);
         int accent = ModUiStyle.accentColor(ctx);
         int surface = dark ? Color.parseColor("#11131A") : Color.parseColor("#EEF1F7");
+        int keyFill = dark ? Color.parseColor("#1B1F2A") : Color.parseColor("#FFFFFF");
+        int navFill = dark ? Color.parseColor("#222838") : Color.parseColor("#E3EAF6");
+        int spaceFill = dark ? Color.parseColor("#202533") : Color.parseColor("#FFFFFF");
+        int goFill = blendOver(withAlpha(accent, dark ? 0x33 : 0x24), surface);
+        int fg = ensureKeyForegroundContrast(dark ? 0xFFE8ECF5 : 0xFF1B1F2A, keyFill, 4.5);
+        int navFg = ensureKeyForegroundContrast(dark ? 0xFFE8ECF5 : 0xFF1B1F2A, navFill, 4.5);
+        int spaceFg = ensureKeyForegroundContrast(dark ? 0xFFE8ECF5 : 0xFF1B1F2A, spaceFill, 4.5);
+        int goFg = ensureKeyForegroundContrast(accent, goFill, 4.5);
+        int hint = ensureKeyForegroundContrast(dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent, keyFill, 3.0);
+        int navHint = ensureKeyForegroundContrast(hint, navFill, 3.0);
+        int spaceHint = ensureKeyForegroundContrast(hint, spaceFill, 3.0);
+        int goHint = ensureKeyForegroundContrast(goFg, goFill, 3.0);
         return new EditorPalette(
                 "default",
                 dark,
                 false,
                 null,
                 surface,
-                dark ? Color.parseColor("#1B1F2A") : Color.parseColor("#FFFFFF"),
+                keyFill,
                 dark ? Color.parseColor("#282E3E") : Color.parseColor("#DCE3F0"),
-                dark ? Color.parseColor("#222838") : Color.parseColor("#E3EAF6"),
+                navFill,
                 dark ? Color.parseColor("#30384E") : Color.parseColor("#CFD9EC"),
-                dark ? Color.parseColor("#202533") : Color.parseColor("#FFFFFF"),
+                spaceFill,
                 dark ? Color.parseColor("#353E54") : Color.parseColor("#CBD5E6"),
-                dark ? Color.parseColor("#E8ECF5") : Color.parseColor("#1B1F2A"),
-                dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent,
+                fg, navFg, spaceFg, goFg,
+                hint, navHint, spaceHint, goHint,
                 accent,
                 dark ? Color.parseColor("#232836") : Color.parseColor("#D5DCEB"),
                 dark ? Color.parseColor("#4B5563") : Color.parseColor("#9CA3AF")
         );
     }
 
-    private static EditorPalette buildPalette(Context ctx, String source,
-                                              ThemeStudioRuntime.ThemePreviewAssets themeAssets,
-                                              int surface, int keyFill, int navFill,
-                                              Integer preferredText, Integer preferredHint,
-                                              Integer preferredAccent,
-                                              boolean seamless, Integer seamlessBorderColor) {
+    static EditorPalette buildPalette(Context ctx, String source,
+                                      ThemeStudioRuntime.ThemePreviewAssets themeAssets,
+                                      int surface, int keyFill, int navFill,
+                                      Integer preferredText, Integer preferredHint,
+                                      Integer preferredAccent,
+                                      boolean seamless, Integer seamlessBorderColor) {
+        Drawable panelBgDrawable = null;
+        if (themeAssets != null) {
+            try {
+                Drawable bg = themeAssets.backgroundDrawable(null);
+                if (isUsableThemeKeyDrawable(bg)) {
+                    panelBgDrawable = bg;
+                    Integer sampledSurface = sampleDrawableCenterRgb(bg, null, surface);
+                    if (sampledSurface != null) {
+                        surface = sampledSurface;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
         boolean dark = isDarkRgb(surface);
         if (colorDistance(keyFill, surface) < 16) {
             keyFill = blendOver(withAlpha(dark ? Color.WHITE : Color.BLACK, dark ? 0x16 : 0x0E), surface);
@@ -766,12 +943,86 @@ public final class TextEditOverlay {
         }
         int spaceFill = blendOver(withAlpha(keyFill, 0xCC), navFill);
 
-        int textColor;
-        if (preferredText != null && isDarkRgb(preferredText) != isDarkRgb(keyFill)) {
-            textColor = preferredText | 0xFF000000;
+        Integer styleThemeAccent = (themeAssets != null) ? themeAssets.themeAccentColor() : null;
+        int accent;
+        if (styleThemeAccent != null) {
+            accent = styleThemeAccent | 0xFF000000;
+        } else if (preferredAccent != null && isUsableAccent(preferredAccent | 0xFF000000, surface)) {
+            accent = preferredAccent | 0xFF000000;
         } else {
-            textColor = isDarkRgb(keyFill) ? Color.parseColor("#E8ECF5") : Color.parseColor("#1B1F2A");
+            accent = ctx != null ? ModUiStyle.accentColor(ctx) : 0xFF3B82F6;
         }
+        int goFallbackFill = blendOver(withAlpha(accent, dark ? 0x33 : 0x24), surface);
+
+        // Measure the ACTUAL composited center RGB of each keycap slot when a real theme skin is active.
+        int actualBaseBg = keyFill;
+        int actualNavBg = navFill;
+        int actualSpaceBg = spaceFill;
+        int actualGoBg = goFallbackFill;
+
+        Integer baseTextPref = preferredText;
+        Integer navTextPref = preferredText;
+        Integer spaceTextPref = preferredText;
+        Integer goTextPref = accent;
+        Integer baseHintPref = preferredHint;
+        Integer navHintPref = preferredHint;
+
+        if (themeAssets != null) {
+            Drawable baseKeyD = resolveThemeKeyDrawable(themeAssets, "base", seamless);
+            Drawable navKeyD = resolveThemeKeyDrawable(themeAssets, "function", seamless);
+            Drawable spaceKeyD = resolveThemeKeyDrawable(themeAssets, "space", seamless);
+            Drawable goKeyD = resolveThemeKeyDrawable(themeAssets, "go", seamless);
+
+            Integer sb = sampleDrawableCenterRgb(panelBgDrawable, baseKeyD, surface);
+            if (sb != null) actualBaseBg = sb;
+            Integer sn = sampleDrawableCenterRgb(panelBgDrawable, navKeyD, surface);
+            if (sn != null) actualNavBg = sn;
+            Integer ss = sampleDrawableCenterRgb(panelBgDrawable, spaceKeyD, surface);
+            if (ss != null) actualSpaceBg = ss;
+            Integer sg = sampleDrawableCenterRgb(panelBgDrawable, goKeyD, surface);
+            if (sg != null) actualGoBg = sg;
+
+            Integer tBase = themeAssets.keyTextColor("base");
+            if (tBase != null) baseTextPref = tBase;
+            Integer tFunc = themeAssets.keyTextColor("function");
+            if (tFunc == null) tFunc = themeAssets.keyIconColor("function");
+            navTextPref = tFunc != null ? tFunc : baseTextPref;
+            Integer tSpace = themeAssets.keyTextColor("spacebar");
+            if (tSpace == null) tSpace = themeAssets.keyTextColor("space");
+            spaceTextPref = tSpace != null ? tSpace : baseTextPref;
+
+            Integer tGoIcon = themeAssets.keyIconColor("go");
+            Integer tGoText = themeAssets.keyTextColor("go");
+            if (styleThemeAccent != null) {
+                goTextPref = styleThemeAccent | 0xFF000000;
+            } else if (tGoIcon != null) {
+                goTextPref = tGoIcon;
+            } else if (preferredAccent != null && isUsableAccent(preferredAccent | 0xFF000000, actualGoBg)) {
+                goTextPref = preferredAccent | 0xFF000000;
+            } else if (tGoText != null) {
+                goTextPref = tGoText;
+            }
+
+            Integer hBase = themeAssets.keyHintColor("base");
+            if (hBase != null) baseHintPref = hBase;
+            Integer hFunc = themeAssets.keyHintColor("function");
+            navHintPref = hFunc != null ? hFunc : baseHintPref;
+
+            keyFill = actualBaseBg;
+            navFill = actualNavBg;
+            spaceFill = actualSpaceBg;
+        }
+
+        // Enforce WCAG 2.1 contrast on EVERY slot independently against its actual rendered keycap RGB.
+        int textColor = ensureKeyForegroundContrast(baseTextPref, actualBaseBg, 4.5);
+        int navTextColor = ensureKeyForegroundContrast(navTextPref, actualNavBg, 4.5);
+        int spaceTextColor = ensureKeyForegroundContrast(spaceTextPref, actualSpaceBg, 4.5);
+        int accentKeyTextColor = ensureKeyForegroundContrast(goTextPref, actualGoBg, 4.5);
+
+        int hintColor = ensureKeyForegroundContrast(baseHintPref != null ? baseHintPref : accent, actualBaseBg, 3.0);
+        int navHintColor = ensureKeyForegroundContrast(navHintPref != null ? navHintPref : navTextColor, actualNavBg, 3.0);
+        int spaceHintColor = ensureKeyForegroundContrast(baseHintPref != null ? baseHintPref : spaceTextColor, actualSpaceBg, 3.0);
+        int accentKeyHintColor = ensureKeyForegroundContrast(accentKeyTextColor, actualGoBg, 3.0);
 
         int borderBase = (seamless && seamlessBorderColor != null)
                 ? (seamlessBorderColor | 0xFF000000)
@@ -780,19 +1031,29 @@ public final class TextEditOverlay {
         int navStroke = blendOver(withAlpha(borderBase, dark ? 0x32 : 0x2A), surface);
         int spaceStroke = blendOver(withAlpha(borderBase, dark ? 0x38 : 0x2E), surface);
 
-        int accent = (preferredAccent != null && isUsableAccent(preferredAccent | 0xFF000000, surface))
-                ? (preferredAccent | 0xFF000000)
-                : ModUiStyle.accentColor(ctx);
-        int hintColor = (preferredHint != null && colorDistance(preferredHint | 0xFF000000, keyFill) > 45)
-                ? (preferredHint | 0xFF000000)
-                : (dark ? blendOver(withAlpha(Color.WHITE, 0x70), accent) : accent);
         int emptyStroke = blendOver(withAlpha(textColor, 0x1E), surface);
         int emptyFg = blendOver(withAlpha(textColor, 0x55), surface);
 
         return new EditorPalette(
                 source, dark, seamless, themeAssets, surface, keyFill, keyStroke, navFill, navStroke,
-                spaceFill, spaceStroke, textColor, hintColor, accent,
-                emptyStroke, emptyFg);
+                spaceFill, spaceStroke,
+                textColor, navTextColor, spaceTextColor, accentKeyTextColor,
+                hintColor, navHintColor, spaceHintColor, accentKeyHintColor,
+                accent, emptyStroke, emptyFg);
+    }
+
+    private static Drawable resolveThemeKeyDrawable(ThemeStudioRuntime.ThemePreviewAssets themeAssets,
+                                                    String keyType, boolean seamless) {
+        if (themeAssets == null) return null;
+        try {
+            Drawable d = themeAssets.keyDrawable(keyType, seamless, null);
+            if (!isUsableThemeKeyDrawable(d) && !"base".equals(keyType)) {
+                d = themeAssets.keyDrawable("base", seamless, null);
+            }
+            return isUsableThemeKeyDrawable(d) ? d : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static ThemeStudioRuntime.ThemePreviewAssets loadThemeAssetsSafe(Context ctx) {
@@ -1010,15 +1271,39 @@ public final class TextEditOverlay {
                                      boolean isSwapSelected, boolean isSelectActive) {
         int accent = pal.accent;
         if (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(cell.action))) {
-            return ModUiStyle.onColor(accent);
+            return ensureKeyForegroundContrast(ModUiStyle.onColor(accent), accent, 4.5);
         }
         if (TextEditLayout.ACT_EMPTY.equals(cell.action)) {
             return pal.emptyFg;
         }
         if (isAccentTonalAction(cell.action)) {
-            return pal.dark ? blendOver(withAlpha(Color.WHITE, 0x85), accent) : blendOver(withAlpha(Color.BLACK, 0x55), accent);
+            return pal.accentKeyTextColor;
+        }
+        if (TextEditLayout.ACT_SPACE.equals(cell.action)) {
+            return pal.spaceTextColor;
+        }
+        if (isNavClusterAction(cell.action)) {
+            return pal.navTextColor;
         }
         return pal.textColor;
+    }
+
+    private static int keyCapHintColor(EditorPalette pal, TextEditLayout.Cell cell,
+                                       boolean isSwapSelected, boolean isSelectActive) {
+        int accent = pal.accent;
+        if (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(cell.action))) {
+            return withAlpha(ensureKeyForegroundContrast(ModUiStyle.onColor(accent), accent, 4.5), 0xCC);
+        }
+        if (isAccentTonalAction(cell.action)) {
+            return pal.accentKeyHintColor;
+        }
+        if (TextEditLayout.ACT_SPACE.equals(cell.action)) {
+            return pal.spaceHintColor;
+        }
+        if (isNavClusterAction(cell.action)) {
+            return pal.navHintColor;
+        }
+        return pal.hintColor;
     }
 
     /**
@@ -1079,9 +1364,7 @@ public final class TextEditOverlay {
 
         // Top-right corner hint showing the actual symbol or mini vector icon of the long-press action
         if (hasLongAction) {
-            int hintColor = (isSwapSelected || (isSelectActive && TextEditLayout.ACT_SELECT_MODE.equals(actionId)))
-                    ? withAlpha(ModUiStyle.onColor(accent), 0xCC)
-                    : pal.hintColor;
+            int hintColor = keyCapHintColor(pal, cell, isSwapSelected, isSelectActive);
             Drawable longIcon = iconForAction(ctx, longActionId, hintColor);
             if (longIcon != null) {
                 int miniPx = Math.max(dp(ctx, 9), Math.round(iconPx * 0.48f));

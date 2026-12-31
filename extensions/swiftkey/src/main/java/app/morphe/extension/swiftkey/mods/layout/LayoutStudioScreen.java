@@ -2495,16 +2495,18 @@ public final class LayoutStudioScreen {
             return;
         }
 
+        java.util.HashMap<String, Integer> sampledKeyBgCache = new java.util.HashMap<>();
         int maxMain = Math.min(4, currentLayout.rows.size());
         for (int r = 0; r < maxMain; r++) {
-            previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r)));
+            previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r), themedBg, sampledKeyBgCache));
         }
         if (currentLayout.rows.size() > maxMain) {
-            previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain)));
+            previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain), themedBg, sampledKeyBgCache));
         }
     }
 
-    private View buildPreviewRow(final int rowIdx, SwiftKeyLayoutCodec.Row row) {
+    private View buildPreviewRow(final int rowIdx, SwiftKeyLayoutCodec.Row row,
+                                 Drawable themedBg, java.util.Map<String, Integer> sampledKeyBgCache) {
         LinearLayout rowView = new LinearLayout(activity);
         rowView.setOrientation(LinearLayout.HORIZONTAL);
         rowView.setGravity(Gravity.CENTER_VERTICAL);
@@ -2586,6 +2588,7 @@ public final class LayoutStudioScreen {
             }
             tile.setBackground(roundedRect(fillColor, borderColor, tileCorner, borderWidth));
             String keyType = themeKeyType(key);
+            int effectiveInkBg = liquidGlass ? previewBgColor() : fillColor;
             if (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null) {
                 Drawable themedKey = activeThemeAssets.keyDrawable(keyType, seamless, null);
                 if (themedKey != null) {
@@ -2601,6 +2604,17 @@ public final class LayoutStudioScreen {
                         tile.setBackground(themedKey);
                     }
                     tile.setPadding(0, 0, 0, 0);
+                    Integer cachedBg = sampledKeyBgCache != null ? sampledKeyBgCache.get(keyType) : null;
+                    if (cachedBg == null) {
+                        cachedBg = app.morphe.extension.swiftkey.mods.editor.TextEditOverlay
+                                .sampleDrawableCenterRgb(themedBg, themedKey, previewBgColor());
+                        if (cachedBg != null && sampledKeyBgCache != null) {
+                            sampledKeyBgCache.put(keyType, cachedBg);
+                        }
+                    }
+                    if (cachedBg != null) {
+                        effectiveInkBg = cachedBg;
+                    }
                 }
             }
 
@@ -2621,7 +2635,7 @@ public final class LayoutStudioScreen {
                 int baseHintInk = themeHintInk != null ? themeHintInk : previewHintColor();
                 int hintInk = (isSelectedKey || isHighlightedKey)
                         ? ensureReadableInk(Color.parseColor("#E2E8F0"), fillColor, true)
-                        : ensureReadableInk(baseHintInk, liquidGlass ? previewBgColor() : fillColor, true);
+                        : ensureReadableInk(baseHintInk, effectiveInkBg, true);
                 hintTv.setTextColor(hintInk);
                 hintTv.setSingleLine(true);
                 hintTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -2669,6 +2683,10 @@ public final class LayoutStudioScreen {
                 mainTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
                 Integer themeMainInk = (!isSelectedKey && !isHighlightedKey && activeThemeAssets != null)
                         ? activeThemeAssets.keyTextColor(keyType) : null;
+                if (themeMainInk == null && !isSelectedKey && !isHighlightedKey && activeThemeAssets != null
+                        && ("spacebar".equals(keyType) || "space".equals(keyType))) {
+                    themeMainInk = activeThemeAssets.keyTextColor("base");
+                }
                 int baseMainInk = themeMainInk != null
                         ? themeMainInk
                         : ((isFunc && activeThemePalette != null && activeThemePalette.accentColor != null)
@@ -2676,7 +2694,7 @@ public final class LayoutStudioScreen {
                         : previewTextColor());
                 int mainInk = (isSelectedKey || isHighlightedKey)
                         ? ensureReadableInk(Color.WHITE, fillColor, false)
-                        : ensureReadableInk(baseMainInk, liquidGlass ? previewBgColor() : fillColor, false);
+                        : ensureReadableInk(baseMainInk, effectiveInkBg, false);
                 mainTv.setTextColor(mainInk);
                 mainTv.setSingleLine(true);
                 Typeface mainTf = ThemeStudioRuntime.liveMainTypeface();

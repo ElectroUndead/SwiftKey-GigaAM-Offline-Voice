@@ -348,12 +348,102 @@ final class StudioStyle {
                 palette.put(key, colorValue);
             }
         }
+        JSONObject colorRef = literal(colorValue);
         JSONObject spaceObj = keys.optJSONObject("spacebar");
         if (spaceObj != null) {
             JSONObject tsRef = spaceObj.optJSONObject("text_style");
             if (tsRef != null) {
                 overrideTextStyleColor(tsRef, "spacebar", colorValue);
             }
+            JSONObject branding = spaceObj.optJSONObject("branding");
+            if (branding != null) {
+                if (branding.has("unpressed")) branding.put("unpressed", new JSONObject(colorRef.toString()));
+                if (branding.has("pressed")) branding.put("pressed", new JSONObject(colorRef.toString()));
+            }
+        }
+        JSONObject lssbObj = keys.optJSONObject("lssb");
+        if (lssbObj != null) {
+            JSONObject tsRef = lssbObj.optJSONObject("text_style");
+            if (tsRef != null) {
+                overrideTextStyleColor(tsRef, "lssb", colorValue);
+            }
+            JSONObject arrows = lssbObj.optJSONObject("arrow_color");
+            if (arrows != null) {
+                if (arrows.has("unpressed")) arrows.put("unpressed", new JSONObject(colorRef.toString()));
+                if (arrows.has("pressed")) arrows.put("pressed", new JSONObject(colorRef.toString()));
+            }
+        }
+    }
+
+    /**
+     * Repairs themes (such as White Keys, Blue, Light, IOS, Darkness, etc.) where the language-switcher
+     * spacebar ({@code lssb}) shares the exact same keycap background as {@code base}, yet defines a
+     * near-invisible {@code lssb.text_style} with the opposite brightness of {@code base.text_style}
+     * (e.g. pale {@code #D0D0D0} on a white spacebar or dark {@code #171717} on a black spacebar).
+     * Leaves already-readable themes completely untouched.
+     */
+    static String fixUnreadableSpacebarLabel(String rawJson) {
+        if (rawJson == null || rawJson.isEmpty() || !rawJson.contains("\"lssb\"")) {
+            return rawJson;
+        }
+        try {
+            JSONObject root = new JSONObject(rawJson);
+            StudioStyle st = new StudioStyle(root);
+            JSONObject baseObj = st.keys.optJSONObject("base");
+            JSONObject lssbObj = st.keys.optJSONObject("lssb");
+            if (baseObj == null || lssbObj == null) return rawJson;
+
+            JSONObject baseBg = child(child(baseObj, "background"), "unpressed");
+            JSONObject lssbBg = child(child(lssbObj, "background"), "unpressed");
+            if (baseBg.length() == 0 || !baseBg.toString().equals(lssbBg.toString())) {
+                return rawJson;
+            }
+
+            boolean dark = "DARK".equalsIgnoreCase(root.optString("shade"));
+            Integer baseTxt = st.color(st.text("base", "text_style"), dark);
+            Integer lssbTxt = st.color(st.text("lssb", "text_style"), dark);
+            if (baseTxt == null || lssbTxt == null) return rawJson;
+            if (((baseTxt >>> 24) & 0xFF) < 96) return rawJson;
+
+            int baseLum = (((baseTxt >> 16) & 0xFF) * 299 + ((baseTxt >> 8) & 0xFF) * 587 + (baseTxt & 0xFF) * 114) / 1000;
+            int lssbLum = (((lssbTxt >> 16) & 0xFF) * 299 + ((lssbTxt >> 8) & 0xFF) * 587 + (lssbTxt & 0xFF) * 114) / 1000;
+            boolean baseIsDarkInk = baseLum < 95;   // dark letters -> light keycap
+            boolean baseIsLightInk = baseLum > 160; // light letters -> dark keycap
+            boolean lssbHiddenOnLight = baseIsDarkInk && (lssbLum > 165 || ((lssbTxt >>> 24) & 0xFF) < 96);
+            boolean lssbHiddenOnDark = baseIsLightInk && (lssbLum < 90 || ((lssbTxt >>> 24) & 0xFF) < 96);
+            if (!lssbHiddenOnLight && !lssbHiddenOnDark) {
+                return rawJson;
+            }
+
+            // Prefer the theme's own spacebar.branding color if it matches base ink polarity (e.g. #555555 on White Keys).
+            Integer target = null;
+            JSONObject spaceObj = st.keys.optJSONObject("spacebar");
+            if (spaceObj != null) {
+                Integer brand = st.color(child(child(spaceObj, "branding"), "unpressed"), dark);
+                if (brand != null && ((brand >>> 24) & 0xFF) >= 128) {
+                    int bLum = (((brand >> 16) & 0xFF) * 299 + ((brand >> 8) & 0xFF) * 587 + (brand & 0xFF) * 114) / 1000;
+                    if ((baseIsDarkInk && bLum < 120) || (baseIsLightInk && bLum > 135)) {
+                        target = brand | 0xFF000000;
+                    }
+                }
+            }
+            if (target == null) {
+                target = baseIsDarkInk ? 0xFF4B5563 : 0xFFB8C0CC;
+            }
+
+            JSONObject tsRef = lssbObj.optJSONObject("text_style");
+            if (tsRef != null) {
+                st.overrideTextStyleColor(tsRef, "lssb_fix", target);
+            }
+            JSONObject arrows = lssbObj.optJSONObject("arrow_color");
+            if (arrows != null) {
+                JSONObject ref = st.literal(target);
+                if (arrows.has("unpressed")) arrows.put("unpressed", new JSONObject(ref.toString()));
+                if (arrows.has("pressed")) arrows.put("pressed", new JSONObject(ref.toString()));
+            }
+            return root.toString();
+        } catch (Throwable ignored) {
+            return rawJson;
         }
     }
 

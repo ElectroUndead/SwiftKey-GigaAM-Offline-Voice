@@ -144,6 +144,18 @@ val clipboardGridPatch = bytecodePatch(
         val maxColReg = (setupInsns[valueOfIdx] as FiveRegisterInstruction).registerC
 
         // Insert in descending index order so earlier indices remain valid.
+        // Attach/refresh ClipboardFilterBar AFTER LayoutManager is installed (at every return-void),
+        // so RecyclerView wrapping and filter/notify never collide with StaggeredGridLayoutManager setup
+        // or detach active Fresco SwiftKeyDraweeView image loads.
+        val returnVoidIndices = setupInsns.indices.filter { setupInsns[it].opcode == Opcode.RETURN_VOID }.reversed()
+        for (retIdx in returnVoidIndices) {
+            setupMethod.addInstructions(
+                retIdx,
+                """
+                    invoke-static {p0}, $FILTER_BAR->attachToController(Ljava/lang/Object;)V
+                """.trimIndent(),
+            )
+        }
         setupMethod.addInstructions(
             valueOfIdx,
             """
@@ -156,13 +168,6 @@ val clipboardGridPatch = bytecodePatch(
             """
                 invoke-static {v$widthReg}, $MOD_SETTINGS->resolveClipboardItemWidth(F)F
                 move-result v$widthReg
-            """.trimIndent(),
-        )
-        // Attach/refresh the clipboard filter chip bar right above the RecyclerView.
-        setupMethod.addInstructions(
-            0,
-            """
-                invoke-static {p0}, $FILTER_BAR->attachToController(Ljava/lang/Object;)V
             """.trimIndent(),
         )
 
