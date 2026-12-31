@@ -911,14 +911,10 @@ final class VoiceOverlayGestureController {
                 if (!tryBeginGestureTracking(ev, w, h)) {
                     return false;
                 }
-                boolean hasTap = VoiceOverlayLayout.isActiveGestureAction(
-                        resolveActionForDirection(layout, DIR_TAP));
-                if (hasTap) {
-                    intercepted = true;
-                    return true;
-                }
-                // Pass-through mode (Tap = Off): let underlying buttons receive taps normally,
-                // intercepting only if the user drags past touchSlop into a swipe (or long-press fires).
+                // Always let underlying clickable buttons receive short taps normally, even when
+                // gestureTap is active: if no clickable child consumes ACTION_DOWN (empty space),
+                // the event bubbles to onTouchEvent() and fires DIR_TAP; if the user drags past
+                // touchSlop over a button, ACTION_MOVE intercepts and fires the swipe instead.
                 intercepted = false;
                 return false;
             }

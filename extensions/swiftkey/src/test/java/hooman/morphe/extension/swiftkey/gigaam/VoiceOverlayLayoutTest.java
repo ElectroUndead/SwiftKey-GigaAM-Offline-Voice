@@ -1343,14 +1343,24 @@ public final class VoiceOverlayLayoutTest {
         assertEquals("Busy picker must yield touch cleanly to underlying view", 2, childClicks[0]);
         pickerOpen[0] = false;
 
-        // 4. When gestureTap is active, tapping inside rect intercepts and fires gesture instead of child button
+        // 4. Even when gestureTap is active, tapping a clickable button inside the rect must still
+        // click the button (not hijack it into pause/resume), while tapping empty non-clickable space
+        // inside the rect fires DIR_TAP.
         int clicksBeforeStep4 = childClicks[0];
         layout.gestureTap = VoiceOverlayLayout.GEST_PAUSE;
         t = 4000L;
         ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 220f, 220f, 0));
         ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 220f, 220f, 0));
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-        assertEquals("Active tap gesture must intercept instead of clicking child", clicksBeforeStep4, childClicks[0]);
+        assertEquals("Tap on clickable button inside rect must still click child", clicksBeforeStep4 + 1, childClicks[0]);
+        assertEquals("Tap on clickable button must not fire DIR_TAP", 1, fired.size());
+
+        // 4b. Tapping empty non-clickable space inside the rect (x=90, y=220 -> nx=0.225 in [0.20, 0.95], left of button)
+        // bubbles to CustomGestureRectOverlay.onTouchEvent and fires DIR_TAP.
+        t = 4500L;
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, 90f, 220f, 0));
+        ov.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 40, android.view.MotionEvent.ACTION_UP, 90f, 220f, 0));
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertEquals(2, fired.size());
         assertEquals(VoiceOverlayGestureController.DIR_TAP + ":" + VoiceOverlayLayout.GEST_PAUSE, fired.get(1));
 
