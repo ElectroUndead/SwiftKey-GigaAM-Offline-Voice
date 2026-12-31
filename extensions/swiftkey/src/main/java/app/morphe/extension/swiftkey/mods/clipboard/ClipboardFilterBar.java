@@ -147,8 +147,8 @@ public final class ClipboardFilterBar {
         // Empty-state view when active filter yields 0 items
         LinearLayout emptyView = new LinearLayout(ctx);
         emptyView.setOrientation(LinearLayout.VERTICAL);
-        emptyView.setGravity(Gravity.CENTER);
-        emptyView.setPadding(dp(d, 16), dp(d, 12), dp(d, 16), dp(d, 12));
+        emptyView.setGravity(Gravity.CENTER_HORIZONTAL);
+        emptyView.setPadding(dp(d, 16), dp(d, 24), dp(d, 16), dp(d, 20));
         emptyView.setVisibility(View.GONE);
 
         BarHolder holder = new BarHolder(ctx, d, hsv, row, confirmBar, emptyView, rv, controller, adapter);
@@ -167,7 +167,7 @@ public final class ClipboardFilterBar {
         wrapper.addView(confirmBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         wrapper.addView(emptyView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         wrapper.addView(rv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         if (origLp != null) {
@@ -763,16 +763,14 @@ public final class ClipboardFilterBar {
                 try {
                     ViewParent wp = bar.getParent();
                     ViewParent gp = wp != null ? wp.getParent() : null;
-                    if (!(gp instanceof ViewGroup) || !(wp instanceof View)) return;
+                    if (!(gp instanceof ViewGroup)) return;
                     ViewGroup root = (ViewGroup) gp;
-                    int wrapIdx = root.indexOfChild((View) wp);
-                    for (int offset = 1; offset <= 2; offset++) {
-                        int si = wrapIdx + offset;
-                        if (wrapIdx >= 0 && si < root.getChildCount()) {
-                            View sibling = root.getChildAt(si);
-                            if (sibling != null) {
-                                sibling.setAlpha(isEmpty ? 0f : 1f);
-                            }
+                    int emptyId = ctx.getResources().getIdentifier(
+                            "clipboard_panel_empty_layout", "id", ctx.getPackageName());
+                    if (emptyId != 0) {
+                        View nativeEmpty = root.findViewById(emptyId);
+                        if (nativeEmpty != null) {
+                            nativeEmpty.setAlpha(isEmpty ? 0f : 1f);
                         }
                     }
                 } catch (Throwable ignored) {
