@@ -2226,10 +2226,150 @@ public final class ModsSettingsScreen {
         list.addView(card);
 
         toggle(I18n.tr("Панель фильтров в буфере обмена", "Clipboard filter bar", "Barra de filtros del portapapeles"),
-                I18n.tr("Чипы «Все / Текст / Фото / Закреп.» и фильтр по дате над сеткой буфера.",
-                        "All / Text / Photos / Pinned chips and date filter above the clipboard grid.",
-                        "Chips Todo / Texto / Fotos / Fijados y filtro por fecha sobre el portapapeles."),
+                I18n.tr("Чипы «Все / Текст / Фото / Ссылки / Закреп.» и фильтр по дате над сеткой буфера.",
+                        "All / Text / Photos / Links / Pinned chips and date filter above the clipboard grid.",
+                        "Chips Todo / Texto / Fotos / Enlaces / Fijados y filtro por fecha sobre el portapapeles."),
                 ModSettings.CLIPBOARD_FILTER_BAR, ModSettings.CLIPBOARD_FILTER_BAR_DEFAULT);
+
+        // Context menu customization card (Share / TTS / Web Search engine / Paste / Pin / Delete)
+        LinearLayout menuCard = ModUiStyle.card(activity);
+        TextView menuTitle = new TextView(activity);
+        menuTitle.setText(I18n.tr(
+                "Контекстное меню карточки (⋮)",
+                "Clipboard card context menu (⋮)",
+                "Menú contextual de tarjeta (⋮)"));
+        menuTitle.setTextColor(darkCard ? 0xFFF2F5FA : 0xFF141820);
+        menuTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        menuTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        menuCard.addView(menuTitle);
+
+        TextView menuSub = new TextView(activity);
+        menuSub.setText(I18n.tr(
+                "Выберите, какие пункты показывать при нажатии ⋮ на записи буфера, и поисковик для кнопки поиска.",
+                "Choose which actions appear when tapping ⋮ on a clip, plus your preferred web search engine.",
+                "Elige qué acciones mostrar al pulsar ⋮ en un elemento y tu buscador preferido."));
+        menuSub.setTextColor(darkCard ? 0xFF9AA7B8 : 0xFF5A6678);
+        menuSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        msLp.topMargin = dp(4);
+        msLp.bottomMargin = dp(10);
+        menuCard.addView(menuSub, msLp);
+
+        final String[] menuKeys = {
+                ModSettings.CLIPBOARD_MENU_SHARE,
+                ModSettings.CLIPBOARD_MENU_TTS,
+                ModSettings.CLIPBOARD_MENU_SEARCH,
+                ModSettings.CLIPBOARD_MENU_PASTE,
+                ModSettings.CLIPBOARD_MENU_PIN,
+                ModSettings.CLIPBOARD_MENU_DELETE
+        };
+        final String[] menuLabels = {
+                I18n.tr("Поделиться", "Share", "Compartir"),
+                I18n.tr("Озвучить (TTS)", "Read aloud (TTS)", "Leer (TTS)"),
+                I18n.tr("Поиск в сети", "Web search", "Buscar web"),
+                I18n.tr("Вставить", "Paste", "Pegar"),
+                I18n.tr("Закрепить", "Pin", "Fijar"),
+                I18n.tr("Удалить", "Delete", "Eliminar")
+        };
+        final TextView[] menuChips = new TextView[menuKeys.length];
+        final Runnable refreshMenuChips = () -> {
+            int accent = ModUiStyle.accentColor(activity);
+            boolean dark = ModUiStyle.isDark(activity);
+            int idleFill = dark ? 0xFF222A3D : 0xFFEFF3F8;
+            int idleStroke = dark ? 0xFF313A4F : 0xFFD6DCE6;
+            int idleFg = dark ? 0xFF9AA7B8 : 0xFF5A6678;
+            for (int i = 0; i < menuKeys.length; i++) {
+                boolean on = preferences.getBoolean(menuKeys[i], true);
+                TextView c = menuChips[i];
+                if (c == null) continue;
+                c.setText((on ? "✓ " : "") + menuLabels[i]);
+                c.setBackground(ModUiStyle.roundedRect(
+                        on ? accent : idleFill, dp(12), dp(1), on ? accent : idleStroke));
+                c.setTextColor(on ? 0xFFFFFFFF : idleFg);
+                c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            }
+        };
+        for (int r = 0; r < 2; r++) {
+            LinearLayout mRow = new LinearLayout(activity);
+            mRow.setOrientation(LinearLayout.HORIZONTAL);
+            for (int col = 0; col < 3; col++) {
+                final int idx = r * 3 + col;
+                TextView chip = new TextView(activity);
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                chip.setPadding(dp(4), dp(8), dp(4), dp(8));
+                chip.setOnClickListener(v -> {
+                    boolean cur = preferences.getBoolean(menuKeys[idx], true);
+                    preferences.edit().putBoolean(menuKeys[idx], !cur).apply();
+                    refreshMenuChips.run();
+                });
+                menuChips[idx] = chip;
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                if (col > 0) clp.leftMargin = dp(6);
+                mRow.addView(chip, clp);
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (r > 0) rlp.topMargin = dp(6);
+            menuCard.addView(mRow, rlp);
+        }
+        refreshMenuChips.run();
+
+        TextView engLabel = new TextView(activity);
+        engLabel.setText(I18n.tr("Поисковик для кнопки поиска:", "Search engine:", "Buscador:"));
+        engLabel.setTextColor(darkCard ? 0xFF9AA7B8 : 0xFF5A6678);
+        engLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = dp(12);
+        elp.bottomMargin = dp(6);
+        menuCard.addView(engLabel, elp);
+
+        final String[] engValues = {"google", "yandex", "duckduckgo", "bing"};
+        final String[] engLabels = {"Google", I18n.tr("Яндекс", "Yandex", "Yandex"), "DDG", "Bing"};
+        LinearLayout engRow = new LinearLayout(activity);
+        engRow.setOrientation(LinearLayout.HORIZONTAL);
+        final TextView[] engChips = new TextView[engValues.length];
+        final Runnable refreshEng = () -> {
+            String cur = preferences.getString(ModSettings.CLIPBOARD_SEARCH_ENGINE, ModSettings.CLIPBOARD_SEARCH_ENGINE_DEFAULT);
+            int accent = ModUiStyle.accentColor(activity);
+            boolean dark = ModUiStyle.isDark(activity);
+            int idleFill = dark ? 0xFF222A3D : 0xFFEFF3F8;
+            int idleStroke = dark ? 0xFF313A4F : 0xFFD6DCE6;
+            int idleFg = dark ? 0xFFF2F5FA : 0xFF141820;
+            for (int i = 0; i < engValues.length; i++) {
+                boolean active = engValues[i].equals(cur);
+                TextView c = engChips[i];
+                if (c == null) continue;
+                c.setBackground(ModUiStyle.roundedRect(
+                        active ? accent : idleFill, dp(12), dp(1), active ? accent : idleStroke));
+                c.setTextColor(active ? 0xFFFFFFFF : idleFg);
+                c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            }
+        };
+        for (int i = 0; i < engValues.length; i++) {
+            final String val = engValues[i];
+            TextView chip = new TextView(activity);
+            chip.setText(engLabels[i]);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            chip.setPadding(dp(4), dp(8), dp(4), dp(8));
+            chip.setOnClickListener(v -> {
+                preferences.edit().putString(ModSettings.CLIPBOARD_SEARCH_ENGINE, val).apply();
+                refreshEng.run();
+            });
+            engChips[i] = chip;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+            if (i > 0) clp.leftMargin = dp(6);
+            engRow.addView(chip, clp);
+        }
+        refreshEng.run();
+        menuCard.addView(engRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        list.addView(menuCard);
     }
 
     private void addTtsSettingsSection() {

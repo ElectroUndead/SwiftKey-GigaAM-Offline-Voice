@@ -92,6 +92,14 @@ public final class ModSettings {
     public static final String CLIPBOARD_GRID_COLUMNS = "revanced_clipboard_grid_columns";
     /** Shows All / Text / Photos / Pinned + Date filter chips above the clipboard panel. */
     public static final String CLIPBOARD_FILTER_BAR = "revanced_clipboard_filter_bar";
+    /** Customizable clipboard item context menu items & search engine. */
+    public static final String CLIPBOARD_MENU_PASTE = "revanced_clipboard_menu_paste";
+    public static final String CLIPBOARD_MENU_PIN = "revanced_clipboard_menu_pin";
+    public static final String CLIPBOARD_MENU_SHARE = "revanced_clipboard_menu_share";
+    public static final String CLIPBOARD_MENU_TTS = "revanced_clipboard_menu_tts";
+    public static final String CLIPBOARD_MENU_SEARCH = "revanced_clipboard_menu_search";
+    public static final String CLIPBOARD_MENU_DELETE = "revanced_clipboard_menu_delete";
+    public static final String CLIPBOARD_SEARCH_ENGINE = "revanced_clipboard_search_engine";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
     /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
@@ -146,6 +154,13 @@ public final class ModSettings {
     public static final boolean SPACE_SWIPE_ANGLE_LOCK_DEFAULT = false;
     public static final int CLIPBOARD_GRID_COLUMNS_DEFAULT = 0;
     public static final boolean CLIPBOARD_FILTER_BAR_DEFAULT = true;
+    public static final boolean CLIPBOARD_MENU_PASTE_DEFAULT = true;
+    public static final boolean CLIPBOARD_MENU_PIN_DEFAULT = true;
+    public static final boolean CLIPBOARD_MENU_SHARE_DEFAULT = true;
+    public static final boolean CLIPBOARD_MENU_TTS_DEFAULT = true;
+    public static final boolean CLIPBOARD_MENU_SEARCH_DEFAULT = true;
+    public static final boolean CLIPBOARD_MENU_DELETE_DEFAULT = true;
+    public static final String CLIPBOARD_SEARCH_ENGINE_DEFAULT = "google";
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
@@ -205,6 +220,13 @@ public final class ModSettings {
     private static volatile boolean spaceSwipeAngleLock = SPACE_SWIPE_ANGLE_LOCK_DEFAULT;
     private static volatile int clipboardGridColumns = CLIPBOARD_GRID_COLUMNS_DEFAULT;
     private static volatile boolean clipboardFilterBar = CLIPBOARD_FILTER_BAR_DEFAULT;
+    private static volatile boolean clipboardMenuPaste = CLIPBOARD_MENU_PASTE_DEFAULT;
+    private static volatile boolean clipboardMenuPin = CLIPBOARD_MENU_PIN_DEFAULT;
+    private static volatile boolean clipboardMenuShare = CLIPBOARD_MENU_SHARE_DEFAULT;
+    private static volatile boolean clipboardMenuTts = CLIPBOARD_MENU_TTS_DEFAULT;
+    private static volatile boolean clipboardMenuSearch = CLIPBOARD_MENU_SEARCH_DEFAULT;
+    private static volatile boolean clipboardMenuDelete = CLIPBOARD_MENU_DELETE_DEFAULT;
+    private static volatile String clipboardSearchEngine = CLIPBOARD_SEARCH_ENGINE_DEFAULT;
     private static volatile boolean debugLogging = DEBUG_LOGGING_DEFAULT;
 
     private ModSettings() {
@@ -288,6 +310,14 @@ public final class ModSettings {
         int rawClipCols = p.getInt(CLIPBOARD_GRID_COLUMNS, CLIPBOARD_GRID_COLUMNS_DEFAULT);
         clipboardGridColumns = Math.max(0, Math.min(3, rawClipCols));
         clipboardFilterBar = p.getBoolean(CLIPBOARD_FILTER_BAR, CLIPBOARD_FILTER_BAR_DEFAULT);
+        clipboardMenuPaste = p.getBoolean(CLIPBOARD_MENU_PASTE, CLIPBOARD_MENU_PASTE_DEFAULT);
+        clipboardMenuPin = p.getBoolean(CLIPBOARD_MENU_PIN, CLIPBOARD_MENU_PIN_DEFAULT);
+        clipboardMenuShare = p.getBoolean(CLIPBOARD_MENU_SHARE, CLIPBOARD_MENU_SHARE_DEFAULT);
+        clipboardMenuTts = p.getBoolean(CLIPBOARD_MENU_TTS, CLIPBOARD_MENU_TTS_DEFAULT);
+        clipboardMenuSearch = p.getBoolean(CLIPBOARD_MENU_SEARCH, CLIPBOARD_MENU_SEARCH_DEFAULT);
+        clipboardMenuDelete = p.getBoolean(CLIPBOARD_MENU_DELETE, CLIPBOARD_MENU_DELETE_DEFAULT);
+        String rawSearch = p.getString(CLIPBOARD_SEARCH_ENGINE, CLIPBOARD_SEARCH_ENGINE_DEFAULT);
+        clipboardSearchEngine = (rawSearch == null || rawSearch.isEmpty()) ? CLIPBOARD_SEARCH_ENGINE_DEFAULT : rawSearch;
         if (prevShowCand != showCandidateStrip || prevCandH != candidateStripHeight
                 || prevCandF != candidateFontSize
                 || prevTbH != toolbarHeight || prevTbI != toolbarIconSize) {
@@ -710,6 +740,14 @@ public final class ModSettings {
     public static boolean clipboardFilterBar() {
         return clipboardFilterBar;
     }
+
+    public static boolean clipboardMenuPaste() { return clipboardMenuPaste; }
+    public static boolean clipboardMenuPin() { return clipboardMenuPin; }
+    public static boolean clipboardMenuShare() { return clipboardMenuShare; }
+    public static boolean clipboardMenuTts() { return clipboardMenuTts; }
+    public static boolean clipboardMenuSearch() { return clipboardMenuSearch; }
+    public static boolean clipboardMenuDelete() { return clipboardMenuDelete; }
+    public static String clipboardSearchEngine() { return clipboardSearchEngine; }
 
     /** Bytecode hook for SwiftKey's clipboard_single_column_enabled getter. */
     public static boolean resolveClipboardSingleColumn(boolean stockSingleColumn) {

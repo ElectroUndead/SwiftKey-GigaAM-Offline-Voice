@@ -235,11 +235,11 @@ public final class ModSearchIndex {
 
         list.add(new Entry(
                 "clipboard_grid",
-                "Сетка и фильтры буфера обмена", "Clipboard grid & filters", "Cuadrícula y filtros del portapapeles",
-                "Выбор числа столбцов (Авто / 1 / 2 / 3) и панель чипов Текст / Фото / Закреп. / Дата.",
-                "Choose column count (Auto / 1 / 2 / 3) and Text / Photos / Pinned / Date filter bar.",
-                "Elige columnas (Auto / 1 / 2 / 3) y barra de filtros Texto / Fotos / Fijados / Fecha.",
-                "буфер обмена сетка колонки столбец плитка фильтры фото текст дата закреп gboard clipboard grid columns filter",
+                "Буфер обмена: сетка, фильтры и меню", "Clipboard: grid, filters & menu", "Portapapeles: cuadrícula, filtros y menú",
+                "Столбцы (Авто / 1 / 2 / 3), чипы фильтров, меню карточки (Поделиться, TTS, Google/Яндекс/DDG/Bing).",
+                "Columns (Auto / 1 / 2 / 3), filter chips, card menu (Share, TTS, Google/Yandex/DDG/Bing).",
+                "Columnas (Auto / 1 / 2 / 3), filtros y menú de tarjeta (Compartir, TTS, Google/Yandex/DDG/Bing).",
+                "буфер обмена сетка колонки фильтры фото ссылки дата поделиться google яндекс duckduckgo bing tts clipboard grid filter share search",
                 SECTION_TYPING));
 
         list.add(new Entry(

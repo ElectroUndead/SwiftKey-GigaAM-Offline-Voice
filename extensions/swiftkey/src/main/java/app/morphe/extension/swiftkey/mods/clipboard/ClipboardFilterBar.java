@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.ModUiStyle;
 import app.morphe.extension.swiftkey.mods.settings.ModSettings;
+import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 
 /**
  * Enhances SwiftKey's native clipboard panel with:
@@ -77,48 +78,266 @@ public final class ClipboardFilterBar {
     }
 
     /**
-     * Replaces SwiftKey's "Search with Bing" button in the clipboard item context menu
-     * with a native Android "Share" button for both text and image clips.
+     * Customizes SwiftKey's clipboard item context menu according to ModSettings:
+     * toggles Paste / Pin / Delete visibility, switches Web Search to Google / Yandex / DDG / Bing,
+     * and injects native-styled Share and Read Aloud (TTS) actions.
      */
     public static void bindShareAction(Object controller, Object item) {
         if (controller == null || item == null) return;
         try {
             Object binding = getFieldObj(controller, "t");
             if (binding == null) return;
-            Object rawBtn = getFieldObj(binding, "a");
+            Object rawSearchBtn = getFieldObj(binding, "a");
             Object rawModal = getFieldObj(binding, "d");
-            if (!(rawBtn instanceof TextView)) return;
-            TextView shareBtn = (TextView) rawBtn;
+            if (!(rawSearchBtn instanceof TextView)) return;
+            TextView searchBtn = (TextView) rawSearchBtn;
             View modalDialog = rawModal instanceof View ? (View) rawModal : null;
+            Context ctx = searchBtn.getContext();
+            float d = ctx.getResources().getDisplayMetrics().density;
 
             String text = getFieldObj(item, "a") instanceof String ? (String) getFieldObj(item, "a") : null;
+            boolean hasText = text != null && !text.isEmpty();
             Object imgData = getFieldObj(item, "c");
             Uri imageUri = extractImageUri(imgData);
-            boolean canShare = (text != null && !text.isEmpty()) || imageUri != null;
-            if (!canShare) {
-                shareBtn.setVisibility(View.GONE);
-                return;
+            boolean canShare = hasText || imageUri != null;
+
+            // 1. Toggle native Paste / Pin / Delete buttons
+            if (modalDialog != null) {
+                setViewVisibleByName(modalDialog, ctx, "clipboard_action_paste", ModSettings.clipboardMenuPaste());
+                setViewVisibleByName(modalDialog, ctx, "clipboard_action_pin", ModSettings.clipboardMenuPin());
+                setViewVisibleByName(modalDialog, ctx, "clipboard_action_delete", ModSettings.clipboardMenuDelete());
             }
 
-            Context ctx = shareBtn.getContext();
-            float d = ctx.getResources().getDisplayMetrics().density;
-            shareBtn.setText(I18n.tr("Поделиться", "Share", "Compartir"));
-            try {
-                Method setIcon = shareBtn.getClass().getMethod("setIcon", Drawable.class);
-                setIcon.invoke(shareBtn, new ShareIconDrawable(shareBtn.getCurrentTextColor(), d));
-            } catch (Throwable ignored) {
-            }
-            shareBtn.setVisibility(View.VISIBLE);
-            shareBtn.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (modalDialog != null) {
-                    modalDialog.setVisibility(View.GONE);
+            // 2. Configure Web Search button (Google / Yandex / DuckDuckGo / Bing)
+            if (ModSettings.clipboardMenuSearch() && hasText) {
+                String engine = ModSettings.clipboardSearchEngine();
+                String searchLabel;
+                if ("yandex".equals(engine)) {
+                    searchLabel = I18n.tr("Поиск в Яндексе", "Search on Yandex", "Buscar en Yandex");
+                } else if ("duckduckgo".equals(engine)) {
+                    searchLabel = I18n.tr("Поиск в DuckDuckGo", "Search on DuckDuckGo", "Buscar en DuckDuckGo");
+                } else if ("bing".equals(engine)) {
+                    searchLabel = I18n.tr("Поиск в Bing", "Search with Bing", "Buscar con Bing");
+                } else {
+                    searchLabel = I18n.tr("Поиск в Google", "Search on Google", "Buscar en Google");
                 }
-                launchShareSheet(v.getContext(), text, imageUri);
-            });
+                searchBtn.setText(searchLabel);
+                setButtonIconSafe(searchBtn, new SearchIconDrawable(searchBtn.getCurrentTextColor(), d));
+                searchBtn.setVisibility(View.VISIBLE);
+                final String queryText = text;
+                searchBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (modalDialog != null) modalDialog.setVisibility(View.GONE);
+                    launchWebSearch(v.getContext(), engine, queryText);
+                });
+            } else {
+                searchBtn.setVisibility(View.GONE);
+            }
+
+            // 3. Inject custom Share & TTS rows into the menu LinearLayoutCompat
+            ViewParent menuParent = searchBtn.getParent();
+            if (menuParent instanceof ViewGroup) {
+                ViewGroup menuContainer = (ViewGroup) menuParent;
+                int searchIdx = menuContainer.indexOfChild(searchBtn);
+
+                TextView shareRow = ensureMenuRow(menuContainer, searchBtn, "morphe_clip_menu_share", searchIdx);
+                if (ModSettings.clipboardMenuShare() && canShare) {
+                    shareRow.setText(I18n.tr("Поделиться", "Share", "Compartir"));
+                    setCompoundStartIcon(shareRow, new ShareIconDrawable(shareRow.getCurrentTextColor(), d), d);
+                    shareRow.setVisibility(View.VISIBLE);
+                    shareRow.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (modalDialog != null) modalDialog.setVisibility(View.GONE);
+                        launchShareSheet(v.getContext(), text, imageUri);
+                    });
+                } else {
+                    shareRow.setVisibility(View.GONE);
+                }
+
+                int ttsInsertIdx = menuContainer.indexOfChild(shareRow) + 1;
+                TextView ttsRow = ensureMenuRow(menuContainer, searchBtn, "morphe_clip_menu_tts", ttsInsertIdx);
+                if (ModSettings.clipboardMenuTts() && hasText) {
+                    ttsRow.setText(I18n.tr("Озвучить (TTS)", "Read aloud (TTS)", "Leer en voz alta (TTS)"));
+                    setCompoundStartIcon(ttsRow, new SpeakerIconDrawable(ttsRow.getCurrentTextColor(), d), d);
+                    ttsRow.setVisibility(View.VISIBLE);
+                    final String speakPayload = text;
+                    ttsRow.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (modalDialog != null) modalDialog.setVisibility(View.GONE);
+                        try {
+                            TtsBridge.speakText(v.getContext(), speakPayload);
+                        } catch (Throwable t) {
+                            Log.w(TAG, "TTS speakText failed", t);
+                        }
+                    });
+                } else {
+                    ttsRow.setVisibility(View.GONE);
+                }
+            }
         } catch (Throwable t) {
             Log.w(TAG, "bindShareAction failed", t);
         }
+    }
+
+    private static void setViewVisibleByName(View root, Context ctx, String resName, boolean visible) {
+        try {
+            int id = ctx.getResources().getIdentifier(resName, "id", ctx.getPackageName());
+            if (id == 0) {
+                id = ctx.getResources().getIdentifier(resName, "id", "com.touchtype.swiftkey.beta");
+            }
+            if (id != 0) {
+                View v = root.findViewById(id);
+                if (v != null && !visible) {
+                    v.setVisibility(View.GONE);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setButtonIconSafe(TextView btn, Drawable icon) {
+        try {
+            Method setIcon = btn.getClass().getMethod("setIcon", Drawable.class);
+            setIcon.invoke(btn, icon);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static TextView ensureMenuRow(ViewGroup container, TextView templateBtn, String tag, int insertIdx) {
+        View existing = container.findViewWithTag(tag);
+        if (existing instanceof TextView) {
+            TextView tv = (TextView) existing;
+            tv.setTextColor(templateBtn.getCurrentTextColor());
+            return tv;
+        }
+        Context ctx = templateBtn.getContext();
+        float d = ctx.getResources().getDisplayMetrics().density;
+        TextView tv = new TextView(ctx);
+        tv.setTag(tag);
+        tv.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        tv.setSingleLine(true);
+        tv.setTextColor(templateBtn.getCurrentTextColor());
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, templateBtn.getTextSize());
+        tv.setTypeface(templateBtn.getTypeface());
+        int padStart = templateBtn.getPaddingStart() > 0 ? templateBtn.getPaddingStart() : dp(d, 16);
+        int padEnd = templateBtn.getPaddingEnd() > 0 ? templateBtn.getPaddingEnd() : dp(d, 16);
+        tv.setPaddingRelative(padStart, dp(d, 11), padEnd, dp(d, 11));
+        tv.setMinHeight(Math.max(dp(d, 44), templateBtn.getMinHeight()));
+        TypedValue ripple = new TypedValue();
+        if (ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
+            tv.setBackgroundResource(ripple.resourceId);
+        }
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        int safeIdx = Math.max(0, Math.min(insertIdx, container.getChildCount()));
+        container.addView(tv, safeIdx, lp);
+        return tv;
+    }
+
+    private static void setCompoundStartIcon(TextView tv, Drawable icon, float d) {
+        int sz = dp(d, 20);
+        icon.setBounds(0, 0, sz, sz);
+        tv.setCompoundDrawablesRelative(icon, null, null, null);
+        tv.setCompoundDrawablePadding(dp(d, 12));
+    }
+
+    private static void launchWebSearch(Context ctx, String engine, String query) {
+        if (ctx == null || query == null || query.isEmpty()) return;
+        try {
+            String trimmed = query.length() > 500 ? query.substring(0, 500) : query;
+            String encoded = Uri.encode(trimmed);
+            String url;
+            if ("yandex".equals(engine)) {
+                url = "https://ya.ru/search/?text=" + encoded;
+            } else if ("duckduckgo".equals(engine)) {
+                url = "https://duckduckgo.com/?q=" + encoded;
+            } else if ("bing".equals(engine)) {
+                url = "https://www.bing.com/search?q=" + encoded;
+            } else {
+                url = "https://www.google.com/search?q=" + encoded;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "launchWebSearch failed", t);
+        }
+    }
+
+    private static final class SearchIconDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int sizePx;
+
+        SearchIconDrawable(int color, float d) {
+            this.sizePx = dp(d, 20);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.5f, 1.8f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            float w = getBounds().width() > 0 ? getBounds().width() : sizePx;
+            float h = getBounds().height() > 0 ? getBounds().height() : sizePx;
+            float x0 = getBounds().left;
+            float y0 = getBounds().top;
+            float cx = x0 + w * 0.43f, cy = y0 + h * 0.43f, r = w * 0.27f;
+            c.drawCircle(cx, cy, r, paint);
+            c.drawLine(cx + r * 0.72f, cy + r * 0.72f, x0 + w * 0.84f, y0 + h * 0.84f, paint);
+        }
+
+        @Override public int getIntrinsicWidth() { return sizePx; }
+        @Override public int getIntrinsicHeight() { return sizePx; }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    private static final class SpeakerIconDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int sizePx;
+
+        SpeakerIconDrawable(int color, float d) {
+            this.sizePx = dp(d, 20);
+            paint.setColor(color);
+            paint.setStrokeWidth(Math.max(1.5f, 1.7f * d));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            float w = getBounds().width() > 0 ? getBounds().width() : sizePx;
+            float h = getBounds().height() > 0 ? getBounds().height() : sizePx;
+            float x0 = getBounds().left;
+            float y0 = getBounds().top;
+            android.graphics.Path p = new android.graphics.Path();
+            p.moveTo(x0 + w * 0.16f, y0 + h * 0.38f);
+            p.lineTo(x0 + w * 0.34f, y0 + h * 0.38f);
+            p.lineTo(x0 + w * 0.56f, y0 + h * 0.20f);
+            p.lineTo(x0 + w * 0.56f, y0 + h * 0.80f);
+            p.lineTo(x0 + w * 0.34f, y0 + h * 0.62f);
+            p.lineTo(x0 + w * 0.16f, y0 + h * 0.62f);
+            p.close();
+            paint.setStyle(Paint.Style.FILL);
+            c.drawPath(p, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            android.graphics.RectF arc1 = new android.graphics.RectF(
+                    x0 + w * 0.50f, y0 + h * 0.34f, x0 + w * 0.72f, y0 + h * 0.66f);
+            c.drawArc(arc1, -55f, 110f, false, paint);
+            android.graphics.RectF arc2 = new android.graphics.RectF(
+                    x0 + w * 0.56f, y0 + h * 0.22f, x0 + w * 0.86f, y0 + h * 0.78f);
+            c.drawArc(arc2, -55f, 110f, false, paint);
+        }
+
+        @Override public int getIntrinsicWidth() { return sizePx; }
+        @Override public int getIntrinsicHeight() { return sizePx; }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private static Uri extractImageUri(Object imgData) {
