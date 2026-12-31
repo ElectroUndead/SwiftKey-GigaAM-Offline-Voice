@@ -273,8 +273,8 @@ public final class VoiceOverlayLayout {
         }
         if (PRESET_ONE_HAND.equals(preset)) {
             l.presetId = PRESET_ONE_HAND;
-            l.heightMode = HEIGHT_STANDARD;
-            l.heightPercent = 100;
+            l.heightMode = HEIGHT_COMPACT;
+            l.heightPercent = 85;
             l.surfaceStyle = STYLE_GLASS;
             l.accentColor = ACCENT_EMERALD;
             l.pauseAlign = ALIGN_RIGHT;
@@ -283,17 +283,17 @@ public final class VoiceOverlayLayout {
             l.widthPercent = DEFAULT_ONE_HAND_WIDTH_PERCENT;
             l.bottomMarginDp = 0;
             l.indicatorStyle = IND_CAPSULE;
-            l.buttonLabelStyle = BTN_STYLE_AUTO;
+            l.buttonLabelStyle = BTN_STYLE_ICONS;
             l.matchKeyboardHeight = false;
             l.showTopBar = true;
             l.showModePill = false;
             l.showTimer = true;
-            l.showStatus = true;
+            l.showStatus = false;
             l.showWaveform = true;
             l.showToolsRow = true;
             l.showBottomRow = true;
             l.toolsRow.clear();
-            l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_CLEAR, ACT_NEWLINE, ACT_PUNCT, ACT_MULTI_LANG));
+            l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_CLEAR, ACT_NEWLINE, ACT_SEND));
             l.bottomRow.clear();
             l.bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_DONE));
             return l;

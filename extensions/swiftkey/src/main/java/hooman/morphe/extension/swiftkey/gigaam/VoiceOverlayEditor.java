@@ -1726,7 +1726,7 @@ final class VoiceOverlayEditor {
                 && (oneHand || layout.widthPercent < 99);
         if (sheetBackdropToBottom) {
             GradientDrawable sheetBg = new GradientDrawable();
-            sheetBg.setColor(pal.dark ? 0xFF101218 : 0xFFE9EDF5);
+            sheetBg.setColor(pal.dark ? 0xD9090B10 : 0xE6DDE4F0);
             float sr = dp(d, capsule ? 22 : 16);
             sheetBg.setCornerRadii(new float[]{sr, sr, sr, sr, 0, 0, 0, 0});
             wrapper.setBackground(sheetBg);
@@ -1743,7 +1743,7 @@ final class VoiceOverlayEditor {
             bg.setColor(pal.bg);
         }
         float r = dp(d, capsule ? 22 : 16);
-        if (capsule || liftedCard) {
+        if (capsule || liftedCard || oneHand) {
             bg.setCornerRadius(r);
         } else {
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
@@ -1771,11 +1771,14 @@ final class VoiceOverlayEditor {
             lp.bottomMargin = effectiveInset + extraBottom;
             card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8));
         } else {
-            lp.leftMargin = 0;
-            lp.rightMargin = 0;
-            lp.topMargin = 0;
-            lp.bottomMargin = 0;
-            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8), dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8) + effectiveInset);
+            int sideInset = oneHand ? dp(d, 6) : 0;
+            boolean leftAnchored = VoiceOverlayLayout.SIDE_LEFT.equals(layout.panelSide);
+            lp.leftMargin = (oneHand && leftAnchored) ? sideInset : 0;
+            lp.rightMargin = (oneHand && !leftAnchored) ? sideInset : 0;
+            lp.topMargin = oneHand ? dp(d, 4) : 0;
+            lp.bottomMargin = oneHand ? (dp(d, 6) + effectiveInset) : 0;
+            card.setPadding(dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8),
+                    dp(d, oneHand ? 10 : 14), dp(d, isEditor ? 5 : 8) + (oneHand ? 0 : effectiveInset));
         }
         card.setLayoutParams(lp);
     }
