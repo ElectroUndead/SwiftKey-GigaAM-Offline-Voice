@@ -4646,7 +4646,7 @@ public final class GigaAmVoiceOverlay {
 
     private static String formatTinyAsrBrand(Context ctx) {
         String pack = ctx != null ? GigaAmVoiceConfig.getTinyAsrPack(ctx) : "";
-        return GigaAmVoiceConfig.TINYASR_PACK_RUIT.equals(pack) ? "TinyASR IT" : "TinyASR";
+        return GigaAmVoiceConfig.formatTinyAsrBrand(pack);
     }
 
     private static String formatEngineChipLabel(Context ctx, String eng) {

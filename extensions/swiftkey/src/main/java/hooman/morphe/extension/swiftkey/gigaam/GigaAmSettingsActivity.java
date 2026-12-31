@@ -84,7 +84,6 @@ public final class GigaAmSettingsActivity extends Activity {
             "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
     private static final String[][] TINYASR_PACKS = {
             {"en-ru-uk", "EN / RU / UK (~32 МБ)", "ru"},
-            {"en-ru-uk+ruit", "RU + IT · дообучен на разговорный русский и IT-термины (~32 МБ, alesha-pro)", "ru"},
             {"uz", "UZ · Узбекский (~33 МБ)", "uz"},
             {"kk-ky", "KK / KY · Казахский / Киргизский (~36 МБ)", "kk"},
             {"tr-az", "TR / AZ (~30 МБ)", "tr"},
@@ -102,6 +101,11 @@ public final class GigaAmSettingsActivity extends Activity {
             {"zh", "ZH (~36 МБ)", "zh"},
             {"ja", "JA (~37 МБ)", "ja"},
             {"ko", "KO (~36 МБ)", "ko"}
+    };
+    private static final String[][] TINYASR_AUTHOR_PACKS = {
+            {GigaAmVoiceConfig.TINYASR_PACK_RU_UZ, "RU + UZ · авторская дистиллированная модель (~36 МБ, ElectroUndead)", "ru"},
+            {GigaAmVoiceConfig.TINYASR_PACK_RU_KY, "RU + KY · авторская дистиллированная модель (~36 МБ, ElectroUndead)", "ru"},
+            {GigaAmVoiceConfig.TINYASR_PACK_RUIT, "RU + IT · разговорный русский и IT-термины (~32 МБ, alesha-pro)", "ru"}
     };
 
     private static final String[][] CLOUD_LANGUAGES = {
@@ -1643,7 +1647,7 @@ public final class GigaAmSettingsActivity extends Activity {
         if (heroEngineTitle == null || heroBadge == null || heroSummary == null) return;
         String title = GigaAmVoiceConfig.getEngineDisplayName(curEngine);
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(curEngine)) {
-            String tinyBrand = GigaAmVoiceConfig.TINYASR_PACK_RUIT.equals(tinyPack) ? "TinyASR IT" : "TinyASR";
+            String tinyBrand = GigaAmVoiceConfig.formatTinyAsrBrand(tinyPack);
             title = tinyBrand + " (" + tinyPack + " · " + GigaAmVoiceConfig.formatTinyAsrLangShort(tinyLang) + ")";
         } else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(curEngine)) {
             title = "Multilingual v2 (" + multiLabel + ")";
@@ -2165,6 +2169,9 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private static String findDefaultLangForPack(String pack) {
+        for (String[] row : TINYASR_AUTHOR_PACKS) {
+            if (row[0].equals(pack)) return row[2];
+        }
         for (String[] row : TINYASR_PACKS) {
             if (row[0].equals(pack)) return row[2];
         }
@@ -2487,20 +2494,60 @@ public final class GigaAmSettingsActivity extends Activity {
 
     private void showTinyAsrPackDialog() {
         String curPack = GigaAmVoiceConfig.getTinyAsrPack(this);
-        String[] labels = new String[TINYASR_PACKS.length];
-        int checked = 0;
+        boolean curIsAuthor = false;
+        for (String[] row : TINYASR_AUTHOR_PACKS) {
+            if (row[0].equals(curPack)) {
+                curIsAuthor = true;
+                break;
+            }
+        }
+        String authorHeader = I18n.tr(
+                "★ Авторские модели (" + TINYASR_AUTHOR_PACKS.length + ") ▸",
+                "★ Author & community packs (" + TINYASR_AUTHOR_PACKS.length + ") ▸",
+                "★ Modelos de autor (" + TINYASR_AUTHOR_PACKS.length + ") ▸");
+        if (curIsAuthor) {
+            authorHeader += " [" + GigaAmVoiceConfig.formatTinyAsrBrand(curPack) + "]";
+        }
+        String[] labels = new String[TINYASR_PACKS.length + 1];
+        labels[0] = authorHeader;
+        int checked = curIsAuthor ? 0 : -1;
         for (int i = 0; i < TINYASR_PACKS.length; i++) {
-            labels[i] = TINYASR_PACKS[i][0] + " · " + TINYASR_PACKS[i][1];
-            if (TINYASR_PACKS[i][0].equals(curPack)) checked = i;
+            labels[i + 1] = TINYASR_PACKS[i][0] + " · " + TINYASR_PACKS[i][1];
+            if (TINYASR_PACKS[i][0].equals(curPack)) checked = i + 1;
         }
         new AlertDialog.Builder(this)
                 .setTitle(I18n.tr("Языковой пак TinyASR", "TinyASR language pack", "Paquete de idioma TinyASR"))
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    String pack = TINYASR_PACKS[which][0];
+                    d.dismiss();
+                    if (which == 0) {
+                        showTinyAsrAuthorPackDialog();
+                        return;
+                    }
+                    String pack = TINYASR_PACKS[which - 1][0];
+                    GigaAmVoiceConfig.setTinyAsrPack(this, pack);
+                    refreshStatus();
+                })
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .show();
+    }
+
+    private void showTinyAsrAuthorPackDialog() {
+        String curPack = GigaAmVoiceConfig.getTinyAsrPack(this);
+        String[] labels = new String[TINYASR_AUTHOR_PACKS.length];
+        int checked = -1;
+        for (int i = 0; i < TINYASR_AUTHOR_PACKS.length; i++) {
+            labels[i] = TINYASR_AUTHOR_PACKS[i][1];
+            if (TINYASR_AUTHOR_PACKS[i][0].equals(curPack)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Авторские модели TinyASR", "Author & community TinyASR packs", "Modelos de autor TinyASR"))
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    String pack = TINYASR_AUTHOR_PACKS[which][0];
                     GigaAmVoiceConfig.setTinyAsrPack(this, pack);
                     d.dismiss();
                     refreshStatus();
                 })
+                .setNeutralButton(I18n.tr("← Назад", "← Back", "← Atrás"), (d, w) -> showTinyAsrPackDialog())
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
     }
@@ -2778,9 +2825,7 @@ public final class GigaAmSettingsActivity extends Activity {
                     setProgressUi(true, pct, "TinyASR [1/3] silero_vad.onnx");
                 });
                 File modelFile = new File(targetDir, GigaAmVoiceConfig.tinyAsrPackFileBase(pack) + ".tzf");
-                String modelUrl = GigaAmVoiceConfig.isTinyAsrVariantPack(pack)
-                        ? GigaAmVoiceConfig.TINYASR_RUIT_URL
-                        : TINYASR_BASE_URL + pack + ".tzf.gz";
+                String modelUrl = GigaAmVoiceConfig.resolveTinyAsrModelUrl(pack, TINYASR_BASE_URL);
                 downloadGzipUrlToFile(modelUrl, modelFile, (done, total) -> {
                     int pct = total > 0 ? (int) ((done * 100L) / total) : 0;
                     String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);

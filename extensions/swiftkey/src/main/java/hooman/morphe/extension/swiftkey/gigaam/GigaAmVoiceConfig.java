@@ -411,9 +411,31 @@ public final class GigaAmVoiceConfig {
 
     public static final String TINYASR_VARIANT_SEP = "+";
     public static final String TINYASR_PACK_RUIT = "en-ru-uk+ruit";
+    public static final String TINYASR_PACK_RU_UZ = "ru-uz+author";
+    public static final String TINYASR_PACK_RU_KY = "ru-ky+author";
     /** Community fine-tune of Telegram TinyASR for conversational Russian + IT terms (Apache-2.0, alesha-pro). */
     public static final String TINYASR_RUIT_URL =
             "https://huggingface.co/alesha-pro/TinyASR-RU-IT/resolve/main/en-ru-uk.tzf.gz";
+    /** Author distilled TinyASR model for Russian + Uzbek (ElectroUndead). */
+    public static final String TINYASR_RU_UZ_URL =
+            "https://huggingface.co/ElectroUndead/TinyASR-ru-uz/resolve/main/models/ru-uz.tzf.gz";
+    /** Author distilled TinyASR model for Russian + Kyrgyz (ElectroUndead). */
+    public static final String TINYASR_RU_KY_URL =
+            "https://huggingface.co/ElectroUndead/TinyASR-ru-ky/resolve/main/models/ru-ky.tzf.gz";
+
+    public static String resolveTinyAsrModelUrl(String pack, String stockBaseUrl) {
+        if (TINYASR_PACK_RUIT.equals(pack)) return TINYASR_RUIT_URL;
+        if (TINYASR_PACK_RU_UZ.equals(pack)) return TINYASR_RU_UZ_URL;
+        if (TINYASR_PACK_RU_KY.equals(pack)) return TINYASR_RU_KY_URL;
+        return stockBaseUrl + pack + ".tzf.gz";
+    }
+
+    public static String formatTinyAsrBrand(String pack) {
+        if (TINYASR_PACK_RUIT.equals(pack)) return "TinyASR IT";
+        if (TINYASR_PACK_RU_UZ.equals(pack)) return "TinyASR RU+UZ";
+        if (TINYASR_PACK_RU_KY.equals(pack)) return "TinyASR RU+KY";
+        return "TinyASR";
+    }
 
     /** Language codes of a pack id, ignoring any "+variant" suffix ("en-ru-uk+ruit" -> en, ru, uk). */
     public static String[] tinyAsrPackLangs(String pack) {
