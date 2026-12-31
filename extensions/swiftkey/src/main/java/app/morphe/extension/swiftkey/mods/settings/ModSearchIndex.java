@@ -235,11 +235,11 @@ public final class ModSearchIndex {
 
         list.add(new Entry(
                 "clipboard_grid",
-                "Сетка буфера обмена", "Clipboard grid layout", "Cuadrícula del portapapeles",
-                "Выбор числа столбцов в буфере обмена: Авто, 1, 2 или 3 колонки.",
-                "Choose column count in the clipboard panel: Auto, 1, 2, or 3 columns.",
-                "Elige el número de columnas en el portapapeles: Auto, 1, 2 o 3.",
-                "буфер обмена сетка колонки столбец плитка gboard clipboard grid columns",
+                "Сетка и фильтры буфера обмена", "Clipboard grid & filters", "Cuadrícula y filtros del portapapeles",
+                "Выбор числа столбцов (Авто / 1 / 2 / 3) и панель чипов Текст / Фото / Закреп. / Дата.",
+                "Choose column count (Auto / 1 / 2 / 3) and Text / Photos / Pinned / Date filter bar.",
+                "Elige columnas (Auto / 1 / 2 / 3) y barra de filtros Texto / Fotos / Fijados / Fecha.",
+                "буфер обмена сетка колонки столбец плитка фильтры фото текст дата закреп gboard clipboard grid columns filter",
                 SECTION_TYPING));
 
         list.add(new Entry(

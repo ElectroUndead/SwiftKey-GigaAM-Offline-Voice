@@ -90,6 +90,8 @@ public final class ModSettings {
     public static final String SPACE_SWIPE_ANGLE_LOCK = "revanced_space_swipe_angle_lock";
     /** Clipboard panel column count: 0 = Auto (stock), 1 = Single column, 2 = 2-column grid, 3 = 3-column grid. */
     public static final String CLIPBOARD_GRID_COLUMNS = "revanced_clipboard_grid_columns";
+    /** Shows All / Text / Photos / Pinned + Date filter chips above the clipboard panel. */
+    public static final String CLIPBOARD_FILTER_BAR = "revanced_clipboard_filter_bar";
     /** Log lines under SwiftKeyMods (they can contain what you type). */
     public static final String DEBUG_LOGGING = "revanced_debug_logging";
     /** Whether the Quick Start onboarding card is collapsed on Mod Settings. */
@@ -143,6 +145,7 @@ public final class ModSettings {
     public static final int SPACE_SWIPE_THRESHOLD_DEFAULT = 25;
     public static final boolean SPACE_SWIPE_ANGLE_LOCK_DEFAULT = false;
     public static final int CLIPBOARD_GRID_COLUMNS_DEFAULT = 0;
+    public static final boolean CLIPBOARD_FILTER_BAR_DEFAULT = true;
     public static final boolean DEBUG_LOGGING_DEFAULT = false;
 
     private static SharedPreferences preferences;
@@ -201,6 +204,7 @@ public final class ModSettings {
     private static volatile int spaceSwipeThreshold = SPACE_SWIPE_THRESHOLD_DEFAULT;
     private static volatile boolean spaceSwipeAngleLock = SPACE_SWIPE_ANGLE_LOCK_DEFAULT;
     private static volatile int clipboardGridColumns = CLIPBOARD_GRID_COLUMNS_DEFAULT;
+    private static volatile boolean clipboardFilterBar = CLIPBOARD_FILTER_BAR_DEFAULT;
     private static volatile boolean debugLogging = DEBUG_LOGGING_DEFAULT;
 
     private ModSettings() {
@@ -283,6 +287,7 @@ public final class ModSettings {
         spaceSwipeAngleLock = p.getBoolean(SPACE_SWIPE_ANGLE_LOCK, SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
         int rawClipCols = p.getInt(CLIPBOARD_GRID_COLUMNS, CLIPBOARD_GRID_COLUMNS_DEFAULT);
         clipboardGridColumns = Math.max(0, Math.min(3, rawClipCols));
+        clipboardFilterBar = p.getBoolean(CLIPBOARD_FILTER_BAR, CLIPBOARD_FILTER_BAR_DEFAULT);
         if (prevShowCand != showCandidateStrip || prevCandH != candidateStripHeight
                 || prevCandF != candidateFontSize
                 || prevTbH != toolbarHeight || prevTbI != toolbarIconSize) {
@@ -699,6 +704,11 @@ public final class ModSettings {
     /** 0 = Auto (stock), 1 = single column, 2 = 2-column grid, 3 = 3-column grid. */
     public static int clipboardGridColumns() {
         return clipboardGridColumns;
+    }
+
+    /** Whether to show filter chips (All / Text / Photos / Pinned + Date) above the clipboard grid. */
+    public static boolean clipboardFilterBar() {
+        return clipboardFilterBar;
     }
 
     /** Bytecode hook for SwiftKey's clipboard_single_column_enabled getter. */

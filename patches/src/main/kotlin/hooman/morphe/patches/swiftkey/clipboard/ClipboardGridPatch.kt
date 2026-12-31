@@ -14,6 +14,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
 private const val MOD_SETTINGS = "Lapp/morphe/extension/swiftkey/mods/settings/ModSettings;"
+private const val FILTER_BAR = "Lapp/morphe/extension/swiftkey/mods/clipboard/ClipboardFilterBar;"
 private const val GRID_RV = "Lcom/touchtype/ui/AutoItemWidthGridRecyclerView;"
 
 private val clipboardSingleColumnPrefFingerprint = Fingerprint(
@@ -123,6 +124,13 @@ val clipboardGridPatch = bytecodePatch(
             """
                 invoke-static {v$widthReg}, $MOD_SETTINGS->resolveClipboardItemWidth(F)F
                 move-result v$widthReg
+            """.trimIndent(),
+        )
+        // Attach/refresh the clipboard filter chip bar right above the RecyclerView.
+        setupMethod.addInstructions(
+            0,
+            """
+                invoke-static {p0}, $FILTER_BAR->attachToController(Ljava/lang/Object;)V
             """.trimIndent(),
         )
     }

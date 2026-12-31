@@ -2224,6 +2224,12 @@ public final class ModsSettingsScreen {
         card.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         list.addView(card);
+
+        toggle(I18n.tr("Панель фильтров в буфере обмена", "Clipboard filter bar", "Barra de filtros del portapapeles"),
+                I18n.tr("Чипы «Все / Текст / Фото / Закреп.» и фильтр по дате над сеткой буфера.",
+                        "All / Text / Photos / Pinned chips and date filter above the clipboard grid.",
+                        "Chips Todo / Texto / Fotos / Fijados y filtro por fecha sobre el portapapeles."),
+                ModSettings.CLIPBOARD_FILTER_BAR, ModSettings.CLIPBOARD_FILTER_BAR_DEFAULT);
     }
 
     private void addTtsSettingsSection() {
