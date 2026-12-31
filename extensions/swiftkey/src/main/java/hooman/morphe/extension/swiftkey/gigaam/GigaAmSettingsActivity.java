@@ -2501,32 +2501,28 @@ public final class GigaAmSettingsActivity extends Activity {
                 break;
             }
         }
-        String authorHeader = I18n.tr(
-                "★ Авторские модели (" + TINYASR_AUTHOR_PACKS.length + ") ▸",
-                "★ Author & community packs (" + TINYASR_AUTHOR_PACKS.length + ") ▸",
-                "★ Modelos de autor (" + TINYASR_AUTHOR_PACKS.length + ") ▸");
-        if (curIsAuthor) {
-            authorHeader += " [" + GigaAmVoiceConfig.formatTinyAsrBrand(curPack) + "]";
-        }
-        String[] labels = new String[TINYASR_PACKS.length + 1];
-        labels[0] = authorHeader;
-        int checked = curIsAuthor ? 0 : -1;
+        String[] labels = new String[TINYASR_PACKS.length];
+        int checked = -1;
         for (int i = 0; i < TINYASR_PACKS.length; i++) {
-            labels[i + 1] = TINYASR_PACKS[i][0] + " · " + TINYASR_PACKS[i][1];
-            if (TINYASR_PACKS[i][0].equals(curPack)) checked = i + 1;
+            labels[i] = TINYASR_PACKS[i][0] + " · " + TINYASR_PACKS[i][1];
+            if (TINYASR_PACKS[i][0].equals(curPack)) checked = i;
+        }
+        String authorBtn = I18n.tr(
+                "★ Авторские (" + TINYASR_AUTHOR_PACKS.length + ")",
+                "★ Author (" + TINYASR_AUTHOR_PACKS.length + ")",
+                "★ Autor (" + TINYASR_AUTHOR_PACKS.length + ")");
+        if (curIsAuthor) {
+            authorBtn = "✓ " + authorBtn;
         }
         new AlertDialog.Builder(this)
                 .setTitle(I18n.tr("Языковой пак TinyASR", "TinyASR language pack", "Paquete de idioma TinyASR"))
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    d.dismiss();
-                    if (which == 0) {
-                        showTinyAsrAuthorPackDialog();
-                        return;
-                    }
-                    String pack = TINYASR_PACKS[which - 1][0];
+                    String pack = TINYASR_PACKS[which][0];
                     GigaAmVoiceConfig.setTinyAsrPack(this, pack);
+                    d.dismiss();
                     refreshStatus();
                 })
+                .setNeutralButton(authorBtn, (d, w) -> showTinyAsrAuthorPackDialog())
                 .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
                 .show();
     }
