@@ -104,6 +104,7 @@ public final class VoiceOverlayLayout {
     public static final String ACT_MULTI_LANG = "multi_lang";
     public static final String ACT_UNDO = "undo";
     public static final String ACT_BACKSPACE_WORD = "backspace_word";
+    public static final String ACT_ONE_HAND = "one_hand";
     public static final String ACT_CANCEL = "cancel";
     public static final String ACT_DONE = "done";
     public static final String ACT_SETTINGS = "settings";
@@ -153,6 +154,7 @@ public final class VoiceOverlayLayout {
             ACT_MULTI_LANG,
             ACT_UNDO,
             ACT_BACKSPACE_WORD,
+            ACT_ONE_HAND,
             ACT_CANCEL,
             ACT_DONE,
             ACT_SETTINGS
@@ -239,7 +241,7 @@ public final class VoiceOverlayLayout {
             l.toolsRow.clear();
             l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_CLEAR, ACT_NEWLINE));
             l.bottomRow.clear();
-            l.bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_DONE));
+            l.bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_NEWLINE, ACT_DONE));
             return l;
         }
         if (PRESET_EDITOR.equals(preset)) {
@@ -291,7 +293,7 @@ public final class VoiceOverlayLayout {
             l.showToolsRow = true;
             l.showBottomRow = true;
             l.toolsRow.clear();
-            l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_PUNCT, ACT_MULTI_LANG, ACT_CLEAR));
+            l.toolsRow.addAll(Arrays.asList(ACT_PASTE, ACT_CLEAR, ACT_NEWLINE, ACT_PUNCT, ACT_MULTI_LANG));
             l.bottomRow.clear();
             l.bottomRow.addAll(Arrays.asList(ACT_CANCEL, ACT_BACKSPACE_WORD, ACT_DONE));
             return l;
@@ -803,6 +805,7 @@ public final class VoiceOverlayLayout {
         if (ACT_MULTI_LANG.equals(actionId)) return I18n.tr("Язык Multi", "Multi lang", "Idioma");
         if (ACT_UNDO.equals(actionId)) return I18n.tr("Отмена ввод.", "Undo", "Deshacer");
         if (ACT_BACKSPACE_WORD.equals(actionId)) return I18n.tr("Слово", "Word", "Palabra");
+        if (ACT_ONE_HAND.equals(actionId)) return I18n.tr("Одна рука", "One-hand", "Una mano");
         if (ACT_CANCEL.equals(actionId)) return I18n.tr("Отмена", "Cancel", "Cancelar");
         if (ACT_DONE.equals(actionId)) return I18n.tr("Готово", "Done", "Listo");
         if (ACT_SETTINGS.equals(actionId)) return I18n.tr("Настройки", "Settings", "Ajustes");
@@ -823,6 +826,7 @@ public final class VoiceOverlayLayout {
         if (ACT_MULTI_LANG.equals(actionId)) return I18n.tr("Язык", "Lang", "Idiom.");
         if (ACT_UNDO.equals(actionId)) return I18n.tr("Назад", "Undo", "Desh.");
         if (ACT_BACKSPACE_WORD.equals(actionId)) return I18n.tr("Слово", "Del", "Borr.");
+        if (ACT_ONE_HAND.equals(actionId)) return I18n.tr("1 рука", "1-hand", "1 mano");
         if (ACT_CANCEL.equals(actionId)) return I18n.tr("Отмена", "Cancel", "Canc.");
         if (ACT_DONE.equals(actionId)) return I18n.tr("Готово", "Done", "Listo");
         if (ACT_SETTINGS.equals(actionId)) return I18n.tr("Настр.", "Gear", "Ajus.");

@@ -134,13 +134,23 @@ public final class VoiceOverlayLayoutTest {
         assertEquals(VoiceOverlayLayout.ACT_SEND, l.bottomRow.get(1));
 
         assertTrue(l.removeAction(false, 1));
-        assertEquals(2, l.bottomRow.size());
+        assertEquals(3, l.bottomRow.size());
 
         // Fill bottomRow to max and confirm overflow is rejected
         while (l.bottomRow.size() < VoiceOverlayLayout.MAX_BOTTOM_ROW) {
             assertTrue(l.addAction(false, VoiceOverlayLayout.ACT_SPACE));
         }
         assertFalse(l.addAction(false, VoiceOverlayLayout.ACT_SETTINGS));
+    }
+
+    @Test
+    public void allPresetsIncludeVisibleNewlineAction() {
+        for (String preset : VoiceOverlayLayout.ALL_PRESETS) {
+            VoiceOverlayLayout l = VoiceOverlayLayout.forPreset(preset);
+            boolean hasVisibleNewline = (l.showToolsRow && l.toolsRow.contains(VoiceOverlayLayout.ACT_NEWLINE))
+                    || (l.showBottomRow && l.bottomRow.contains(VoiceOverlayLayout.ACT_NEWLINE));
+            assertTrue("Preset " + preset + " must include a visible ACT_NEWLINE button", hasVisibleNewline);
+        }
     }
 
     @Test

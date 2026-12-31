@@ -71,6 +71,7 @@ final class VoiceOverlayIcons {
         if (VoiceOverlayLayout.ACT_DONE.equals(actionId)) return ICON_CHECK;
         if (VoiceOverlayLayout.ACT_MULTI_LANG.equals(actionId)) return ICON_GLOBE;
         if (VoiceOverlayLayout.ACT_SPACE.equals(actionId)) return ICON_SPACE;
+        if (VoiceOverlayLayout.ACT_ONE_HAND.equals(actionId)) return ICON_EXPAND;
         return ICON_NONE;
     }
 

@@ -383,6 +383,15 @@ final class VoiceOverlayEditor {
             savedScrollY[curTab] = curScrollY;
             suppressScrollCapture[0] = true;
             updateChrome.run();
+            try {
+                if (body.isLaidOut()) {
+                    ChangeBounds cb = new ChangeBounds();
+                    cb.setDuration(140L);
+                    cb.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
+                    TransitionManager.endTransitions(body);
+                    TransitionManager.beginDelayedTransition(body, cb);
+                }
+            } catch (Throwable ignored) {}
             populateActiveTabBody.run();
             scroll.scrollTo(0, curScrollY);
             topFade.setVisibility(curScrollY > 0 ? View.VISIBLE : View.INVISIBLE);
