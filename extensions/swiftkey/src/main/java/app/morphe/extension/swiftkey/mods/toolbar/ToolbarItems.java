@@ -1,6 +1,7 @@
 // Adapted from gusruben/swiftkey-mods, GPL-3.0. See THIRD_PARTY_NOTICES.md.
 package app.morphe.extension.swiftkey.mods.toolbar;
 
+import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
 import android.util.Log;
 
@@ -15,6 +16,7 @@ import java.util.function.Supplier;
 
 import app.morphe.extension.swiftkey.I18n;
 import app.morphe.extension.swiftkey.mods.editor.TextEditOverlay;
+import app.morphe.extension.swiftkey.mods.settings.ModsSettingsScreen;
 import app.morphe.extension.swiftkey.mods.tts.TtsBridge;
 import app.morphe.extension.swiftkey.mods.twothumb.TwoThumbMode;
 import app.morphe.extension.swiftkey.mods.typing.CapitalIPatch;
@@ -35,6 +37,7 @@ public final class ToolbarItems {
     // Use dedicated mod id (96) instead of hijacking SwiftKey's stock Microsoft AI Editor (id 36)
     // so stock Editor / Tone Rewrite and our 5x6 Text Edit Panel coexist cleanly.
     public static final int EDITOR = 96;
+    public static final int MOD_SETTINGS = 97;
 
     private static final String TAG = "SwiftKeyMods";
     // Same telemetry slot as the autocorrect button; the item needs one.
@@ -63,6 +66,10 @@ public final class ToolbarItems {
         return add(items, TTS);
     }
 
+    public static List<Integer> addModSettings(List<Integer> items) {
+        return add(items, MOD_SETTINGS);
+    }
+
     /** Exposes stock Microsoft Writing Assistant (id 36) in the top-level toolbar item list. */
     public static List<Integer> addWritingAssistant(List<Integer> items) {
         return add(items, WRITING_ASSISTANT);
@@ -83,6 +90,7 @@ public final class ToolbarItems {
             case PASTE: return I18n.tr("Вставить", "Paste", "Pegar");
             case SELECT_ALL: return I18n.tr("Выделить всё", "Select all", "Seleccionar todo");
             case TTS: return I18n.tr("Озвучка (TTS)", "Read aloud (TTS)", "Leer en voz alta (TTS)");
+            case MOD_SETTINGS: return I18n.tr("Настройки мода", "Mod settings", "Ajustes del mod");
             default: throw new IllegalArgumentException("Unknown text action: " + id);
         }
     }
@@ -105,6 +113,22 @@ public final class ToolbarItems {
                     () -> {
                         InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
                         if (ims != null) TtsBridge.showQuickMenu(ims);
+                    });
+        }
+        if (id == MOD_SETTINGS) {
+            String label = textActionLabel(MOD_SETTINGS);
+            return toggleItem(itemClass, id, () -> ToolbarIcons.MOD_SETTINGS, () -> label, label,
+                    () -> {
+                        InputMethodService ims = GigaAmVoiceHook.getActiveInputMethodService();
+                        if (ims != null) {
+                            try {
+                                Intent i = ModsSettingsScreen.intent(ims);
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                ims.startActivity(i);
+                            } catch (Throwable t) {
+                                Log.w(TAG, "Failed opening Mod Settings from toolbar", t);
+                            }
+                        }
                     });
         }
         if (id == EDITOR && TextEditOverlay.isPatchEnabled()) {

@@ -1643,7 +1643,8 @@ public final class GigaAmSettingsActivity extends Activity {
         if (heroEngineTitle == null || heroBadge == null || heroSummary == null) return;
         String title = GigaAmVoiceConfig.getEngineDisplayName(curEngine);
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(curEngine)) {
-            title = "TinyASR (" + tinyPack + " · " + GigaAmVoiceConfig.formatTinyAsrLangShort(tinyLang) + ")";
+            String tinyBrand = GigaAmVoiceConfig.TINYASR_PACK_RUIT.equals(tinyPack) ? "TinyASR IT" : "TinyASR";
+            title = tinyBrand + " (" + tinyPack + " · " + GigaAmVoiceConfig.formatTinyAsrLangShort(tinyLang) + ")";
         } else if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(curEngine)) {
             title = "Multilingual v2 (" + multiLabel + ")";
         }

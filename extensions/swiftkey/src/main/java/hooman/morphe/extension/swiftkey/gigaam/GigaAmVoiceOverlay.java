@@ -2315,7 +2315,7 @@ public final class GigaAmVoiceOverlay {
             String cur = GigaAmVoiceConfig.getEngine(ims);
             for (String eng : ready) {
                 boolean selected = eng.equals(cur);
-                TextView chip = VoiceOverlayEditor.makeChip(ims, formatEngineChipLabel(eng),
+                TextView chip = VoiceOverlayEditor.makeChip(ims, formatEngineChipLabel(ims, eng),
                         selected ? pal.accent : pal.card,
                         selected ? pal.accent : pal.stroke,
                         selected ? pal.accentFg : pal.fg,
@@ -4600,10 +4600,15 @@ public final class GigaAmVoiceOverlay {
                 || GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng);
     }
 
-    private static String formatEngineChipLabel(String eng) {
+    private static String formatTinyAsrBrand(Context ctx) {
+        String pack = ctx != null ? GigaAmVoiceConfig.getTinyAsrPack(ctx) : "";
+        return GigaAmVoiceConfig.TINYASR_PACK_RUIT.equals(pack) ? "TinyASR IT" : "TinyASR";
+    }
+
+    private static String formatEngineChipLabel(Context ctx, String eng) {
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
         if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "🌐 Multi v2";
-        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "⚡ TinyASR";
+        if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) return "⚡ " + formatTinyAsrBrand(ctx);
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "☁ Deepgram";
         if (GigaAmVoiceConfig.ENGINE_GROQ.equals(eng)) return "☁ Groq";
@@ -4660,19 +4665,20 @@ public final class GigaAmVoiceOverlay {
         if (GigaAmVoiceConfig.ENGINE_GGUF.equals(eng)) return "GigaAM v4 Dev";
         if (GigaAmVoiceConfig.ENGINE_MULTILINGUAL.equals(eng)) return "GigaAM Multi v2";
         if (GigaAmVoiceConfig.ENGINE_TINYASR.equals(eng)) {
+            String brand = formatTinyAsrBrand(ctx);
             String lang = GigaAmVoiceConfig.getTinyAsrLang(ctx);
             if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_VOICE.equalsIgnoreCase(lang)) {
                 String autoLbl = I18n.tr("Авто", "Auto", "Auto");
                 String det = detectedTinyAsrLang;
                 if (det != null && !det.isEmpty()) {
-                    return "TinyASR · " + autoLbl + " (" + det.toUpperCase(Locale.US) + ")";
+                    return brand + " · " + autoLbl + " (" + det.toUpperCase(Locale.US) + ")";
                 }
-                return "TinyASR · " + autoLbl;
+                return brand + " · " + autoLbl;
             }
             if (GigaAmVoiceConfig.TINYASR_LANG_AUTO_LAYOUT.equalsIgnoreCase(lang)) {
-                return "TinyASR · " + I18n.tr("Раскл.", "Layout", "Teclado");
+                return brand + " · " + I18n.tr("Раскл.", "Layout", "Teclado");
             }
-            return "TinyASR · " + lang.toUpperCase(Locale.US);
+            return brand + " · " + lang.toUpperCase(Locale.US);
         }
         if (GigaAmVoiceConfig.ENGINE_UKRAINIAN.equals(eng)) return "GigaAM UK";
         if (GigaAmVoiceConfig.ENGINE_DEEPGRAM.equals(eng)) return "Deepgram";

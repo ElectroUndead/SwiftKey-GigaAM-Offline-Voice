@@ -29,6 +29,7 @@ public final class ToolbarIcons {
     private static final int SELECT_ALL = 0x7e000007;
     public static final int EDITOR = 0x7e000008;
     public static final int TTS = 0x7e000009;
+    public static final int MOD_SETTINGS = 0x7e00000a;
 
     public static int textActionIcon(int id) {
         return COPY + id - ToolbarItems.COPY;
@@ -111,6 +112,18 @@ public final class ToolbarIcons {
                 polygon(path, 3, 9, 7, 9, 12, 4.5f, 12, 19.5f, 7, 15, 3, 15);
                 polygon(path, 14.5f, 8.2f, 16.2f, 7.2f, 17.2f, 9.6f, 17.2f, 14.4f, 16.2f, 16.8f, 14.5f, 15.8f, 15.3f, 14.0f, 15.3f, 10.0f);
                 polygon(path, 18.0f, 5.5f, 19.7f, 4.5f, 21.2f, 8.5f, 21.2f, 15.5f, 19.7f, 19.5f, 18.0f, 18.5f, 19.3f, 15.0f, 19.3f, 9.0f);
+                return path;
+            case MOD_SETTINGS:
+                // Material-style 3 horizontal tune sliders on 24x24 grid (distinct from stock Settings gear)
+                path.addRect(3, 5, 11, 7, Path.Direction.CW);
+                path.addRect(15, 5, 21, 7, Path.Direction.CW);
+                path.addRect(12, 3.5f, 14, 8.5f, Path.Direction.CW);
+                path.addRect(3, 11, 7, 13, Path.Direction.CW);
+                path.addRect(11, 11, 21, 13, Path.Direction.CW);
+                path.addRect(8, 9.5f, 10, 14.5f, Path.Direction.CW);
+                path.addRect(3, 17, 14, 19, Path.Direction.CW);
+                path.addRect(18, 17, 21, 19, Path.Direction.CW);
+                path.addRect(15, 15.5f, 17, 20.5f, Path.Direction.CW);
                 return path;
             default:
                 return null;
