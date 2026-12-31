@@ -148,7 +148,7 @@ public final class ClipboardFilterBar {
         LinearLayout emptyView = new LinearLayout(ctx);
         emptyView.setOrientation(LinearLayout.VERTICAL);
         emptyView.setGravity(Gravity.CENTER);
-        emptyView.setPadding(dp(d, 20), dp(d, 24), dp(d, 20), dp(d, 24));
+        emptyView.setPadding(dp(d, 16), dp(d, 12), dp(d, 16), dp(d, 12));
         emptyView.setVisibility(View.GONE);
 
         BarHolder holder = new BarHolder(ctx, d, hsv, row, confirmBar, emptyView, rv, controller, adapter);
@@ -766,10 +766,13 @@ public final class ClipboardFilterBar {
                     if (!(gp instanceof ViewGroup) || !(wp instanceof View)) return;
                     ViewGroup root = (ViewGroup) gp;
                     int wrapIdx = root.indexOfChild((View) wp);
-                    if (wrapIdx >= 0 && wrapIdx + 1 < root.getChildCount()) {
-                        View sibling = root.getChildAt(wrapIdx + 1);
-                        if (sibling instanceof ViewGroup && sibling.getClass().getSimpleName().equals("FrameLayout")) {
-                            sibling.setAlpha(isEmpty ? 0f : 1f);
+                    for (int offset = 1; offset <= 2; offset++) {
+                        int si = wrapIdx + offset;
+                        if (wrapIdx >= 0 && si < root.getChildCount()) {
+                            View sibling = root.getChildAt(si);
+                            if (sibling != null) {
+                                sibling.setAlpha(isEmpty ? 0f : 1f);
+                            }
                         }
                     }
                 } catch (Throwable ignored) {
