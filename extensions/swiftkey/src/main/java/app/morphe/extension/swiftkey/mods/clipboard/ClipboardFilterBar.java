@@ -113,15 +113,17 @@ public final class ClipboardFilterBar {
                 String engine = ModSettings.clipboardSearchEngine();
                 String searchLabel;
                 if ("yandex".equals(engine)) {
-                    searchLabel = I18n.tr("Поиск в Яндексе", "Search on Yandex", "Buscar en Yandex");
+                    searchLabel = I18n.tr("Яндекс", "Yandex", "Yandex");
                 } else if ("duckduckgo".equals(engine)) {
-                    searchLabel = I18n.tr("Поиск в DuckDuckGo", "Search on DuckDuckGo", "Buscar en DuckDuckGo");
+                    searchLabel = "DuckDuckGo";
                 } else if ("bing".equals(engine)) {
-                    searchLabel = I18n.tr("Поиск в Bing", "Search with Bing", "Buscar con Bing");
+                    searchLabel = "Bing";
                 } else {
-                    searchLabel = I18n.tr("Поиск в Google", "Search on Google", "Buscar en Google");
+                    searchLabel = "Google";
                 }
                 searchBtn.setText(searchLabel);
+                searchBtn.setMaxLines(1);
+                searchBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 setButtonIconSafe(searchBtn, new SearchIconDrawable(searchBtn.getCurrentTextColor(), d));
                 searchBtn.setVisibility(View.VISIBLE);
                 final String queryText = text;
@@ -157,7 +159,7 @@ public final class ClipboardFilterBar {
                 int ttsInsertIdx = menuContainer.indexOfChild(shareRow) + 1;
                 TextView ttsRow = ensureMenuRow(menuContainer, searchBtn, "morphe_clip_menu_tts", ttsInsertIdx);
                 if (ModSettings.clipboardMenuTts() && hasText) {
-                    ttsRow.setText(I18n.tr("Озвучить (TTS)", "Read aloud (TTS)", "Leer en voz alta (TTS)"));
+                    ttsRow.setText(I18n.tr("Озвучить", "Speak", "Leer"));
                     setCompoundStartIcon(ttsRow, new SpeakerIconDrawable(ttsRow.getCurrentTextColor(), d), d);
                     ttsRow.setVisibility(View.VISIBLE);
                     final String speakPayload = text;
@@ -215,14 +217,15 @@ public final class ClipboardFilterBar {
         TextView tv = new TextView(ctx);
         tv.setTag(tag);
         tv.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        tv.setSingleLine(true);
+        tv.setMaxLines(2);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tv.setTextColor(templateBtn.getCurrentTextColor());
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, templateBtn.getTextSize());
         tv.setTypeface(templateBtn.getTypeface());
         int padStart = templateBtn.getPaddingStart() > 0 ? templateBtn.getPaddingStart() : dp(d, 16);
         int padEnd = templateBtn.getPaddingEnd() > 0 ? templateBtn.getPaddingEnd() : dp(d, 16);
-        tv.setPaddingRelative(padStart, dp(d, 11), padEnd, dp(d, 11));
-        tv.setMinHeight(Math.max(dp(d, 44), templateBtn.getMinHeight()));
+        tv.setPaddingRelative(padStart, dp(d, 9), padEnd, dp(d, 9));
+        tv.setMinHeight(dp(d, 40));
         TypedValue ripple = new TypedValue();
         if (ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
             tv.setBackgroundResource(ripple.resourceId);
