@@ -585,8 +585,15 @@ public final class SileroTtsEngine {
                 try {
                     audioManager = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
                     if (audioManager != null && Build.VERSION.SDK_INT >= 26) {
-                        focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                                 .setAudioAttributes(attrs)
+                                .setOnAudioFocusChangeListener(focusChange -> {
+                                    if ((focusChange == AudioManager.AUDIOFOCUS_LOSS
+                                            || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                                            && sessionSeq.get() == seq) {
+                                        TtsBridge.stop();
+                                    }
+                                })
                                 .build();
                         audioManager.requestAudioFocus(focusRequest);
                     }

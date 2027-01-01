@@ -42,7 +42,7 @@ public final class TtsQuickTileService extends TileService {
                     "swiftkey_tts_tile_icon", "drawable", appCtx.getPackageName());
             Icon icon = Icon.createWithResource(appCtx,
                     iconRes != 0 ? iconRes : android.R.drawable.ic_lock_silent_mode_off);
-            String label = I18n.tr("Озвучить буфер", "Read clipboard", "Leer portapapeles");
+            String label = I18n.tr("Озвучить (SwiftKey)", "Read (SwiftKey)", "Leer (SwiftKey)");
             sbm.requestAddTileService(cn, label, icon, appCtx.getMainExecutor(), resultCode -> {
                 if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
                     Toast.makeText(appCtx, I18n.tr(

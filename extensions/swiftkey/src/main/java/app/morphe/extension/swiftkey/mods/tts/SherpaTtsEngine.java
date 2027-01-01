@@ -2,8 +2,11 @@ package app.morphe.extension.swiftkey.mods.tts;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -453,6 +456,8 @@ public final class SherpaTtsEngine {
         final int total = chunks.size();
         SYNTH_EXEC.execute(() -> {
             AudioTrack track = null;
+            AudioManager audioManager = null;
+            AudioFocusRequest focusRequest = null;
             try {
                 OfflineTts tts = ensureModelLoaded(appCtx, voice);
                 if (tts == null || playGeneration.get() != gen) {
@@ -464,11 +469,30 @@ public final class SherpaTtsEngine {
                         sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 int bufBytes = Math.max(minBuf * 2, sr * 2 / 2); // >= 500ms buffer
 
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build();
+                try {
+                    audioManager = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+                    if (audioManager != null && Build.VERSION.SDK_INT >= 26) {
+                        focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                                .setAudioAttributes(attrs)
+                                .setOnAudioFocusChangeListener(focusChange -> {
+                                    if ((focusChange == AudioManager.AUDIOFOCUS_LOSS
+                                            || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                                            && playGeneration.get() == gen) {
+                                        TtsBridge.stop();
+                                    }
+                                })
+                                .build();
+                        audioManager.requestAudioFocus(focusRequest);
+                    }
+                } catch (Throwable ignored) {
+                }
+
                 track = new AudioTrack.Builder()
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build())
+                        .setAudioAttributes(attrs)
                         .setAudioFormat(new AudioFormat.Builder()
                                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                                 .setSampleRate(sr)
@@ -544,6 +568,12 @@ public final class SherpaTtsEngine {
                     }
                     try {
                         track.release();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (audioManager != null && focusRequest != null && Build.VERSION.SDK_INT >= 26) {
+                    try {
+                        audioManager.abandonAudioFocusRequest(focusRequest);
                     } catch (Throwable ignored) {
                     }
                 }

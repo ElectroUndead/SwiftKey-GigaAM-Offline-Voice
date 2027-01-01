@@ -190,14 +190,14 @@ internal val ttsQueriesResourcePatch = resourcePatch {
 
         addLocalizedStrings(mapOf(
             "swiftkey_tts_process_text_label" to Localized(
-                ru = "🔊 Озвучить",
-                en = "🔊 Read aloud",
-                es = "🔊 Leer",
+                ru = "🔊 Озвучить (SwiftKey)",
+                en = "🔊 Read (SwiftKey)",
+                es = "🔊 Leer (SwiftKey)",
             ),
             "swiftkey_tts_tile_label" to Localized(
-                ru = "Озвучить буфер",
-                en = "Read clipboard",
-                es = "Leer portapapeles",
+                ru = "Озвучить (SwiftKey)",
+                en = "Read (SwiftKey)",
+                es = "Leer (SwiftKey)",
             ),
             "swiftkey_tts_accessibility_label" to Localized(
                 ru = "SwiftKey Reborn — Озвучка с экрана",
