@@ -225,6 +225,15 @@ public final class ModSearchIndex {
                 SECTION_TYPING));
 
         list.add(new Entry(
+                "hyphen_spacing",
+                "Пробелы вокруг дефиса (-)", "Hyphen (-) spacing", "Espacios alrededor del guion (-)",
+                "Умный режим (сток), всегда с пробелами (« - ») или склеивать со словом («как-то»).",
+                "Smart (stock), always spaces (\" - \"), or glue to word (\"co-op\").",
+                "Inteligente (estándar), siempre espacios (\" - \") o sin espacios.",
+                "дефис тире пробелы пробел пунктуация склеивать hyphen dash emdash spacing spaces smart sticky punctuation - — –",
+                SECTION_TYPING));
+
+        list.add(new Entry(
                 "toolbar_settings",
                 "Панель инструментов", "Toolbar settings", "Barra de herramientas",
                 "Выбор элементов, их количество и порядок на панели.",

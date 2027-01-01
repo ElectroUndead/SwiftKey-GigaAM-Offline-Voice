@@ -1656,21 +1656,33 @@ public final class LayoutStudioScreen {
                 || selectedRowIndex < 0 || selectedRowIndex >= currentLayout.rows.size()) {
             return;
         }
-        double sum = currentLayout.rows.get(selectedRowIndex).totalWidth();
-        double diff = Math.abs(sum - 100.0);
+        SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
+        double sum = row.totalWidth();
+        double margins = row.totalHorizontalMargins();
+        double span = sum + margins;
+        double diff = Math.abs(span - 100.0);
+        boolean hasMargins = margins > 0.05;
         int color;
-        if (diff <= 0.25) {
+        if (diff <= 0.25 && !hasMargins) {
             color = Color.parseColor(darkMode ? "#34D399" : "#059669");
-        } else if (diff <= 2.0) {
+        } else if (diff <= 2.0 && !hasMargins) {
             color = Color.parseColor(darkMode ? "#F59E0B" : "#B45309");
         } else {
             color = Color.parseColor(darkMode ? "#F87171" : "#DC2626");
         }
-        editorWidthSumView.setText(String.format(Locale.US,
-                I18n.tr("Сумма ряда: %.1f%%", "Row sum: %.1f%%", "Suma de fila: %.1f%%"), sum));
+        if (hasMargins) {
+            editorWidthSumView.setText(String.format(Locale.US,
+                    I18n.tr("Сумма ряда: %.1f%% + отступы %.1f%%",
+                            "Row sum: %.1f%% + margins %.1f%%",
+                            "Suma: %.1f%% + márgenes %.1f%%"),
+                    sum, margins));
+        } else {
+            editorWidthSumView.setText(String.format(Locale.US,
+                    I18n.tr("Сумма ряда: %.1f%%", "Row sum: %.1f%%", "Suma de fila: %.1f%%"), sum));
+        }
         editorWidthSumView.setTextColor(color);
         if (editorNormalizeBtn != null) {
-            boolean needNorm = diff > 0.25;
+            boolean needNorm = Math.abs(sum - 100.0) > 0.25 || hasMargins;
             editorNormalizeBtn.setVisibility(needNorm ? View.VISIBLE : View.GONE);
         }
     }
@@ -2538,10 +2550,20 @@ public final class LayoutStudioScreen {
         int tileCorner = seamless ? 0 : (liquidGlass ? dp(9) : dp(6));
         int tileMarginH = seamless ? 0 : Math.max(0, Math.round(dp(1) + dp(1) * gapH * 0.5f));
         int tileMarginV = seamless ? 0 : dp(1);
+        double rowSpan = row.totalSpan();
+        if (rowSpan > 1.0) {
+            rowView.setWeightSum((float) Math.max(100.0, rowSpan));
+        }
 
         for (int k = 0; k < row.keys.size(); k++) {
             final int keyIdx = k;
             final SwiftKeyLayoutCodec.Key key = row.keys.get(k);
+            double leftM = key.leftMargin();
+            if (leftM > 0.05) {
+                View leftSpacer = new View(activity);
+                rowView.addView(leftSpacer, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, (float) leftM));
+            }
             boolean isSelectedKey = isSelectedRow && (keyIdx == selectedKeyIndex);
             boolean isHighlightedKey = (rowIdx == highlightedRowIndex) && (keyIdx == highlightedKeyIndex);
             final boolean isFunc = isFuncPreviewKey(key);
@@ -2754,6 +2776,13 @@ public final class LayoutStudioScreen {
             tileLp.topMargin = tileMarginV;
             tileLp.bottomMargin = tileMarginV;
             rowView.addView(tile, tileLp);
+
+            double rightM = key.rightMargin();
+            if (rightM > 0.05) {
+                View rightSpacer = new View(activity);
+                rowView.addView(rightSpacer, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, (float) rightM));
+            }
         }
         return rowView;
     }
@@ -2764,11 +2793,20 @@ public final class LayoutStudioScreen {
             return;
         }
         SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(selectedRowIndex);
-        rowInfoView.setText(String.format(Locale.US,
-                I18n.tr("Ряд %d · %d кл. · сумма ширины: %.1f%% · высота: %.2f×",
-                        "Row %d · %d keys · width sum: %.1f%% · height: %.2f×",
-                        "Fila %d · %d teclas · ancho: %.1f%% · altura: %.2f×"),
-                selectedRowIndex + 1, row.keys.size(), row.totalWidth(), row.height));
+        double margins = row.totalHorizontalMargins();
+        if (margins > 0.05) {
+            rowInfoView.setText(String.format(Locale.US,
+                    I18n.tr("Ряд %d · %d кл. · ширина: %.1f%% + отступы %.1f%% · высота: %.2f×",
+                            "Row %d · %d keys · width: %.1f%% + margins %.1f%% · height: %.2f×",
+                            "Fila %d · %d teclas · ancho: %.1f%% + márgenes %.1f%% · altura: %.2f×"),
+                    selectedRowIndex + 1, row.keys.size(), row.totalWidth(), margins, row.height));
+        } else {
+            rowInfoView.setText(String.format(Locale.US,
+                    I18n.tr("Ряд %d · %d кл. · сумма ширины: %.1f%% · высота: %.2f×",
+                            "Row %d · %d keys · width sum: %.1f%% · height: %.2f×",
+                            "Fila %d · %d teclas · ancho: %.1f%% · altura: %.2f×"),
+                    selectedRowIndex + 1, row.keys.size(), row.totalWidth(), row.height));
+        }
     }
 
     private void addKeyToSelectedRow() {

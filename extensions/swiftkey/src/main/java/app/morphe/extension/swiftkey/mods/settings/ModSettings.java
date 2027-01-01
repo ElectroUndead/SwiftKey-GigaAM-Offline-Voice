@@ -88,6 +88,8 @@ public final class ModSettings {
     /** Spacebar swipe controls. */
     public static final String SPACE_SWIPE_THRESHOLD = "revanced_space_swipe_threshold";
     public static final String SPACE_SWIPE_ANGLE_LOCK = "revanced_space_swipe_angle_lock";
+    /** Hyphen (-) spacing mode: 0 = Smart (stock), 1 = Always spaces (" - "), 2 = Sticky ("a-b"). */
+    public static final String HYPHEN_SPACING_MODE = "revanced_hyphen_spacing_mode";
     /** Clipboard panel column count: 0 = Auto (stock), 1 = Single column, 2 = 2-column grid, 3 = 3-column grid. */
     public static final String CLIPBOARD_GRID_COLUMNS = "revanced_clipboard_grid_columns";
     /** Shows All / Text / Photos / Pinned + Date filter chips above the clipboard panel. */
@@ -152,6 +154,8 @@ public final class ModSettings {
     public static final int TOOLBAR_ICON_SIZE_DEFAULT = 100;
     public static final int SPACE_SWIPE_THRESHOLD_DEFAULT = 25;
     public static final boolean SPACE_SWIPE_ANGLE_LOCK_DEFAULT = false;
+    public static final int HYPHEN_SPACING_MODE_DEFAULT =
+            app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.MODE_SMART;
     public static final int CLIPBOARD_GRID_COLUMNS_DEFAULT = 0;
     public static final boolean CLIPBOARD_FILTER_BAR_DEFAULT = true;
     public static final boolean CLIPBOARD_MENU_PASTE_DEFAULT = true;
@@ -218,6 +222,7 @@ public final class ModSettings {
     private static volatile int toolbarIconSize = TOOLBAR_ICON_SIZE_DEFAULT;
     private static volatile int spaceSwipeThreshold = SPACE_SWIPE_THRESHOLD_DEFAULT;
     private static volatile boolean spaceSwipeAngleLock = SPACE_SWIPE_ANGLE_LOCK_DEFAULT;
+    private static volatile int hyphenSpacingMode = HYPHEN_SPACING_MODE_DEFAULT;
     private static volatile int clipboardGridColumns = CLIPBOARD_GRID_COLUMNS_DEFAULT;
     private static volatile boolean clipboardFilterBar = CLIPBOARD_FILTER_BAR_DEFAULT;
     private static volatile boolean clipboardMenuPaste = CLIPBOARD_MENU_PASTE_DEFAULT;
@@ -307,6 +312,15 @@ public final class ModSettings {
         toolbarIconSize = p.getInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT);
         spaceSwipeThreshold = p.getInt(SPACE_SWIPE_THRESHOLD, SPACE_SWIPE_THRESHOLD_DEFAULT);
         spaceSwipeAngleLock = p.getBoolean(SPACE_SWIPE_ANGLE_LOCK, SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
+        int prevHyphenMode = hyphenSpacingMode;
+        hyphenSpacingMode = app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.sanitizeMode(
+                p.getInt(HYPHEN_SPACING_MODE, HYPHEN_SPACING_MODE_DEFAULT));
+        if (prevHyphenMode != hyphenSpacingMode) {
+            try {
+                app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.reloadLiveRules();
+            } catch (Throwable ignored) {
+            }
+        }
         int rawClipCols = p.getInt(CLIPBOARD_GRID_COLUMNS, CLIPBOARD_GRID_COLUMNS_DEFAULT);
         clipboardGridColumns = Math.max(0, Math.min(3, rawClipCols));
         clipboardFilterBar = p.getBoolean(CLIPBOARD_FILTER_BAR, CLIPBOARD_FILTER_BAR_DEFAULT);
@@ -631,6 +645,11 @@ public final class ModSettings {
     /** Restricts spacebar swipe angle to ±45° to avoid accidental language switches. */
     public static boolean spaceSwipeAngleLock() {
         return spaceSwipeAngleLock;
+    }
+
+    /** 0 = Smart (stock), 1 = Always spaces (" - "), 2 = Sticky ("a-b"). */
+    public static int hyphenSpacingMode() {
+        return hyphenSpacingMode;
     }
 
     /** Candidate strip height scale (0.6..1.6, 1.0 = stock). */

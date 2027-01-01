@@ -171,7 +171,7 @@ val customLayoutsPatch = bytecodePatch(
     default = false,
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(customLayoutsResourcesPatch, punctuationSpacingResourcesPatch)
+    dependsOn(customLayoutsResourcesPatch, punctuationSpacingPatch)
     extendWith("extensions/swiftkey.mpe")
 
     execute {

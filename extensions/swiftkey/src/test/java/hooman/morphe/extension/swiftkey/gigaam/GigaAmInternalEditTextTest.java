@@ -7,6 +7,7 @@ import static org.junit.Assert.assertSame;
 
 import android.app.Activity;
 import android.content.Context;
+import android.inputmethodservice.ExtractEditText;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -106,5 +107,43 @@ public class GigaAmInternalEditTextTest {
 
         assertEquals("Привет, как дела ", translatorField.getText().toString());
         assertEquals("Привет, как дела ", observed.get(observed.size() - 1));
+    }
+
+    @Test
+    public void skipsAndroidFullscreenExtractEditTextInLandscape() {
+        Activity act = Robolectric.buildActivity(Activity.class).create().start().resume().visible().get();
+        FrameLayout decor = new FrameLayout(act);
+        act.setContentView(decor);
+
+        FrameLayout extractArea = new FrameLayout(act);
+        extractArea.setId(android.R.id.extractArea);
+        ExtractEditText extractEt = new ExtractEditText(act);
+        extractEt.setId(android.R.id.inputExtractEditText);
+        extractArea.addView(extractEt, new FrameLayout.LayoutParams(400, 100));
+        decor.addView(extractArea, new FrameLayout.LayoutParams(400, 120));
+
+        // Even an ExtractEditText outside extractArea must be skipped
+        ExtractEditText looseExtract = new ExtractEditText(act);
+        decor.addView(looseExtract, new FrameLayout.LayoutParams(400, 80));
+
+        decor.measure(
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 400, 400);
+
+        assertNull(GigaAmVoiceHook.findActiveInternalEditTextInTree(decor));
+
+        // Meanwhile an actual internal Translator editor inside inputArea is still found
+        FrameLayout inputArea = new FrameLayout(act);
+        inputArea.setId(android.R.id.inputArea);
+        KeyboardTextFieldEditText translator = new KeyboardTextFieldEditText(act);
+        inputArea.addView(translator, new FrameLayout.LayoutParams(300, 60));
+        decor.addView(inputArea, new FrameLayout.LayoutParams(400, 200));
+        decor.measure(
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 400, 400);
+
+        assertSame(translator, GigaAmVoiceHook.findActiveInternalEditTextInTree(decor));
     }
 }

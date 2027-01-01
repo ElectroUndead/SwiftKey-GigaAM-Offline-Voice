@@ -89,20 +89,55 @@ public final class SwiftKeyLayoutCodec {
             return sum;
         }
 
-        /** Scales all key widths proportionally so they sum to 100.0%. */
+        /** Sum of left and right key margins stored in each key's 32-byte tail. */
+        public double totalHorizontalMargins() {
+            double sum = 0.0;
+            for (Key key : keys) {
+                sum += key.leftMargin() + key.rightMargin();
+            }
+            return sum;
+        }
+
+        /** Effective row width in percent including horizontal key margins (100.0 = full width). */
+        public double totalSpan() {
+            return totalWidth() + totalHorizontalMargins();
+        }
+
+        /**
+         * Clears horizontal key margins (left/right insets in {@code key.tail}) and scales
+         * all key widths proportionally so the row spans exactly 100.0% edge-to-edge without
+         * shifting or overflowing off the right edge of the keyboard.
+         */
         public void normalizeWidths() {
             if (keys.isEmpty()) return;
+            for (Key key : keys) {
+                key.clearHorizontalMargins();
+            }
             double total = totalWidth();
             if (total <= 0.0001) {
-                double equal = 100.0 / keys.size();
-                for (Key key : keys) {
-                    key.width = equal;
+                double equal = Math.round((100.0 / keys.size()) * 100.0) / 100.0;
+                double acc = 0.0;
+                for (int i = 0; i < keys.size(); i++) {
+                    if (i == keys.size() - 1) {
+                        keys.get(i).width = Math.round((100.0 - acc) * 100.0) / 100.0;
+                    } else {
+                        keys.get(i).width = equal;
+                        acc += equal;
+                    }
                 }
                 return;
             }
             double scale = 100.0 / total;
-            for (Key key : keys) {
-                key.width = Math.round(key.width * scale * 100.0) / 100.0;
+            double acc = 0.0;
+            for (int i = 0; i < keys.size(); i++) {
+                Key key = keys.get(i);
+                if (i == keys.size() - 1) {
+                    key.width = Math.max(0.5, Math.round((100.0 - acc) * 100.0) / 100.0);
+                } else {
+                    double w = Math.round(key.width * scale * 100.0) / 100.0;
+                    key.width = w;
+                    acc += w;
+                }
             }
         }
     }
@@ -157,6 +192,60 @@ public final class SwiftKeyLayoutCodec {
                     hint,
                     Arrays.copyOf(tail, tail.length)
             );
+        }
+
+        /** Left key margin in percent stored as big-endian IEEE-754 double at tail[0..7]. */
+        public double leftMargin() {
+            return readTailDouble(0);
+        }
+
+        /** Right key margin in percent stored as big-endian IEEE-754 double at tail[16..23]. */
+        public double rightMargin() {
+            return readTailDouble(16);
+        }
+
+        public void setLeftMargin(double value) {
+            writeTailDouble(0, Math.max(0.0, value));
+        }
+
+        public void setRightMargin(double value) {
+            writeTailDouble(16, Math.max(0.0, value));
+        }
+
+        /** Zeroes left and right key margins while preserving top/bottom margins verbatim. */
+        public void clearHorizontalMargins() {
+            if (tail == null || tail.length < KEY_TAIL_SIZE) return;
+            writeTailDouble(0, 0.0);
+            writeTailDouble(16, 0.0);
+        }
+
+        private double readTailDouble(int offset) {
+            if (tail == null || tail.length < offset + 8) return 0.0;
+            long bits = ((long) (tail[offset] & 0xff) << 56)
+                    | ((long) (tail[offset + 1] & 0xff) << 48)
+                    | ((long) (tail[offset + 2] & 0xff) << 40)
+                    | ((long) (tail[offset + 3] & 0xff) << 32)
+                    | ((long) (tail[offset + 4] & 0xff) << 24)
+                    | ((long) (tail[offset + 5] & 0xff) << 16)
+                    | ((long) (tail[offset + 6] & 0xff) << 8)
+                    | ((long) (tail[offset + 7] & 0xff));
+            double v = Double.longBitsToDouble(bits);
+            return (Double.isFinite(v) && v > 0.0 && v < 100.0) ? v : 0.0;
+        }
+
+        private void writeTailDouble(int offset, double value) {
+            if (tail == null || tail.length < KEY_TAIL_SIZE) {
+                tail = new byte[KEY_TAIL_SIZE];
+            }
+            long bits = Double.doubleToLongBits(value == 0.0 ? 0.0 : value);
+            tail[offset] = (byte) (bits >>> 56);
+            tail[offset + 1] = (byte) (bits >>> 48);
+            tail[offset + 2] = (byte) (bits >>> 40);
+            tail[offset + 3] = (byte) (bits >>> 32);
+            tail[offset + 4] = (byte) (bits >>> 24);
+            tail[offset + 5] = (byte) (bits >>> 16);
+            tail[offset + 6] = (byte) (bits >>> 8);
+            tail[offset + 7] = (byte) bits;
         }
 
         public int keyType() {

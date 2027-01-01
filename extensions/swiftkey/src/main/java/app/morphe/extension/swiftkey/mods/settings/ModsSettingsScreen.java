@@ -2092,6 +2092,9 @@ public final class ModsSettingsScreen {
                     ModSettings.CAPITALIZE_I, ModSettings.CAPITALIZE_I_DEFAULT);
             registerAnchor("capital_i", capIdx);
         }
+        if (app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.isPatchEnabled()) {
+            addHyphenSpacingSection();
+        }
         if (TwoThumbSwipe.isPatchEnabled()) {
             int twoIdx = list.getChildCount();
             toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,
@@ -2156,6 +2159,107 @@ public final class ModsSettingsScreen {
         }
 
         attachScrollRoot(title);
+    }
+
+    private void addHyphenSpacingSection() {
+        int idx = list.getChildCount();
+        boolean darkCard = ModUiStyle.isDark(activity);
+        LinearLayout card = ModUiStyle.card(activity);
+
+        TextView title = new TextView(activity);
+        title.setText(I18n.tr(
+                "Пробелы вокруг дефиса (-)",
+                "Hyphen (-) spacing",
+                "Espacios alrededor del guion (-)"));
+        title.setTextColor(darkCard ? 0xFFF2F5FA : 0xFF141820);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        final TextView sub = new TextView(activity);
+        sub.setTextColor(darkCard ? 0xFF9AA7B8 : 0xFF5A6678);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(4);
+        subLp.bottomMargin = dp(10);
+        card.addView(sub, subLp);
+
+        final int[] values = {
+                app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.MODE_SMART,
+                app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.MODE_SPACES,
+                app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.MODE_STICKY
+        };
+        final String[] labels = {
+                I18n.tr("Умный", "Smart", "Auto"),
+                I18n.tr("Пробелы ( - )", "Spaces ( - )", "Espacios ( - )"),
+                I18n.tr("Склеивать", "Glue (a-b)", "Pegar (a-b)")
+        };
+        final String[] descriptions = {
+                I18n.tr(
+                        "Сток SwiftKey: после буквы склеивает («как-то»), после пробела добавляет пробел («слово - »). Тире — и – всегда с пробелами.",
+                        "SwiftKey stock: glues after a letter (\"co-op\"), adds a trailing space after a space (\"word - \"). Dashes — and – always add spaces.",
+                        "Estándar de SwiftKey: une tras una letra (\"co-op\") y añade espacio tras un espacio (\"palabra - \"). Los guiones — y – siempre llevan espacios."),
+                I18n.tr(
+                        "Всегда ставит пробел до и после дефиса («П - р»), не дублируя после пробела или в начале строки. Тире — и – тоже с пробелами.",
+                        "Always inserts spaces before and after \"-\" (\"A - B\"), avoiding duplicates after spaces or line starts. Dashes — and – also add spaces.",
+                        "Añade siempre espacios antes y después de \"-\" (\"A - B\"), sin duplicar tras espacios ni al inicio de línea."),
+                I18n.tr(
+                        "Убирает автопробел перед дефисом («как-то») — удобно при свайп-вводе. Для тире с пробелами используйте — или –.",
+                        "Strips auto-space before \"-\" (\"co-op\") — handy for swipe typing. Use — or – for spaced dashes.",
+                        "Quita el espacio automático antes de \"-\" (\"co-op\") al deslizar. Usa — o – para guiones con espacios.")
+        };
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final TextView[] chips = new TextView[values.length];
+        final Runnable refresh = () -> {
+            int cur = app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.sanitizeMode(
+                    preferences.getInt(ModSettings.HYPHEN_SPACING_MODE, ModSettings.HYPHEN_SPACING_MODE_DEFAULT));
+            int accent = ModUiStyle.accentColor(activity);
+            boolean dark = ModUiStyle.isDark(activity);
+            int idleFill = dark ? 0xFF222A3D : 0xFFEFF3F8;
+            int idleStroke = dark ? 0xFF313A4F : 0xFFD6DCE6;
+            int idleFg = dark ? 0xFFF2F5FA : 0xFF141820;
+            for (int i = 0; i < values.length; i++) {
+                boolean active = values[i] == cur;
+                if (active) {
+                    sub.setText(descriptions[i]);
+                }
+                TextView c = chips[i];
+                if (c == null) continue;
+                c.setBackground(ModUiStyle.roundedRect(
+                        active ? accent : idleFill, dp(12), dp(1), active ? accent : idleStroke));
+                c.setTextColor(active ? 0xFFFFFFFF : idleFg);
+                c.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            }
+        };
+        for (int i = 0; i < values.length; i++) {
+            final int val = values[i];
+            TextView chip = new TextView(activity);
+            chip.setText(labels[i]);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            chip.setPadding(dp(4), dp(10), dp(4), dp(10));
+            chip.setOnClickListener(v -> {
+                preferences.edit().putInt(ModSettings.HYPHEN_SPACING_MODE, val).apply();
+                refresh.run();
+            });
+            chips[i] = chip;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            if (i > 0) clp.leftMargin = dp(6);
+            row.addView(chip, clp);
+        }
+        refresh.run();
+        card.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.topMargin = dp(8);
+        cardLp.bottomMargin = dp(8);
+        list.addView(card, cardLp);
+        registerAnchor("hyphen_spacing", idx);
     }
 
     private void addClipboardGridSection() {

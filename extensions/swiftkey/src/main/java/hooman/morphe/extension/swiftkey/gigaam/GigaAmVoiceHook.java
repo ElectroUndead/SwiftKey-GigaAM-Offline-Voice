@@ -106,10 +106,23 @@ public final class GigaAmVoiceHook {
     private static EditText searchInternalEditText(View v, EditText[] fallback) {
         if (v == null || v.getVisibility() != View.VISIBLE) return null;
         if ("swiftkey_gigaam_voice_overlay".equals(v.getTag())) return null;
+        // Never target Android's fullscreen ExtractView / ExtractEditText (landscape SMS/Notes):
+        // writing to ExtractEditText's local InputConnection bypasses the host app's IC so all
+        // dictated text vanishes as soon as ExtractView closes.
+        int id = v.getId();
+        if (id == android.R.id.extractArea
+                || id == android.R.id.inputExtractEditText) {
+            return null;
+        }
+        if (v instanceof android.inputmethodservice.ExtractEditText) return null;
         if (v instanceof EditText) {
             EditText et = (EditText) v;
+            String clsName = et.getClass().getName();
+            if (clsName.endsWith(".ExtractEditText")
+                    || "ExtractEditText".equals(et.getClass().getSimpleName())) {
+                return null;
+            }
             if (et.isShown() && et.isEnabled() && et.getWidth() > 0 && et.getHeight() > 0) {
-                String clsName = et.getClass().getName();
                 if (clsName.endsWith(".KeyboardTextFieldEditText")
                         || "KeyboardTextFieldEditText".equals(et.getClass().getSimpleName())) {
                     return et;

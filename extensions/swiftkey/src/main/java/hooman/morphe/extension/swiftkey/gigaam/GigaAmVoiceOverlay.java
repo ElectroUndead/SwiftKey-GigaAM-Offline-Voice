@@ -337,7 +337,9 @@ public final class GigaAmVoiceOverlay {
             paused.set(false);
             sessionSeq.incrementAndGet();
             HANDLER.removeCallbacks(TIMER_TICK);
-            GigaAmVoiceHook.setComposingDirect("");
+            // Preserve any text already streamed into the field (e.g. user tapped Android's
+            // landscape ExtractView "Done" button or hid the keyboard); only clear composing state.
+            GigaAmVoiceHook.finishComposingOnStart();
         }
         hide(ims);
     }

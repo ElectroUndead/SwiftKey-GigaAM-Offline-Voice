@@ -24,6 +24,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import hooman.morphe.patches.swiftkey.Localized
 import hooman.morphe.patches.swiftkey.addLocalizedStrings
+import hooman.morphe.patches.swiftkey.layout.punctuationSpacingPatch
 import hooman.morphe.patches.swiftkey.swiftKeyCompatibility
 
 // Adapted from gusruben/swiftkey-mods, GPL-3.0; Morphe integration by ElectroUndead.
@@ -465,7 +466,7 @@ val modsSettingsScreenPatch = bytecodePatch(
     description = "Adds a mod settings screen to SwiftKey settings: toggles for rainbow swipe trail, key ripple, watermark hints, capital I and two-finger input.",
 ) {
     compatibleWith(swiftKeyCompatibility)
-    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch)
+    dependsOn(modsToolbarPatch, fixSplashIconBackgroundPatch, punctuationSpacingPatch)
     extendWith("extensions/swiftkey.mpe")
 
     execute {

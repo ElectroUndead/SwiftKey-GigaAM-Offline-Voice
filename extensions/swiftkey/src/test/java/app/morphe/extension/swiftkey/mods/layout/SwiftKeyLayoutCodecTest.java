@@ -204,6 +204,37 @@ public class SwiftKeyLayoutCodecTest {
     }
 
     @Test
+    public void normalizeWidthsClearsHorizontalMarginsAndSumsTo100() {
+        java.util.List<SwiftKeyLayoutCodec.Key> keys = new java.util.ArrayList<>();
+        String[] letters = {"ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э"};
+        for (String ch : letters) {
+            keys.add(new SwiftKeyLayoutCodec.Key(null, "", null, "", ch, "", 8.2, (byte) 1, null, null));
+        }
+        // Mirror stock keyboard_layout_standard_russian_win.json row 2: 4.9% left on 'ф', 4.9% right on 'э'.
+        keys.get(0).setLeftMargin(4.9);
+        keys.get(keys.size() - 1).setRightMargin(4.9);
+        // Also place a non-zero top margin byte in tail[8..15] to verify vertical margins are preserved.
+        keys.get(0).tail[8] = 0x3f;
+        keys.get(0).tail[9] = (byte) 0xf0;
+
+        SwiftKeyLayoutCodec.Row row = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.0, keys);
+        assertEquals(90.2, row.totalWidth(), 0.01);
+        assertEquals(9.8, row.totalHorizontalMargins(), 0.01);
+        assertEquals(100.0, row.totalSpan(), 0.01);
+
+        row.normalizeWidths();
+
+        assertEquals(0.0, keys.get(0).leftMargin(), 0.0001);
+        assertEquals(0.0, keys.get(keys.size() - 1).rightMargin(), 0.0001);
+        assertEquals(0.0, row.totalHorizontalMargins(), 0.0001);
+        assertEquals(100.0, row.totalWidth(), 0.01);
+        assertEquals(100.0, row.totalSpan(), 0.01);
+        // Vertical margin bytes untouched
+        assertEquals(0x3f, keys.get(0).tail[8]);
+        assertEquals((byte) 0xf0, keys.get(0).tail[9]);
+    }
+
+    @Test
     public void setAllRowHeightsAppliesAndClampsAcrossAllRows() {
         SwiftKeyLayoutCodec.Row r0 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 0.85, new java.util.ArrayList<>());
         SwiftKeyLayoutCodec.Row r1 = new SwiftKeyLayoutCodec.Row(0, (byte) 0, 1.00, new java.util.ArrayList<>());

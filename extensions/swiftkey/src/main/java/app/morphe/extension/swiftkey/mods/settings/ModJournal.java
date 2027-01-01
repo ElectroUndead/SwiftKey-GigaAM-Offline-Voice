@@ -20,7 +20,8 @@ public final class ModJournal {
         CLIPBOARD_SYNC, CLIPBOARD_ERROR,
         TTS_SPEAK, TTS_ERROR,
         UPDATE_CHECK, UPDATE_DOWNLOAD, UPDATE_INSTALL, UPDATE_ERROR,
-        EDITOR_THEME
+        EDITOR_THEME,
+        HYPHEN_SPACING
     }
 
     private static final int LIMIT = 200;
@@ -105,6 +106,8 @@ public final class ModJournal {
                 return ts + "  \u274C Обновление (ошибка)" + tail;
             case EDITOR_THEME:
                 return ts + "  \uD83C\uDFA8 Редактор текста: палитра" + tail;
+            case HYPHEN_SPACING:
+                return ts + "  \u2328\uFE0F Пунктуация (дефис)" + tail;
             default:
                 return ts + "  " + event.name() + tail;
         }
