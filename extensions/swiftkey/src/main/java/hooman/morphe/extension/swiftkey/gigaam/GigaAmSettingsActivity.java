@@ -209,6 +209,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private Switch swSharedFolder;
     private TextView sharedFolderHintView;
     private Button btnMigratePrivate;
+    private Button btnBulkDeleteModels;
 
     // Cloud tab controls
     private TextView cloudLangValue;
@@ -835,6 +836,11 @@ public final class GigaAmSettingsActivity extends Activity {
         btnMigratePrivate.setVisibility(View.GONE);
         btnMigratePrivate.setOnClickListener(v -> startPrivateMigration());
         storageCard.addView(btnMigratePrivate, m3ButtonLp(10, 0));
+
+        btnBulkDeleteModels = makeM3Button(BTN_TONE_DANGER, ModUiIcons.Icon.TRASH);
+        btnBulkDeleteModels.setVisibility(View.GONE);
+        btnBulkDeleteModels.setOnClickListener(v -> showBulkDeleteModelsDialog());
+        storageCard.addView(btnBulkDeleteModels, m3ButtonLp(8, 0));
 
         parent.addView(storageCard, cardMarginLp(2, 0));
     }
@@ -1614,6 +1620,36 @@ public final class GigaAmSettingsActivity extends Activity {
                 btnMigratePrivate.setEnabled(!busy);
             }
         }
+        if (btnBulkDeleteModels != null) {
+            java.util.List<GigaAmVoiceConfig.DownloadedModelPack> packs =
+                    GigaAmVoiceConfig.listDownloadedModelPacks(this);
+            if (packs.isEmpty()) {
+                btnBulkDeleteModels.setVisibility(View.GONE);
+            } else {
+                btnBulkDeleteModels.setVisibility(View.VISIBLE);
+                long totalBytes = 0L;
+                int extraCount = 0;
+                for (GigaAmVoiceConfig.DownloadedModelPack p : packs) {
+                    totalBytes += p.sizeBytes;
+                    if (!p.active) extraCount++;
+                }
+                long mb = Math.max(1L, Math.round(totalBytes / 1048576.0));
+                if (extraCount > 0) {
+                    btnBulkDeleteModels.setText(I18n.tr(
+                            "Массовое удаление пакетов (" + packs.size() + " · ~" + mb + " МБ)",
+                            "Bulk delete model packs (" + packs.size() + " · ~" + mb + " MB)",
+                            "Eliminar paquetes (" + packs.size() + " · ~" + mb + " MB)"));
+                    applyM3ButtonStyle(btnBulkDeleteModels, BTN_TONE_DANGER, ModUiIcons.Icon.TRASH);
+                } else {
+                    btnBulkDeleteModels.setText(I18n.tr(
+                            "Скачанные пакеты (" + packs.size() + " · ~" + mb + " МБ)",
+                            "Downloaded packs (" + packs.size() + " · ~" + mb + " MB)",
+                            "Paquetes descargados (" + packs.size() + " · ~" + mb + " MB)"));
+                    applyM3ButtonStyle(btnBulkDeleteModels, BTN_TONE_SECONDARY, ModUiIcons.Icon.TRASH);
+                }
+                btnBulkDeleteModels.setEnabled(!busy);
+            }
+        }
 
         // Cloud rows
         updateCloudRow(GigaAmVoiceConfig.ENGINE_DEEPGRAM, curEngine, hasDg);
@@ -2211,6 +2247,126 @@ public final class GigaAmSettingsActivity extends Activity {
                         Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    private void showBulkDeleteModelsDialog() {
+        if (downloading.get()) return;
+        final java.util.List<GigaAmVoiceConfig.DownloadedModelPack> packs =
+                GigaAmVoiceConfig.listDownloadedModelPacks(this);
+        if (packs.isEmpty()) {
+            Toast.makeText(this,
+                    I18n.tr("Скачанных пакетов нет", "No downloaded packs", "No hay paquetes descargados"),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int n = packs.size();
+        final CharSequence[] labels = new CharSequence[n];
+        final boolean[] checked = new boolean[n];
+        boolean hasInactive = false;
+        for (GigaAmVoiceConfig.DownloadedModelPack p : packs) {
+            if (!p.active) {
+                hasInactive = true;
+                break;
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            GigaAmVoiceConfig.DownloadedModelPack p = packs.get(i);
+            long mb = Math.max(1L, Math.round(p.sizeBytes / 1048576.0));
+            String tag = p.active ? I18n.tr(" · активная", " · active", " · activo") : "";
+            String scope = p.isPrivate ? I18n.tr(" · app", " · app", " · app") : "";
+            labels[i] = p.title + " (~" + mb + " " + I18n.tr("МБ", "MB", "MB") + tag + scope + ")";
+            // Pre-select unused ("extra") packs automatically while keeping the active pack safe.
+            checked[i] = hasInactive && !p.active;
+        }
+
+        final boolean finalHasInactive = hasInactive;
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        Runnable updateButtons = () -> {
+            AlertDialog dlg = dialogRef[0];
+            if (dlg == null) return;
+            int selCount = 0;
+            long selBytes = 0L;
+            for (int i = 0; i < n; i++) {
+                if (checked[i]) {
+                    selCount++;
+                    selBytes += packs.get(i).sizeBytes;
+                }
+            }
+            Button pos = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (pos != null) {
+                pos.setEnabled(selCount > 0);
+                long mb = Math.max(1L, Math.round(selBytes / 1048576.0));
+                pos.setText(selCount > 0
+                        ? I18n.tr("Удалить (" + selCount + " · ~" + mb + " МБ)",
+                                "Delete (" + selCount + " · ~" + mb + " MB)",
+                                "Eliminar (" + selCount + " · ~" + mb + " MB)")
+                        : I18n.tr("Удалить", "Delete", "Eliminar"));
+            }
+            Button neu = dlg.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) {
+                boolean allSelected = (selCount == n);
+                if (allSelected) {
+                    neu.setText(finalHasInactive
+                            ? I18n.tr("Только лишние", "Unused only", "Solo sobrantes")
+                            : I18n.tr("Снять все", "Unselect all", "Quitar todos"));
+                } else {
+                    neu.setText(I18n.tr("Выбрать все", "Select all", "Seleccionar todos"));
+                }
+            }
+        };
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(I18n.tr("Массовое удаление пакетов", "Bulk delete model packs", "Eliminar paquetes"))
+                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
+                    checked[which] = isChecked;
+                    updateButtons.run();
+                })
+                .setPositiveButton(I18n.tr("Удалить", "Delete", "Eliminar"), (d, w) -> {
+                    int deletedCount = 0;
+                    long freedBytes = 0L;
+                    for (int i = 0; i < n; i++) {
+                        if (!checked[i]) continue;
+                        GigaAmVoiceConfig.DownloadedModelPack p = packs.get(i);
+                        if (GigaAmVoiceConfig.deleteDownloadedModelPack(this, p)) {
+                            deletedCount++;
+                            freedBytes += p.sizeBytes;
+                        }
+                    }
+                    long freedMb = Math.max(1L, Math.round(freedBytes / 1048576.0));
+                    Toast.makeText(this,
+                            deletedCount > 0
+                                    ? I18n.tr("Удалено пакетов: " + deletedCount + " (~" + freedMb + " МБ)",
+                                            "Deleted packs: " + deletedCount + " (~" + freedMb + " MB)",
+                                            "Paquetes eliminados: " + deletedCount + " (~" + freedMb + " MB)")
+                                    : I18n.tr("Не удалось удалить выбранные пакеты",
+                                            "Failed to delete selected packs",
+                                            "No se pudieron eliminar"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshStatus();
+                })
+                .setNeutralButton(I18n.tr("Выбрать все", "Select all", "Seleccionar todos"), null)
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .create();
+        dialogRef[0] = dialog;
+        dialog.setOnShowListener(d -> {
+            updateButtons.run();
+            Button neu = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) {
+                neu.setOnClickListener(v -> {
+                    int selCount = 0;
+                    for (boolean c : checked) if (c) selCount++;
+                    boolean selectAll = selCount < n;
+                    android.widget.ListView lv = dialog.getListView();
+                    for (int i = 0; i < n; i++) {
+                        boolean next = selectAll ? true : (finalHasInactive && !packs.get(i).active);
+                        checked[i] = next;
+                        if (lv != null) lv.setItemChecked(i, next);
+                    }
+                    updateButtons.run();
+                });
+            }
+        });
+        dialog.show();
     }
 
     private void confirmDeleteModel(String modelName, File location, Callable<Boolean> action) {

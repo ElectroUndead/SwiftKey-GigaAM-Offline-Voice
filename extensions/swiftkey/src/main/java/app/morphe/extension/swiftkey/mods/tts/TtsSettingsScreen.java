@@ -925,6 +925,31 @@ public final class TtsSettingsScreen {
                 rLp.topMargin = dp(activity, 6);
                 builtinVoicesBox.addView(row, rLp);
             }
+
+            // Bulk delete button for all installed offline TTS packs (Silero RuVoice + Sherpa-ONNX voices)
+            List<SherpaTtsEngine.VoiceModel> installedSherpa = SherpaTtsEngine.listInstalledModels(activity);
+            boolean hasSilero = SileroTtsEngine.isInstalled(activity);
+            int totalTtsPacks = installedSherpa.size() + (hasSilero ? 1 : 0);
+            if (totalTtsPacks > 0) {
+                long totalBytes = hasSilero ? SileroTtsEngine.installedSizeBytes(activity) : 0L;
+                for (SherpaTtsEngine.VoiceModel m : installedSherpa) {
+                    totalBytes += SherpaTtsEngine.installedVoiceSizeBytes(activity, m.id);
+                }
+                long totalMb = Math.max(1L, Math.round(totalBytes / 1048576.0));
+                Button bulkDelBtn = new Button(activity);
+                bulkDelBtn.setText(I18n.tr(
+                        "Массовое удаление пакетов (" + totalTtsPacks + " · ~" + totalMb + " МБ)",
+                        "Bulk delete voice packs (" + totalTtsPacks + " · ~" + totalMb + " MB)",
+                        "Eliminar paquetes (" + totalTtsPacks + " · ~" + totalMb + " MB)"));
+                configureBtn(bulkDelBtn, 12.5f);
+                ModUiStyle.styleSecondaryButton(bulkDelBtn, activity, 12, ModUiIcons.Icon.TRASH);
+                bulkDelBtn.setEnabled(!busyDl && !SileroTtsEngine.isDownloading());
+                bulkDelBtn.setOnClickListener(v -> showBulkDeleteTtsPacksDialog(activity, prefs, refreshUi[0]));
+                LinearLayout.LayoutParams bdLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44));
+                bdLp.topMargin = dp(activity, 10);
+                builtinVoicesBox.addView(bulkDelBtn, bdLp);
+            }
         };
 
         refreshUi[0] = () -> {
@@ -1055,6 +1080,140 @@ public final class TtsSettingsScreen {
         if ("com.google.android.tts".equals(eng.packageName)) return "Google TTS";
         if (eng.isMyTts) return "MyTTS";
         return eng.label;
+    }
+
+    private static void showBulkDeleteTtsPacksDialog(Activity activity, SharedPreferences prefs, Runnable onChanged) {
+        final List<String> ids = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        final List<Long> sizes = new ArrayList<>();
+        final List<Boolean> actives = new ArrayList<>();
+
+        String curEngine = TtsBridge.normalizeEngineMode(
+                prefs.getString(ModSettings.TTS_ENGINE, ModSettings.TTS_ENGINE_DEFAULT));
+        String curSherpaId = prefs.getString(
+                ModSettings.TTS_BUILTIN_VOICE_ID, ModSettings.TTS_BUILTIN_VOICE_ID_DEFAULT);
+
+        if (SileroTtsEngine.isInstalled(activity)) {
+            ids.add("__silero__");
+            names.add("RuVoice (Silero v5)");
+            sizes.add(SileroTtsEngine.installedSizeBytes(activity));
+            actives.add(TtsBridge.ENGINE_BUILTIN_SILERO.equals(curEngine));
+        }
+        for (SherpaTtsEngine.VoiceModel vm : SherpaTtsEngine.listInstalledModels(activity)) {
+            ids.add(vm.id);
+            names.add(vm.displayName());
+            sizes.add(SherpaTtsEngine.installedVoiceSizeBytes(activity, vm.id));
+            actives.add(TtsBridge.ENGINE_BUILTIN_SHERPA.equals(curEngine) && vm.id.equals(curSherpaId));
+        }
+        final int n = ids.size();
+        if (n == 0) return;
+
+        boolean hasInactive = false;
+        for (boolean a : actives) {
+            if (!a) {
+                hasInactive = true;
+                break;
+            }
+        }
+        final boolean finalHasInactive = hasInactive;
+        final CharSequence[] labels = new CharSequence[n];
+        final boolean[] checked = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            long mb = Math.max(1L, Math.round(sizes.get(i) / 1048576.0));
+            String tag = actives.get(i) ? I18n.tr(" · активный", " · active", " · activo") : "";
+            labels[i] = names.get(i) + " (~" + mb + " " + I18n.tr("МБ", "MB", "MB") + tag + ")";
+            checked[i] = hasInactive && !actives.get(i);
+        }
+
+        final android.app.AlertDialog[] dialogRef = new android.app.AlertDialog[1];
+        Runnable updateButtons = () -> {
+            android.app.AlertDialog dlg = dialogRef[0];
+            if (dlg == null) return;
+            int selCount = 0;
+            long selBytes = 0L;
+            for (int i = 0; i < n; i++) {
+                if (checked[i]) {
+                    selCount++;
+                    selBytes += sizes.get(i);
+                }
+            }
+            Button pos = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            if (pos != null) {
+                pos.setEnabled(selCount > 0);
+                long mb = Math.max(1L, Math.round(selBytes / 1048576.0));
+                pos.setText(selCount > 0
+                        ? I18n.tr("Удалить (" + selCount + " · ~" + mb + " МБ)",
+                                "Delete (" + selCount + " · ~" + mb + " MB)",
+                                "Eliminar (" + selCount + " · ~" + mb + " MB)")
+                        : I18n.tr("Удалить", "Delete", "Eliminar"));
+            }
+            Button neu = dlg.getButton(android.app.AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) {
+                if (selCount == n) {
+                    neu.setText(finalHasInactive
+                            ? I18n.tr("Только лишние", "Unused only", "Solo sobrantes")
+                            : I18n.tr("Снять все", "Unselect all", "Quitar todos"));
+                } else {
+                    neu.setText(I18n.tr("Выбрать все", "Select all", "Seleccionar todos"));
+                }
+            }
+        };
+
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity)
+                .setTitle(I18n.tr("Массовое удаление голосов", "Bulk delete voice packs", "Eliminar paquetes de voz"))
+                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
+                    checked[which] = isChecked;
+                    updateButtons.run();
+                })
+                .setPositiveButton(I18n.tr("Удалить", "Delete", "Eliminar"), (d, w) -> {
+                    int deletedCount = 0;
+                    long freedBytes = 0L;
+                    for (int i = 0; i < n; i++) {
+                        if (!checked[i]) continue;
+                        String id = ids.get(i);
+                        boolean ok = "__silero__".equals(id)
+                                ? SileroTtsEngine.deletePack(activity)
+                                : SherpaTtsEngine.deleteVoice(activity, id);
+                        if (ok) {
+                            deletedCount++;
+                            freedBytes += sizes.get(i);
+                        }
+                    }
+                    long freedMb = Math.max(1L, Math.round(freedBytes / 1048576.0));
+                    Toast.makeText(activity,
+                            deletedCount > 0
+                                    ? I18n.tr("Удалено пакетов: " + deletedCount + " (~" + freedMb + " МБ)",
+                                            "Deleted packs: " + deletedCount + " (~" + freedMb + " MB)",
+                                            "Paquetes eliminados: " + deletedCount + " (~" + freedMb + " MB)")
+                                    : I18n.tr("Не удалось удалить выбранные пакеты",
+                                            "Failed to delete selected packs",
+                                            "No se pudieron eliminar"),
+                            Toast.LENGTH_SHORT).show();
+                    if (onChanged != null) onChanged.run();
+                })
+                .setNeutralButton(I18n.tr("Выбрать все", "Select all", "Seleccionar todos"), null)
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .create();
+        dialogRef[0] = dialog;
+        dialog.setOnShowListener(d -> {
+            updateButtons.run();
+            Button neu = dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) {
+                neu.setOnClickListener(v -> {
+                    int selCount = 0;
+                    for (boolean c : checked) if (c) selCount++;
+                    boolean selectAll = selCount < n;
+                    android.widget.ListView lv = dialog.getListView();
+                    for (int i = 0; i < n; i++) {
+                        boolean next = selectAll ? true : (finalHasInactive && !actives.get(i));
+                        checked[i] = next;
+                        if (lv != null) lv.setItemChecked(i, next);
+                    }
+                    updateButtons.run();
+                });
+            }
+        });
+        dialog.show();
     }
 
     private static void selectEngine(SharedPreferences prefs, String engineValue, Runnable refreshUi) {

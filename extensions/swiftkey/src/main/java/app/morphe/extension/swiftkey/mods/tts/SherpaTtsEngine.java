@@ -225,6 +225,22 @@ public final class SherpaTtsEngine {
         return findInstalledVoiceDir(context, voiceId) != null;
     }
 
+    public static long installedVoiceSizeBytes(Context context, String voiceId) {
+        File dir = findInstalledVoiceDir(context, voiceId);
+        return dir != null ? dirSize(dir) : 0L;
+    }
+
+    private static long dirSize(File f) {
+        if (f == null || !f.exists()) return 0L;
+        if (f.isFile()) return f.length();
+        long sum = 0L;
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) sum += dirSize(c);
+        }
+        return sum;
+    }
+
     public static List<VoiceModel> listInstalledModels(Context context) {
         List<VoiceModel> out = new ArrayList<>();
         for (VoiceModel m : CATALOG) {

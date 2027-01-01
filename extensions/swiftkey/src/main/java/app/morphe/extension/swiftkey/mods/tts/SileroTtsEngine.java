@@ -183,6 +183,22 @@ public final class SileroTtsEngine {
         return isDirValid(getPackDir(ctx));
     }
 
+    public static long installedSizeBytes(Context ctx) {
+        File dir = getPackDir(ctx);
+        return dir != null && dir.isDirectory() ? dirSize(dir) : 0L;
+    }
+
+    private static long dirSize(File f) {
+        if (f == null || !f.exists()) return 0L;
+        if (f.isFile()) return f.length();
+        long sum = 0L;
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) sum += dirSize(c);
+        }
+        return sum;
+    }
+
     private static boolean isDirValid(File dir) {
         if (dir == null || !dir.isDirectory()) return false;
         for (PackFile pf : PACK_FILES) {

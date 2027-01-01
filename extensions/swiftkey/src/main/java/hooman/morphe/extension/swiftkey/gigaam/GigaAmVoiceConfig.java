@@ -1243,6 +1243,221 @@ public final class GigaAmVoiceConfig {
         return file.delete();
     }
 
+    public static final class DownloadedModelPack {
+        public final String id;
+        public final String kind; // "onnx", "gguf", "tinyasr", "multi_gguf", "multi_onnx", "uk"
+        public final String title;
+        public final File location;
+        public final long sizeBytes;
+        public final boolean active;
+        public final boolean isPrivate;
+
+        public DownloadedModelPack(String id, String kind, String title, File location,
+                                   long sizeBytes, boolean active, boolean isPrivate) {
+            this.id = id;
+            this.kind = kind;
+            this.title = title;
+            this.location = location;
+            this.sizeBytes = sizeBytes;
+            this.active = active;
+            this.isPrivate = isPrivate;
+        }
+    }
+
+    /** Lists every downloaded offline ASR model/pack on disk (including non-active TinyASR packs and Multilingual variants). */
+    public static java.util.List<DownloadedModelPack> listDownloadedModelPacks(Context context) {
+        java.util.List<DownloadedModelPack> out = new java.util.ArrayList<>();
+        if (context == null) return out;
+        String curEngine = getEngine(context);
+        String curTinyBase = tinyAsrPackFileBase(getTinyAsrPack(context));
+        String curMultiVar = getMultilingualVariant(context);
+        java.util.Set<String> seenPaths = new java.util.HashSet<>();
+
+        // 1. GigaAM v4 (ONNX)
+        File onnxDir = findModelDirectory(context);
+        if (onnxDir != null && addCanonicalPath(seenPaths, onnxDir)) {
+            out.add(new DownloadedModelPack(
+                    "onnx", "onnx", "GigaAM v4 (ONNX)", onnxDir,
+                    computeOnnxDirSize(onnxDir),
+                    ENGINE_GIGAAM.equals(curEngine),
+                    isInPrivateAppDir(context, onnxDir)));
+        }
+
+        // 2. GigaAM v4 Dev (GGUF)
+        File gguf = findGgufModelFile(context);
+        if (gguf != null && addCanonicalPath(seenPaths, gguf)) {
+            out.add(new DownloadedModelPack(
+                    "gguf", "gguf", "GigaAM v4 Dev (GGUF)", gguf,
+                    gguf.length(),
+                    ENGINE_GGUF.equals(curEngine),
+                    isInPrivateAppDir(context, gguf)));
+        }
+
+        // 3. All downloaded TinyASR packs (.tzf) across shared & private dirs
+        File ext = Environment.getExternalStorageDirectory();
+        File[] tinyDirs = new File[] {
+                new File(ext, "Download/GigaAM/tinyasr"),
+                new File(ext, "Download/GigaAM"),
+                new File(context.getExternalFilesDir(null), "tinyasr")
+        };
+        for (File dir : tinyDirs) {
+            if (dir == null || !dir.isDirectory()) continue;
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File f : files) {
+                if (f == null || !f.isFile() || f.length() <= 1000000L) continue;
+                String name = f.getName();
+                if (!name.toLowerCase(java.util.Locale.US).endsWith(".tzf")) continue;
+                if (!addCanonicalPath(seenPaths, f)) continue;
+                String base = name.substring(0, name.length() - 4);
+                boolean isAct = ENGINE_TINYASR.equals(curEngine) && base.equalsIgnoreCase(curTinyBase);
+                out.add(new DownloadedModelPack(
+                        "tinyasr:" + base, "tinyasr", formatTinyAsrFileTitle(base), f,
+                        f.length(), isAct, isInPrivateAppDir(context, f)));
+            }
+        }
+
+        // 4. All downloaded GigaAM Multilingual v2 variants (Q4, Q8, ONNX)
+        String[] multiVars = new String[] {
+                MULTILINGUAL_VARIANT_Q4, MULTILINGUAL_VARIANT_Q8, MULTILINGUAL_VARIANT_ONNX
+        };
+        for (String mv : multiVars) {
+            File loc = findMultilingualLocation(context, mv);
+            if (loc == null || !addCanonicalPath(seenPaths, loc)) continue;
+            boolean isGguf = isMultilingualGgufVariant(mv);
+            long sz = isGguf ? loc.length() : computeOnnxDirSize(loc);
+            boolean isAct = ENGINE_MULTILINGUAL.equals(curEngine) && mv.equals(curMultiVar);
+            out.add(new DownloadedModelPack(
+                    "multi:" + mv, isGguf ? "multi_gguf" : "multi_onnx",
+                    "Multilingual v2 (" + getMultilingualVariantShortLabel(mv) + ")",
+                    loc, sz, isAct, isInPrivateAppDir(context, loc)));
+        }
+
+        // 5. GigaAM Ukrainian (ONNX)
+        File ukDir = findUkrainianModelDirectory(context);
+        if (ukDir != null && addCanonicalPath(seenPaths, ukDir)) {
+            out.add(new DownloadedModelPack(
+                    "uk", "uk", "GigaAM Ukrainian (ONNX)", ukDir,
+                    computeUkrainianDirSize(ukDir),
+                    ENGINE_UKRAINIAN.equals(curEngine),
+                    isInPrivateAppDir(context, ukDir)));
+        }
+        return out;
+    }
+
+    /** Deletes a specific downloaded ASR model/pack from disk. Cleans TinyASR VAD/LID when last .tzf is removed. */
+    public static boolean deleteDownloadedModelPack(Context context, DownloadedModelPack pack) {
+        if (pack == null || pack.location == null) return false;
+        boolean ok = false;
+        switch (pack.kind) {
+            case "onnx":
+                ok = deleteOnnxModelFiles(pack.location, isInPrivateAppDir(context, pack.location));
+                break;
+            case "gguf":
+                ok = deleteGgufModelFile(pack.location);
+                break;
+            case "tinyasr": {
+                File f = pack.location;
+                File parent = f.getParentFile();
+                File tmp = new File(f.getAbsolutePath() + ".tmp");
+                if (tmp.isFile()) tmp.delete();
+                ok = f.isFile() && f.delete();
+                // Clean shared TinyASR VAD & LID helpers only if no other .tzf pack remains in this directory.
+                if (parent != null && parent.isDirectory() && !hasAnyTzfInDir(parent)) {
+                    File vad = new File(parent, "silero_vad.onnx");
+                    if (vad.isFile()) vad.delete();
+                    File lid = new File(parent, TINYASR_LID_FILE);
+                    if (lid.isFile()) lid.delete();
+                    if (isInPrivateAppDir(context, parent)) {
+                        String[] rem = parent.list();
+                        if (rem != null && rem.length == 0) parent.delete();
+                    }
+                }
+                break;
+            }
+            case "multi_gguf": {
+                File f = pack.location;
+                File parent = f.getParentFile();
+                ok = deleteGgufModelFile(f);
+                if (parent != null && parent.isDirectory()) {
+                    String[] rem = parent.list();
+                    if (rem != null && rem.length == 0) parent.delete();
+                }
+                break;
+            }
+            case "multi_onnx":
+                ok = deleteOnnxModelFiles(pack.location, true);
+                break;
+            case "uk":
+                ok = deleteUkrainianModelFiles(pack.location, true);
+                break;
+            default:
+                break;
+        }
+        invalidateModelReadyCache();
+        return ok;
+    }
+
+    private static boolean addCanonicalPath(java.util.Set<String> seen, File f) {
+        try {
+            return seen.add(f.getCanonicalPath());
+        } catch (Throwable ignored) {
+            return seen.add(f.getAbsolutePath());
+        }
+    }
+
+    private static boolean hasAnyTzfInDir(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null) return false;
+        for (File f : files) {
+            if (f != null && f.isFile() && f.getName().toLowerCase(java.util.Locale.US).endsWith(".tzf")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String formatTinyAsrFileTitle(String fileBase) {
+        if ("en-ru-uk_ruit".equalsIgnoreCase(fileBase)) return "TinyASR IT (en-ru-uk)";
+        if ("ru-uz_author".equalsIgnoreCase(fileBase)) return "TinyASR RU+UZ";
+        if ("ru-ky_author".equalsIgnoreCase(fileBase)) return "TinyASR RU+KY";
+        return "TinyASR (" + fileBase + ")";
+    }
+
+    private static long computeOnnxDirSize(File dir) {
+        if (dir == null || !dir.isDirectory()) return 0L;
+        long sum = 0L;
+        File[] files = dir.listFiles();
+        if (files == null) return 0L;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName().toLowerCase(java.util.Locale.US);
+            if (((n.endsWith(".onnx") || n.endsWith(".onnx.tmp"))
+                    && (n.startsWith("encoder") || n.startsWith("decoder") || n.startsWith("joiner")))
+                    || "tokens.txt".equals(n)) {
+                sum += f.length();
+            }
+        }
+        return sum;
+    }
+
+    private static long computeUkrainianDirSize(File dir) {
+        if (dir == null || !dir.isDirectory()) return 0L;
+        long sum = 0L;
+        File[] files = dir.listFiles();
+        if (files == null) return 0L;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName().toLowerCase(java.util.Locale.US);
+            if (((n.endsWith(".onnx") || n.endsWith(".onnx.tmp")) && n.startsWith("model"))
+                    || "tokens.txt".equals(n)) {
+                sum += f.length();
+            }
+        }
+        return sum;
+    }
+
     public static boolean deleteUkrainianModel(Context context) {
         File dir = findUkrainianModelDirectory(context);
         return deleteUkrainianModelFiles(dir, true);
