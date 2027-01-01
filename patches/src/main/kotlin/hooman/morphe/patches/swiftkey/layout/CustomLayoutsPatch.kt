@@ -211,7 +211,7 @@ val customLayoutsPatch = bytecodePatch(
         if (onCreate != null) {
             onCreate.addInstructions(
                 0,
-                "invoke-static {}, $RUNTIME_CLASS->ensureResolved()V",
+                "invoke-static {p0}, $RUNTIME_CLASS->ensureResolved(Landroid/content/Context;)V",
             )
         }
 
@@ -261,10 +261,10 @@ val customLayoutsPatch = bytecodePatch(
         // user-imported layout JSON files from Mod settings override bundled resources at runtime.
         hookLayoutResourceLoader()
 
-        // 6. Register SwiftKey's in-memory keyboard layout cache (Ll50/c; inside Lb1/a;)
-        // and native layout reloader (Lob0/f0;->t()V) so Layout Studio can swap or apply
-        // layouts instantly without restarting the process.
-        hookLayoutCacheAndReloader()
+        // 6. Register SwiftKey's in-memory keyboard layout cache (Ll50/c; inside Lb1/a;),
+        // native layout reloader (Lob0/f0;->t()V), and AndroidLanguagePackManager (Lfk0/i;)
+        // so Layout Studio and Theme Catalog can swap or activate layouts instantly.
+        hookLayoutCacheAndReloader(enumType)
     }
 }
 
@@ -394,7 +394,7 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutResourceLoad
     )
 }
 
-private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutCacheAndReloader() {
+private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutCacheAndReloader(enumType: String) {
     // 1. Find keyboard layout cache holder (Lb1/a;.<init>(Lob0/d1;)V in 9.13.21.4):
     //    unique class with a K(...) method that builds Lob0/w0; and calls LinkedHashMap.get().
     var cacheHolderType: String? = null
@@ -511,6 +511,44 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.hookLayoutCacheAndRelo
             )
         }
     }
+    // 3. Register AndroidLanguagePackManager (Lfk0/i;) so Theme Catalog & Layout Studio can
+    //    switch the active RU/EN layout natively and fire SwiftKey's layout-change listeners.
+    var langMgrType: String? = null
+    var langMgrCtorSig: String? = null
+    var setLayoutMethodName: String? = null
+    classDefForEach { cls ->
+        if (langMgrType != null) return@classDefForEach
+        val setMethod = cls.methods.firstOrNull { m ->
+            m.parameterTypes.size == 4 &&
+                m.returnType == "V" &&
+                m.parameterTypes[1].toString() == enumType &&
+                m.parameterTypes[2].toString() == "Z" &&
+                m.implementation?.instructions?.any { insn ->
+                    insn is ReferenceInstruction && insn.reference is StringReference &&
+                        (insn.reference as StringReference).string == "_layout_for_hwr_quick_switch"
+                } == true
+        } ?: return@classDefForEach
+        val ctor = cls.methods.firstOrNull { m ->
+            m.name == "<init>" && m.implementation != null
+        } ?: return@classDefForEach
+        langMgrType = cls.type
+        langMgrCtorSig = ctor.toString()
+        setLayoutMethodName = setMethod.name
+    }
+    if (langMgrType != null && langMgrCtorSig != null && setLayoutMethodName != null) {
+        val ctor = mutableClassDefBy(langMgrType!!).methods.single { it.toString() == langMgrCtorSig }
+        val retIdx = ctor.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+        if (retIdx >= 0) {
+            ctor.addInstructions(
+                retIdx,
+                """
+                    const-string v0, "$setLayoutMethodName"
+                    invoke-static {p0, v0}, $RUNTIME_CLASS->registerLanguagePackManager(Ljava/lang/Object;Ljava/lang/String;)V
+                """.trimIndent(),
+            )
+        }
+    }
+
     // Silence unused var
     layoutBuilderParamType?.length
 }

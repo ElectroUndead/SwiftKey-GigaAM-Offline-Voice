@@ -1010,6 +1010,9 @@ public final class ThemeStudioRuntime {
     private static volatile String lastEffectiveBoundLayout = "";
 
     public static String getActiveBoundLayoutPreset() {
+        if (!initialized) {
+            ensureInitialized(null);
+        }
         ThemeStudioEngine.ThemeConfig cfg = cachedConfig;
         if (cfg != null && cfg.boundLayoutPreset != null && !cfg.boundLayoutPreset.isEmpty()) {
             return "none".equals(cfg.boundLayoutPreset) ? "" : cfg.boundLayoutPreset;

@@ -191,6 +191,15 @@ public final class KeyDrawHook {
             this.bitmap = bitmap;
             this.keys = keys;
         }
+
+        /** True when the captured keyboard frame contains SwiftKey's 3-column number pad block. */
+        public boolean hasNumberPadKeys() {
+            if (keys == null) return false;
+            for (CapturedKey k : keys) {
+                if (k != null && k.numberPad) return true;
+            }
+            return false;
+        }
     }
 
     private static java.util.List<CapturedKey> mirrorCaptureList;

@@ -1535,7 +1535,10 @@ public final class LayoutStudioScreen {
         }
         try {
             currentLayout = SwiftKeyLayoutCodec.parseZlib(bytes);
-            if (selectedRowIndex >= currentLayout.rows.size()) {
+            List<Integer> visible = SwiftKeyLayoutCodec.primaryVisibleRowIndices(currentLayout);
+            if (!visible.isEmpty() && !visible.contains(selectedRowIndex)) {
+                selectedRowIndex = visible.get(Math.min(1, visible.size() - 1));
+            } else if (selectedRowIndex >= currentLayout.rows.size()) {
                 selectedRowIndex = Math.max(0, currentLayout.rows.size() - 1);
             }
         } catch (Throwable t) {
@@ -1702,8 +1705,10 @@ public final class LayoutStudioScreen {
         moveLeftBtn.setAlpha(selectedKeyIndex > 0 ? 1f : 0.4f);
         moveRightBtn.setEnabled(selectedKeyIndex < row.keys.size() - 1);
         moveRightBtn.setAlpha(selectedKeyIndex < row.keys.size() - 1 ? 1f : 0.4f);
-        boolean canMoveUp = selectedRowIndex > 0;
-        boolean canMoveDown = selectedRowIndex < currentLayout.rows.size() - 1;
+        List<Integer> visibleRows = SwiftKeyLayoutCodec.primaryVisibleRowIndices(currentLayout);
+        int visiblePos = visibleRows.indexOf(selectedRowIndex);
+        boolean canMoveUp = visiblePos > 0;
+        boolean canMoveDown = visiblePos >= 0 && visiblePos < visibleRows.size() - 1;
         moveUpBtn.setEnabled(canMoveUp);
         moveUpBtn.setAlpha(canMoveUp ? 1f : 0.4f);
         moveDownBtn.setEnabled(canMoveDown);
@@ -1952,8 +1957,11 @@ public final class LayoutStudioScreen {
 
     private void moveSelectedKeyToRow(int rowDelta) {
         if (currentLayout == null) return;
-        int targetRowIdx = selectedRowIndex + rowDelta;
-        if (selectedRowIndex < 0 || targetRowIdx < 0 || targetRowIdx >= currentLayout.rows.size()) return;
+        List<Integer> visibleRows = SwiftKeyLayoutCodec.primaryVisibleRowIndices(currentLayout);
+        int visiblePos = visibleRows.indexOf(selectedRowIndex);
+        int targetPos = visiblePos + rowDelta;
+        if (visiblePos < 0 || targetPos < 0 || targetPos >= visibleRows.size()) return;
+        int targetRowIdx = visibleRows.get(targetPos);
         SwiftKeyLayoutCodec.Row src = currentLayout.rows.get(selectedRowIndex);
         if (src.keys.size() <= 1 || selectedKeyIndex < 0 || selectedKeyIndex >= src.keys.size()) return;
         pushUndoSnapshot();
@@ -2443,17 +2451,17 @@ public final class LayoutStudioScreen {
         rowTabsContainer.removeAllViews();
         if (currentLayout == null) return;
         boolean ru = isRussian();
-        int visibleRows = Math.min(5, currentLayout.rows.size());
-        if (selectedRowIndex >= visibleRows) {
-            selectedRowIndex = Math.max(0, visibleRows - 1);
+        List<Integer> visibleRows = SwiftKeyLayoutCodec.primaryVisibleRowIndices(currentLayout);
+        if (!visibleRows.isEmpty() && !visibleRows.contains(selectedRowIndex)) {
+            selectedRowIndex = visibleRows.get(Math.min(1, visibleRows.size() - 1));
         }
-        for (int i = 0; i < visibleRows; i++) {
-            final int rowIdx = i;
-            SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(i);
+        for (int pos = 0; pos < visibleRows.size(); pos++) {
+            final int rowIdx = visibleRows.get(pos);
+            SwiftKeyLayoutCodec.Row row = currentLayout.rows.get(rowIdx);
             TextView chip = new TextView(activity);
-            chip.setText(SwiftKeyLayoutCodec.rowSummary(row, i, ru));
+            chip.setText(SwiftKeyLayoutCodec.rowSummary(row, pos, ru));
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            boolean active = (i == selectedRowIndex);
+            boolean active = (rowIdx == selectedRowIndex);
             chip.setTextColor(active ? Color.WHITE : primaryTextColor());
             chip.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
             chip.setPadding(dp(12), dp(7), dp(12), dp(7));
@@ -2508,12 +2516,8 @@ public final class LayoutStudioScreen {
         }
 
         java.util.HashMap<String, Integer> sampledKeyBgCache = new java.util.HashMap<>();
-        int maxMain = Math.min(4, currentLayout.rows.size());
-        for (int r = 0; r < maxMain; r++) {
-            previewContainer.addView(buildPreviewRow(r, currentLayout.rows.get(r), themedBg, sampledKeyBgCache));
-        }
-        if (currentLayout.rows.size() > maxMain) {
-            previewContainer.addView(buildPreviewRow(maxMain, currentLayout.rows.get(maxMain), themedBg, sampledKeyBgCache));
+        for (int rowIdx : SwiftKeyLayoutCodec.primaryVisibleRowIndices(currentLayout)) {
+            previewContainer.addView(buildPreviewRow(rowIdx, currentLayout.rows.get(rowIdx), themedBg, sampledKeyBgCache));
         }
     }
 
@@ -3035,18 +3039,28 @@ public final class LayoutStudioScreen {
     private void saveLayout(boolean showToast) {
         if (currentLayout == null) return;
         try {
-            byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
-            boolean ok = CustomLayoutsRuntime.saveOverride(activity, currentEntryName, encoded);
+            boolean canActivate = CustomLayoutsRuntime.layoutKeyForEntry(currentEntryName) != null;
+            boolean needSave = dirty || !canActivate || CustomLayoutsRuntime.hasOverride(activity, currentEntryName);
+            byte[] encoded = null;
+            boolean ok = true;
+            if (needSave) {
+                encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
+                ok = CustomLayoutsRuntime.saveOverride(activity, currentEntryName, encoded);
+            }
             if (ok) {
                 dirty = false;
                 typingBatchActive = false;
+                boolean activated = canActivate && CustomLayoutsRuntime.activateLayoutForLanguage(activity, currentEntryName);
                 boolean testing = (testKeyboardEt != null && testKeyboardEt.hasFocus());
                 if (testing) {
+                    if (encoded == null) encoded = SwiftKeyLayoutCodec.serializeZlib(currentLayout);
                     CustomLayoutsRuntime.setTestPreview(currentEntryName, encoded);
                 } else {
                     CustomLayoutsRuntime.clearTestPreview();
                 }
-                CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                if (!activated) {
+                    CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                }
                 if (testing) {
                     InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null) {
@@ -3057,9 +3071,9 @@ public final class LayoutStudioScreen {
                 renderAll();
                 if (showToast) {
                     Toast.makeText(activity,
-                            I18n.tr("Сохранено и применено!",
-                                    "Saved and applied!",
-                                    "¡Guardado y aplicado!"),
+                            needSave
+                                    ? I18n.tr("Сохранено и применено!", "Saved and applied!", "¡Guardado y aplicado!")
+                                    : I18n.tr("Раскладка применена!", "Layout applied!", "¡Distribución aplicada!"),
                             Toast.LENGTH_SHORT).show();
                 }
             } else {

@@ -254,7 +254,7 @@ public final class CustomLayoutsRuntime {
                     ? saved : "keyboard_layout_standard_russian_win";
         }
         Resources res = context.getResources();
-        int id = resolveThemeBoundLayoutResId(res, e, preset);
+        int id = resolveThemeBoundLayoutResId(res, 0, e, preset, false);
         return id == 0 ? e : res.getResourceEntryName(id);
     }
 
@@ -263,6 +263,8 @@ public final class CustomLayoutsRuntime {
     private static volatile WeakReference<Object> layoutCacheRef = new WeakReference<>(null);
     private static volatile WeakReference<Object> layoutReloaderRef = new WeakReference<>(null);
     private static volatile String layoutReloadMethodName = null;
+    private static volatile WeakReference<Object> languagePackManagerRef = new WeakReference<>(null);
+    private static volatile String setLayoutMethodName = null;
 
     private static final List<Object> ruLayouts = new ArrayList<>();
     private static final List<Object> enLayouts = new ArrayList<>();
@@ -357,12 +359,7 @@ public final class CustomLayoutsRuntime {
                     else args[p] = null;
                 }
                 Object inst = bestCtor.newInstance(args);
-                for (Field f : instanceFields) {
-                    f.set(inst, f.get(tpl));
-                }
-                if (keyField != null) {
-                    keyField.set(inst, spec.key);
-                }
+                copyTemplateFields(tpl, inst, instanceFields, keyField, spec.key);
                 extended[existing.length + i] = inst;
                 allCustom.add(inst);
                 if (spec.isRussian) {
@@ -372,6 +369,7 @@ public final class CustomLayoutsRuntime {
                 }
             }
             Log.i(TAG, "Registered " + SPECS.length + " custom layouts (total=" + extended.length + ")");
+            ensureResolved((Context) null);
             return extended;
         } catch (Throwable t) {
             Log.e(TAG, "Failed to extend layout enum", t);
@@ -379,21 +377,70 @@ public final class CustomLayoutsRuntime {
         }
     }
 
+    static void copyTemplateFields(Object tpl, Object inst, List<Field> instanceFields,
+                                   Field keyField, String specKey) throws IllegalAccessException {
+        for (Field f : instanceFields) {
+            if (List.class.isAssignableFrom(f.getType())) {
+                // Clear cached default-locale list (Lik0/a;.z) with a non-null empty list so
+                // SwiftKey's locale->default-layout resolver never invokes the cloned Supplier
+                // and never auto-selects a custom layout on fresh installs.
+                f.set(inst, Collections.emptyList());
+            } else {
+                f.set(inst, f.get(tpl));
+            }
+        }
+        if (keyField != null) {
+            keyField.set(inst, specKey);
+        }
+    }
+
     /**
      * Resolves R.string and R.raw IDs for all custom layouts once an Application context is available.
      */
     public static synchronized void ensureResolved() {
+        ensureResolved((Context) null);
+    }
+
+    /**
+     * Resolves R.string and R.raw IDs for all custom layouts using the supplied Context (or
+     * ActivityThread.currentApplication() when null).
+     */
+    public static synchronized void ensureResolved(Context context) {
         if (resolved || allCustom.isEmpty() || russianTemplate == null || enumClass == null) {
             return;
         }
-        try {
-            Application app = getCurrentApplication();
-            if (app == null) {
-                return;
-            }
-            Resources res = app.getResources();
-            String pkg = app.getPackageName();
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) {
+            return;
+        }
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        if (resolveResourceIdsLocked(app.getResources(), app.getPackageName())) {
+            refreshOverrides(app);
+        }
+    }
 
+    private static synchronized void ensureResolvedWithResources(Resources res, int sampleResId) {
+        if (resolved || allCustom.isEmpty() || russianTemplate == null || enumClass == null || res == null) {
+            return;
+        }
+        String pkg = safePackageName(res, sampleResId);
+        if (pkg == null || pkg.isEmpty()) {
+            return;
+        }
+        if (resolveResourceIdsLocked(res, pkg)) {
+            Application app = getCurrentApplication();
+            if (app != null) {
+                refreshOverrides(app);
+            }
+            invalidateBoundLayoutCache();
+        }
+    }
+
+    private static boolean resolveResourceIdsLocked(Resources res, String pkg) {
+        if (res == null || pkg == null || pkg.isEmpty()) {
+            return false;
+        }
+        try {
             // Discover which int fields hold title (R.string), standard/compact/pc (R.raw)
             // by inspecting RUSSIAN_WIN's own resource IDs.
             Field titleField = null;
@@ -426,7 +473,7 @@ public final class CustomLayoutsRuntime {
 
             if (titleField == null || stdField == null) {
                 Log.w(TAG, "Could not identify layout resource fields: title=" + titleField + " std=" + stdField);
-                return;
+                return false;
             }
 
             int okCount = 0;
@@ -446,9 +493,10 @@ public final class CustomLayoutsRuntime {
             }
             resolved = true;
             Log.i(TAG, "Resolved resource IDs for " + okCount + "/" + SPECS.length + " custom layouts");
-            refreshOverrides(app);
+            return true;
         } catch (Throwable t) {
             Log.e(TAG, "Failed to resolve custom layout resource IDs", t);
+            return false;
         }
     }
 
@@ -550,6 +598,14 @@ public final class CustomLayoutsRuntime {
             layoutReloaderRef = new WeakReference<>(reloader);
             layoutReloadMethodName = methodName;
             Log.i(TAG, "Registered layout reloader: " + reloader.getClass().getName() + "." + methodName + "()");
+        }
+    }
+
+    public static void registerLanguagePackManager(Object manager, String methodName) {
+        if (manager != null && methodName != null && !methodName.isEmpty()) {
+            languagePackManagerRef = new WeakReference<>(manager);
+            setLayoutMethodName = methodName;
+            Log.i(TAG, "Registered language pack manager: " + manager.getClass().getName() + "." + methodName + "()");
         }
     }
 
@@ -686,7 +742,57 @@ public final class CustomLayoutsRuntime {
         }
     }
 
-    private static int resolveThemeBoundLayoutResId(Resources res, String entryName, String preset) {
+    private static String safePackageName(Resources res, int resId) {
+        if (res != null && resId != 0) {
+            try {
+                String pkg = res.getResourcePackageName(resId);
+                if (pkg != null && !pkg.isEmpty() && !"android".equals(pkg)) {
+                    return pkg;
+                }
+            } catch (Resources.NotFoundException ignored) {
+            }
+        }
+        Application app = getCurrentApplication();
+        return app != null ? app.getPackageName() : null;
+    }
+
+    /** Strips SwiftKey's form-factor resource suffixes (_compact for one-hand/float/thumb, _pc for hardware keyboard). */
+    public static String stripFormFactorSuffix(String entryName) {
+        if (entryName == null) return null;
+        String lower = entryName.toLowerCase(Locale.ROOT);
+        if (lower.endsWith("_compact")) {
+            return lower.substring(0, lower.length() - 8);
+        }
+        if (lower.endsWith("_pc")) {
+            return lower.substring(0, lower.length() - 3);
+        }
+        return lower;
+    }
+
+    public static boolean isRussianLayoutEntry(String canonicalLower) {
+        if (canonicalLower == null || canonicalLower.isEmpty()) return false;
+        String low = canonicalLower.toLowerCase(Locale.US);
+        return low.contains("russian") || low.contains("_ru_");
+    }
+
+    public static boolean isEnglishLayoutEntry(String canonicalLower) {
+        if (canonicalLower == null || canonicalLower.isEmpty() || isRussianLayoutEntry(canonicalLower)) {
+            return false;
+        }
+        // Only match English QWERTY and English custom layouts — never foreign QWERTY variants
+        // such as keyboard_layout_standard_qwerty_spanish / _turkish / _apostrophe (Uzbek).
+        return "keyboard_layout_standard_qwerty".equals(canonicalLower)
+                || canonicalLower.startsWith("keyboard_layout_custom_en_")
+                || canonicalLower.contains("english");
+    }
+
+    private static int resolveThemeBoundLayoutResId(
+            Resources res,
+            int sampleResId,
+            String entryName,
+            String preset,
+            boolean allowMutateState
+    ) {
         if (res == null || entryName == null || entryName.isEmpty() || isSpecialLayoutEntry(entryName)) {
             return 0;
         }
@@ -694,11 +800,12 @@ public final class CustomLayoutsRuntime {
         if ("none".equals(preset)) return 0;
         if (preset == null || preset.isEmpty()) return 0;
         String lower = entryName.toLowerCase(Locale.ROOT);
-        boolean isRu = lower.contains("russian") || lower.contains("_ru_");
-        boolean isEn = !isRu && (lower.contains("qwerty") || lower.contains("_en_") || lower.contains("english"));
+        String canonical = stripFormFactorSuffix(lower);
+        boolean isRu = isRussianLayoutEntry(canonical);
+        boolean isEn = isEnglishLayoutEntry(canonical);
         if (!isRu && !isEn) return 0;
         if (isManualYielded(isRu, preset)) return 0;
-        if (hasSwitchedAwayFromBoundBase(isRu, lower, preset)) return 0;
+        if (allowMutateState && hasSwitchedAwayFromBoundBase(isRu, canonical, preset)) return 0;
 
         String rawBase;
         if ("win_arr".equals(preset)) {
@@ -711,8 +818,7 @@ public final class CustomLayoutsRuntime {
         if (lower.endsWith("_compact")) rawBase += "_compact";
         else if (lower.endsWith("_pc")) rawBase += "_pc";
 
-        Application app = getCurrentApplication();
-        String pkg = app != null ? app.getPackageName() : null;
+        String pkg = safePackageName(res, sampleResId);
         if (pkg == null) return 0;
         int id = res.getIdentifier(rawBase, "raw", pkg);
         if (id == 0 && (rawBase.endsWith("_compact") || rawBase.endsWith("_pc"))) {
@@ -764,30 +870,43 @@ public final class CustomLayoutsRuntime {
 
     public static void markManualLayoutSelection(String entryName) {
         if (entryName == null || entryName.isEmpty()) return;
-        String lower = entryName.toLowerCase(Locale.ROOT);
-        if (lower.contains("_ru_") || lower.contains("russian")) {
+        String canonical = stripFormFactorSuffix(entryName);
+        if (isRussianLayoutEntry(canonical)) {
             setManualOverride(true, MANUAL_OVERRIDE_ANY);
             invalidateBoundLayoutCache();
-        } else if (lower.contains("_en_") || lower.contains("qwerty") || lower.contains("english")) {
+        } else if (isEnglishLayoutEntry(canonical)) {
             setManualOverride(false, MANUAL_OVERRIDE_ANY);
             invalidateBoundLayoutCache();
         }
     }
 
-    private static boolean hasSwitchedAwayFromBoundBase(boolean isRu, String normalizedEntry, String preset) {
+    /** Package/test-visible helper checking if the active base layout changed away from the bound theme's base. */
+    public static boolean hasSwitchedAwayFromBoundBase(boolean isRu, String normalizedEntry, String preset) {
         ensureManualLoaded();
-        String base = isRu ? boundBaseRu : boundBaseEn;
+        String canonical = stripFormFactorSuffix(normalizedEntry);
+        if (canonical == null || canonical.isEmpty()) return false;
+        String storedBase = isRu ? boundBaseRu : boundBaseEn;
+        String base = stripFormFactorSuffix(storedBase);
         if (base == null || base.isEmpty()) {
-            if (isRu) boundBaseRu = normalizedEntry;
-            else boundBaseEn = normalizedEntry;
+            if (isRu) boundBaseRu = canonical;
+            else boundBaseEn = canonical;
             android.content.SharedPreferences p = manualPrefs();
             if (p != null) {
-                p.edit().putString(isRu ? "bound_base_ru" : "bound_base_en", normalizedEntry).apply();
+                p.edit().putString(isRu ? "bound_base_ru" : "bound_base_en", canonical).apply();
             }
             return false;
         }
-        if (!base.equals(normalizedEntry)) {
-            Log.i(TAG, "Manual layout switch detected (" + base + " -> " + normalizedEntry + "), yielding theme-bound preset=" + preset);
+        // Heal legacy persisted bases that still carried a _compact or _pc suffix.
+        if (!base.equals(storedBase)) {
+            if (isRu) boundBaseRu = base;
+            else boundBaseEn = base;
+            android.content.SharedPreferences p = manualPrefs();
+            if (p != null) {
+                p.edit().putString(isRu ? "bound_base_ru" : "bound_base_en", base).apply();
+            }
+        }
+        if (!base.equals(canonical)) {
+            Log.i(TAG, "Manual layout switch detected (" + base + " -> " + canonical + "), yielding theme-bound preset=" + preset);
             setManualOverride(isRu, MANUAL_OVERRIDE_ANY);
             return true;
         }
@@ -1001,6 +1120,9 @@ public final class CustomLayoutsRuntime {
      */
     public static synchronized InputStream openLayoutResource(Resources res, int resId) {
         try {
+            if (!resolved) {
+                ensureResolvedWithResources(res, resId);
+            }
             boolean card = isLayoutCard(resId);
             String entryName = safeEntryName(res, resId);
             if (!card && entryName != null && !entryName.isEmpty() && !isSpecialLayoutEntry(entryName)
@@ -1022,8 +1144,8 @@ public final class CustomLayoutsRuntime {
                 Log.i(TAG, "Serving Layout Studio test preview: " + previewEntryName + " for " + entryName);
                 return forKeyboard(previewEntryName, new ByteArrayInputStream(pBytes));
             }
-            int boundResId = card ? 0 : resolveThemeBoundLayoutResId(res, entryName,
-                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset());
+            int boundResId = card ? 0 : resolveThemeBoundLayoutResId(res, resId, entryName,
+                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset(), true);
             int effectiveId = boundResId != 0 ? boundResId : resId;
             File overrideFile = findOverrideFileForResId(res, effectiveId);
             if (card && entryName != null && !isSpecialLayoutEntry(entryName)) {
@@ -1054,6 +1176,9 @@ public final class CustomLayoutsRuntime {
      */
     public static synchronized long resolveLayoutCacheKey(Resources res, int resId, long stockKey) {
         try {
+            if (!resolved) {
+                ensureResolvedWithResources(res, resId);
+            }
             boolean card = isLayoutCard(resId);
             String entryName = safeEntryName(res, resId);
             String pName = previewEntryName;
@@ -1067,8 +1192,8 @@ public final class CustomLayoutsRuntime {
                 hash ^= hintsVisible() ? 0x101L : 0x102L;
                 return hash == stockKey ? hash ^ 1L : hash;
             }
-            int boundResId = card ? 0 : resolveThemeBoundLayoutResId(res, entryName,
-                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset());
+            int boundResId = card ? 0 : resolveThemeBoundLayoutResId(res, resId, entryName,
+                    app.morphe.extension.swiftkey.mods.theme.ThemeStudioRuntime.getActiveBoundLayoutPreset(), true);
             int effectiveId = boundResId != 0 ? boundResId : resId;
             File overrideFile = findOverrideFileForResId(res, effectiveId);
             if (overrideFile != null) {
@@ -1372,6 +1497,363 @@ public final class CustomLayoutsRuntime {
         return entryNameForLayoutKey(context, "qwerty");
     }
 
+    /** Maps a RU/EN raw resource entry name to SwiftKey's SharedPreferences layout key, or null for non-letter layouts. */
+    public static String layoutKeyForEntry(String entryName) {
+        if (entryName == null || entryName.isEmpty()) return null;
+        String canonical = stripFormFactorSuffix(entryName);
+        if (canonical == null || canonical.isEmpty() || isSpecialLayoutEntry(canonical)) return null;
+        if (canonical.startsWith("keyboard_layout_custom_")) {
+            return canonical.substring("keyboard_layout_".length());
+        }
+        if ("keyboard_layout_standard_russian_win".equals(canonical)) return "russian";
+        if ("keyboard_layout_standard_russian_limited".equals(canonical)) return "russian (compact)";
+        if ("keyboard_layout_standard_qwerty".equals(canonical)) return "qwerty";
+        return null;
+    }
+
+    private static final Map<String, String> EXACT_LAYOUT_PAIRS = new LinkedHashMap<>();
+    private static final Map<String, String> RU_ONLY_EN_FALLBACK_PAIRS = new LinkedHashMap<>();
+
+    static {
+        addExactPair("keyboard_layout_custom_ru_kirhe_tufi_arr", "keyboard_layout_custom_en_kirhe_tufi_arr");
+        addExactPair("keyboard_layout_custom_ru_kirhe_arr", "keyboard_layout_custom_en_kirhe_arr");
+        addExactPair("keyboard_layout_custom_ru_kirhe_ruen_arr", "keyboard_layout_custom_en_kirhe_enru_arr");
+        addExactPair("keyboard_layout_custom_ru_kirhe", "keyboard_layout_custom_en_kirhe");
+        addExactPair("keyboard_layout_custom_ru_kirhe_ruen", "keyboard_layout_custom_en_kirhe_enru");
+        addExactPair("keyboard_layout_custom_ru_chyk", "keyboard_layout_custom_en_chyk");
+        addExactPair("keyboard_layout_custom_ru_chyk_arr", "keyboard_layout_custom_en_chyk_arr");
+        addExactPair("keyboard_layout_custom_ru_llerik", "keyboard_layout_custom_en_llerik");
+        addExactPair("keyboard_layout_custom_ru_llerik_arr", "keyboard_layout_custom_en_llerik_arr");
+        addExactPair("keyboard_layout_custom_ru_srow", "keyboard_layout_custom_en_srow");
+        addExactPair("keyboard_layout_custom_ru_srow_arr", "keyboard_layout_custom_en_srow_arr");
+        addExactPair("keyboard_layout_custom_ru_fullpc", "keyboard_layout_custom_en_fullpc");
+        addExactPair("keyboard_layout_custom_ru_win_arr", "keyboard_layout_custom_en_qwerty_arr");
+        addExactPair("keyboard_layout_standard_russian_win", "keyboard_layout_standard_qwerty");
+
+        RU_ONLY_EN_FALLBACK_PAIRS.put("keyboard_layout_custom_ru_jazzuri", "keyboard_layout_standard_qwerty");
+        RU_ONLY_EN_FALLBACK_PAIRS.put("keyboard_layout_custom_ru_4row", "keyboard_layout_standard_qwerty");
+        RU_ONLY_EN_FALLBACK_PAIRS.put("keyboard_layout_custom_ru_jazzuri_arr", "keyboard_layout_custom_en_qwerty_arr");
+        RU_ONLY_EN_FALLBACK_PAIRS.put("keyboard_layout_custom_ru_4row_arr", "keyboard_layout_custom_en_qwerty_arr");
+        RU_ONLY_EN_FALLBACK_PAIRS.put("keyboard_layout_custom_ru_lim_arr", "keyboard_layout_custom_en_qwerty_arr");
+        RU_ONLY_EN_FALLBACK_PAIRS.put("keyboard_layout_standard_russian_limited", "keyboard_layout_standard_qwerty");
+    }
+
+    private static void addExactPair(String ruEntry, String enEntry) {
+        EXACT_LAYOUT_PAIRS.put(ruEntry, enEntry);
+        EXACT_LAYOUT_PAIRS.put(enEntry, ruEntry);
+    }
+
+    /** Returns the paired counterpart entry in the other language (RU↔EN), or null if none. */
+    public static String pairedEntryFor(String entryName) {
+        String canonical = stripFormFactorSuffix(entryName);
+        if (canonical == null || canonical.isEmpty()) return null;
+        String exact = EXACT_LAYOUT_PAIRS.get(canonical);
+        if (exact != null) return exact;
+        return RU_ONLY_EN_FALLBACK_PAIRS.get(canonical);
+    }
+
+    /** Returns true when {@code entryName} has an exact 1-to-1 counterpart in the opposite RU/EN language. */
+    public static boolean isExactPair(String entryName) {
+        String canonical = stripFormFactorSuffix(entryName);
+        return canonical != null && EXACT_LAYOUT_PAIRS.containsKey(canonical);
+    }
+
+    private static List<String> localePrefKeysForLanguage(SharedPreferences prefs, boolean isRu) {
+        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+        String prefix = isRu ? "ru" : "en";
+        String locales = prefs.getString("list_enabled_locales", "");
+        boolean hasEnabledList = false;
+        if (locales != null) {
+            for (String locale : locales.split(",")) {
+                String trimmed = locale.trim();
+                if (trimmed.isEmpty()) continue;
+                hasEnabledList = true;
+                String low = trimmed.toLowerCase(Locale.US);
+                if (low.equals(prefix) || low.startsWith(prefix + "_") || low.startsWith(prefix + "-")) {
+                    keys.add(trimmed + "_layout");
+                }
+            }
+        }
+        if (!hasEnabledList) {
+            try {
+                Map<String, ?> all = prefs.getAll();
+                if (all != null) {
+                    for (String k : all.keySet()) {
+                        if (k != null && k.endsWith("_layout")) {
+                            String low = k.toLowerCase(Locale.US);
+                            if (low.equals(prefix + "_layout") || low.startsWith(prefix + "_") || low.startsWith(prefix + "-")) {
+                                keys.add(k);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return new ArrayList<>(keys);
+    }
+
+    /** Returns true when at least one Russian or English locale is enabled in SwiftKey. */
+    public static boolean isLanguageEnabled(Context context, boolean isRu) {
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return false;
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            return !localePrefKeysForLanguage(prefs, isRu).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Returns uppercase language codes (e.g. UK, UZ, DE) enabled in SwiftKey other than RU and EN. */
+    public static List<String> enabledOtherLocaleCodes(Context context) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return new ArrayList<>(out);
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            String locales = prefs.getString("list_enabled_locales", "");
+            if (locales != null) {
+                for (String locale : locales.split(",")) {
+                    String trimmed = locale.trim();
+                    if (trimmed.isEmpty()) continue;
+                    int sep = trimmed.indexOf('_');
+                    int dash = trimmed.indexOf('-');
+                    if (dash >= 0 && (sep < 0 || dash < sep)) sep = dash;
+                    String code = (sep > 0 ? trimmed.substring(0, sep) : trimmed).toLowerCase(Locale.US);
+                    if (!"ru".equals(code) && !"en".equals(code)) {
+                        out.add(code.toUpperCase(Locale.US));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** Returns display name of the active layout for RU or EN, or null if that language is not enabled. */
+    public static String activeLayoutDisplayNameForLanguage(Context context, boolean isRu) {
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return null;
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            List<String> keys = localePrefKeysForLanguage(prefs, isRu);
+            if (keys.isEmpty()) return null;
+            for (String prefKey : keys) {
+                String current = prefs.getString(prefKey, null);
+                if (current != null && !current.trim().isEmpty()) {
+                    String entry = entryNameForLayoutKey(app, current.trim());
+                    return entry != null ? displayNameForEntry(entry) : current.trim();
+                }
+            }
+            return isRu ? "Russian (stock)" : "QWERTY (stock)";
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Returns true when {@code entryName} is currently selected as the active layout for its enabled language in SwiftKey. */
+    public static boolean isLayoutActiveForLanguage(Context context, String entryName) {
+        String targetKey = layoutKeyForEntry(entryName);
+        if (targetKey == null) return false;
+        String canonical = stripFormFactorSuffix(entryName);
+        boolean isRu = isRussianLayoutEntry(canonical);
+        boolean isEn = isEnglishLayoutEntry(canonical);
+        if (!isRu && !isEn) return false;
+
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return false;
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            List<String> keys = localePrefKeysForLanguage(prefs, isRu);
+            if (keys.isEmpty()) return false;
+            for (String prefKey : keys) {
+                String current = prefs.getString(prefKey, null);
+                if (current != null && targetKey.equalsIgnoreCase(current.trim())) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean applySingleLanguageLayout(Context appCtx, SharedPreferences prefs, String entryName) {
+        String targetKey = layoutKeyForEntry(entryName);
+        if (targetKey == null) return false;
+        String canonical = stripFormFactorSuffix(entryName);
+        boolean isRu = isRussianLayoutEntry(canonical);
+        boolean isEn = isEnglishLayoutEntry(canonical);
+        if (!isRu && !isEn) return false;
+
+        List<String> targetPrefKeys = localePrefKeysForLanguage(prefs, isRu);
+        if (targetPrefKeys.isEmpty()) {
+            Log.w(TAG, "Cannot activate layout " + targetKey + ": target language (" + (isRu ? "RU" : "EN") + ") is not enabled");
+            return false;
+        }
+        SharedPreferences.Editor ed = prefs.edit();
+        for (String prefKey : targetPrefKeys) {
+            ed.putString(prefKey, targetKey);
+        }
+        ed.apply();
+
+        int nativeUpdated = applyLayoutViaNativeManager(targetKey, isRu);
+        markManualLayoutSelection(canonical);
+        Log.i(TAG, "Activated layout " + targetKey + " for " + targetPrefKeys + " (nativePacks=" + nativeUpdated + ")");
+        return true;
+    }
+
+    /**
+     * Switches SwiftKey's active layout for the matching language (RU or EN) to {@code entryName},
+     * yields any theme-bound layout override for that language, and reloads the live keyboard cache.
+     * Returns false without modifying preferences if the target language is not enabled in SwiftKey.
+     */
+    public static boolean activateLayoutForLanguage(Context context, String entryName) {
+        return activateLayoutPair(context, entryName, null);
+    }
+
+    /**
+     * Switches SwiftKey's active layout for {@code primaryEntry} and optionally its RU/EN counterpart
+     * {@code pairedEntry} in a single reload pass. Non-RU/EN languages are never modified.
+     */
+    public static boolean activateLayoutPair(Context context, String primaryEntry, String pairedEntry) {
+        if (primaryEntry == null || primaryEntry.isEmpty()) return false;
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return false;
+        Context appCtx = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        try {
+            ensureResolved(appCtx);
+            SharedPreferences prefs = appCtx.getSharedPreferences(appCtx.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            boolean primaryOk = applySingleLanguageLayout(appCtx, prefs, primaryEntry);
+            if (!primaryOk) return false;
+
+            if (pairedEntry != null && !pairedEntry.isEmpty() && !pairedEntry.equals(primaryEntry)) {
+                applySingleLanguageLayout(appCtx, prefs, pairedEntry);
+            }
+
+            String canonical = stripFormFactorSuffix(primaryEntry);
+            if (canonical != null && !canonical.isEmpty()) {
+                lastLetterLayoutEntry = canonical;
+                try {
+                    appCtx.getSharedPreferences("layout_preview", Context.MODE_PRIVATE)
+                            .edit().putString("letter", canonical).apply();
+                } catch (IllegalStateException ignored) { /* device locked */ }
+            }
+
+            clearLayoutCachesAndReload();
+            app.morphe.extension.swiftkey.mods.theme.ThemeStudioScreen.notifyActiveLayoutChanged();
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to activate layout " + primaryEntry, t);
+            return false;
+        }
+    }
+
+    private static int applyLayoutViaNativeManager(String targetKey, boolean isRu) {
+        Object mgr = languagePackManagerRef.get();
+        String methodName = setLayoutMethodName;
+        if (mgr == null || methodName == null || enumClass == null || russianTemplate == null) {
+            return 0;
+        }
+        try {
+            // Find the matching layout enum constant for targetKey (e.g. "custom_en_srow_arr" / "qwerty").
+            Field keyField = null;
+            for (Field f : enumClass.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
+                f.setAccessible(true);
+                if ("russian".equals(f.get(russianTemplate))) {
+                    keyField = f;
+                    break;
+                }
+            }
+            if (keyField == null) return 0;
+            Object enumConst = null;
+            for (Object c : enumClass.getEnumConstants()) {
+                if (c == null) continue;
+                Object k = keyField.get(c);
+                if (k instanceof String && targetKey.equalsIgnoreCase(((String) k).trim())) {
+                    enumConst = c;
+                    break;
+                }
+            }
+            if (enumConst == null) return 0;
+
+            Method setMethod = null;
+            for (Method m : mgr.getClass().getDeclaredMethods()) {
+                Class<?>[] pt = m.getParameterTypes();
+                if (m.getName().equals(methodName) && pt.length == 4
+                        && pt[1] == enumClass && pt[2] == boolean.class) {
+                    setMethod = m;
+                    break;
+                }
+            }
+            if (setMethod == null) return 0;
+            setMethod.setAccessible(true);
+            Class<?> packClass = setMethod.getParameterTypes()[0];
+            Class<?> reasonClass = setMethod.getParameterTypes()[3];
+            Object reason = (reasonClass.isEnum() && reasonClass.getEnumConstants() != null
+                    && reasonClass.getEnumConstants().length > 0)
+                    ? reasonClass.getEnumConstants()[0] : null;
+
+            // Collect enabled language packs of packClass via zero-arg List-returning getters on mgr.
+            String langPrefix = isRu ? "ru" : "en";
+            java.util.LinkedHashSet<Object> matchedPacks = new java.util.LinkedHashSet<>();
+            Field localeField = null;
+            for (Field f : packClass.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == Locale.class) {
+                    f.setAccessible(true);
+                    localeField = f;
+                    break;
+                }
+            }
+            if (localeField == null) {
+                for (Class<?> sc = packClass.getSuperclass(); sc != null && sc != Object.class && localeField == null; sc = sc.getSuperclass()) {
+                    for (Field f : sc.getDeclaredFields()) {
+                        if (!Modifier.isStatic(f.getModifiers()) && f.getType() == Locale.class) {
+                            f.setAccessible(true);
+                            localeField = f;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (localeField == null) return 0;
+
+            for (Method m : mgr.getClass().getDeclaredMethods()) {
+                if (m.getParameterTypes().length != 0 || !List.class.isAssignableFrom(m.getReturnType())) continue;
+                try {
+                    m.setAccessible(true);
+                    Object res = m.invoke(mgr);
+                    if (!(res instanceof List<?>)) continue;
+                    for (Object elem : (List<?>) res) {
+                        if (elem == null || !packClass.isInstance(elem)) continue;
+                        Object locObj = localeField.get(elem);
+                        if (!(locObj instanceof Locale)) continue;
+                        String lang = ((Locale) locObj).getLanguage();
+                        if (langPrefix.equalsIgnoreCase(lang)) {
+                            matchedPacks.add(elem);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+
+            int updated = 0;
+            for (Object pack : matchedPacks) {
+                setMethod.invoke(mgr, pack, enumConst, Boolean.TRUE, reason);
+                updated++;
+            }
+            return updated;
+        } catch (Throwable t) {
+            Log.w(TAG, "Native language pack manager layout switch failed", t);
+            return 0;
+        }
+    }
+
     public static String currentLayoutDisplayName(Context context) {
         String entry = resolveCurrentLayoutEntry(context);
         return entry == null ? "" : displayNameForEntry(entry);
@@ -1431,6 +1913,9 @@ public final class CustomLayoutsRuntime {
 
     public static String displayNameForEntry(String entryName) {
         if (entryName == null) return "";
+        if ("keyboard_layout_standard_russian_limited".equals(entryName)) {
+            return "Russian compact (stock)";
+        }
         for (LayoutSlot slot : getLayoutSlots()) {
             if (slot.entryName.equals(entryName)) {
                 return slot.displayName;

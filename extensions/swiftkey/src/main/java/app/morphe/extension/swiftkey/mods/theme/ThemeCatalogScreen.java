@@ -80,14 +80,16 @@ public final class ThemeCatalogScreen {
     private static final class LayoutItem {
         final String entryName;
         final String name;
-        final boolean modified;
+        boolean modified;
+        boolean active;
         final String lang; // "RU", "EN" or ""
         Bitmap preview;
 
-        LayoutItem(String entryName, String name, boolean modified, String lang) {
+        LayoutItem(String entryName, String name, boolean modified, boolean active, String lang) {
             this.entryName = entryName;
             this.name = name;
             this.modified = modified;
+            this.active = active;
             this.lang = lang;
         }
     }
@@ -340,6 +342,7 @@ public final class ThemeCatalogScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         previewHint = label("", 11, android.R.attr.textColorSecondary);
+        previewHint.setMaxLines(2);
         previewHint.setPadding(dp(14), 0, dp(14), dp(4));
         root.addView(previewHint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -428,14 +431,18 @@ public final class ThemeCatalogScreen {
         boolean themeTab = tab == TAB_THEMES;
         modeBtn.setVisibility(View.VISIBLE);
         resetBtn.setVisibility(themeTab ? View.VISIBLE : View.GONE);
-        if (previewHint != null) previewHint.setVisibility(themeTab ? View.VISIBLE : View.GONE);
+        if (previewHint != null) previewHint.setVisibility(View.VISIBLE);
         renderFilters();
+        updatePreviewHint();
         if (themeTab) {
             refreshPreviewsIfLayoutChanged();
             render();
         } else {
             if (!layoutsLoaded) loadLayouts();
-            else renderLayouts();
+            else {
+                refreshLayoutStates();
+                renderLayouts();
+            }
         }
     }
 
@@ -477,7 +484,37 @@ public final class ThemeCatalogScreen {
 
     private void updatePreviewHint() {
         if (previewHint == null) return;
-        if (currentTab != TAB_THEMES) return;
+        if (currentTab == TAB_LAYOUTS) {
+            String ruActive = CustomLayoutsRuntime.activeLayoutDisplayNameForLanguage(activity, true);
+            String enActive = CustomLayoutsRuntime.activeLayoutDisplayNameForLanguage(activity, false);
+            List<String> others = CustomLayoutsRuntime.enabledOtherLocaleCodes(activity);
+            StringBuilder sb = new StringBuilder();
+            if (ruActive != null && enActive != null) {
+                sb.append(I18n.tr("Активны · ", "Active · ", "Activas · "))
+                        .append("RU: ").append(ruActive)
+                        .append(" · EN: ").append(enActive);
+            } else if (ruActive != null) {
+                sb.append(I18n.tr("Активна · ", "Active · ", "Activa · "))
+                        .append("RU: ").append(ruActive)
+                        .append(I18n.tr(" · EN не включён", " · EN disabled", " · EN desactivado"));
+            } else if (enActive != null) {
+                sb.append(I18n.tr("Активна · ", "Active · ", "Activa · "))
+                        .append("EN: ").append(enActive)
+                        .append(I18n.tr(" · RU не включён", " · RU disabled", " · RU desactivado"));
+            } else {
+                sb.append(I18n.tr("RU и EN не включены в «Языках» SwiftKey",
+                        "RU and EN are not enabled in SwiftKey Languages",
+                        "RU y EN no están activados en Idiomas de SwiftKey"));
+            }
+            if (!others.isEmpty()) {
+                sb.append(" · ")
+                        .append(I18n.tr("другие (", "other (", "otros ("))
+                        .append(TextUtils.join(", ", others))
+                        .append(I18n.tr(") не затрагиваются", ") untouched", ") sin cambios"));
+            }
+            previewHint.setText(sb.toString());
+            return;
+        }
         String text;
         if (previewLayoutName == null || previewLayoutName.isEmpty()) {
             text = I18n.tr("Превью тем: стандартная раскладка (выбор раскладки не найден)",
@@ -581,14 +618,16 @@ public final class ThemeCatalogScreen {
                     if (slot == null || slot.entryName == null || slot.entryName.isEmpty()) continue;
                     // Skip purely internal helper layers; keep everything with a readable layout.
                     if (slot.entryName.contains("_layer") || slot.entryName.contains("_popup")) continue;
-                    String lower = (slot.displayName + " " + slot.entryName).toLowerCase(java.util.Locale.ROOT);
-                    boolean isEn = lower.contains("(en") || lower.contains("_en_") || lower.contains(" en ")
-                            || lower.contains("qwerty") || lower.contains("english") || lower.contains("+en");
-                    boolean isRu = lower.contains("(ru") || lower.contains("_ru_") || lower.contains(" ru ")
-                            || lower.contains("russian") || lower.contains("jazzuri") || lower.contains("ru+");
-                    String lang = isEn ? "EN" : isRu ? "RU" : "";
+                    String entryLower = slot.entryName.toLowerCase(java.util.Locale.ROOT);
+                    String lang = "";
+                    if (entryLower.contains("_ru_") || entryLower.contains("russian")) {
+                        lang = "RU";
+                    } else if (entryLower.contains("_en_") || entryLower.contains("qwerty") || entryLower.contains("english")) {
+                        lang = "EN";
+                    }
                     boolean modified = CustomLayoutsRuntime.hasOverride(activity, slot.entryName);
-                    LayoutItem item = new LayoutItem(slot.entryName, slot.displayName, modified, lang);
+                    boolean active = CustomLayoutsRuntime.isLayoutActiveForLanguage(activity, slot.entryName);
+                    LayoutItem item = new LayoutItem(slot.entryName, slot.displayName, modified, active, lang);
                     try {
                         byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, slot.entryName);
                         if (bytes == null || bytes.length == 0) continue;
@@ -610,7 +649,10 @@ public final class ThemeCatalogScreen {
                 layoutsLoaded = true;
                 allLayouts.clear();
                 allLayouts.addAll(result);
-                if (currentTab == TAB_LAYOUTS) renderLayouts();
+                if (currentTab == TAB_LAYOUTS) {
+                    updatePreviewHint();
+                    renderLayouts();
+                }
             });
         }).start();
     }
@@ -675,16 +717,209 @@ public final class ThemeCatalogScreen {
         }
     }
 
+    private void refreshLayoutStates() {
+        for (LayoutItem item : allLayouts) {
+            item.modified = CustomLayoutsRuntime.hasOverride(activity, item.entryName);
+            item.active = CustomLayoutsRuntime.isLayoutActiveForLanguage(activity, item.entryName);
+        }
+    }
+
+    private void onLayoutClicked(LayoutItem item) {
+        boolean canActivate = CustomLayoutsRuntime.layoutKeyForEntry(item.entryName) != null;
+        if (!canActivate) {
+            openLayoutEditor(item.entryName);
+            return;
+        }
+        boolean isRu = CustomLayoutsRuntime.isRussianLayoutEntry(item.entryName);
+        boolean targetEnabled = CustomLayoutsRuntime.isLanguageEnabled(activity, isRu);
+        String langLabel = isRu ? "RU" : "EN";
+
+        if (!targetEnabled) {
+            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(activity)
+                    .setTitle(item.name)
+                    .setMessage(isRu
+                            ? I18n.tr("Русский язык сейчас не включён в SwiftKey.\n\nВключите его в разделе «Языки» SwiftKey, чтобы применить эту раскладку.",
+                                    "Russian is not enabled in SwiftKey.\n\nEnable Russian in SwiftKey Languages to apply this layout.",
+                                    "El ruso no está activado en SwiftKey.\n\nActívalo en Idiomas para aplicar esta distribución.")
+                            : I18n.tr("Английский язык сейчас не включён в SwiftKey.\n\nВключите его в разделе «Языки» SwiftKey, чтобы применить эту раскладку.",
+                                    "English is not enabled in SwiftKey.\n\nEnable English in SwiftKey Languages to apply this layout.",
+                                    "El inglés no está activado en SwiftKey.\n\nActívalo en Idiomas para aplicar esta distribución."));
+            if (LayoutStudioScreen.isPatchEnabled()) {
+                b.setNeutralButton(
+                        I18n.tr("Редактировать", "Edit in Layout Studio", "Editar"),
+                        (d, w) -> openLayoutEditor(item.entryName));
+            }
+            b.setPositiveButton(I18n.tr("Понятно", "OK", "Entendido"), null);
+            b.show();
+            return;
+        }
+
+        String pairedEntry = CustomLayoutsRuntime.pairedEntryFor(item.entryName);
+        boolean otherEnabled = pairedEntry != null && CustomLayoutsRuntime.isLanguageEnabled(activity, !isRu);
+        boolean exactPair = pairedEntry != null && CustomLayoutsRuntime.isExactPair(item.entryName);
+        String pairedName = pairedEntry != null ? CustomLayoutsRuntime.displayNameForEntry(pairedEntry) : null;
+
+        StringBuilder msg = new StringBuilder();
+        String desc = CustomLayoutsRuntime.describeLayout(item.entryName);
+        if (desc != null && !desc.isEmpty()) {
+            msg.append(desc);
+        }
+        if (otherEnabled && pairedName != null) {
+            if (msg.length() > 0) msg.append("\n\n");
+            if (exactPair) {
+                msg.append(I18n.tr("Совместимая пара для обоих языков:\n",
+                        "Matching pair for both languages:\n",
+                        "Par compatible para ambos idiomas:\n"));
+            } else {
+                msg.append(I18n.tr("У этой RU-раскладки нет точной EN-копии — можно поставить совместимую пару:\n",
+                        "No exact EN counterpart — a compatible pair can be applied:\n",
+                        "Sin copia exacta en EN — se puede aplicar un par compatible:\n"));
+            }
+            String ruName = isRu ? item.name : pairedName;
+            String enName = isRu ? pairedName : item.name;
+            msg.append("• RU: ").append(ruName).append("\n• EN: ").append(enName);
+        }
+        List<String> others = CustomLayoutsRuntime.enabledOtherLocaleCodes(activity);
+        if (!others.isEmpty()) {
+            if (msg.length() > 0) msg.append("\n\n");
+            msg.append(I18n.tr("Другие включённые языки (", "Other enabled languages (", "Otros idiomas activados ("))
+                    .append(TextUtils.join(", ", others))
+                    .append(I18n.tr(") не изменяются.", ") stay untouched.", ") no se modifican."));
+        }
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(4));
+        if (msg.length() > 0) {
+            TextView tv = label(msg.toString(), 13, android.R.attr.textColorSecondary);
+            tv.setPadding(0, 0, 0, dp(12));
+            content.addView(tv);
+        }
+
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity)
+                .setTitle(item.name)
+                .setView(content)
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .create();
+
+        if (otherEnabled && pairedEntry != null) {
+            Button bothBtn = makeDialogActionButton(
+                    I18n.tr("Применить для RU + EN", "Apply for RU + EN", "Aplicar para RU + EN"), true);
+            bothBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                applySelectedLayout(item.entryName, pairedEntry,
+                        (isRu ? item.name : pairedName) + " + " + (isRu ? pairedName : item.name));
+            });
+            content.addView(bothBtn, dialogBtnLp());
+
+            Button singleBtn = makeDialogActionButton(
+                    I18n.tr("Только для " + langLabel, langLabel + " only", "Solo " + langLabel), false);
+            singleBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                applySelectedLayout(item.entryName, null, item.name);
+            });
+            content.addView(singleBtn, dialogBtnLp());
+        } else {
+            Button singleBtn = makeDialogActionButton(
+                    I18n.tr("Применить для " + langLabel, "Apply for " + langLabel, "Aplicar para " + langLabel), true);
+            singleBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                applySelectedLayout(item.entryName, null, item.name);
+            });
+            content.addView(singleBtn, dialogBtnLp());
+        }
+
+        if (LayoutStudioScreen.isPatchEnabled()) {
+            Button editBtn = makeDialogActionButton(
+                    I18n.tr("Редактировать в Layout Studio", "Edit in Layout Studio", "Editar en Layout Studio"), false);
+            editBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                openLayoutEditor(item.entryName);
+            });
+            content.addView(editBtn, dialogBtnLp());
+        }
+
+        dialog.show();
+    }
+
+    private LinearLayout.LayoutParams dialogBtnLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        return lp;
+    }
+
+    private Button makeDialogActionButton(String text, boolean primary) {
+        Button btn = new Button(activity);
+        btn.setAllCaps(false);
+        btn.setText(text);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        if (primary) {
+            btn.setTypeface(Typeface.DEFAULT_BOLD);
+            btn.setTextColor(isSystemDark() ? 0xFF0B0B0B : 0xFFFFFFFF);
+            btn.setBackground(roundRect(isSystemDark() ? 0xFF9BD8FF : 0xFF1A73E8, dp(12), 0, 0));
+        } else {
+            btn.setTextColor(themeColor(android.R.attr.textColorPrimary));
+            btn.setBackground(roundRect(
+                    isSystemDark() ? 0xFF262832 : 0xFFEAECEF,
+                    dp(12), dp(1), isSystemDark() ? 0xFF3A3D4A : 0xFFD0D7DE));
+        }
+        return btn;
+    }
+
+    private void applySelectedLayout(String primaryEntry, String pairedEntry, String appliedSummary) {
+        boolean ok = pairedEntry != null
+                ? CustomLayoutsRuntime.activateLayoutPair(activity, primaryEntry, pairedEntry)
+                : CustomLayoutsRuntime.activateLayoutForLanguage(activity, primaryEntry);
+        if (ok) {
+            refreshLayoutStates();
+            updatePreviewHint();
+            renderLayouts();
+            new Thread(() -> {
+                loadPreviewLayout();
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        for (Item themeItem : all) {
+                            themeItem.preview = null;
+                            themeItem.requested = false;
+                        }
+                    }
+                });
+            }).start();
+            Toast.makeText(activity,
+                    I18n.tr("Раскладка применена: ", "Layout applied: ", "Distribución aplicada: ") + appliedSummary,
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(activity,
+                    I18n.tr("Не удалось применить раскладку", "Failed to apply layout", "No se pudo aplicar"),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openLayoutEditor(String entryName) {
+        if (LayoutStudioScreen.isPatchEnabled()) {
+            activity.startActivity(LayoutStudioScreen.intent(activity, entryName));
+        } else {
+            Toast.makeText(activity,
+                    I18n.tr("Редактор раскладок не включён в этой сборке", "Layout Studio is not enabled in this build", "Layout Studio no está activado"),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private LinearLayout buildLayoutGridCard(LayoutItem item, int cols) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(cols == 3 ? 6 : 8), dp(cols == 3 ? 6 : 8), dp(cols == 3 ? 6 : 8), dp(cols == 3 ? 6 : 8));
+        boolean highlight = item.active || item.modified;
         card.setBackground(roundRect(
-                item.modified ? (isSystemDark() ? 0xFF1F3345 : 0xFFE3F0FF)
-                        : (isSystemDark() ? 0xFF23252D : 0xFFF4F6F9),
-                dp(12), dp(item.modified ? 2 : 1),
-                item.modified ? (isSystemDark() ? 0xFF6FC3FF : 0xFF1A73E8)
-                        : (isSystemDark() ? 0xFF343742 : 0xFFDCE1E8)));
+                item.active ? (isSystemDark() ? 0xFF1F3345 : 0xFFE3F0FF)
+                        : (item.modified ? (isSystemDark() ? 0xFF282E3A : 0xFFEDF4FF)
+                        : (isSystemDark() ? 0xFF23252D : 0xFFF4F6F9)),
+                dp(12), dp(item.active ? 2 : 1),
+                item.active ? (isSystemDark() ? 0xFF6FC3FF : 0xFF1A73E8)
+                        : (highlight ? (isSystemDark() ? 0xFF4F7AA0 : 0xFF8AB4F8)
+                        : (isSystemDark() ? 0xFF343742 : 0xFFDCE1E8))));
 
         FrameLayout holder = new FrameLayout(activity);
         holder.setClipToOutline(true);
@@ -697,7 +932,7 @@ public final class ThemeCatalogScreen {
         card.addView(holder, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(cols == 3 ? 60 : 88)));
 
-        TextView name = label(item.name, cols == 3 ? 11 : 13, android.R.attr.textColorPrimary);
+        TextView name = label((item.active ? "✓ " : "") + item.name, cols == 3 ? 11 : 13, android.R.attr.textColorPrimary);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setGravity(Gravity.CENTER);
         name.setSingleLine(true);
@@ -706,6 +941,7 @@ public final class ThemeCatalogScreen {
         card.addView(name);
 
         String sub = item.lang.isEmpty() ? I18n.tr("Раскладка", "Layout", "Distribución") : item.lang;
+        if (item.active) sub += " · " + I18n.tr("активна", "active", "activa");
         if (item.modified) sub += " · " + I18n.tr("изменена", "modified", "modificada");
         TextView meta = label(sub, cols == 3 ? 10 : 11, android.R.attr.textColorSecondary);
         meta.setGravity(Gravity.CENTER);
@@ -713,15 +949,7 @@ public final class ThemeCatalogScreen {
         meta.setEllipsize(TextUtils.TruncateAt.END);
         card.addView(meta);
 
-        card.setOnClickListener(v -> {
-            if (LayoutStudioScreen.isPatchEnabled()) {
-                activity.startActivity(LayoutStudioScreen.intent(activity, item.entryName));
-            } else {
-                Toast.makeText(activity,
-                        I18n.tr("Редактор раскладок не включён в этой сборке", "Layout Studio is not enabled in this build", "Layout Studio no está activado"),
-                        Toast.LENGTH_SHORT).show();
-            }
-        });
+        card.setOnClickListener(v -> onLayoutClicked(item));
         return card;
     }
 
@@ -730,12 +958,15 @@ public final class ThemeCatalogScreen {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), dp(8), dp(10), dp(8));
+        boolean highlight = item.active || item.modified;
         row.setBackground(roundRect(
-                item.modified ? (isSystemDark() ? 0xFF1F3345 : 0xFFE3F0FF)
-                        : (isSystemDark() ? 0xFF23252D : 0xFFF4F6F9),
-                dp(12), dp(item.modified ? 2 : 1),
-                item.modified ? (isSystemDark() ? 0xFF6FC3FF : 0xFF1A73E8)
-                        : (isSystemDark() ? 0xFF343742 : 0xFFDCE1E8)));
+                item.active ? (isSystemDark() ? 0xFF1F3345 : 0xFFE3F0FF)
+                        : (item.modified ? (isSystemDark() ? 0xFF282E3A : 0xFFEDF4FF)
+                        : (isSystemDark() ? 0xFF23252D : 0xFFF4F6F9)),
+                dp(12), dp(item.active ? 2 : 1),
+                item.active ? (isSystemDark() ? 0xFF6FC3FF : 0xFF1A73E8)
+                        : (highlight ? (isSystemDark() ? 0xFF4F7AA0 : 0xFF8AB4F8)
+                        : (isSystemDark() ? 0xFF343742 : 0xFFDCE1E8))));
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rowLp.setMargins(0, dp(3), 0, dp(3));
@@ -754,13 +985,14 @@ public final class ThemeCatalogScreen {
         LinearLayout col = new LinearLayout(activity);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(10), 0, dp(6), 0);
-        TextView name = label(item.name, 15, android.R.attr.textColorPrimary);
+        TextView name = label((item.active ? "✓ " : "") + item.name, 15, android.R.attr.textColorPrimary);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(name);
         String sub = I18n.tr("Раскладка", "Layout", "Distribución");
         if (!item.lang.isEmpty()) sub += " · " + item.lang;
+        if (item.active) sub += " · " + I18n.tr("активна", "active", "activa");
         if (item.modified) sub += " · " + I18n.tr("изменена", "modified", "modificada");
         TextView meta = label(sub, 12, android.R.attr.textColorSecondary);
         meta.setSingleLine(true);
@@ -769,15 +1001,7 @@ public final class ThemeCatalogScreen {
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(label("›", 20, android.R.attr.textColorSecondary));
 
-        row.setOnClickListener(v -> {
-            if (LayoutStudioScreen.isPatchEnabled()) {
-                activity.startActivity(LayoutStudioScreen.intent(activity, item.entryName));
-            } else {
-                Toast.makeText(activity,
-                        I18n.tr("Редактор раскладок не включён в этой сборке", "Layout Studio is not enabled in this build", "Layout Studio no está activado"),
-                        Toast.LENGTH_SHORT).show();
-            }
-        });
+        row.setOnClickListener(v -> onLayoutClicked(item));
         return row;
     }
 

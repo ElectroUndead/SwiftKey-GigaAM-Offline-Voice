@@ -1474,6 +1474,21 @@ public final class ThemeStudioScreen {
     }
 
     private java.util.List<String> pageDigitTargets(int pageIndex) {
+        if (activeMirrorView != null && activeMirrorPage == pageIndex && activeMirrorView.snapshot != null) {
+            java.util.LinkedHashSet<String> mirrorDigits = new java.util.LinkedHashSet<>();
+            java.util.List<app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.CapturedKey> keys = activeMirrorView.snapshot.keys;
+            java.util.List<String> targets = activeMirrorView.targets;
+            int n = Math.min(keys.size(), targets != null ? targets.size() : 0);
+            for (int i = 0; i < n; i++) {
+                app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.CapturedKey ck = keys.get(i);
+                String t = targets.get(i);
+                if (ck != null && !ck.space && t != null && !t.isEmpty()
+                        && ThemeStudioEngine.ThemeConfig.isSingleDigit(ck.label)) {
+                    mirrorDigits.add(t);
+                }
+            }
+            if (!mirrorDigits.isEmpty()) return new java.util.ArrayList<>(mirrorDigits);
+        }
         java.util.List<String> out = new java.util.ArrayList<>(10);
         String digits = "1234567890";
         for (int i = 0; i < digits.length(); i++) {
@@ -1487,6 +1502,19 @@ public final class ThemeStudioScreen {
 
     private java.util.List<String> pageAllTargets(int pageIndex) {
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (activeMirrorView != null && activeMirrorPage == pageIndex && activeMirrorView.snapshot != null) {
+            java.util.List<app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.CapturedKey> keys = activeMirrorView.snapshot.keys;
+            java.util.List<String> targets = activeMirrorView.targets;
+            int n = Math.min(keys.size(), targets != null ? targets.size() : 0);
+            for (int i = 0; i < n; i++) {
+                app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.CapturedKey ck = keys.get(i);
+                String t = targets.get(i);
+                if (ck != null && !ck.space && t != null && !t.isEmpty() && !"SwiftKey".equals(t)) {
+                    out.add(t);
+                }
+            }
+            if (!out.isEmpty()) return new java.util.ArrayList<>(out);
+        }
         if (pageIndex != 0) {
             byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(activity, symbolEntry(pageIndex));
             if (bytes != null) try {
@@ -2029,7 +2057,7 @@ public final class ThemeStudioScreen {
                 host.addView(frame);
                 return;
             }
-            addSymbolRows(keysWrap, pageIndex, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius);
+            addSymbolRows(keysWrap, pageIndex, keyBg, funcBg, accent, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, eff);
             if (!picking) {
                 String groupTitle = I18n.tr("Сдвиг всего блока", "Move all pad labels", "Mover todo el bloque");
                 Button movePad = fullWidthButton(groupTitle);
@@ -2046,7 +2074,7 @@ public final class ThemeStudioScreen {
             return;
         }
 
-        if ((pageIndex == 1 || pageIndex == 2) && addSymbolRows(keysWrap, pageIndex, keyBg, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius)) {
+        if ((pageIndex == 1 || pageIndex == 2) && addSymbolRows(keysWrap, pageIndex, keyBg, funcBg, accent, textColor, secColor, tf, mainSp, hintSp, gapH, gapV, radius, eff)) {
             frame.addView(keysWrap, fixedKeysLp);
             host.addView(frame);
             return;
@@ -2300,13 +2328,23 @@ public final class ThemeStudioScreen {
         return page == 1 ? "keyboard_layout_symbols_top_row" : page == 2 ? "keyboard_layout_symbols_alt" : "keyboard_layout_symbols";
     }
 
-    private boolean addSymbolRows(LinearLayout host, int pageIndex, int keyBg, int textColor, int secColor,
-                                  Typeface tf, float mainSp, float hintSp, int gapH, int gapV, float radius) {
+    private boolean addSymbolRows(LinearLayout host, int pageIndex, int keyBg, int funcBg, int accent,
+                                  int textColor, int secColor, Typeface tf, float mainSp, float hintSp,
+                                  int gapH, int gapV, float radius, ThemeStudioEngine.ThemeConfig eff) {
         byte[] bytes = app.morphe.extension.swiftkey.CustomLayoutsRuntime.readLayoutBytes(
                 activity, symbolEntry(pageIndex));
         if (bytes == null) return false;
         try {
             var layout = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.parseZlib(bytes);
+            int baseRowDp = 44;
+            float calibratedSp = mainSp;
+            float liveMainRatio = ThemeStudioRuntime.liveMainTextSizeRatio();
+            float scaledSpDensity = activity.getResources().getDisplayMetrics().scaledDensity;
+            if (liveMainRatio > 0f && scaledSpDensity > 0f) {
+                float capped = Math.min(0.54f, liveMainRatio);
+                calibratedSp = (dp(baseRowDp) * capped * (eff.fontScalePercent / 100f)) / scaledSpDensity;
+            }
+            currentRowHeightDp = baseRowDp;
             for (var source : layout.rows.subList(0, Math.min(4, layout.rows.size()))) {
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2314,17 +2352,24 @@ public final class ThemeStudioScreen {
                     String label = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.keyDisplayText(key);
                     String hint = app.morphe.extension.swiftkey.mods.layout.SwiftKeyLayoutCodec.hintPreviewText(key);
                     boolean pad = pageIndex == NUMBER_PAD_PAGE && ThemeStudioEngine.isPadPreviewKey(label, key.width);
-                    float keySp = key.isSpacebar() ? (mainSp * 0.48f)
-                            : (label.length() >= 3 ? mainSp * 0.58f : (label.length() == 2 ? mainSp * 0.72f : mainSp));
+                    boolean isEnter = "↵".equals(label) || "⏎".equals(label);
+                    boolean isFunc = "ABC".equalsIgnoreCase(label) || "123".equals(label)
+                            || "{&=".equals(label) || "⌫".equals(label) || "⇥".equals(label);
+                    int bg = isEnter ? accent : (isFunc ? funcBg : keyBg);
+                    int fg = isEnter ? Color.WHITE : textColor;
+                    float keySp = key.isSpacebar() ? (13.0f * (eff.fontScalePercent / 100f))
+                            : (label.length() >= 3 ? calibratedSp * 0.62f : (label.length() == 2 ? calibratedSp * 0.76f : calibratedSp));
                     row.addView(buildPreviewKey(key.isSpacebar() ? "SwiftKey" : label,
-                            hint.isEmpty() ? null : hint, (float) key.width, keyBg, textColor, secColor,
+                            hint.isEmpty() ? null : hint, (float) key.width, bg, fg, secColor,
                             tf, keySp, hintSp, gapH, gapV, radius, pad));
                 }
                 host.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
+            currentRowHeightDp = 38;
             return !layout.rows.isEmpty();
         } catch (java.io.IOException ignored) {
+            currentRowHeightDp = 38;
             return false;
         }
     }
@@ -3986,6 +4031,22 @@ public final class ThemeStudioScreen {
         });
     }
 
+    private static boolean mirrorPageCandidate(int curPage, int pageIndex) {
+        if (curPage == pageIndex) return true;
+        // Both "123" (top-row symbols) and "Блок" (3-column number pad) live on SwiftKey's
+        // symbols layer (action=5); actual layout is disambiguated via snap.hasNumberPadKeys().
+        return (pageIndex == 1 || pageIndex == NUMBER_PAD_PAGE)
+                && (curPage == 1 || curPage == NUMBER_PAD_PAGE);
+    }
+
+    private static boolean mirrorMatchesPage(int curPage, int pageIndex,
+                                             app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap) {
+        if (snap == null || !mirrorPageCandidate(curPage, pageIndex)) return false;
+        if (pageIndex == 1) return !snap.hasNumberPadKeys();
+        if (pageIndex == NUMBER_PAD_PAGE) return snap.hasNumberPadKeys();
+        return curPage == pageIndex;
+    }
+
     private void refreshLiveMirror() {
         if (liveKeyboardMode || previewHost == null || !previewHost.isAttachedToWindow()) return;
         if (!ThemeStudioRuntime.canUseLiveMirrorForSelectedTheme()) {
@@ -3998,12 +4059,13 @@ public final class ThemeStudioScreen {
         }
         android.view.View liveFrame = ThemeStudioRuntime.findLiveKeyboardFrame();
         if (liveFrame == null) return;
+        int curPage = ThemeStudioRuntime.currentKeyboardPage();
         if (activeMirrorView != null && activeMirrorView.isAttachedToWindow()
                 && activeMirrorPage == previewPage
-                && ThemeStudioRuntime.currentKeyboardPage() == previewPage) {
+                && mirrorPageCandidate(curPage, previewPage)) {
             app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.MirrorSnapshot snap =
                     app.morphe.extension.swiftkey.mods.visual.KeyDrawHook.captureLiveKeyboard(liveFrame, previewPage);
-            if (snap != null) {
+            if (mirrorMatchesPage(curPage, previewPage, snap)) {
                 activeMirrorView.updateSnapshot(snap, resolveMirrorTargets(snap, previewPage));
                 return;
             }
@@ -4018,7 +4080,7 @@ public final class ThemeStudioScreen {
             return false;
         }
         int curPage = ThemeStudioRuntime.currentKeyboardPage();
-        if (curPage != pageIndex) {
+        if (!mirrorPageCandidate(curPage, pageIndex)) {
             android.util.Log.i("ThemeStudio", "mirror skip: page mismatch cur=" + curPage + " want=" + pageIndex);
             if (!picking) activeMirrorView = null;
             return false;
@@ -4034,6 +4096,12 @@ public final class ThemeStudioScreen {
         if (snap == null) {
             android.util.Log.i("ThemeStudio", "mirror skip: snap=null frame=" + liveFrame.getClass().getSimpleName()
                     + " " + liveFrame.getWidth() + "x" + liveFrame.getHeight());
+            if (!picking) activeMirrorView = null;
+            return false;
+        }
+        if (!mirrorMatchesPage(curPage, pageIndex, snap)) {
+            android.util.Log.i("ThemeStudio", "mirror skip: layout mismatch cur=" + curPage + " want=" + pageIndex
+                    + " hasPad=" + snap.hasNumberPadKeys());
             if (!picking) activeMirrorView = null;
             return false;
         }

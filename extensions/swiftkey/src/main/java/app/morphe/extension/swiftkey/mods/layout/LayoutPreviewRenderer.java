@@ -20,14 +20,13 @@ public final class LayoutPreviewRenderer {
         c.drawColor(0xFF17191F);
         if (layout == null) return bmp;
 
-        // Keep only visible rows and cap the preview at five rows.
+        // Keep only primary visible rows (excluding alternate left-hand numpad mirrors & optional arrow strips).
         java.util.ArrayList<SwiftKeyLayoutCodec.Row> rows = new java.util.ArrayList<>();
         double totalHeight = 0;
-        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
-            if (row == null || row.keys == null || row.keys.isEmpty()) continue;
+        for (int rowIdx : SwiftKeyLayoutCodec.primaryVisibleRowIndices(layout)) {
+            SwiftKeyLayoutCodec.Row row = layout.rows.get(rowIdx);
             rows.add(row);
             totalHeight += Math.max(0.1, row.height);
-            if (rows.size() >= 5) break;
         }
         if (rows.isEmpty() || totalHeight <= 0) return bmp;
 

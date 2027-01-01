@@ -505,6 +505,40 @@ public final class SwiftKeyLayoutCodec {
         }
     }
 
+    /**
+     * Returns indices of primary user-visible rows in a parsed layout, excluding alternate
+     * handedness mirror rows ({@code reserved != 0}, e.g. left-hand numpad in
+     * {@code keyboard_layout_symbols.json}), optional cursor-arrow strip rows ({@code flags == 1}),
+     * and secondary bottom-row variants (beyond the first {@code flags > 3} row).
+     */
+    public static List<Integer> primaryVisibleRowIndices(Layout layout) {
+        List<Integer> out = new ArrayList<>();
+        if (layout == null || layout.rows == null || layout.rows.isEmpty()) return out;
+        boolean addedBottomVariant = false;
+        for (int i = 0; i < layout.rows.size(); i++) {
+            Row row = layout.rows.get(i);
+            if (row == null || row.keys == null || row.keys.isEmpty()) continue;
+            if (row.reserved != 0) continue;
+            if (row.flags == 1) continue;
+            if (row.flags == 0 || row.flags == 3) {
+                out.add(i);
+            } else if (!addedBottomVariant) {
+                out.add(i);
+                addedBottomVariant = true;
+            }
+            if (out.size() >= 6) break;
+        }
+        if (out.isEmpty()) {
+            for (int i = 0; i < layout.rows.size() && out.size() < 5; i++) {
+                Row row = layout.rows.get(i);
+                if (row != null && row.keys != null && !row.keys.isEmpty()) {
+                    out.add(i);
+                }
+            }
+        }
+        return out;
+    }
+
     /** Returns a friendly short descriptor for a row inside chips, dialogs and tooltips. */
     public static String rowSummary(Row row, int index, boolean russian) {
         int count = row.keys.size();
