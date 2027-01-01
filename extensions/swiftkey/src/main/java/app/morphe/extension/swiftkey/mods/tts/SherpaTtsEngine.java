@@ -484,7 +484,7 @@ public final class SherpaTtsEngine {
                                             && playGeneration.get() == gen) {
                                         TtsBridge.stop();
                                     }
-                                })
+                                }, MAIN)
                                 .build();
                         audioManager.requestAudioFocus(focusRequest);
                     }

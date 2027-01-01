@@ -29,9 +29,9 @@ public final class TtsQuickTileService extends TileService {
         Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         if (Build.VERSION.SDK_INT < 33) {
             Toast.makeText(appCtx, I18n.tr(
-                    "Откройте шторку → Изменить → добавьте «Озвучить буфер»",
-                    "Open Quick Settings → Edit → add «Read clipboard»",
-                    "Abre Ajustes rápidos → Editar → añade «Leer portapapeles»"), Toast.LENGTH_LONG).show();
+                    "Откройте шторку → Изменить → добавьте «Озвучить (SwiftKey)»",
+                    "Open Quick Settings → Edit → add «Read (SwiftKey)»",
+                    "Abre Ajustes rápidos → Editar → añade «Leer (SwiftKey)»"), Toast.LENGTH_LONG).show();
             return;
         }
         try {
@@ -46,9 +46,9 @@ public final class TtsQuickTileService extends TileService {
             sbm.requestAddTileService(cn, label, icon, appCtx.getMainExecutor(), resultCode -> {
                 if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
                     Toast.makeText(appCtx, I18n.tr(
-                            "Плитка «Озвучить буфер» добавлена в шторку",
-                            "«Read clipboard» tile added to Quick Settings",
-                            "Mosaico «Leer portapapeles» añadido"), Toast.LENGTH_SHORT).show();
+                            "Плитка «Озвучить (SwiftKey)» добавлена в шторку",
+                            "«Read (SwiftKey)» tile added to Quick Settings",
+                            "Mosaico «Leer (SwiftKey)» añadido"), Toast.LENGTH_SHORT).show();
                 } else if (resultCode == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
                     Toast.makeText(appCtx, I18n.tr(
                             "Плитка уже добавлена в шторку",
@@ -58,9 +58,9 @@ public final class TtsQuickTileService extends TileService {
             });
         } catch (Throwable ignored) {
             Toast.makeText(appCtx, I18n.tr(
-                    "Добавьте плитку «Озвучить буфер» в редакторе шторки",
-                    "Add «Read clipboard» tile in Quick Settings editor",
-                    "Añade el mosaico «Leer portapapeles» en el editor"), Toast.LENGTH_LONG).show();
+                    "Добавьте плитку «Озвучить (SwiftKey)» в редакторе шторки",
+                    "Add «Read (SwiftKey)» tile in Quick Settings editor",
+                    "Añade el mosaico «Leer (SwiftKey)» en el editor"), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -143,14 +143,16 @@ public final class TtsQuickTileService extends TileService {
                 && ModSettings.TTS_EXPAND_SCREEN.equals(ModSettings.ttsSelectionExpand());
         tile.setState(speaking ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.setLabel(speaking
-                ? I18n.tr("Стоп озвучка", "Stop reading", "Detener TTS")
-                : (preferScreen
-                        ? I18n.tr("Озвучить экран", "Read screen", "Leer pantalla")
-                        : I18n.tr("Озвучить буфер", "Read clipboard", "Leer portapapeles")));
+                ? I18n.tr("Стоп (SwiftKey)", "Stop (SwiftKey)", "Detener (SwiftKey)")
+                : I18n.tr("Озвучить (SwiftKey)", "Read (SwiftKey)", "Leer (SwiftKey)"));
         if (Build.VERSION.SDK_INT >= 29) {
+            String engineBadge = TtsBridge.activeEngineBadgeLabel(this);
+            String idleSubtitle = preferScreen
+                    ? I18n.tr("Экран · ", "Screen · ", "Pantalla · ") + engineBadge
+                    : engineBadge;
             tile.setSubtitle(speaking
                     ? I18n.tr("Идёт чтение…", "Reading…", "Leyendo…")
-                    : TtsBridge.activeEngineBadgeLabel(this));
+                    : idleSubtitle);
         }
         tile.updateTile();
     }

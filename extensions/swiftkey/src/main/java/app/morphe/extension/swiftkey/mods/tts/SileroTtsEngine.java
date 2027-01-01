@@ -593,7 +593,7 @@ public final class SileroTtsEngine {
                                             && sessionSeq.get() == seq) {
                                         TtsBridge.stop();
                                     }
-                                })
+                                }, MAIN)
                                 .build();
                         audioManager.requestAudioFocus(focusRequest);
                     }

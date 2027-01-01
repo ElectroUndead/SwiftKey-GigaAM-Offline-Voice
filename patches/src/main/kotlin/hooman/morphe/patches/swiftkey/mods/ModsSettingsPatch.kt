@@ -206,7 +206,7 @@ internal val ttsQueriesResourcePatch = resourcePatch {
             ),
             "swiftkey_tts_accessibility_desc" to Localized(
                 ru = "Позволяет дочитывать строку, абзац или экран целиком, когда вы выделяете начало текста и нажимаете «Озвучить (SwiftKey)». Текст никуда не отправляется и считывается только по вашему нажатию.",
-                en = "Lets SwiftKey read the rest of a line, paragraph, or screen when you select the start of text and tap «Read aloud (SwiftKey)». Text is never sent anywhere and is only read on demand.",
+                en = "Lets SwiftKey read the rest of a line, paragraph, or screen when you select the start of text and tap «Read (SwiftKey)». Text is never sent anywhere and is only read on demand.",
                 es = "Permite leer el resto de una línea, párrafo o pantalla al seleccionar el inicio del texto y pulsar «Leer en voz alta (SwiftKey)». Solo se lee bajo demanda.",
             ),
             "swiftkey_tts_engine_label" to Localized(

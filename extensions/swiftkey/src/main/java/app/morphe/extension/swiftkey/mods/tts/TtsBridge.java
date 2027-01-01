@@ -11,6 +11,10 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.inputmethodservice.InputMethodService;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -106,6 +110,9 @@ public final class TtsBridge {
     private static volatile boolean speaking = false;
     private static volatile long lastSpeakStartMs = 0L;
     private static volatile Context lastAppContext = null;
+    private static int systemFocusSeq = 0;
+    private static AudioManager systemAudioManager = null;
+    private static AudioFocusRequest systemFocusRequest = null;
 
     // Active chunked playback tracking for live mini-player & on-the-fly speed changes
     private static List<String> activeChunks = Collections.emptyList();
@@ -889,6 +896,7 @@ public final class TtsBridge {
         SileroTtsEngine.stop();
         SherpaTtsEngine.stop();
         synchronized (LOCK) {
+            abandonSystemAudioFocusLocked();
             pendingText = null;
             speaking = false;
             lastSpeakStartMs = 0L;
@@ -930,6 +938,7 @@ public final class TtsBridge {
     }
 
     private static void shutdownLocked() {
+        abandonSystemAudioFocusLocked();
         pendingText = null;
         pendingExport = null;
         activeExport = null;
@@ -1180,6 +1189,7 @@ public final class TtsBridge {
                         }
                         if (utteranceId == null || utteranceId.equals(lastUtteranceId)) {
                             speaking = false;
+                            abandonSystemAudioFocusLocked();
                             TtsMiniPlayer.hide();
                             notifyPlaybackUi(false, 0, 0);
                         }
@@ -1207,6 +1217,7 @@ public final class TtsBridge {
                             return;
                         }
                         speaking = false;
+                        abandonSystemAudioFocusLocked();
                         TtsMiniPlayer.hide();
                         notifyPlaybackUi(false, 0, 0);
                     }
@@ -1225,6 +1236,7 @@ public final class TtsBridge {
                 activeExport = null;
             } else {
                 speaking = false;
+                abandonSystemAudioFocusLocked();
                 TtsMiniPlayer.hide();
                 notifyPlaybackUi(false, 0, 0);
             }
@@ -1272,10 +1284,57 @@ public final class TtsBridge {
         }
     }
 
+    private static void requestSystemAudioFocusLocked() {
+        abandonSystemAudioFocusLocked();
+        Context ctx = lastAppContext;
+        if (ctx == null || Build.VERSION.SDK_INT < 26) return;
+        try {
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            final int mySeq = ++systemFocusSeq;
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+            AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(focusChange -> {
+                        if (focusChange == AudioManager.AUDIOFOCUS_LOSS
+                                || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                            boolean current;
+                            synchronized (LOCK) {
+                                current = (systemFocusSeq == mySeq && speaking);
+                            }
+                            if (current) {
+                                stop();
+                            }
+                        }
+                    }, MAIN)
+                    .build();
+            am.requestAudioFocus(req);
+            systemAudioManager = am;
+            systemFocusRequest = req;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void abandonSystemAudioFocusLocked() {
+        systemFocusSeq++;
+        if (systemAudioManager != null && systemFocusRequest != null && Build.VERSION.SDK_INT >= 26) {
+            try {
+                systemAudioManager.abandonAudioFocusRequest(systemFocusRequest);
+            } catch (Throwable ignored) {
+            }
+        }
+        systemAudioManager = null;
+        systemFocusRequest = null;
+    }
+
     private static boolean speakChunksLocked(List<String> chunks, int startIndex) {
         if (tts == null || !ttsReady || chunks == null || chunks.isEmpty()) return false;
         try {
             applySpeechParamsLocked();
+            requestSystemAudioFocusLocked();
             activeChunks = chunks;
             activeChunkIndex = Math.max(0, Math.min(startIndex, chunks.size() - 1));
             utteranceChunkIndex.clear();
@@ -1294,6 +1353,7 @@ public final class TtsBridge {
                     ok = true;
                 } else if (i == activeChunkIndex) {
                     speaking = false;
+                    abandonSystemAudioFocusLocked();
                     TtsMiniPlayer.hide();
                     return false;
                 }
@@ -1310,6 +1370,7 @@ public final class TtsBridge {
             return ok;
         } catch (Throwable t) {
             speaking = false;
+            abandonSystemAudioFocusLocked();
             TtsMiniPlayer.hide();
             notifyPlaybackUi(false, 0, 0);
             Log.e(TAG, "TTS speak failed", t);
