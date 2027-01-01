@@ -2095,6 +2095,17 @@ public final class ModsSettingsScreen {
         if (app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.isPatchEnabled()) {
             addHyphenSpacingSection();
         }
+        int ohIdx = list.getChildCount();
+        toggle(
+                I18n.tr("Компактный одноручный режим (ландшафт)",
+                        "Compact one-handed mode (landscape)",
+                        "Modo a una mano compacto (horizontal)"),
+                I18n.tr("В горизонтальной ориентации переносит кнопки «< / >» и «Развернуть» вплотную к клавиатуре (как в Gboard) и убирает лишнюю чёрную область сбоку.",
+                        "In landscape, moves the flip (< / >) and expand buttons right next to the keyboard (like Gboard) and trims the unused dark side area.",
+                        "En horizontal, mueve los botones de cambio (< / >) y expandir junto al teclado (como en Gboard) y recorta la zona oscura vacía lateral."),
+                ModSettings.COMPACT_ONE_HANDED_LANDSCAPE,
+                ModSettings.COMPACT_ONE_HANDED_LANDSCAPE_DEFAULT);
+        registerAnchor("compact_one_handed_landscape", ohIdx);
         if (TwoThumbSwipe.isPatchEnabled()) {
             int twoIdx = list.getChildCount();
             toggle(I18n.tr("Режим ввода двумя пальцами", "Two-thumb typing mode", "Modo de escritura con dos pulgares"), null,

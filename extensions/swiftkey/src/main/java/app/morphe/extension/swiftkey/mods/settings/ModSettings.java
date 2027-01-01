@@ -90,6 +90,8 @@ public final class ModSettings {
     public static final String SPACE_SWIPE_ANGLE_LOCK = "revanced_space_swipe_angle_lock";
     /** Hyphen (-) spacing mode: 0 = Smart (stock), 1 = Always spaces (" - "), 2 = Sticky ("a-b"). */
     public static final String HYPHEN_SPACING_MODE = "revanced_hyphen_spacing_mode";
+    /** Compact One-Handed mode in landscape (hugs flip/expand buttons to keyboard & trims empty side). */
+    public static final String COMPACT_ONE_HANDED_LANDSCAPE = "revanced_compact_one_handed_landscape";
     /** Clipboard panel column count: 0 = Auto (stock), 1 = Single column, 2 = 2-column grid, 3 = 3-column grid. */
     public static final String CLIPBOARD_GRID_COLUMNS = "revanced_clipboard_grid_columns";
     /** Shows All / Text / Photos / Pinned + Date filter chips above the clipboard panel. */
@@ -156,6 +158,7 @@ public final class ModSettings {
     public static final boolean SPACE_SWIPE_ANGLE_LOCK_DEFAULT = false;
     public static final int HYPHEN_SPACING_MODE_DEFAULT =
             app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.MODE_SMART;
+    public static final boolean COMPACT_ONE_HANDED_LANDSCAPE_DEFAULT = true;
     public static final int CLIPBOARD_GRID_COLUMNS_DEFAULT = 0;
     public static final boolean CLIPBOARD_FILTER_BAR_DEFAULT = true;
     public static final boolean CLIPBOARD_MENU_PASTE_DEFAULT = true;
@@ -223,6 +226,7 @@ public final class ModSettings {
     private static volatile int spaceSwipeThreshold = SPACE_SWIPE_THRESHOLD_DEFAULT;
     private static volatile boolean spaceSwipeAngleLock = SPACE_SWIPE_ANGLE_LOCK_DEFAULT;
     private static volatile int hyphenSpacingMode = HYPHEN_SPACING_MODE_DEFAULT;
+    private static volatile boolean compactOneHandedLandscape = COMPACT_ONE_HANDED_LANDSCAPE_DEFAULT;
     private static volatile int clipboardGridColumns = CLIPBOARD_GRID_COLUMNS_DEFAULT;
     private static volatile boolean clipboardFilterBar = CLIPBOARD_FILTER_BAR_DEFAULT;
     private static volatile boolean clipboardMenuPaste = CLIPBOARD_MENU_PASTE_DEFAULT;
@@ -312,6 +316,8 @@ public final class ModSettings {
         toolbarIconSize = p.getInt(TOOLBAR_ICON_SIZE, TOOLBAR_ICON_SIZE_DEFAULT);
         spaceSwipeThreshold = p.getInt(SPACE_SWIPE_THRESHOLD, SPACE_SWIPE_THRESHOLD_DEFAULT);
         spaceSwipeAngleLock = p.getBoolean(SPACE_SWIPE_ANGLE_LOCK, SPACE_SWIPE_ANGLE_LOCK_DEFAULT);
+        compactOneHandedLandscape = p.getBoolean(
+                COMPACT_ONE_HANDED_LANDSCAPE, COMPACT_ONE_HANDED_LANDSCAPE_DEFAULT);
         int prevHyphenMode = hyphenSpacingMode;
         hyphenSpacingMode = app.morphe.extension.swiftkey.mods.input.PunctuationSpacingRuntime.sanitizeMode(
                 p.getInt(HYPHEN_SPACING_MODE, HYPHEN_SPACING_MODE_DEFAULT));
@@ -501,6 +507,11 @@ public final class ModSettings {
     /** Two-finger swipe mode. Off = SwiftKey's stock touch path. */
     public static boolean twoThumbMode() {
         return twoThumbMode;
+    }
+
+    /** Compact landscape One-Handed mode: hugs flip/expand controls to keyboard & trims empty side. */
+    public static boolean compactOneHandedLandscape() {
+        return compactOneHandedLandscape;
     }
 
     /** 5x6 text editing overlay (swipe down on spacebar). */

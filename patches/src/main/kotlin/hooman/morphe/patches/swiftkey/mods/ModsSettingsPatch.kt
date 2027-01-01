@@ -45,6 +45,7 @@ private const val PREFERENCE_SCREEN = "Landroidx/preference/PreferenceScreen;"
 private const val HOME_SCREEN_FRAGMENT = "Lcom/touchtype/materialsettingsx/HomeScreenFragment;"
 private const val KEYBOARD_SERVICE = "Lcom/touchtype/KeyboardService;"
 private const val WEBVIEW_AUTH_IME_GUARD = "Lapp/morphe/extension/swiftkey/mods/WebViewAuthImeGuard;"
+private const val ONE_HANDED_LANDSCAPE_HOOK = "Lapp/morphe/extension/swiftkey/mods/layout/OneHandedLandscapeHook;"
 private const val MSAL_AUTH_ACTIVITY = "Lcom/microsoft/identity/common/internal/providers/oauth2/AuthorizationActivity;"
 
 // The Mods screen's host: a plain Activity SwiftKey declares but never shows (see ModsSettingsScreen).
@@ -511,6 +512,22 @@ val modsSettingsScreenPatch = bytecodePatch(
         val kbClass = mutableClassDefBy(KEYBOARD_SERVICE)
         kbClass.methods.single { it.name == "onCreate" && it.parameterTypes.isEmpty() }
             .addInstructions(0, "invoke-static { p0 }, $MOD_SETTINGS->init(Landroid/content/Context;)V")
+
+        // Compact landscape One-Handed mode: hugs flip/expand controls to keyboard & trims empty dark side area.
+        kbClass.methods.firstOrNull {
+            it.name == "onComputeInsets" &&
+                it.parameterTypes.map(CharSequence::toString) ==
+                listOf("Landroid/inputmethodservice/InputMethodService\$Insets;")
+        }?.let { insetsMethod ->
+            val insns = insetsMethod.instructions.toList()
+            val retIdx = insns.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+            if (retIdx >= 0) {
+                insetsMethod.addInstructions(
+                    retIdx,
+                    "invoke-static { p0, p1 }, $ONE_HANDED_LANDSCAPE_HOOK->onComputeInsets(Landroid/inputmethodservice/InputMethodService;Landroid/inputmethodservice/InputMethodService\$Insets;)V",
+                )
+            }
+        }
 
         // Guard against the 4-second same-process IME/WebView deadlock during MSAL WebView sign-in
         // (RemoteInputConnection.getExtractedText / getTextBeforeCursor blocking the shared UI thread).

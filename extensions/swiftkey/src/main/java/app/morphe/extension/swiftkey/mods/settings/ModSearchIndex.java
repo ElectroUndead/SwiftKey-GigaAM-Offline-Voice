@@ -234,6 +234,17 @@ public final class ModSearchIndex {
                 SECTION_TYPING));
 
         list.add(new Entry(
+                "compact_one_handed_landscape",
+                "Компактный одноручный режим (ландшафт)",
+                "Compact one-handed mode (landscape)",
+                "Modo a una mano compacto (horizontal)",
+                "Прижимает кнопки «< / >» и «Развернуть» к клавиатуре (как в Gboard) и убирает чёрную область сбоку.",
+                "Hugs flip (< / >) and expand buttons next to the keyboard (like Gboard) and trims the empty dark side area.",
+                "Acerca los botones (< / >) y expandir al teclado (como Gboard) y recorta la zona oscura lateral.",
+                "одноручный одной руки ландшафт горизонтальный gboard область рамка one handed landscape compact",
+                SECTION_TYPING));
+
+        list.add(new Entry(
                 "toolbar_settings",
                 "Панель инструментов", "Toolbar settings", "Barra de herramientas",
                 "Выбор элементов, их количество и порядок на панели.",
