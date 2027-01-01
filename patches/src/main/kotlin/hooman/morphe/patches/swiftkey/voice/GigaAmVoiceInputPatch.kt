@@ -5,6 +5,10 @@ import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.smali.ExternalLabel
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import hooman.morphe.patches.swiftkey.Localized
 import hooman.morphe.patches.swiftkey.addLocalizedStrings
 import hooman.morphe.patches.swiftkey.layout.defaultLanguagesPatch
@@ -211,5 +215,94 @@ val gigaAmVoiceInputPatch = bytecodePatch(
             """.trimIndent(),
             ExternalLabel("stock_voice_helper", secondHelperInsn),
         )
+
+        // Disable SwiftKey's built-in Microsoft AI Voice (Whisper / Play Feature Delivery)
+        // when a custom ASR engine is selected or ggml-small-q4_1.bin was stripped, so the
+        // "AI voice" walkthrough modal never pops up and the failing dynamic Whisper module
+        // never hijacks the microphone away from GigaAM / Google Voice Typing.
+        //
+        // 1) Gate isWhisperLanguageSupported(Locale)Z (located structurally via the Kotlin
+        //    function-reference wrapper whose <clinit> holds "isWhisperLanguageSupported(Ljava/util/Locale;)Z").
+        val whisperLangTargets = linkedSetOf<Pair<String, String>>()
+        classDefForEach { cls ->
+            val hasRefString = cls.methods.any { m ->
+                m.implementation?.instructions?.any { insn ->
+                    val s = ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string
+                    s == "isWhisperLanguageSupported(Ljava/util/Locale;)Z"
+                } == true
+            }
+            if (hasRefString) {
+                cls.methods.forEach { m ->
+                    m.implementation?.instructions?.forEach { insn ->
+                        if (insn.opcode == Opcode.INVOKE_STATIC) {
+                            val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                            if (ref != null &&
+                                ref.returnType == "Z" &&
+                                ref.parameterTypes.map(CharSequence::toString) == listOf("Ljava/util/Locale;")
+                            ) {
+                                whisperLangTargets += ref.definingClass to "${ref.name}(Ljava/util/Locale;)Z"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        whisperLangTargets.forEach { (clsType, sig) ->
+            val targetMethod = mutableClassDefBy(clsType).methods.firstOrNull {
+                "${it.name}(${it.parameterTypes.joinToString("")})${it.returnType}" == sig
+            }
+            val impl = targetMethod?.implementation
+            if (targetMethod != null && impl != null && impl.registerCount >= 2) {
+                val first = impl.instructions.first()
+                targetMethod.addInstructionsWithLabels(
+                    0,
+                    """
+                        invoke-static {}, $HOOK_CLASS->shouldDisableStockAiVoice()Z
+                        move-result v0
+                        if-eqz v0, :stock_whisper_lang
+                        const/4 v0, 0x0
+                        return v0
+                    """.trimIndent(),
+                    ExternalLabel("stock_whisper_lang", first),
+                )
+            }
+        }
+
+        // 2) Gate isWhisperModuleInstalled()Z (the ()Z method checking "Whisper" +
+        //    "com.swiftkey.whisper.DefaultWhisperModuleProvider").
+        val whisperModuleChecks = mutableListOf<Pair<String, String>>()
+        classDefForEach { cls ->
+            cls.methods.forEach { m ->
+                if (m.returnType == "Z" && m.parameterTypes.isEmpty()) {
+                    val strings = m.implementation?.instructions
+                        ?.mapNotNull { ((it as? ReferenceInstruction)?.reference as? StringReference)?.string }
+                        ?.toSet()
+                        ?: emptySet()
+                    if ("Whisper" in strings && "com.swiftkey.whisper.DefaultWhisperModuleProvider" in strings) {
+                        whisperModuleChecks += cls.type to m.name
+                    }
+                }
+            }
+        }
+        whisperModuleChecks.forEach { (clsType, mName) ->
+            val targetMethod = mutableClassDefBy(clsType).methods.firstOrNull {
+                it.name == mName && it.returnType == "Z" && it.parameterTypes.isEmpty()
+            }
+            val impl = targetMethod?.implementation
+            if (targetMethod != null && impl != null && impl.registerCount >= 2) {
+                val first = impl.instructions.first()
+                targetMethod.addInstructionsWithLabels(
+                    0,
+                    """
+                        invoke-static {}, $HOOK_CLASS->shouldDisableStockAiVoice()Z
+                        move-result v0
+                        if-eqz v0, :stock_whisper_mod
+                        const/4 v0, 0x0
+                        return v0
+                    """.trimIndent(),
+                    ExternalLabel("stock_whisper_mod", first),
+                )
+            }
+        }
     }
 }

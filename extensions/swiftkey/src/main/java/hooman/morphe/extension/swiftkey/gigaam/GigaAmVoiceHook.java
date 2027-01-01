@@ -162,6 +162,7 @@ public final class GigaAmVoiceHook {
         if (ims != null) {
             activeIms = new WeakReference<>(ims);
             GigaAmVoiceConfig.init(ims);
+            syncStockAiVoicePrefIfNeeded(ims);
             app.morphe.extension.swiftkey.mods.settings.ModSettings.refreshStockSwiftKeyPrefs(ims);
             installHoldToTalkHook(ims);
             app.morphe.extension.swiftkey.mods.editor.TextEditOverlay.hide(ims);
@@ -230,9 +231,15 @@ public final class GigaAmVoiceHook {
         }
         int action = ev.getActionMasked();
         if (GigaAmVoiceConfig.isHoldToTalk(ims)) {
-            if (action == MotionEvent.ACTION_DOWN && !GigaAmVoiceOverlay.isVisible()) {
+            if (action == MotionEvent.ACTION_DOWN) {
                 View mic = findMicViewInToolbar(ims, win.getDecorView(), ev.getRawX(), ev.getRawY());
                 if (mic != null) {
+                    if (GigaAmVoiceOverlay.isVisible()) {
+                        GigaAmVoiceOverlay.toggle(ims);
+                        interceptedMicTap = true;
+                        Log.i(TAG, "Hold-to-talk toolbar mic tap while overlay visible -> toggle");
+                        return true;
+                    }
                     Log.i(TAG, "Hold-to-talk DOWN on mic view");
                     if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims) && GigaAmVoiceOverlay.start(ims)) {
                         holdActive = true;
@@ -240,9 +247,18 @@ public final class GigaAmVoiceHook {
                         return true;
                     }
                     notifyModelNotReadyIfNeeded(ims);
+                    if (GigaAmVoiceConfig.isCustomEngineSelected(ims)) {
+                        interceptedMicTap = true;
+                        return true;
+                    }
                     mic.performClick();
                     return true;
                 }
+            } else if (interceptedMicTap) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    interceptedMicTap = false;
+                }
+                return true;
             } else if (holdActive && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
                 holdActive = false;
                 long held = System.currentTimeMillis() - holdDownMs;
@@ -263,16 +279,26 @@ public final class GigaAmVoiceHook {
             }
             return true;
         } else if (GigaAmVoiceConfig.isVoiceOverlayEnabled(ims)
-                && !GigaAmVoiceOverlay.isVisible()
                 && action == MotionEvent.ACTION_DOWN) {
             View mic = findMicViewInToolbar(ims, win.getDecorView(), ev.getRawX(), ev.getRawY());
             if (mic != null) {
+                if (GigaAmVoiceOverlay.isVisible()) {
+                    GigaAmVoiceOverlay.toggle(ims);
+                    interceptedMicTap = true;
+                    Log.i(TAG, "Toolbar mic tap while overlay visible -> toggle GigaAmVoiceOverlay");
+                    return true;
+                }
                 if (GigaAmVoiceOverlay.start(ims)) {
                     interceptedMicTap = true;
                     Log.i(TAG, "Toolbar mic tap intercepted -> GigaAmVoiceOverlay");
                     return true;
                 }
                 notifyModelNotReadyIfNeeded(ims);
+                if (GigaAmVoiceConfig.isCustomEngineSelected(ims)) {
+                    // Never fall through to SwiftKey's stock AI Voice when a custom ASR engine is selected.
+                    interceptedMicTap = true;
+                    return true;
+                }
             }
         }
         return false;
@@ -378,11 +404,20 @@ public final class GigaAmVoiceHook {
                 if (found != null) return found;
             }
         }
-        CharSequence desc = root.getContentDescription();
-        if (desc != null && desc.length() > 0 && isVoiceMicDescription(desc)) {
+        if (isVoiceMicView(root)) {
             return root;
         }
         return null;
+    }
+
+    static boolean isVoiceMicView(View v) {
+        if (v == null) return false;
+        String simpleName = v.getClass().getSimpleName();
+        if (simpleName != null && simpleName.contains("VoiceMicrophone")) {
+            return true;
+        }
+        CharSequence desc = v.getContentDescription();
+        return desc != null && desc.length() > 0 && isVoiceMicDescription(desc);
     }
 
     /**
@@ -702,6 +737,64 @@ public final class GigaAmVoiceHook {
             }
         });
         return true;
+    }
+
+    private static volatile Boolean stockWhisperAssetPresent;
+
+    /**
+     * Returns true when SwiftKey's built-in Microsoft AI Voice (Whisper / Play Feature Delivery
+     * split module) should be disabled so its walkthrough modal ("AI voice" / "Голосовой ввод с ИИ")
+     * and failing unsigned dynamic-module loader never hijack or break voice input.
+     *
+     * <p>Active whenever a custom ASR engine is selected OR when the bundled 153 MB
+     * {@code assets/ggml-small-q4_1.bin} model was stripped from the APK (in which case choosing
+     * "System" cleanly falls back to Google Voice Typing via {@code VoiceInputHelperActivity}).
+     */
+    public static boolean shouldDisableStockAiVoice() {
+        Context ctx = GigaAmVoiceConfig.getAppContext();
+        if (ctx == null) {
+            InputMethodService ims = getActiveInputMethodService();
+            ctx = ims != null ? ims.getApplicationContext() : null;
+        }
+        return shouldDisableStockAiVoiceForContext(ctx);
+    }
+
+    static boolean shouldDisableStockAiVoiceForContext(Context ctx) {
+        if (ctx == null) return true;
+        if (GigaAmVoiceConfig.isCustomEngineSelected(ctx)) return true;
+        return !hasBundledStockWhisperAsset(ctx);
+    }
+
+    static boolean hasBundledStockWhisperAsset(Context ctx) {
+        Boolean cached = stockWhisperAssetPresent;
+        if (cached != null) return cached;
+        boolean present = false;
+        if (ctx != null) {
+            try (java.io.InputStream is = ctx.getAssets().open("ggml-small-q4_1.bin")) {
+                present = is != null;
+            } catch (Throwable ignored) {
+                present = false;
+            }
+        }
+        stockWhisperAssetPresent = present;
+        return present;
+    }
+
+    static void resetStockWhisperAssetCacheForTests() {
+        stockWhisperAssetPresent = null;
+    }
+
+    private static void syncStockAiVoicePrefIfNeeded(Context ctx) {
+        if (ctx == null || !shouldDisableStockAiVoiceForContext(ctx)) return;
+        try {
+            android.content.SharedPreferences prefs = ctx.getSharedPreferences(
+                    ctx.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            if (prefs.getBoolean("pref_whisper_voice_typing_enabled", true)) {
+                prefs.edit().putBoolean("pref_whisper_voice_typing_enabled", false).apply();
+                Log.i(TAG, "Disabled stock SwiftKey AI Voice (pref_whisper_voice_typing_enabled=false)");
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public static ComponentName resolveRecognitionService(PackageManager pm) {

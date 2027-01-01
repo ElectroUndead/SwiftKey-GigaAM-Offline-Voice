@@ -146,4 +146,28 @@ public class GigaAmInternalEditTextTest {
 
         assertSame(translator, GigaAmVoiceHook.findActiveInternalEditTextInTree(decor));
     }
+
+    static class LottieVoiceMicrophoneView extends View {
+        LottieVoiceMicrophoneView(Context ctx) {
+            super(ctx);
+        }
+    }
+
+    @Test
+    public void disablesStockAiVoiceAndRecognizesLottieMicView() {
+        Activity act = Robolectric.buildActivity(Activity.class).create().start().resume().visible().get();
+        GigaAmVoiceHook.resetStockWhisperAssetCacheForTests();
+        // Default/custom engine or stripped ggml-small-q4_1.bin must disable stock Microsoft AI Voice
+        org.junit.Assert.assertTrue(GigaAmVoiceHook.shouldDisableStockAiVoiceForContext(act));
+        org.junit.Assert.assertTrue(GigaAmVoiceHook.shouldDisableStockAiVoiceForContext(null));
+
+        // LottieVoiceMicrophoneView is recognized even without a contentDescription
+        LottieVoiceMicrophoneView lottieMic = new LottieVoiceMicrophoneView(act);
+        org.junit.Assert.assertTrue(GigaAmVoiceHook.isVoiceMicView(lottieMic));
+
+        View plain = new View(act);
+        org.junit.Assert.assertFalse(GigaAmVoiceHook.isVoiceMicView(plain));
+        plain.setContentDescription("Голосовой ввод с ИИ");
+        org.junit.Assert.assertTrue(GigaAmVoiceHook.isVoiceMicView(plain));
+    }
 }
