@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-31T18:22:00",
-  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.5",
-  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 5 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): fixes Text Editing Panel contrast across all light, dark, mixed, OLED, neon, and custom Tufi themes using per-slot WCAG 2.1 checks against real rendered keycap skins and exact toolbar accent sync for the ABC button; fixes unreadable pale/dark language labels on the spacebar (lssb) across light and dark themes (White Keys, Blue, Light, IOS, Darkness, etc.); fixes white-on-white preview text on light .9.png keycaps in Layout Studio; and hardens Clipboard photo loading (Fresco attach order + stale height reset) with a one-tap Broken photos cleanup chip for missing local image files.",
-  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.5/swiftkey-reborn-patches-0.8.2-pre-release.5.mpp",
+  "created_at": "2027-01-01T12:20:00",
+  "page_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/tag/v0.8.2-pre-release.6",
+  "description": "Author: ElectroUndead · source: https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice\n\nSwiftKey Reborn 0.8.2 Pre-Release 6 (for Microsoft SwiftKey Beta 9.13.22.5, com.touchtype.swiftkey.beta): adds live-reloadable Hyphen (-) spacing modes (Smart / Always spaces / Glue) while keeping em/en dashes spaced; fixes landscape voice dictation losing text after Done in Android fullscreen ExtractView apps (SMS, Notes, etc.) and preserves active streaming text on IME dismiss; adds Gboard-style Compact One-Handed mode in landscape (hugs flip/expand buttons to the keyboard and trims the unused dark side area with click-through touchableRegion); and fixes Layout Studio Normalize to clear hidden stock horizontal margins (leftMargin/rightMargin) so indented rows align flush without overflowing right.",
+  "download_url": "https://github.com/ElectroUndead/SwiftKey-GigaAM-Offline-Voice/releases/download/v0.8.2-pre-release.6/swiftkey-reborn-patches-0.8.2-pre-release.6.mpp",
   "signature_download_url": "",
-  "version": "0.8.2-pre-release.5"
+  "version": "0.8.2-pre-release.6"
 }
