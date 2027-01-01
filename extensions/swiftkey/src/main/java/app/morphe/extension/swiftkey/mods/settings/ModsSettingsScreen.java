@@ -3477,7 +3477,7 @@ public final class ModsSettingsScreen {
     }
 
     private void startLayoutExport() {
-        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots(activity);
         CharSequence[] labels = new CharSequence[slots.size()];
         String modifiedTag = I18n.tr(" (изменена)", " (modified)", " (modificada)");
         for (int i = 0; i < slots.size(); i++) {
@@ -3721,7 +3721,7 @@ public final class ModsSettingsScreen {
     }
 
     private void showSlotPicker(byte[] bytes, String sourceName) {
-        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots(activity);
         CharSequence[] labels = new CharSequence[slots.size()];
         for (int i = 0; i < slots.size(); i++) {
             labels[i] = slots.get(i).displayName;

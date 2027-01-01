@@ -22,6 +22,7 @@ import java.util.zip.ZipInputStream;
  */
 public final class LayoutPresets {
     public enum Preset {
+        ARROWS_SPACEBAR,
         ARROWS_TOP_RIGHT,
         COMPACT_CLASSIC_RU,
         LANDSCAPE_COMPACT,
@@ -95,6 +96,8 @@ public final class LayoutPresets {
             return new ApplyResult(0, 0, "empty");
         }
         switch (preset) {
+            case ARROWS_SPACEBAR:
+                return applySpacebarArrows(layout);
             case ARROWS_TOP_RIGHT:
                 return applyArrowsTopRight(layout);
             case COMPACT_CLASSIC_RU:
@@ -155,6 +158,141 @@ public final class LayoutPresets {
                 || lblLower.contains("rightarrow") || lblLower.contains("arrow_right")
                 || act.contains("right") || alt.contains("rightarrow")
                 || hint.contains("rightarrow") || hint.contains("arrow_right");
+    }
+
+    private static boolean isBottomVariantRow(SwiftKeyLayoutCodec.Row row) {
+        if (row == null || row.keys == null || row.keys.isEmpty()) return false;
+        if (row.reserved != 0 || row.flags == 0 || row.flags == 1 || row.flags == 3) return false;
+        for (SwiftKeyLayoutCodec.Key k : row.keys) {
+            if (k != null && k.isSpacebar()) return true;
+        }
+        return false;
+    }
+
+    /** Returns true when at least one bottom row already has left/right cursor arrows around the spacebar. */
+    public static boolean hasSpacebarArrows(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout == null || layout.rows == null) return false;
+        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+            if (!isBottomVariantRow(row)) continue;
+            boolean hasLeft = false;
+            boolean hasRight = false;
+            for (SwiftKeyLayoutCodec.Key k : row.keys) {
+                if (isLeftArrowKey(k)) hasLeft = true;
+                else if (isRightArrowKey(k)) hasRight = true;
+            }
+            if (hasLeft && hasRight) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Dynamically inserts native SwiftKey cursor arrow keys ({@code icon_leftArrow} / {@code icon_rightArrow})
+     * immediately around the spacebar in every bottom-row variant of ANY language layout without touching
+     * any letter keys (preserving Ukrainian, Uzbek, German, etc. alphabets verbatim).
+     */
+    public static ApplyResult applySpacebarArrows(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout == null || layout.rows == null || layout.rows.isEmpty()) {
+            return new ApplyResult(0, 0, "empty");
+        }
+        int addedKeys = 0;
+        int modifiedRows = 0;
+        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+            if (!isBottomVariantRow(row)) continue;
+            int spaceIdx = -1;
+            boolean hasLeft = false;
+            boolean hasRight = false;
+            for (int i = 0; i < row.keys.size(); i++) {
+                SwiftKeyLayoutCodec.Key k = row.keys.get(i);
+                if (k != null && k.isSpacebar() && spaceIdx < 0) spaceIdx = i;
+                if (isLeftArrowKey(k)) hasLeft = true;
+                else if (isRightArrowKey(k)) hasRight = true;
+            }
+            if (spaceIdx < 0 || (hasLeft && hasRight)) continue;
+
+            SwiftKeyLayoutCodec.Key spacebar = row.keys.get(spaceIdx);
+            int needed = (hasLeft ? 0 : 1) + (hasRight ? 0 : 1);
+            double arrowW = Math.min(8.2, Math.max(6.0, (spacebar.width - 16.0) / Math.max(1, needed)));
+            double steal = arrowW * needed;
+            boolean needNormalize = false;
+            if (spacebar.width - steal >= 14.0) {
+                spacebar.width = Math.round((spacebar.width - steal) * 100.0) / 100.0;
+            } else {
+                spacebar.width = Math.max(16.0, spacebar.width - steal * 0.5);
+                needNormalize = true;
+            }
+
+            if (!hasRight) {
+                row.keys.add(spaceIdx + 1, makeNativeArrowKey(false, arrowW));
+                addedKeys++;
+            }
+            if (!hasLeft) {
+                row.keys.add(spaceIdx, makeNativeArrowKey(true, arrowW));
+                addedKeys++;
+            }
+            if (needNormalize || Math.abs(row.totalSpan() - 100.0) > 0.25) {
+                row.normalizeWidths();
+            }
+            modifiedRows++;
+        }
+        return new ApplyResult(addedKeys, modifiedRows,
+                "arrows_spacebar: added=" + addedKeys + ", rows=" + modifiedRows);
+    }
+
+    /**
+     * Removes cursor arrow keys from bottom-row variants and returns their width to the spacebar.
+     */
+    public static ApplyResult removeSpacebarArrows(SwiftKeyLayoutCodec.Layout layout) {
+        if (layout == null || layout.rows == null || layout.rows.isEmpty()) {
+            return new ApplyResult(0, 0, "empty");
+        }
+        int removedKeys = 0;
+        int modifiedRows = 0;
+        for (SwiftKeyLayoutCodec.Row row : layout.rows) {
+            if (!isBottomVariantRow(row)) continue;
+            double reclaimed = 0.0;
+            int removedInRow = 0;
+            for (int i = row.keys.size() - 1; i >= 0; i--) {
+                SwiftKeyLayoutCodec.Key k = row.keys.get(i);
+                if (isArrowKey(k)) {
+                    reclaimed += k.width;
+                    row.keys.remove(i);
+                    removedInRow++;
+                }
+            }
+            if (removedInRow > 0) {
+                for (SwiftKeyLayoutCodec.Key k : row.keys) {
+                    if (k != null && k.isSpacebar()) {
+                        k.width = Math.round((k.width + reclaimed) * 100.0) / 100.0;
+                        break;
+                    }
+                }
+                if (Math.abs(row.totalSpan() - 100.0) > 0.25) {
+                    row.normalizeWidths();
+                }
+                removedKeys += removedInRow;
+                modifiedRows++;
+            }
+        }
+        return new ApplyResult(removedKeys, modifiedRows,
+                "remove_arrows_spacebar: removed=" + removedKeys + ", rows=" + modifiedRows);
+    }
+
+    private static SwiftKeyLayoutCodec.Key makeNativeArrowKey(boolean left, double width) {
+        byte[] prefix = new byte[34];
+        prefix[1] = 0x0a;
+        prefix[9] = (byte) (left ? 0x01 : 0x03);
+        return new SwiftKeyLayoutCodec.Key(
+                prefix,
+                "",
+                new byte[2],
+                "",
+                left ? "icon_leftArrow" : "icon_rightArrow",
+                "",
+                width,
+                (byte) 1,
+                null,
+                new byte[32]
+        );
     }
 
     private static ApplyResult applyArrowsTopRight(SwiftKeyLayoutCodec.Layout layout) {

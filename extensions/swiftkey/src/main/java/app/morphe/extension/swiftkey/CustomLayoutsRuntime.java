@@ -188,10 +188,16 @@ public final class CustomLayoutsRuntime {
     public static final class LayoutSlot {
         public final String entryName;
         public final String displayName;
+        public final String localeCode; // e.g. "UK", "UZ", "DE" for dynamically discovered enabled languages, or ""
 
         public LayoutSlot(String entryName, String displayName) {
+            this(entryName, displayName, "");
+        }
+
+        public LayoutSlot(String entryName, String displayName, String localeCode) {
             this.entryName = entryName;
             this.displayName = displayName;
+            this.localeCode = localeCode != null ? localeCode : "";
         }
     }
 
@@ -1240,10 +1246,24 @@ public final class CustomLayoutsRuntime {
         } catch (Resources.NotFoundException e) {
             return null;
         }
-        if (entryName == null || !names.contains(entryName)) {
+        if (entryName == null) {
             return null;
         }
-        File f = new File(dir, entryName + ".json");
+        String matched = null;
+        if (names.contains(entryName)) {
+            matched = entryName;
+        } else if (entryName.endsWith("_compact")) {
+            // Fall back to base layout override in One-Hand / Float / Thumb mode so user edits
+            // and dynamic spacebar arrows stay active across portrait & compact form factors.
+            String base = entryName.substring(0, entryName.length() - 8);
+            if (names.contains(base)) {
+                matched = base;
+            }
+        }
+        if (matched == null) {
+            return null;
+        }
+        File f = new File(dir, matched + ".json");
         return f.isFile() && f.length() > 0 ? f : null;
     }
 
@@ -1657,27 +1677,37 @@ public final class CustomLayoutsRuntime {
 
     /** Returns true when {@code entryName} is currently selected as the active layout for its enabled language in SwiftKey. */
     public static boolean isLayoutActiveForLanguage(Context context, String entryName) {
-        String targetKey = layoutKeyForEntry(entryName);
-        if (targetKey == null) return false;
         String canonical = stripFormFactorSuffix(entryName);
-        boolean isRu = isRussianLayoutEntry(canonical);
-        boolean isEn = isEnglishLayoutEntry(canonical);
-        if (!isRu && !isEn) return false;
+        if (canonical == null || canonical.isEmpty() || isSpecialLayoutEntry(canonical)) return false;
 
         Context base = context != null ? context : getCurrentApplication();
         if (base == null) return false;
         Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
-        try {
-            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
-            List<String> keys = localePrefKeysForLanguage(prefs, isRu);
-            if (keys.isEmpty()) return false;
-            for (String prefKey : keys) {
-                String current = prefs.getString(prefKey, null);
-                if (current != null && targetKey.equalsIgnoreCase(current.trim())) {
-                    return true;
+
+        String targetKey = layoutKeyForEntry(canonical);
+        boolean isRu = isRussianLayoutEntry(canonical);
+        boolean isEn = isEnglishLayoutEntry(canonical);
+        if (targetKey != null && (isRu || isEn)) {
+            try {
+                SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+                List<String> keys = localePrefKeysForLanguage(prefs, isRu);
+                if (keys.isEmpty()) return false;
+                for (String prefKey : keys) {
+                    String current = prefs.getString(prefKey, null);
+                    if (current != null && targetKey.equalsIgnoreCase(current.trim())) {
+                        return true;
+                    }
                 }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
+            return false;
+        }
+
+        // Check dynamically enabled non-RU/EN languages (e.g. UK, UZ, DE, BE, TR).
+        for (LayoutSlot slot : getEnabledOtherLanguageSlots(app)) {
+            if (canonical.equals(stripFormFactorSuffix(slot.entryName))) {
+                return true;
+            }
         }
         return false;
     }
@@ -1859,6 +1889,109 @@ public final class CustomLayoutsRuntime {
         return entry == null ? "" : displayNameForEntry(entry);
     }
 
+    private static String fallbackLayoutKeyForLocale(String langCode) {
+        if (langCode == null) return null;
+        switch (langCode.toLowerCase(Locale.US)) {
+            case "uk": return "ukrainian";
+            case "be": return "belarusian";
+            case "uz": return "qwerty_apostrophe";
+            case "de": return "qwertz";
+            case "fr": return "azerty";
+            case "es": return "qwerty_spanish";
+            case "tr": return "qwerty_turkish";
+            case "bg": return "bulgarian_bds";
+            case "sr": return "serbian_cyrillic";
+            case "sv": return "qwerty_swedish";
+            case "da": return "qwerty_danish";
+            case "nb":
+            case "no": return "qwerty_norwegian";
+            case "lt": return "qwerty_lithuanian";
+            case "et": return "qwerty_estonian";
+            case "vi": return "qwerty_vietnamese";
+            case "ka": return "georgian_win";
+            case "hy": return "armenian";
+            case "az": return "azerbaijani";
+            case "tg": return "tajik";
+            case "tt": return "tatar";
+            case "he":
+            case "iw": return "hebrew";
+            case "el": return "greek";
+            default: return null;
+        }
+    }
+
+    /**
+     * Discovers active stock layout slots for every non-RU/EN language currently enabled in SwiftKey
+     * (e.g. Ukrainian, Uzbek, Belarusian, German, Turkish) so users can add spacebar arrows or edit
+     * their native language layout directly in Layout Studio and Theme Catalog.
+     */
+    public static List<LayoutSlot> getEnabledOtherLanguageSlots(Context context) {
+        List<LayoutSlot> out = new ArrayList<>();
+        Context base = context != null ? context : getCurrentApplication();
+        if (base == null) return out;
+        Context app = base.getApplicationContext() != null ? base.getApplicationContext() : base;
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(app.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            String locales = prefs.getString("list_enabled_locales", "");
+            if (locales == null || locales.trim().isEmpty()) return out;
+            Set<String> seenEntries = new HashSet<>();
+            for (String rawLocale : locales.split(",")) {
+                String trimmed = rawLocale.trim();
+                if (trimmed.isEmpty()) continue;
+                int sep = trimmed.indexOf('_');
+                int dash = trimmed.indexOf('-');
+                if (dash >= 0 && (sep < 0 || dash < sep)) sep = dash;
+                String langCode = (sep > 0 ? trimmed.substring(0, sep) : trimmed).toLowerCase(Locale.US);
+                if ("ru".equals(langCode) || "en".equals(langCode)) continue;
+
+                String prefKey = prefs.getString(trimmed + "_layout", null);
+                String entry = null;
+                if (prefKey != null && !prefKey.trim().isEmpty()) {
+                    entry = entryNameForLayoutKey(app, prefKey.trim());
+                }
+                if (entry == null) {
+                    String fb = fallbackLayoutKeyForLocale(langCode);
+                    if (fb != null) entry = entryNameForLayoutKey(app, fb);
+                }
+                if (entry == null) {
+                    String englishName = Locale.forLanguageTag(trimmed.replace('_', '-'))
+                            .getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.US).replace(' ', '_');
+                    if (!englishName.isEmpty()) {
+                        entry = entryNameForLayoutKey(app, englishName);
+                    }
+                }
+                if (entry == null || entry.isEmpty()) continue;
+                String canonical = stripFormFactorSuffix(entry);
+                if (canonical == null || canonical.isEmpty() || isSpecialLayoutEntry(canonical)) continue;
+                // Skip if it maps to a RU/EN layout already managed by static slots.
+                if (isRussianLayoutEntry(canonical) || isEnglishLayoutEntry(canonical)) continue;
+                if (!seenEntries.add(canonical)) continue;
+
+                String codeUpper = langCode.toUpperCase(Locale.US);
+                String title = prettifyStandardEntryName(canonical);
+                out.add(new LayoutSlot(canonical, title + " (" + codeUpper + ")", codeUpper));
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** Returns all layout slots including active layouts of any enabled non-RU/EN languages. */
+    public static List<LayoutSlot> getLayoutSlots(Context context) {
+        List<LayoutSlot> otherSlots = getEnabledOtherLanguageSlots(context);
+        List<LayoutSlot> baseSlots = getLayoutSlots();
+        if (otherSlots.isEmpty()) return baseSlots;
+        List<LayoutSlot> merged = new ArrayList<>(otherSlots.size() + baseSlots.size());
+        Set<String> seen = new HashSet<>();
+        for (LayoutSlot s : otherSlots) {
+            if (seen.add(s.entryName)) merged.add(s);
+        }
+        for (LayoutSlot s : baseSlots) {
+            if (seen.add(s.entryName)) merged.add(s);
+        }
+        return merged;
+    }
+
     public static List<LayoutSlot> getLayoutSlots() {
         List<LayoutSlot> slots = new ArrayList<>(SPECS.length + 2);
         // Put the most commonly customized Kirhe arrow layouts first for quick selection.
@@ -1930,7 +2063,31 @@ public final class CustomLayoutsRuntime {
             String baseTitle = displayNameForEntry(base);
             if (!baseTitle.equals(base)) return baseTitle + " (PC)";
         }
+        if (entryName.startsWith("keyboard_layout_standard_")) {
+            return prettifyStandardEntryName(entryName);
+        }
         return entryName;
+    }
+
+    private static String prettifyStandardEntryName(String entryName) {
+        String raw = entryName.startsWith("keyboard_layout_standard_")
+                ? entryName.substring("keyboard_layout_standard_".length())
+                : entryName;
+        if (raw.endsWith("_win")) raw = raw.substring(0, raw.length() - 4);
+        String[] parts = raw.split("_");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            String low = p.toLowerCase(Locale.US);
+            if ("qwerty".equals(low) || "qwertz".equals(low) || "azerty".equals(low)
+                    || "bds".equals(low) || "pc".equals(low)) {
+                sb.append(low.toUpperCase(Locale.US));
+            } else {
+                sb.append(Character.toUpperCase(low.charAt(0))).append(low.substring(1));
+            }
+        }
+        return sb.length() > 0 ? sb.toString() : entryName;
     }
 
     /**

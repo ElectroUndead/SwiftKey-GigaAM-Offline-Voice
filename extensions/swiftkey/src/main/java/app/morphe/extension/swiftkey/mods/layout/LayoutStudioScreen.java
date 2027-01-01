@@ -211,7 +211,7 @@ public final class LayoutStudioScreen {
                 entryName = active;
             }
             if (entryName == null || entryName.isEmpty()) {
-                List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+                List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots(activity);
                 entryName = slots.isEmpty() ? "keyboard_layout_custom_ru_kirhe_arr" : slots.get(0).entryName;
             }
         }
@@ -2070,6 +2070,7 @@ public final class LayoutStudioScreen {
     private void showPresetsDialog() {
         if (currentLayout == null) return;
         String[] items = {
+                I18n.tr("Стрелки < > вокруг пробела (любой язык)", "Cursor arrows < > around spacebar (any language)", "Flechas < > junto a espacio (cualquier idioma)"),
                 I18n.tr("Стрелки справа от цифр (сверху)", "Arrows right of digits (top)", "Flechas arriba junto a números"),
                 I18n.tr("Компактная 3-рядная (ё/ъ в попапах)", "Compact 3-row (ё/ъ in popups)", "Compacta 3 filas"),
                 I18n.tr("Компактный верх (цифры 78%, буквы 100%)", "Compact top row (digits 78%, letters 100%)", "Fila superior compacta (78%)"),
@@ -2078,6 +2079,7 @@ public final class LayoutStudioScreen {
                 I18n.tr("Пароли RU→EN (латинские подсказки)", "Passwords RU→EN (Latin hints)", "Contraseñas RU→EN")
         };
         LayoutPresets.Preset[] presets = {
+                LayoutPresets.Preset.ARROWS_SPACEBAR,
                 LayoutPresets.Preset.ARROWS_TOP_RIGHT,
                 LayoutPresets.Preset.COMPACT_CLASSIC_RU,
                 LayoutPresets.Preset.LANDSCAPE_COMPACT,
@@ -2323,7 +2325,7 @@ public final class LayoutStudioScreen {
 
     private void showStudioImportSlotPicker(byte[] raw, String sourceName) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots(activity);
         CharSequence[] labels = new CharSequence[slots.size()];
         for (int i = 0; i < slots.size(); i++) {
             CustomLayoutsRuntime.LayoutSlot slot = slots.get(i);
@@ -2991,7 +2993,7 @@ public final class LayoutStudioScreen {
     }
 
     private void showSlotPicker() {
-        final List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+        final List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots(activity);
         CharSequence[] labels = new CharSequence[slots.size()];
         String modifiedTag = I18n.tr(" (изменена)", " (modified)", " (modificada)");
         int subColor = ModUiStyle.secondaryTextColor(activity);

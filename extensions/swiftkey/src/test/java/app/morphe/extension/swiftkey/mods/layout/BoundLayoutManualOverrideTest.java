@@ -261,4 +261,67 @@ public class BoundLayoutManualOverrideTest {
         assertTrue("Expected non-null empty defaultLocales on clone",
                 clone.defaultLocales != null && clone.defaultLocales.isEmpty());
     }
+
+    @Test
+    public void spacebarArrowsPresetTransformsAnyLanguageWithoutTouchingLetters() throws Exception {
+        byte[] spacePrefix = new byte[34];
+        spacePrefix[1] = 0x0f; // KEY_TYPE_SPACEBAR
+        SwiftKeyLayoutCodec.Key k1 = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", "і", "", 25.0, (byte) 0, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key k2 = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", "ї", "", 25.0, (byte) 0, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key k3 = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", "є", "", 25.0, (byte) 0, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key k4 = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", "ґ", "", 25.0, (byte) 0, null, new byte[32]);
+        SwiftKeyLayoutCodec.Row letterRow = new SwiftKeyLayoutCodec.Row(
+                0, (byte) 0, 1.0, new java.util.ArrayList<>(java.util.Arrays.asList(k1, k2, k3, k4)));
+
+        SwiftKeyLayoutCodec.Key sym = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", "123", "", 13.0, (byte) 1, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key comma = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", ",", "", 12.0, (byte) 1, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key space = new SwiftKeyLayoutCodec.Key(spacePrefix, "", new byte[2], "", "", "", 50.0, (byte) 1, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key dot = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", ".", "", 12.0, (byte) 1, null, new byte[32]);
+        SwiftKeyLayoutCodec.Key enter = new SwiftKeyLayoutCodec.Key(new byte[34], "", new byte[2], "", "icon_IMEGoKey", "", 13.0, (byte) 1, null, new byte[32]);
+        SwiftKeyLayoutCodec.Row bottomRow = new SwiftKeyLayoutCodec.Row(
+                720896, (byte) 0, 1.0, new java.util.ArrayList<>(java.util.Arrays.asList(sym, comma, space, dot, enter)));
+
+        SwiftKeyLayoutCodec.Layout layout = new SwiftKeyLayoutCodec.Layout(
+                new byte[32],
+                new java.util.ArrayList<>(java.util.Arrays.asList(letterRow, bottomRow)),
+                new byte[0]);
+
+        assertFalse(LayoutPresets.hasSpacebarArrows(layout));
+        LayoutPresets.ApplyResult added = LayoutPresets.apply(layout, LayoutPresets.Preset.ARROWS_SPACEBAR);
+        assertEquals(2, added.modifiedKeys);
+        assertEquals(1, added.modifiedRows);
+        assertTrue(LayoutPresets.hasSpacebarArrows(layout));
+
+        // Round-trip through zlib binary codec to verify wire validity.
+        SwiftKeyLayoutCodec.Layout decoded = SwiftKeyLayoutCodec.parseZlib(SwiftKeyLayoutCodec.serializeZlib(layout));
+        assertTrue(LayoutPresets.hasSpacebarArrows(decoded));
+        assertEquals("і", decoded.rows.get(0).keys.get(0).label);
+        assertEquals("ї", decoded.rows.get(0).keys.get(1).label);
+        assertEquals("є", decoded.rows.get(0).keys.get(2).label);
+        assertEquals("ґ", decoded.rows.get(0).keys.get(3).label);
+
+        SwiftKeyLayoutCodec.Row decBottom = decoded.rows.get(1);
+        assertEquals(7, decBottom.keys.size());
+        assertEquals("icon_leftArrow", decBottom.keys.get(2).label);
+        assertEquals(0x000a0000, decBottom.keys.get(2).keyType());
+        assertTrue(decBottom.keys.get(3).isSpacebar());
+        assertEquals("icon_rightArrow", decBottom.keys.get(4).label);
+        assertEquals(0x000a0000, decBottom.keys.get(4).keyType());
+        assertEquals(100.0, decBottom.totalSpan(), 0.25);
+
+        // Removing arrows restores exact 5 keys and 100.0% row span.
+        LayoutPresets.ApplyResult removed = LayoutPresets.removeSpacebarArrows(decoded);
+        assertEquals(2, removed.modifiedKeys);
+        assertFalse(LayoutPresets.hasSpacebarArrows(decoded));
+        assertEquals(5, decoded.rows.get(1).keys.size());
+        assertEquals(100.0, decoded.rows.get(1).totalSpan(), 0.25);
+    }
+
+    @Test
+    public void displayNameForEntryPrettifiesForeignStockLayouts() {
+        assertEquals("Ukrainian", CustomLayoutsRuntime.displayNameForEntry("keyboard_layout_standard_ukrainian"));
+        assertEquals("QWERTY Apostrophe", CustomLayoutsRuntime.displayNameForEntry("keyboard_layout_standard_qwerty_apostrophe"));
+        assertEquals("QWERTZ", CustomLayoutsRuntime.displayNameForEntry("keyboard_layout_standard_qwertz"));
+        assertEquals("Russian compact (stock)", CustomLayoutsRuntime.displayNameForEntry("keyboard_layout_standard_russian_limited"));
+    }
 }

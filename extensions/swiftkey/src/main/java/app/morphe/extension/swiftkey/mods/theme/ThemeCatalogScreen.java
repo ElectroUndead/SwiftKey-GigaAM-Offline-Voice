@@ -75,7 +75,8 @@ public final class ThemeCatalogScreen {
     private static final int LAYOUT_FILTER_ALL = 0;
     private static final int LAYOUT_FILTER_RU = 1;
     private static final int LAYOUT_FILTER_EN = 2;
-    private static final int LAYOUT_FILTER_MODIFIED = 3;
+    private static final int LAYOUT_FILTER_OTHER = 3;
+    private static final int LAYOUT_FILTER_MODIFIED = 4;
 
     private static final class LayoutItem {
         final String entryName;
@@ -507,10 +508,7 @@ public final class ThemeCatalogScreen {
                         "RU y EN no están activados en Idiomas de SwiftKey"));
             }
             if (!others.isEmpty()) {
-                sb.append(" · ")
-                        .append(I18n.tr("другие (", "other (", "otros ("))
-                        .append(TextUtils.join(", ", others))
-                        .append(I18n.tr(") не затрагиваются", ") untouched", ") sin cambios"));
+                sb.append(" · + ").append(TextUtils.join(", ", others));
             }
             previewHint.setText(sb.toString());
             return;
@@ -561,15 +559,25 @@ public final class ThemeCatalogScreen {
     private void renderFilters() {
         filterRow.removeAllViews();
         final boolean layouts = currentTab == TAB_LAYOUTS;
+        boolean hasOtherLangs = layouts && !CustomLayoutsRuntime.enabledOtherLocaleCodes(activity).isEmpty();
         final int[] ids = layouts
-                ? new int[]{LAYOUT_FILTER_ALL, LAYOUT_FILTER_RU, LAYOUT_FILTER_EN, LAYOUT_FILTER_MODIFIED}
+                ? (hasOtherLangs
+                        ? new int[]{LAYOUT_FILTER_ALL, LAYOUT_FILTER_RU, LAYOUT_FILTER_EN, LAYOUT_FILTER_OTHER, LAYOUT_FILTER_MODIFIED}
+                        : new int[]{LAYOUT_FILTER_ALL, LAYOUT_FILTER_RU, LAYOUT_FILTER_EN, LAYOUT_FILTER_MODIFIED})
                 : new int[]{FILTER_ALL, FILTER_MINE, FILTER_LIGHT, FILTER_DARK};
         String[] titles = layouts
-                ? new String[]{
-                        I18n.tr("Все", "All", "Todas"),
-                        "RU",
-                        "EN",
-                        I18n.tr("Изменённые", "Modified", "Modificadas")}
+                ? (hasOtherLangs
+                        ? new String[]{
+                                I18n.tr("Все", "All", "Todas"),
+                                "RU",
+                                "EN",
+                                I18n.tr("Другие языки", "Other langs", "Otros idiomas"),
+                                I18n.tr("Изменённые", "Modified", "Modificadas")}
+                        : new String[]{
+                                I18n.tr("Все", "All", "Todas"),
+                                "RU",
+                                "EN",
+                                I18n.tr("Изменённые", "Modified", "Modificadas")})
                 : new String[]{
                         I18n.tr("Все", "All", "Todos"),
                         I18n.tr("Мои темы", "My themes", "Mis temas"),
@@ -613,17 +621,21 @@ public final class ThemeCatalogScreen {
         new Thread(() -> {
             List<LayoutItem> loaded = new ArrayList<>();
             try {
-                List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots();
+                List<CustomLayoutsRuntime.LayoutSlot> slots = CustomLayoutsRuntime.getLayoutSlots(activity);
                 for (CustomLayoutsRuntime.LayoutSlot slot : slots) {
                     if (slot == null || slot.entryName == null || slot.entryName.isEmpty()) continue;
                     // Skip purely internal helper layers; keep everything with a readable layout.
                     if (slot.entryName.contains("_layer") || slot.entryName.contains("_popup")) continue;
                     String entryLower = slot.entryName.toLowerCase(java.util.Locale.ROOT);
-                    String lang = "";
-                    if (entryLower.contains("_ru_") || entryLower.contains("russian")) {
+                    String lang;
+                    if (slot.localeCode != null && !slot.localeCode.isEmpty()) {
+                        lang = slot.localeCode;
+                    } else if (CustomLayoutsRuntime.isRussianLayoutEntry(entryLower)) {
                         lang = "RU";
-                    } else if (entryLower.contains("_en_") || entryLower.contains("qwerty") || entryLower.contains("english")) {
+                    } else if (CustomLayoutsRuntime.isEnglishLayoutEntry(entryLower)) {
                         lang = "EN";
+                    } else {
+                        lang = "";
                     }
                     boolean modified = CustomLayoutsRuntime.hasOverride(activity, slot.entryName);
                     boolean active = CustomLayoutsRuntime.isLayoutActiveForLanguage(activity, slot.entryName);
@@ -662,6 +674,8 @@ public final class ThemeCatalogScreen {
         for (LayoutItem item : allLayouts) {
             if (layoutFilter == LAYOUT_FILTER_RU && !"RU".equals(item.lang)) continue;
             if (layoutFilter == LAYOUT_FILTER_EN && !"EN".equals(item.lang)) continue;
+            if (layoutFilter == LAYOUT_FILTER_OTHER
+                    && (item.lang.isEmpty() || "RU".equals(item.lang) || "EN".equals(item.lang))) continue;
             if (layoutFilter == LAYOUT_FILTER_MODIFIED && !item.modified) continue;
             if (!query.isEmpty()) {
                 String hay = (item.name + " " + item.entryName).toLowerCase(java.util.Locale.ROOT);
@@ -727,6 +741,10 @@ public final class ThemeCatalogScreen {
     private void onLayoutClicked(LayoutItem item) {
         boolean canActivate = CustomLayoutsRuntime.layoutKeyForEntry(item.entryName) != null;
         if (!canActivate) {
+            if (!item.lang.isEmpty() && !"RU".equals(item.lang) && !"EN".equals(item.lang)) {
+                showOtherLanguageLayoutDialog(item);
+                return;
+            }
             openLayoutEditor(item.entryName);
             return;
         }
@@ -840,6 +858,131 @@ public final class ThemeCatalogScreen {
         }
 
         dialog.show();
+    }
+
+    private void showOtherLanguageLayoutDialog(LayoutItem item) {
+        boolean hasArrows = false;
+        try {
+            byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, item.entryName);
+            if (bytes != null && bytes.length > 0) {
+                SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(bytes);
+                hasArrows = app.morphe.extension.swiftkey.mods.layout.LayoutPresets.hasSpacebarArrows(parsed);
+            }
+        } catch (Throwable ignored) {
+        }
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(4));
+
+        String info = I18n.tr(
+                "Активная раскладка языка " + item.lang
+                        + ". Все родные буквы и диакритика сохраняются, изменения применяются поверх встроенной раскладки (включая одноручный режим).",
+                "Active layout for " + item.lang
+                        + ". All native letters and diacritics stay intact; changes apply cleanly on top of the stock layout (including one-handed mode).",
+                "Distribución activa de " + item.lang
+                        + ". Todas las letras nativas se conservan intactas.");
+        TextView tv = label(info, 13, android.R.attr.textColorSecondary);
+        tv.setPadding(0, 0, 0, dp(12));
+        content.addView(tv);
+
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity)
+                .setTitle(item.name)
+                .setView(content)
+                .setNegativeButton(I18n.tr("Отмена", "Cancel", "Cancelar"), null)
+                .create();
+
+        final boolean currentlyHasArrows = hasArrows;
+        Button arrowsBtn = makeDialogActionButton(
+                currentlyHasArrows
+                        ? I18n.tr("Убрать стрелки < > у пробела", "Remove < > arrows around spacebar", "Quitar flechas < >")
+                        : I18n.tr("Добавить стрелки < > к пробелу", "Add < > arrows around spacebar", "Añadir flechas < >"),
+                true);
+        arrowsBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            toggleSpacebarArrowsForItem(item, !currentlyHasArrows);
+        });
+        content.addView(arrowsBtn, dialogBtnLp());
+
+        if (LayoutStudioScreen.isPatchEnabled()) {
+            Button editBtn = makeDialogActionButton(
+                    I18n.tr("Редактировать в Layout Studio", "Edit in Layout Studio", "Editar en Layout Studio"), false);
+            editBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                openLayoutEditor(item.entryName);
+            });
+            content.addView(editBtn, dialogBtnLp());
+        }
+
+        if (item.modified) {
+            Button resetItemBtn = makeDialogActionButton(
+                    I18n.tr("Сбросить на встроенную", "Reset to stock layout", "Restablecer original"), false);
+            resetItemBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                CustomLayoutsRuntime.deleteOverride(activity, item.entryName);
+                CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                reloadSingleLayoutPreview(item);
+                Toast.makeText(activity,
+                        I18n.tr("Сброшено на встроенную версию", "Reset to stock layout", "Restablecida"),
+                        Toast.LENGTH_SHORT).show();
+            });
+            content.addView(resetItemBtn, dialogBtnLp());
+        }
+
+        dialog.show();
+    }
+
+    private void toggleSpacebarArrowsForItem(LayoutItem item, boolean addArrows) {
+        try {
+            byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, item.entryName);
+            if (bytes == null || bytes.length == 0) {
+                Toast.makeText(activity,
+                        I18n.tr("Не удалось прочитать раскладку", "Failed to read layout", "Error al leer"),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            SwiftKeyLayoutCodec.Layout layout = SwiftKeyLayoutCodec.parseZlib(bytes);
+            app.morphe.extension.swiftkey.mods.layout.LayoutPresets.ApplyResult res = addArrows
+                    ? app.morphe.extension.swiftkey.mods.layout.LayoutPresets.applySpacebarArrows(layout)
+                    : app.morphe.extension.swiftkey.mods.layout.LayoutPresets.removeSpacebarArrows(layout);
+            if (res.modifiedRows <= 0) {
+                Toast.makeText(activity,
+                        I18n.tr("В этой раскладке нет нижнего ряда с пробелом", "No spacebar bottom row found", "Sin fila de espacio"),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            byte[] encoded = SwiftKeyLayoutCodec.serializeZlib(layout);
+            if (CustomLayoutsRuntime.saveOverride(activity, item.entryName, encoded)) {
+                CustomLayoutsRuntime.clearLayoutCachesAndReload();
+                reloadSingleLayoutPreview(item);
+                Toast.makeText(activity,
+                        addArrows
+                                ? I18n.tr("Стрелки < > добавлены к ", "Arrows < > added to ", "Flechas < > añadidas a ") + item.name
+                                : I18n.tr("Стрелки < > убраны из ", "Arrows < > removed from ", "Flechas < > quitadas de ") + item.name,
+                        Toast.LENGTH_SHORT).show();
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to toggle spacebar arrows for " + item.entryName, t);
+            Toast.makeText(activity,
+                    I18n.tr("Ошибка изменения раскладки", "Failed to update layout", "Error al actualizar"),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void reloadSingleLayoutPreview(LayoutItem item) {
+        item.modified = CustomLayoutsRuntime.hasOverride(activity, item.entryName);
+        item.active = CustomLayoutsRuntime.isLayoutActiveForLanguage(activity, item.entryName);
+        try {
+            byte[] bytes = CustomLayoutsRuntime.readLayoutBytes(activity, item.entryName);
+            if (bytes != null && bytes.length > 0) {
+                SwiftKeyLayoutCodec.Layout parsed = SwiftKeyLayoutCodec.parseZlib(bytes);
+                if (parsed != null && parsed.rows != null && !parsed.rows.isEmpty()) {
+                    item.preview = LayoutPreviewRenderer.render(parsed, 480, 226);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        renderLayouts();
     }
 
     private LinearLayout.LayoutParams dialogBtnLp() {
