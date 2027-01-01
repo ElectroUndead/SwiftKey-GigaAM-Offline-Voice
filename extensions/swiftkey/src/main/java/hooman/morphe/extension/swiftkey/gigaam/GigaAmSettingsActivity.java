@@ -105,7 +105,7 @@ public final class GigaAmSettingsActivity extends Activity {
     private static final String[][] TINYASR_AUTHOR_PACKS = {
             {GigaAmVoiceConfig.TINYASR_PACK_RU_UZ, "RU + UZ · авторская дистиллированная модель (~36 МБ, ElectroUndead)", "ru"},
             {GigaAmVoiceConfig.TINYASR_PACK_RU_KY, "RU + KY · авторская дистиллированная модель (~36 МБ, ElectroUndead)", "ru"},
-            {GigaAmVoiceConfig.TINYASR_PACK_RUIT, "RU + IT · разговорный русский и IT-термины (~32 МБ, alesha-pro)", "ru"}
+            {GigaAmVoiceConfig.TINYASR_PACK_RUIT, "RU + IT v2 · разговорный русский, IT-термины, числа (~32 МБ, alesha-pro)", "ru"}
     };
 
     private static final String[][] CLOUD_LANGUAGES = {
@@ -1459,11 +1459,15 @@ public final class GigaAmSettingsActivity extends Activity {
         }
 
         // TinyASR card
+        boolean tinyRuitUpdate = GigaAmVoiceConfig.isTinyAsrRuitUpdateAvailable(this);
         String tinyBadgeText;
         int tinyBadgeTone;
         if (tinyModel == null) {
             tinyBadgeText = I18n.tr("Не скачана", "Not downloaded", "Sin descargar");
             tinyBadgeTone = ModUiStyle.BADGE_NEUTRAL;
+        } else if (tinyRuitUpdate) {
+            tinyBadgeText = I18n.tr("Обновить до v2", "Update to v2", "Actualizar a v2");
+            tinyBadgeTone = ModUiStyle.BADGE_WARN;
         } else if (tinyLidReady) {
             tinyBadgeText = "TinyLID ✓";
             tinyBadgeTone = ModUiStyle.BADGE_OK;
@@ -1484,11 +1488,13 @@ public final class GigaAmSettingsActivity extends Activity {
             tinyLangValue.setText(GigaAmVoiceConfig.formatTinyAsrLangShort(tinyLang));
         }
         if (btnDownloadTinyAsr != null) {
-            boolean needPrimary = (tinyModel == null || !tinyLidReady);
+            boolean needPrimary = (tinyModel == null || !tinyLidReady || tinyRuitUpdate);
             btnDownloadTinyAsr.setText(tinyModel != null
-                    ? (tinyLidReady
+                    ? (tinyRuitUpdate
+                    ? I18n.tr("Обновить до v2 · ~32 МБ", "Update to v2 · ~32 MB", "Actualizar a v2 · ~32 MB")
+                    : (tinyLidReady
                     ? I18n.tr("Переустановить", "Reinstall", "Reinstalar")
-                    : I18n.tr("Докачать TinyLID", "Get TinyLID", "Bajar TinyLID"))
+                    : I18n.tr("Докачать TinyLID", "Get TinyLID", "Bajar TinyLID")))
                     : I18n.tr("Скачать · ~37 МБ", "Download · ~37 MB", "Descargar · ~37 MB"));
             applyM3ButtonStyle(btnDownloadTinyAsr, needPrimary ? BTN_TONE_PRIMARY : BTN_TONE_SECONDARY, ModUiIcons.Icon.IMPORT);
             btnDownloadTinyAsr.setEnabled(!busy);
@@ -2958,7 +2964,9 @@ public final class GigaAmSettingsActivity extends Activity {
     }
 
     private void startTinyAsrDownload() {
-        if (GigaAmVoiceConfig.isTinyAsrReady(this) && !GigaAmVoiceConfig.isTinyAsrLidReady(this)) {
+        if (GigaAmVoiceConfig.isTinyAsrReady(this)
+                && !GigaAmVoiceConfig.isTinyAsrLidReady(this)
+                && !GigaAmVoiceConfig.isTinyAsrRuitUpdateAvailable(this)) {
             startTinyLidOnlyDownload();
             return;
         }
@@ -2989,6 +2997,10 @@ public final class GigaAmSettingsActivity extends Activity {
                     String mb = String.format(I18n.tr("%.1f МБ", "%.1f MB", "%.1f MB"), done / 1048576f);
                     setProgressUi(true, pct, "TinyASR [3/3] tinylid.bin (" + mb + ")");
                 });
+                if (GigaAmVoiceConfig.TINYASR_PACK_RUIT.equals(pack)) {
+                    GigaAmVoiceConfig.setTinyAsrRuitInstalledVersion(
+                            GigaAmSettingsActivity.this, GigaAmVoiceConfig.TINYASR_RUIT_LATEST_VERSION);
+                }
                 mainHandler.post(() -> {
                     downloading.set(false);
                     setProgressUi(false, 100, I18n.tr("TinyASR (" + pack + ") + TinyLID успешно скачаны!", "TinyASR (" + pack + ") + TinyLID downloaded!", "¡TinyASR (" + pack + ") + TinyLID descargado!"));

@@ -127,4 +127,18 @@ public class GigaAmModelStorageTest {
         assertFalse(vad.exists());
         assertFalse(lid.exists());
     }
+
+    @Test
+    public void tinyAsrRuitV2UpdateDetection() throws Exception {
+        File ruit = tmp.newFile("en-ru-uk_ruit.tzf");
+        // File modified before v2 release (2026-12-30) with no recorded version -> update available.
+        assertTrue(ruit.setLastModified(GigaAmVoiceConfig.TINYASR_RUIT_V2_RELEASE_MS - 86_400_000L));
+        assertTrue(GigaAmVoiceConfig.isTinyAsrRuitFileOutdated(ruit, 0));
+        assertTrue(GigaAmVoiceConfig.isTinyAsrRuitFileOutdated(ruit, 1));
+        assertFalse(GigaAmVoiceConfig.isTinyAsrRuitFileOutdated(ruit, GigaAmVoiceConfig.TINYASR_RUIT_LATEST_VERSION));
+
+        // File downloaded after v2 release -> already v2.
+        assertTrue(ruit.setLastModified(GigaAmVoiceConfig.TINYASR_RUIT_V2_RELEASE_MS + 3_600_000L));
+        assertFalse(GigaAmVoiceConfig.isTinyAsrRuitFileOutdated(ruit, 0));
+    }
 }

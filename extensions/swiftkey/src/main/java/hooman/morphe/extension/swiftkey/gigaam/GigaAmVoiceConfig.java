@@ -413,7 +413,11 @@ public final class GigaAmVoiceConfig {
     public static final String TINYASR_PACK_RUIT = "en-ru-uk+ruit";
     public static final String TINYASR_PACK_RU_UZ = "ru-uz+author";
     public static final String TINYASR_PACK_RU_KY = "ru-ky+author";
-    /** Community fine-tune of Telegram TinyASR for conversational Russian + IT terms (Apache-2.0, alesha-pro). */
+    /** Latest upstream release of alesha-pro/TinyASR-RU-IT (v2, commit f485418f, 2026-12-31T15:13:59Z). */
+    public static final int TINYASR_RUIT_LATEST_VERSION = 2;
+    public static final long TINYASR_RUIT_V2_RELEASE_MS = 1798729200000L; // 2026-12-31T15:00:00Z
+    private static final String KEY_TINYASR_RUIT_VERSION = "tinyasr_ruit_installed_version";
+    /** Community fine-tune of Telegram TinyASR v2 for conversational Russian + IT terms (Apache-2.0, alesha-pro). */
     public static final String TINYASR_RUIT_URL =
             "https://huggingface.co/alesha-pro/TinyASR-RU-IT/resolve/main/en-ru-uk.tzf.gz";
     /** Author distilled TinyASR model for Russian + Uzbek (ElectroUndead). */
@@ -423,6 +427,35 @@ public final class GigaAmVoiceConfig {
     public static final String TINYASR_RU_KY_URL =
             "https://huggingface.co/ElectroUndead/TinyASR-ru-ky/resolve/main/models/ru-ky.tzf.gz";
 
+    public static int getTinyAsrRuitInstalledVersion(Context context) {
+        Context ctx = context != null ? context.getApplicationContext() : getAppContext();
+        if (ctx == null) return 0;
+        return ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_TINYASR_RUIT_VERSION, 0);
+    }
+
+    public static void setTinyAsrRuitInstalledVersion(Context context, int version) {
+        if (context == null) return;
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_TINYASR_RUIT_VERSION, version)
+                .apply();
+    }
+
+    /** Returns true when an older TinyASR-RU-IT v1 file is installed and upstream v2 is available. */
+    public static boolean isTinyAsrRuitUpdateAvailable(Context context) {
+        if (!TINYASR_PACK_RUIT.equals(getTinyAsrPack(context))) return false;
+        File model = findTinyAsrModelFile(context);
+        return isTinyAsrRuitFileOutdated(model, getTinyAsrRuitInstalledVersion(context));
+    }
+
+    static boolean isTinyAsrRuitFileOutdated(File modelFile, int installedVersion) {
+        if (modelFile == null || !modelFile.isFile()) return false;
+        if (installedVersion >= TINYASR_RUIT_LATEST_VERSION) return false;
+        long mtime = modelFile.lastModified();
+        return mtime > 0L && mtime < TINYASR_RUIT_V2_RELEASE_MS;
+    }
+
     public static String resolveTinyAsrModelUrl(String pack, String stockBaseUrl) {
         if (TINYASR_PACK_RUIT.equals(pack)) return TINYASR_RUIT_URL;
         if (TINYASR_PACK_RU_UZ.equals(pack)) return TINYASR_RU_UZ_URL;
@@ -431,7 +464,7 @@ public final class GigaAmVoiceConfig {
     }
 
     public static String formatTinyAsrBrand(String pack) {
-        if (TINYASR_PACK_RUIT.equals(pack)) return "TinyASR IT";
+        if (TINYASR_PACK_RUIT.equals(pack)) return "TinyASR IT v2";
         if (TINYASR_PACK_RU_UZ.equals(pack)) return "TinyASR RU+UZ";
         if (TINYASR_PACK_RU_KY.equals(pack)) return "TinyASR RU+KY";
         return "TinyASR";
@@ -526,6 +559,9 @@ public final class GigaAmVoiceConfig {
         File model = findTinyAsrModelFile(context);
         File dir = model != null ? model.getParentFile() : null;
         if (model != null && model.isFile()) {
+            if ("en-ru-uk_ruit.tzf".equalsIgnoreCase(model.getName())) {
+                setTinyAsrRuitInstalledVersion(context, 0);
+            }
             deleted |= model.delete();
         }
         File vad = findTinyAsrVadFile(context);
@@ -1362,6 +1398,9 @@ public final class GigaAmVoiceConfig {
                 File parent = f.getParentFile();
                 File tmp = new File(f.getAbsolutePath() + ".tmp");
                 if (tmp.isFile()) tmp.delete();
+                if ("en-ru-uk_ruit.tzf".equalsIgnoreCase(f.getName())) {
+                    setTinyAsrRuitInstalledVersion(context, 0);
+                }
                 ok = f.isFile() && f.delete();
                 // Clean shared TinyASR VAD & LID helpers only if no other .tzf pack remains in this directory.
                 if (parent != null && parent.isDirectory() && !hasAnyTzfInDir(parent)) {
@@ -1419,7 +1458,7 @@ public final class GigaAmVoiceConfig {
     }
 
     private static String formatTinyAsrFileTitle(String fileBase) {
-        if ("en-ru-uk_ruit".equalsIgnoreCase(fileBase)) return "TinyASR IT (en-ru-uk)";
+        if ("en-ru-uk_ruit".equalsIgnoreCase(fileBase)) return "TinyASR IT v2 (en-ru-uk)";
         if ("ru-uz_author".equalsIgnoreCase(fileBase)) return "TinyASR RU+UZ";
         if ("ru-ky_author".equalsIgnoreCase(fileBase)) return "TinyASR RU+KY";
         return "TinyASR (" + fileBase + ")";
